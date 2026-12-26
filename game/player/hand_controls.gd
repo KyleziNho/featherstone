@@ -30,6 +30,7 @@ var grab: WheelGrab
 var pulse := func(_hand: int, _freq: float, _amp: float, _secs: float): pass
 var held: Array[String] = ["", ""]
 var near: Array[String] = ["", ""]
+var hint_only := false             ## a lesson is running: light only what it asks for
 var hint := ""                   ## item that blinks until this is cleared, for prompts and lessons
 
 var _squeezed: Array[bool] = [false, false]
@@ -91,7 +92,7 @@ func finish() -> void:
 			else: released.emit("wheel", i)
 	var blink := fmod(_t, 0.9) < 0.55
 	for item in ["wheel", "selector", "stalk"]:
-		var on: bool = not holding(item) and (near[0] == item and not grab.held[0] or near[1] == item and not grab.held[1] or (hint == item and blink))
+		var on: bool = not holding(item) and (not hint_only or hint == item) and (near[0] == item and not grab.held[0] or near[1] == item and not grab.held[1] or (hint == item and blink))
 		cockpit.glow(item, on)
 
 

@@ -231,6 +231,7 @@ func whole() -> void:
 	await do_lever(0, 1); st.trigger[0] = 0.0; ok("R done, parked again", step() == FRONT and car.gear == "P" and words() == "Good. Parked in P.", [step(), car.gear, words()])
 	await at_step(FRONT); ok("says plainly it is the head", words() == "Turn your head, not just eyes", words())
 	await at_step(REAR)
+	var g: float = st.grip[1]; st.grip[1] = 0.0; await move(1, rim(60)); await wait(0.1); ok("a hand at the wheel does not light it when something else is asked", rig.controls.near[1] == "wheel" and not cockpit.is_glowing("wheel"), rig.controls.near); await move(1, OUT[1]); st.grip[1] = g
 	for n in TURN:
 		await at_step(n)
 		ok("look %d: asked for, in a frame" % n, words() == FirstMinute.LOOK_WORDS.hands[n] and await until(func(): return main.coach._frame.visible, 1.0), words())

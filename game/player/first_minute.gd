@@ -151,6 +151,7 @@ func _exit_tree() -> void:
 func _clean() -> void:
 	_quiet()
 	if is_instance_valid(rig) and rig.hints: rig.hints.only = []
+	if is_instance_valid(rig) and rig.controls: rig.controls.hint_only = false
 	if not is_instance_valid(game) or not is_instance_valid(game.cockpit) or game.cockpit.screen == null: return
 	if game.cockpit.screen.face == "first":
 		game.cockpit.screen.face = "status"
@@ -497,6 +498,7 @@ func _show(c: Dictionary, dt: float) -> void:
 	var on := _blink < 0.55
 	if rig.controls:
 		rig.controls.hint = glow
+		rig.controls.hint_only = true
 		rig.hints.only = labels
 		if labels != was: rig.hints.update(rig, false)          # words and labels change together
 		rig.presence._sign_t = HandPresence.DRIVE_PROMPT       # the caption says it; not twice
