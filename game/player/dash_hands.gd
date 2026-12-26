@@ -77,7 +77,7 @@ func _reach(i: int, to_car: Transform3D) -> void:
 	if id == "" or cockpit.controls.touch_z > REACHING: return
 	var out: Vector3 = cockpit.controls.spots[id].t.basis.z
 	if -_speed[i].dot(out) < INWARD or not _pushing(i, out): return
-	rig.controls.resting.drop(i)
+	rig.controls.resting.leave(i, rig.grab)
 	rig.grab.let_go_of(i)
 
 
