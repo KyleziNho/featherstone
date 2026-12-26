@@ -269,8 +269,7 @@ func _meshes(base: String) -> void:
 		a[Mesh.ARRAY_TEX_UV] = bin.slice(int(p.u), int(p.u) + nv * 8).to_vector2_array()
 		if p.c >= 0: a[Mesh.ARRAY_COLOR] = bin.slice(int(p.c), int(p.c) + nv * 16).to_color_array()
 		a[Mesh.ARRAY_INDEX] = bin.slice(int(p.i), int(p.i) + int(p.ni) * 4).to_int32_array()
-		if p.mat in ["grass", "pavement"]: a[Mesh.ARRAY_INDEX] = _off_the_road(a[Mesh.ARRAY_VERTEX], a[Mesh.ARRAY_INDEX])
-		if a[Mesh.ARRAY_INDEX].is_empty(): continue
+		if p.mat == "grass": _sink_strays(a)
 		var m := ArrayMesh.new()
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 		var n: String = p.mat
@@ -293,8 +292,11 @@ func _meshes(base: String) -> void:
 
 
 ## A few long stray triangles from the export lie across the road, 10 cm up (Bee Lane, 3024 to 3072 m on rio-10).
-## They look like grass on the tarmac and feel like a kerb. Only triangles that cover the middle of a road go.
-func _off_the_road(v: PackedVector3Array, tris: PackedInt32Array) -> PackedInt32Array:
+## They look like grass on the tarmac and feel like a kerb. Only long grass triangles that cover the practice route itself
+## count. They sink to just under the tarmac, not away, because a bit of each may be the only ground there.
+func _sink_strays(mesh: Array) -> void:
+	var v: PackedVector3Array = mesh[Mesh.ARRAY_VERTEX]
+	var tris: PackedInt32Array = mesh[Mesh.ARRAY_INDEX]
 	var stray := {}
 	for i in range(0, tris.size(), 3):
 		var a := v[tris[i]]
@@ -304,30 +306,40 @@ func _off_the_road(v: PackedVector3Array, tris: PackedInt32Array) -> PackedInt32
 		var x1 := maxf(a.x, maxf(b.x, c.x))
 		var z0 := minf(a.z, minf(b.z, c.z))
 		var z1 := maxf(a.z, maxf(b.z, c.z))
-		if x1 - x0 < 40.0 and z1 - z0 < 40.0: continue
+		if x1 - x0 < 15.0 and z1 - z0 < 15.0: continue
 		for gx in range(floori(x0 / 20.0), floori(x1 / 20.0) + 1):
 			for gz in range(floori(z0 / 20.0), floori(z1 / 20.0) + 1):
 				for q in _middles.get(Vector2i(gx, gz), []):
 					if not stray.has(i) and Geometry2D.point_is_inside_triangle(Vector2(q.x, q.z), Vector2(a.x, a.z), Vector2(b.x, b.z), Vector2(c.x, c.z)):
 						if absf(Plane(a, b, c).project(q).y - q.y) < 0.3: stray[i] = true
-	if stray.is_empty(): return tris
-	var out := PackedInt32Array()
-	for i in range(0, tris.size(), 3): if not stray.has(i): out.append_array([tris[i], tris[i + 1], tris[i + 2]])
-	return out
+	if stray.is_empty(): return
+	for i in stray:
+		for k in 3:
+			var o := tris[i + k]
+			tris[i + k] = v.size()
+			v.append(v[o] + Vector3.DOWN * 0.14)
+			for part in [Mesh.ARRAY_NORMAL, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_COLOR]:
+				if mesh[part] != null:
+					var row = mesh[part]
+					row.append(row[o])
+					mesh[part] = row
+	mesh[Mesh.ARRAY_VERTEX] = v
+	mesh[Mesh.ARRAY_INDEX] = tris
 
 
-## The middle line of every road, a point every 4 m, by 20 m square.
+## The practice route, and both sides of the car, by 20 m square.
 func _index_middles() -> void:
-	for r in data.roads:
-		for k in range(1, r.pts.size()):
-			var a := to3(r.pts[k - 1][0], r.pts[k - 1][1], r.pts[k - 1][2])
-			var b := to3(r.pts[k][0], r.pts[k][1], r.pts[k][2])
-			var n := maxi(1, int(a.distance_to(b) / 4.0))
-			for u in n:
-				var q := a.lerp(b, float(u) / n)
-				var key := Vector2i(floori(q.x / 20.0), floori(q.z / 20.0))
-				if not _middles.has(key): _middles[key] = []
-				_middles[key].append(q)
+	if not data.has("route"): return
+	var l := DriveLine.from_points(data.paths[0].P, data.route.v)
+	for i in int(l.L * 5.0):                 # every 20 cm: one of them is only 25 cm wide here
+		var u := i * 0.2
+		var p := l.at(u)
+		var d := l.dir(u)
+		for side in [0.0, -1.2, 1.2]:
+			var q := to3(p.x + cos(d) * side, p.y - sin(d) * side, p.z)
+			var key := Vector2i(floori(q.x / 20.0), floori(q.z / 20.0))
+			if not _middles.has(key): _middles[key] = []
+			_middles[key].append(q)
 
 func _index_tarmac() -> void:
 	for r in data.tarmac:
