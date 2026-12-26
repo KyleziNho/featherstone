@@ -33,6 +33,7 @@ var _pace: Array[float] = [0.0, 0.0]  ## smoothed deg/s of each hand
 var _lost: Array[float] = [0.0, 0.0]
 var _raw_lost: Array[float] = [0.0, 0.0]      ## where the wheel was when the hand vanished
 var _catch: Array[float] = [0.0, 0.0] ## degrees still to catch up after a short loss
+var undo := 0.0                       ## degrees the only hand turned while it was really reaching for something: given back
 var _notch := 0
 var _stop_quiet := 0.0
 
@@ -142,6 +143,7 @@ func _hold(i: int, p: Vector3, grip: float, seen: bool, dt: float) -> void:
 func _take(i: int, p: Vector3) -> void:
 	held[i] = true
 	just_grabbed[i] = true
+	undo = 0.0
 	_clock[i] = clock(p)
 	_off[i] = _raw - _clock[i]
 	_pace[i] = 0.0
@@ -186,7 +188,7 @@ func _follow(i: int, p: Vector3, dt: float) -> void:
 func _turn(tracked: Array[bool], dt: float, car_speed: float) -> void:
 	var w := [0.0, 0.0]
 	for i in 2:
-		if held[i] and tracked[i]: w[i] = (_pace[i] * _pace[i] + 150.0) * (0.02 + 0.98 * ease[i]) * (9.0 if firm[i] and not firm[1 - i] else 1.0)
+		if held[i] and tracked[i]: w[i] = (_pace[i] * _pace[i] + 150.0) * (0.0005 + 0.9995 * ease[i]) * (9.0 if firm[i] and not firm[1 - i] else 1.0)
 	var top := maxf(w[0], w[1])
 	var goal := _raw
 	if top > 0.0:
@@ -216,6 +218,10 @@ func _centre(dt: float, car_speed: float) -> void:
 	if angle != 0.0 and next * angle <= 0.0:
 		next = 0.0
 		speed = 0.0
+	if undo != 0.0:
+		var c := undo * (1.0 - exp(-dt / 0.08))
+		undo = undo - c if absf(undo) > 0.2 else 0.0
+		next += c
 	angle = clampf(next, -lock, lock)
 	_raw = angle
 
