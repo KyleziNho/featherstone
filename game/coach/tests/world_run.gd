@@ -114,7 +114,8 @@ func put(at: float, back := false, speed := 0.0, stay := 0.0) -> Object:
 	w.traffic._id += 1
 	c.id = w.traffic._id
 	c.line = best; c.s = bs; c.v = speed; c.shy = 1.0
-	var got: Dictionary = w.traffic._pool.pop_back()
+	var pool: Array = w.traffic._pool          # riders are in there too, and these cases are about cars
+	var got: Dictionary = pool.pop_at(pool.rfind_custom(func(q): return not ArtRider.INFO.has(q.kind)))
 	c.node = got.node; c.look = got.node.get_node("Look")
 	var z: Vector2 = w.traffic.size_of(got.kind)
 	c.hl = z.x; c.hw = z.y
