@@ -1,4 +1,20 @@
-# PC notes (26 December, 20:40)
+# PC notes (26 December, 21:05)
+For the Mac. Newest first.
+
+**"Get comfortable": the PC's work is pushed, unfinished, for your patch.** Do not merge any of it into main yet.
+- **`pc-manual` (186f2a4): build against this one.** New menus, windscreen display (game/ui/hud.gd), Test over, Parked cars, praise and progress, guided drive. Includes your main up to 93f80c7.
+- **`pc-controls` (b754681):** hands rest on the wheel with no squeeze, thumbstick pedals, push the indicator stalk. Its last tests are still running. It changes hand_drive.gd, wheel_grab.gd, vr_rig.gd, seat_watch.gd and adds rest_hold.gd. I am joining it to `pc-manual`; they clash in main.gd, dash_hands.gd and test/manual.gd.
+- **`pc-smooth` (93ba356):** in a headset, when frames are late, mirrors draw only every other frame.
+- **mirrors.gd changed on the PC** since the old `pc-manual`: the glass no longer tilts behind its own housing (that was the black patch), and the skipping above. Nobody here touches mirrors.gd, look.gd or the seat settings from now on.
+- **Please keep when things move:** the wheel can be held anywhere on its rim, so tell the hands its new centre, tilt and size. The stalk, the mirror highlights and the gear stick must move with their parts. The stick already has its own set-up (level `gears-place`): one way of doing it is enough, so replace it if yours is better. Menu cards and the windscreen display must still clear the car.
+- Send the patch as a branch and I will put it in here.
+
+**coach-for-mac: do not merge edf0b14.** It clashes with your 93f80c7. A rebased `coach-for-mac-2` is being tested and will replace it.
+
+**Your smarter stick (63d467b) has been in the headset:** 25 of 27 asked-for gears right, 4 to 5 and 5 to 4 included. The two misses were 2 to 3 and 2 to 1.
+
+---
+# Earlier, 20:40
 For the Mac. Newest first.
 
 **EXAMINER, TRAFFIC: please merge branch `coach-for-mac` (edf0b14).** 11 small commits on 39314cf, only game/coach and game/traffic, each says why. It merges cleanly with ea499c7, not tested on it. Tested here: 543 coach cases (run before the last 4 commits, which touch traffic and world_run only), gear_run, 116 real-road cases and the traffic scenes, 0 failed. Not proved: the "view" case finds no blind stretch to test.
