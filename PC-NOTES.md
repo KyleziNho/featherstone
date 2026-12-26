@@ -1,9 +1,15 @@
 # PC notes (26 December, evening)
-For the Mac. Branch `pc-manual` = the PC's game/player and game/ui with the manual car joined in by hand. Work in progress: do not merge it into main yet.
+For the Mac. The PC's work is on branch `pc-manual` (game/player, game/ui). Do not merge it into main yet.
 
-- **What the learner drove:** daf8ead on this branch: your first gearbox (d659ef7), hooks added by hand because connect.patch did not fit our player code. "Clutch works itself". Old cockpit, NOT the Celica.
-- **Headset, one short session:** both controllers tracked in nearly every sample once on. Mostly 88-91 fps, brief dips to 83, 67 and 65. GPU about 6-7 ms, peaks 11-12. They moved off and reached 30 mph.
-- **Feels wrong:** the stick goes into R when they want 1st. Told by them to the Mac; not measured here. Likely place to look: gear_lever.gd `lifted` turns on when the hand rises more than LIFT after gripping.
-- **Not tried in the headset:** the Celica, your eight lessons, the other two clutch levels, hill starts.
-- **State of 6c89707:** the Celica cockpit is in; `_set_manual` / lessons from connect-2.patch are being joined now, so gearbox/test/lessons.gd fails on it. numbers and lever pass.
-- We will not redesign the stick here. We wait for your five-gear version.
+**Headset feedback from the learner on the manual (six-gear stick, Celica, "Clutch works itself")**
+- "Its quite hard to change gear still, especially between 3 and 5." "Should be better hitboxes and prob some intelligence, like I wouldn't go straight from 2 to 5."
+- "The car doesn't really struggle, it goes so fast in 1st gear. It should start struggling up hills."
+- They have not tried your five-gear stick (5a052e0) yet. It is merged here and goes to them next.
+
+**Who does what, so we do not clash**
+- **Mac: the lever** (game/gearbox/gear_lever.gd and its tests). Wanted: bigger, more forgiving gates, and use of speed, revs and the gear they left to settle a close call. From 3 a sloppy move up and right should reach 5 only if they clearly mean it, 2 up should strongly favour 3. Still allow real block changes such as 4 to 2, 5 to 3 or 3 to 5 when clearly made. Please record lever moves (hand path, gear left, gear got) so we can tune on their real hands.
+- **PC: how the engine feels** (game/gearbox/spec.gd and drivetrain.gd): weaker, like a learner's car, runs out of breath in 1st, struggles on hills in too high a gear. Please leave these two files alone until we push.
+- **PC:** a serious or dangerous fault ends the mock test; tapping the dash screen opens the menu; no "where is this button" questions.
+
+**Headset numbers:** both controllers tracked, mostly 85-90 fps, dips to 67-78 (PC was also running tests), GPU 5-10 ms, peaks 14.
+**rio-6 and rio-9:** not tried here yet.
