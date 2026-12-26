@@ -3,6 +3,7 @@ extends "res://player/test/manual_route.gd"
 ## Everything the driver does is written down 10 times a second, so each fault can be looked at afterwards.
 ##   godot --headless --xr-mode off --fixed-fps 90 --path game -s res://player/test/first_mock.gd -- --manual --mute --flat --out=<folder> [--help_level=gears|helped|real]
 ##   --pause_at=<s>   save there, go to the menu, carry on      --go_on   a fail does not end the test
+##   --doubt=<s>      a serious fault that may not be theirs is written down there      --stop_at=<s>   Escape, then End the test
 ## Set APPDATA to an empty folder first: this writes real save files. Files in <folder>: progress.txt, drive.csv, faults.txt, result.txt, pages.txt
 const HEAD := "t,s,mph,gear,rpm,clutch,gas,brake,steer,ind,look,lat,limit,hand,step,want_gear,accel,blocked"
 var files := {}
@@ -66,9 +67,19 @@ func _tick() -> void:
 		going = false
 		_ended_early()
 		return
+	var out_was := out_to
 	super()
+	if going and main.state == 1 and coach != null: _stay_behind(out_was)
 	if not going or main.state != 1 or coach == null: return
 	if car.input._robot != null and main.card_open.is_empty(): _spoil(car.input._robot)
+	if a.has("doubt") and s > float(a.doubt):
+		a.erase("doubt")
+		var det = coach.detectors
+		coach.ledger.report("judge_meeting", "conflict", "serious", "test:doubt", "with:meeting", det._at(), "They had to wait for you.", "You had waited, so it is not clear who should have gone.")
+	if a.has("stop_at") and s > float(a.stop_at):
+		a.erase("stop_at")
+		_stop_early()
+		return
 	row_t -= 1.0 / 90.0
 	if row_t <= 0.0:
 		row_t = 0.1
@@ -85,6 +96,20 @@ func _tick() -> void:
 		note("progress.txt", "t=%d s=%d of %d  %d mph gear %d %s | faults %s | said %s min left, bar %.2f | real %d s" % [t, s, line.L, car.speed_mph, car.gearbox.gear, step, coach.ledger.counters(), main.rewards.progress.minutes, main.rewards.progress.fraction, (Time.get_ticks_msec() - t_real) / 1000])
 
 
+## Never passes a cyclist: it waits behind. (full_mock.gd forgets that it has moved out when it asks who will be in its way,
+## so it would sit beside them at their speed, on the wrong side of the road.)
+func _stay_behind(was: float) -> void:
+	if was > 0.0 or out_to <= 0.0 or line == null: return
+	out_to = 0.0
+	out = 0.0
+	var r = car.input._robot
+	if r == null or int(r.get("indicator", 0)) != 1: return
+	for e in coach.detectors.events:
+		if e.kind in ["turn", "roundabout"] and nose > float(e.sLine) - 65.0 and nose < float(e.sExit): return
+	r.indicator = 0
+	car.set_robot(r)
+
+
 ## For the careless driver, first_mock_careless.gd: changes what the pedals, lever and head do.
 func _spoil(_r: Dictionary) -> void: pass
 
@@ -94,6 +119,16 @@ func page(n: String) -> void:
 	var words := []
 	for q in main.panel.find_children("*", "Label3D", true, false): if q.is_visible_in_tree() and q.text != "": words.append(q.text.replace("\n", " / "))
 	note("pages.txt", "== %s\ncards %s\n%s" % [n, main.panel.cards.map(func(c): return c.id), "\n".join(words)])
+
+
+func _stop_early() -> void:
+	going = false
+	car.set_robot(null)
+	await press(KEY_ESCAPE)
+	await wait(0.5)
+	page("pause")
+	main._chosen("finish")
+	car.hold = true
 
 
 func _ended_early() -> void:
