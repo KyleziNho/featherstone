@@ -26,7 +26,8 @@ const MPH := 2.23694
 ##   "left_foot": L2 clutch, R2 go, right thumbstick pulled back = brake
 ##   "keep_brake": L2 brake, R2 go, left thumbstick pulled back = clutch
 ## usb: {clutch/brake/go: {device, axis, rest, full}}; used whenever it is set.
-var settings := {"help": "gears", "pedals": "left_foot", "lift_for_reverse": true, "gears": 6, "usb": {}}
+## gate: "5r" = 1 3 5 over 2 4 R; "6" = the old six-speed, R left of 1st with a lift.
+var settings := {"help": "gears", "pedals": "left_foot", "gate": "5r", "lift_for_reverse": true, "usb": {}}
 
 var drive := Drive.new()
 var lever := Lever.new()
@@ -99,10 +100,11 @@ func attach(p_car: Node3D, p_rig: Node3D = null, p_cockpit: Node3D = null, use_s
 	add_child(sounds)
 	car.add_child(self)
 	lever.allow = _allow
+	lever.may_reverse = reverse_open
 	lever.moved_to.connect(_moved)
 	lever.grinding.connect(_ground)
 	lever.click.connect(func(k: float): _pulse(150.0, 0.25 + 0.6 * k, 0.012 + 0.02 * k))
-	lever.locked.connect(func(): _pulse(60.0, 0.4, 0.08); say("Lift your hand for reverse"))
+	lever.locked.connect(_locked)
 	drive.stalled.connect(_stalled)
 	drive.restarted.connect(func(): restarted.emit({"in_gear": gear != 0, "clutch_down": clutch > 0.8, "handbrake": handbrake}))
 	if cockpit: _dress()
@@ -123,7 +125,10 @@ func detach() -> void:
 func apply() -> void:
 	drive.help = maxi(HELP.find(settings.help), 0) as Drive.Help
 	lever.need_lift = settings.lift_for_reverse
-	lever.top_gear = int(settings.gears)
+	var six: bool = str(settings.gate) == "6"
+	if six != lever.six and lever.gear in [-1, 6]: lever.reset(0); drive.set_gear(0)
+	lever.six = six
+	_show_gate()
 
 
 func set_help(h: String) -> void:
@@ -293,10 +298,11 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		KEY_B: lever.send(-1)
 		KEY_J: toggle_handbrake()
 		KEY_G: start()
-		KEY_KP_1, KEY_KP_2, KEY_KP_3, KEY_KP_4, KEY_KP_5, KEY_KP_6: lever.send(mini(k - KEY_KP_0, lever.top_gear))
+		KEY_KP_1, KEY_KP_2, KEY_KP_3, KEY_KP_4, KEY_KP_5, KEY_KP_6:
+			if k - KEY_KP_0 <= lever.top_gear: lever.send(k - KEY_KP_0)
 
 
-## Pad: the right stick is the gate. Up-left 1st, down-left 2nd, up 3rd, down 4th, right 5th, 6th.
+## Pad: the right stick is the gate. Up-left 1st, down-left 2nd, up 3rd, down 4th, up-right 5th, down-right R.
 func _pad() -> void:
 	for id in Input.get_connected_joypads():
 		if settings.usb.values().any(func(a): return int(a.device) == id): continue
@@ -304,7 +310,7 @@ func _pad() -> void:
 		if s.length() < 0.45: _flick = false
 		elif s.length() > 0.8 and absf(s.y) > 0.35 and not _flick:
 			_flick = true
-			lever.send(mini(Lever.gear_at(roundi(clampf(s.x * 1.4, -1.0, 1.0)), s.y < 0.0), lever.top_gear))
+			lever.send(lever.gear_at(roundi(clampf(s.x * 1.4, -1.0, 1.0)), s.y < 0.0))
 		if Input.is_joy_button_pressed(id, JOY_BUTTON_DPAD_DOWN): lever.send(-1)
 		if Input.is_joy_button_pressed(id, JOY_BUTTON_DPAD_UP): lever.send(0)
 		if Input.is_joy_button_pressed(id, JOY_BUTTON_RIGHT_STICK) and not running: start()
@@ -344,7 +350,7 @@ func vr_hands(p_rig: Node3D, grips: Array[float], dt: float) -> void:
 	hand.y -= Model.LEN
 	var free: bool = not rig.grab.held[0]
 	if not lever.held and free: _hand_on_brake(grips[0], rig.tracked(0), hand)
-	lever.likely = 0 if drive.help == Drive.Help.REAL else Drive.sensible(car.speed).x
+	lever.likely = _guess()
 	lever.update(dt, hand, grips[0] if free and not _hb_hold else 0.0, rig.tracked(0))
 	if model: model.glow(lever.glow and free)
 	if holds(0) or (lever.glow and free): grips[0] = 0.0          # this hand is not for the wheel
@@ -404,12 +410,31 @@ func glove_transform() -> Transform3D:
 
 # --- what happens -------------------------------------------------------------------------------
 
+## The gear most likely wanted next, from the engine: high means up, low means down. The lever only
+## uses it to settle a close call, because a hand in the air cannot feel the gate.
+func _guess() -> int:
+	if absf(car.speed) < 0.45: return 1
+	var g: int = lever.gear if lever.gear > 0 else _last_gear
+	if g < 1: return 0
+	var r: float = Drive.S.rpm_at(g, car.speed)
+	return mini(g + 1, lever.top_gear) if r > 1800.0 else maxi(g - 1, 1) if r < 1500.0 else 0
+
+
+## Reverse is shut unless the car has all but stopped: about 1 mph.
+func reverse_open() -> bool: return car == null or absf(car.speed) < 0.45
+
+
+func _locked(why: String) -> void:
+	_pulse(60.0, 0.4, 0.08)
+	say("Lift your hand for reverse" if why == "lift" else "Stop first for reverse")
+
+
 func _allow(g: int) -> bool:
 	var v: float = car.speed if car else 0.0
 	if drive.help != Drive.Help.GEARS and running and drive.hold_at(clutch) > 0.12:
 		say("Clutch down first")
 		return false
-	if (g == -1 and v > 0.45) or (g == 1 and v < -1.5):
+	if g == 1 and v < -1.5:
 		say("Stop first")
 		return false
 	if drive.help != Drive.Help.REAL and drive.too_fast_for(g, v):
@@ -481,7 +506,7 @@ func _watch(dt: float, v: float) -> void:
 func coach_frame() -> Dictionary:
 	var g: bool = drive.help == Drive.Help.GEARS
 	return {"help": settings.help, "gear": gear, "rpm": rpm, "clutch": clutch, "handbrake": handbrake, "running": running,
-		"coasting": maxf(_coast - 2.0, 0.0), "rolled": _rolled, "lugging": _lug, "sensible": Drive.sensible(car.speed),
+		"coasting": maxf(_coast - 2.0, 0.0), "rolled": _rolled, "lugging": _lug, "sensible": Drive.sensible(car.speed, lever.top_gear),
 		"learner": {"clutch": not g, "gears": true, "handbrake": true, "start": drive.help == Drive.Help.REAL},
 		"hill_hold": g and drive.hill_help and gear != 0, "lug_rpm": LUG_RPM, "high_rpm": HIGH_RPM, "gears": lever.top_gear}
 
@@ -500,7 +525,7 @@ func _dress() -> void:
 		model = Model.new()
 		model.name = "PlainLever"
 		cockpit.add_child(model)
-		model.build(int(settings.gears))
+		model.build(lever.pattern())
 		_stick = model.lever
 		_brake_node = model.brake
 		var old := _art_node("Selector")
@@ -510,6 +535,14 @@ func _dress() -> void:
 	_root.name = "GearGate"
 	_stick.get_parent().add_child(_root)
 	_root.transform = _stick.transform
+	_show_gate()
+
+
+## The pattern on the knob always matches the gate in use.
+func _show_gate() -> void:
+	var art: Variant = cockpit.get("art") if cockpit else null
+	if art and art.has_method("set_gate"): art.set_gate("6" if lever.six else "5r")
+	if model: model.pattern.text = lever.pattern()
 
 
 ## For the dash: R, N, 1 to 6, or ! when stalled.

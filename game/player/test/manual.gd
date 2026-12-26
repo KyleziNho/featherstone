@@ -52,12 +52,12 @@ func rim(deg: float) -> Vector3:
 ## A place in the gear gate, in the car's space.
 func gate(p: Vector3) -> Vector3: return car.body.global_transform.affine_inverse() * (gb._root.global_transform * (KNOB + p))
 func slot(g: int) -> Vector3:
-	var s: Vector2 = gb.Lever.slot(g)
+	var s: Vector2 = gb.lever.slot(g)
 	return Vector3(s.x, 0, s.y)
 func took(what: String) -> bool: return said.any(func(x): return what in x)
 
 ## Take the lever, go through the gate as a hand does, let go, move away.
-func change(to: int, lift := 0.0) -> void:
+func change(to: int, lift := 0.0, slant := 0.0) -> void:
 	st.grip[0] = 0.0; await wait(0.03)
 	var from := slot(gb.gear)
 	var off := Vector3(0.012, 0.015, 0.01)
@@ -67,7 +67,7 @@ func change(to: int, lift := 0.0) -> void:
 	if from.z != 0.0: await move(0, gate(Vector3(from.x, 0, 0) + off + up), 0.12)
 	elif lift > 0.0: await move(0, gate(from + off + up), 0.12)
 	await move(0, gate(Vector3(t.x, 0, 0) + off + up), 0.15)
-	await move(0, gate(t * Vector3(1, 0, 1.15) + off + up), 0.15)
+	await move(0, gate(t * Vector3(1, 0, 1.15) + off + up + Vector3(slant, 0, 0)), 0.15)
 	st.grip[0] = 0.0; await wait(0.05)
 	await move(0, OUT[0], 0.15)
 
@@ -214,13 +214,24 @@ func handbrake() -> void:
 
 func reverse() -> void:
 	await begin()
-	await change(-1); ok("reverse needs the lift", gb.gear != -1, gb.gear)
-	gb.lever.reset(0); await wait(0.1); await change(-1, 0.09); ok("lifted: reverse", gb.gear == -1 and car.reverse, gb.gear)
+	var wrong := []
+	for up in [-0.03, 0.0, 0.03, 0.08]:
+		for slant in [-0.03, 0.0, 0.02]:
+			gb.lever.reset(0); await wait(0.1); await change(1, up, slant)
+			if gb.gear != 1: wrong.append([up, slant, gb.gear])
+	ok("1st by a rising, sinking or slanting hand: always 1st", wrong.is_empty(), wrong)
+	ok("reverse is right and back, and the words say so", gb.lever.slot(-1).x > 0.0 and gb.lever.slot(-1).y > 0.0 and gb.reverse_words() == "Push right, then back: R", gb.reverse_words())
+	if cockpit.art:
+		var gates: Dictionary = cockpit.art.GATE
+		ok("the knob shows this gate", gates.size() == gb.lever.top_gear + 2 and range(-1, gb.lever.top_gear + 1).all(func(g): return gates["R" if g < 0 else "N" if g == 0 else str(g)].distance_to(gb.lever.slot(g)) < 0.001), gates)
+	gb.lever.reset(0); await wait(0.1); await change(-1); ok("stopped: right and back is reverse", gb.gear == -1 and car.reverse, gb.gear)
 	rig._pressed("by_button", 1); st.trigger[1] = 0.3; await wait(1.5); ok("R2 goes backwards", car.speed < -0.5, car.speed)
 	st.trigger = [0.8, 0.0]; await wait(1.5); ok("L2 stops it", car.speed == 0.0)
 	# rolling forwards: reverse is refused
-	await begin(); gb.lever.send(1); await wait(0.4); gb.handbrake = false; st.trigger[1] = 0.5; await wait(2.0); await change(-1, 0.04)
+	await begin(); gb.lever.send(1); await wait(0.4); gb.handbrake = false; st.trigger[1] = 0.5; await wait(2.0); await change(-1)
 	ok("moving forwards: reverse refused", gb.gear != -1 and car.speed > 0.0, [gb.gear, said])
+	await begin(); gb.lever.send(5); await wait(0.6); await move(0, gate(slot(5))); st.grip[0] = 1.0; await wait(0.06)
+	await move(0, gate(slot(5) * Vector3(1, 0, -1.2)), 0.15); st.grip[0] = 0.0; await wait(0.1); ok("straight back out of 5th is never reverse", gb.gear != -1, gb.gear)
 
 
 func prompts() -> void:

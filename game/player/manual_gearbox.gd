@@ -20,6 +20,7 @@ var lost := 0.0                  ## seconds since the left controller could last
 var quiet := false               ## exam conditions: no tips, only what you need to go on driving
 var taught := false              ## a gear lesson is running and says what to do itself
 var kept := true                 ## settings go to disk
+var want := 1                    ## the way a lesson wants to go: 1 forward, -1 reverse, 0 = the driver decides
 var _eased := false              ## the clutch works itself only because the left controller is gone
 var _was_help := 0
 var _kept_clutch := 0.0
@@ -108,16 +109,43 @@ func _prompt(dt: float) -> void:
 		return
 	var was := _ask
 	_ask += dt
-	if was < ASK and _ask >= ASK: speak.emit("Lever to 1st" if gear == 0 else "Handbrake off: press Circle" if car.input.vr_on else "Handbrake off")
+	if was < ASK and _ask >= ASK:
+		if gear != 0: speak.emit("Handbrake off: press Circle" if car.input.vr_on else "Handbrake off")
+		else: speak.emit("Lever to 1st" if want > 0 else missing(true) if want < 0 else "Pick a gear first")
 	if _ask < SLIDE: return
 	_ask = 0.0
-	if gear == 0: lever.send(1)
-	else: toggle_handbrake()
+	if gear != 0: toggle_handbrake()
+	elif want != 0: lever.send(want)
+
+
+## What is still to do before the car can go this way, in a few words. "" = nothing.
+func missing(back: bool) -> String:
+	var vr: bool = car.input.vr_on
+	if back and gear != -1: return "Click right stick until R" if gone() else reverse_words() if vr else "Press B: reverse"
+	if not back and gear < 1: return "Push right stick up: 1st" if gone() else "Push left, then forward: 1st" if vr else "Press full stop: 1st"
+	if handbrake: return "Press Circle: handbrake off" if vr else "Press J: handbrake off"
+	return ""
+
+
+## How to put this lever in reverse. From the lever itself, so it stays right whichever gate it has.
+func reverse_words() -> String:
+	var s: Vector2 = lever.slot(-1)
+	return ("Lift, push " if lever.six and lever.need_lift else "Push ") + ("left" if s.x < 0.0 else "right") + (", then forward: R" if s.y < 0.0 else ", then back: R")
+
+
+## The car was put back for another go. The gear and handbrake stay as they were if they suit the way it goes now.
+func put_back(g: int, brake_on: bool, back: bool) -> void:
+	if g == 0 or (g < 0) != back or not running: return
+	lever.reset(g)
+	_last_gear = g
+	handbrake = brake_on
+	car.reverse = back
+	rest()
 
 
 ## In exam conditions the car keeps quiet, as a real one does.
 func say(text: String) -> void:
-	if quiet and not (text.begins_with("Stalled") or text.begins_with("Lift")): return
+	if quiet and not (text.begins_with("Stalled") or text.begins_with("Stop first")): return
 	if text == "Handbrake is on" and _ask > 0.0: return          # _prompt says how to take it off
 	super(text)
 
@@ -148,7 +176,7 @@ func vr_hands(p_rig: Node3D, grips: Array[float], dt: float) -> void:
 	var mine: Array[float] = [grip, 0.0]
 	if holds(0):
 		if lost > HandControls.LOST: mine[0] = 0.0
-	elif not ours or _open_first or (squeeze and _since > LATE): mine[0] = 0.0
+	elif not ours or _open_first or (squeeze and _since > LATE and far > 0.06): mine[0] = 0.0
 	super(p_rig, mine, dt)
 	var on := holds(0)
 	if on: grips[0] = 0.0

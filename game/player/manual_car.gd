@@ -7,19 +7,17 @@ const Lessons := preload("res://gearbox/gear_lessons.gd")
 const LEVELS := ["gears", "helped", "real"]
 const NAMES := {"gears": "Clutch works itself", "helped": "Easy clutch", "real": "Real clutch"}
 ## Said once each, when that level is first picked. From gearbox/CONNECT.md.
-const HONEST := {"gears": "In your real car, press the clutch for every change.", "helped": "Triggers cannot teach your foot the bite. Your real car does that."}
+const HONEST := {"gears": "In your real car, press the clutch for every change.", "helped": "Triggers cannot teach your foot the bite. Your real car does that.",
+	"reverse": "Reverse may be somewhere else in your own car. Look at its gear knob."}
 
 ## The other coaches talk about the automatic. These are the same lines for a car with a gear lever.
 const WORDS := {
 	"Hold the wheel with L1 and R1. Pull R2 to go.": "Lever to 1st. Circle for handbrake. Then R2.",
 	"Pull the right trigger gently. Get to 15.": "Pull R2 gently. Get to 15.",
 	"It rolls by itself. Squeeze more to speed up.": "In 1st? Handbrake off? Squeeze R2 more.",
-	"Now press Circle for reverse. Creep back.": "Lever into reverse. Creep back.",
+	"Now press Circle for reverse. Creep back.": "Push right, then back: R. Creep back.",
 	"Now press R for reverse. Creep back.": "Press B for reverse. Creep back.",
-	"Press Circle for reverse.": "Lever into reverse. Then handbrake off.",
-	"Press Circle for forward.": "Lever into 1st. Then handbrake off.",
-	"Press R for reverse.": "Press B for reverse.",
-	"Press R for forward.": "Press full stop for 1st.",
+
 	"Hold W to go. Get to 15.": "Full stop for 1st, J handbrake, W to go.",
 }
 
@@ -60,6 +58,7 @@ func begin() -> void:
 	if not on(): return
 	box().taught = game.is_gears() or game.level.get("mode") == "first"
 	box().quiet = game.settings.exam and game.is_test()
+	if not game.is_lesson(): box().want = 1
 
 
 # --- Which car -------------------------------------------------------------------------------------
@@ -142,10 +141,12 @@ func buttons() -> void:
 	if not on(): return
 	var help: String = box().settings.help
 	var sub: String = NAMES[help]
-	if help == "gears" and not game.settings.told.has("gears"):
-		sub = HONEST.gears
-		game.settings.told.append("gears")
+	for t in ["reverse"] + (["gears"] if help == "gears" else []):
+		if game.settings.told.has(t): continue
+		sub = HONEST[t]
+		game.settings.told.append(t)
 		game._save()
+		break
 	game.panel.open("Manual car", sub, [{"id": "first", "title": "The controls", "sub": "Try each one"}, {"id": "go:gears-move", "title": "Moving off", "sub": "First lesson"}, {"id": "menu", "title": "Menu"}],
 		3, 1 if FileAccess.file_exists(FirstMinute.SEEN) else 0, ControlPicture.blank())
 	ControlPicture.draw(game.panel, ControlPicture.KEYS if game.rig.origin == null else ControlPicture.HANDS if help == "gears" else ControlPicture.CLUTCH)

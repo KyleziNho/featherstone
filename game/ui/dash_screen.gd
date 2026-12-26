@@ -127,13 +127,11 @@ func _first() -> void:
 ## The manual's gears as they lie: white dot = where the stick is, ring = where it should go. The places come
 ## from the gear lever itself, so they are right for whatever pattern it has.
 func _gate() -> void:
-	var lever: Script = load("res://gearbox/gear_lever.gd")
 	var spot := func(g: int) -> Vector2:
-		var s: Vector2 = lever.slot(g)
+		var s: Vector2 = lesson.slots[g]
 		return Vector2(384 + s.x * 2600.0, 212 + s.y * 1250.0)
 	var ends := Vector2(384, 384)
-	var all := [-1]
-	for g in int(lesson.top): all.append(g + 1)
+	var all: Array = lesson.slots.keys()
 	for g in all:
 		var p: Vector2 = spot.call(g)
 		draw_line(Vector2(p.x, 212), p, DIM, 6.0)

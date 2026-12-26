@@ -5,7 +5,7 @@ extends FirstMinute
 ## the clutch on L2 the driving steps are left out here.
 
 const STICK := {
-	"hands": {"take": "Hold the gear stick", "D": "Push left, then forward", "R": "Lift high, left, then forward", "off": "Press Circle: handbrake off", "on": "Press Circle: handbrake on"},
+	"hands": {"take": "Hold the gear stick", "D": "Push left, then forward", "off": "Press Circle: handbrake off", "on": "Press Circle: handbrake on"},
 	"keys": {"D": "Press full stop: 1st gear", "R": "Press B for reverse", "off": "Press J: handbrake off", "on": "Press J: handbrake on"},
 	"pad": {"D": "Right stick up-left: 1st", "R": "D-pad down for reverse", "off": "Press B: handbrake off", "on": "Press B: handbrake on"},
 }
@@ -63,7 +63,7 @@ func _button(say_: String, id: String) -> Dictionary: return {"id": id, "words":
 func _stick(to: String, k: Dictionary, by: String) -> Dictionary:
 	if by != "hands": return {"id": "stick", "words": k[to]}
 	if _off(0): return {"id": "spare", "words": "Push right stick up: 1st" if to == "D" else "Click right stick until R", "side": 1, "button": ""}
-	if gb.holds(0): return {"id": "push", "words": k[to]}
+	if gb.holds(0): return {"id": "push", "words": k[to] if to == "D" else gb.reverse_words()}
 	return {"id": "take", "words": k.take, "glow": "lever", "side": 0, "button": _grip(0), "point": "lever" if _cue_t > HELP else ""}
 
 
@@ -83,12 +83,18 @@ func _point(item: String, find_lever: bool) -> void:
 
 ## The dash shows the gate instead of P R N D.
 func _dash() -> void:
-	game._lesson({"done": DOT[step], "of": DOTS, "gate": gb.gear, "top": gb.lever.top_gear, "want": 1 if step in [D, GO] else -1 if step == R else 0,
+	game._lesson({"done": DOT[step], "of": DOTS, "gate": gb.gear, "slots": _slots(), "want": 1 if step in [D, GO] else -1 if step == R else 0,
 		"skip": {"hands": "Skip", "keys": "Skip: Tab", "pad": "Skip: Menu"}[device()]})
 
 
+func _slots() -> Dictionary:
+	var d := {}
+	for g in range(-1, gb.lever.top_gear + 1): if g != 0: d[g] = gb.lever.slot(g)
+	return d
+
+
 func _end(good: String, fix: String) -> void:
-	super(good, "Reverse may be somewhere else in your car." if good.begins_with("You know") else fix)
+	super(good, ManualCar.HONEST.reverse if good.begins_with("You know") else fix)
 
 
 func _cards() -> Array:
