@@ -238,7 +238,7 @@ func _physics_process(dt: float) -> void:
 ## Opens, closes and judges the steps near the car.
 func _steps(f: Dictionary) -> void:
 	var n := plan.steps.size()
-	while _first < n and state[_first] >= DONE and plan.steps[_first].due < _nose - 5.0: _first += 1
+	while _first < n and (state[_first] >= DONE or state[_first] == WAIT and plan.steps[_first].act == "gear") and plan.steps[_first].due < _nose - 5.0: _first += 1
 	var i := _first
 	while i < n:
 		var st: Dictionary = plan.steps[i]
@@ -356,7 +356,7 @@ func _moment(f: Dictionary) -> void:
 		_dyn_t = _t
 		_dyn = []
 		if kind == "off":
-			if main.manual.on(): _dyn.append(_dstep("gear", "1st gear", {"icon": "gear"}))
+			if main.manual.on(): _dyn.append(_dstep("gear", "1st gear" if main.car.gearbox == null or main.car.gearbox.settings.help == "gears" else "Clutch down, 1st gear", {"icon": "gear"}))
 			_dyn.append(_dstep("mirror", "Mirrors, all round", {"zones": ["left", "rear", "right"], "icon": "mirror"}))
 			_dyn.append(_dstep("signal", "Signal right", {"side": 1, "icon": "turn-right"}))
 			_dyn.append(_dstep("blind", "Right shoulder", {"zones": ["shoulder_r"], "icon": "shoulder-right", "to": 1}))

@@ -99,6 +99,8 @@ func _cue(c: Dictionary) -> void:
 
 func _gear(mph: float, now: int) -> int:
 	if a.get("style", "") == "ignore": return super(mph, now)
+	# "About 10, then 2nd": brakes first, then that gear.
+	if g.cue.get("act") == "slow" and g.cue.has("i") and g._with_gear(g.cue).contains(", then") and mph < g.cue.v / 0.44704 + 4.0: return mini(now, GuidePlan.gear_down(g.cue.v / 0.44704))
 	return g.want_gear if g.cue.get("act") == "gear" and g.want_gear > 0 and t - cue_t > REACT else maxi(now, 1)
 
 
@@ -106,6 +108,7 @@ func _gear(mph: float, now: int) -> int:
 func _pedals(r: Dictionary, dt: float) -> void:
 	if _wait_for_cues(): r.throttle = 0.0; r.brake = 0.4
 	super(r, dt)
+	if r.throttle == 0.0 and g.cue.get("id") == "now/gear" and t - cue_t > REACT: r.clutch = 1.0; r.gear = 1      # with the real clutch, 1st needs it down
 
 
 func _wait_for_cues() -> bool: return a.get("style", "") != "ignore" and coach.detectors.parked and car.speed < 0.3 and (g._dyn.is_empty() or not g.cue.is_empty() and str(g.cue.id).begins_with("now/"))
