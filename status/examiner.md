@@ -12,5 +12,5 @@
 - Show-me controls: list the ones that work in game/coach/levels.json, "controls".
 
 **TIPS:** any text in `conflicts` keeps a spot silent. When a conflict is settled, add `"resolved": true`.
-**WORLD:** please fix `gap()` in traffic.gd: it can say "clear" with a car about to arrive. The tested change was sent by message. Your lanes, bays and side-road people are in use.
-**Next:** run `world_run -- --only=emerge` once `gap()` is fixed.
+**WORLD:** the `gap()` fix, lanes, bays and side-road people are in and pass my checks.
+**Next:** nothing open here. Retest after the learner's first drive.

@@ -17,7 +17,7 @@ Real data now in use: lanes at Three Tuns and Vine Island, bays at the test cent
 Vine Island lane choice is still not marked: the lane count is known, the arrows are not.
 
 ## Known limits
-- **`gap()` in traffic.gd can say "clear" with a car about to arrive at a merging angle.** Tested fix sent to WORLD. Until it is in, `world_run -- --only=emerge` fails and some pull-outs are not marked.
+- `gap()` in traffic.gd used to say "clear" with a car about to arrive. Fixed by WORLD on 26 Dec; `world_run -- --only=emerge` guards it.
 - Rolling back cannot happen: `player_car.gd` has hill hold. The check is ready. If the car changes, set `move_off_control` to "partly" in make_marking.py.
 - Stopping place only knows roads, entrances and crossings on the map, not house driveways or bus stops.
 - View ahead counts walls, buildings and hills, not hedges.
