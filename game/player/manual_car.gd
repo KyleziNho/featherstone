@@ -63,14 +63,12 @@ func begin() -> void:
 
 # --- Which car -------------------------------------------------------------------------------------
 
-## The first page after the menu is built: which car, once; then how it works.
+## The very first start asks one thing: which car. Never again: Car is under More, and the menu suggests the controls.
 func welcome() -> void:
-	if game.args.has("manual"):
-		game.settings.car_asked = true
-		buttons()
+	if game.args.has("first"): FirstMinute.offer(game.panel, game.rig.origin != null)
+	elif game.args.has("manual"): game.settings.car_asked = true
 	elif not game._testing() and not game.settings.car_asked:
 		game.panel.open("Which car?", "", [{"id": "car:manual", "title": "Manual", "sub": "Like your test"}, {"id": "car:automatic", "title": "Automatic", "sub": "Easier to start with"}], 2)
-	elif FirstMinute.wanted(game.args): FirstMinute.offer(game.panel, game.rig.origin != null)
 
 
 func pick(kind: String) -> void:
@@ -78,10 +76,8 @@ func pick(kind: String) -> void:
 	game.settings.car_asked = true
 	set_on(kind == "manual")
 	game._save()
-	if not first: page()
-	elif on(): buttons()
-	elif FirstMinute.wanted(game.args): FirstMinute.offer(game.panel, game.rig.origin != null)
-	else: game._menu()
+	if first: game._menu()
+	else: page()
 
 
 ## The picked one is green and says so.
@@ -117,22 +113,13 @@ func clutch_page() -> void:
 		var sub: String = {"gears": "L2 is the brake", "helped": "L2 is the clutch", "real": "L2 is the clutch. Can stall"}[l]
 		list.append(_card("clutch:" + l, NAMES[l], box().settings.help == l, "Try this next" if l == suggested() else sub))
 	list.append({"id": "car_page", "title": "Back"})
-	game.panel.open("Clutch", "", list, 2, LEVELS.find(box().settings.help))
+	# What each level leaves out, on the page itself: no card in between.
+	game.panel.open("Clutch", HONEST["gears" if box().settings.help == "gears" else "helped"] if box().settings.help != "real" else "", list, 2, LEVELS.find(box().settings.help))
 
 
 func clutch(l: String) -> void:
 	box().set_help(l)
-	if not _told(l): clutch_page()
-
-
-## One of the two honest messages, once. False when it has been said before.
-func _told(l: String) -> bool:
-	var key := "gears" if l == "gears" else "helped"
-	if game.settings.told.has(key): return false
-	game.settings.told.append(key)
-	game._save()
-	game.panel.open(NAMES[l], HONEST[key], [{"id": "clutch_page", "title": "OK"}], 1)
-	return true
+	clutch_page()
 
 
 # --- The controls, as a picture ------------------------------------------------------------------------

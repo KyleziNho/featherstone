@@ -139,7 +139,7 @@ func how() -> void:
 
 func lessons() -> void:
 	var list := []
-	for id in ParkingGeo.IDS: list.append({"id": "lesson:" + id, "title": SHORT[id], "icon": id, "sub": ["", "1 of 3 done", "2 of 3 done", "All done"][learned(id)]})
+	for id in ParkingGeo.IDS: list.append({"id": "lesson:" + id, "title": SHORT[id], "icon": id, "sub": ["", "Next: test me", "Next: on my own", "All done"][learned(id)]})
 	panel.open("Parking", "", list + [small("practise", "Back", "back")], 2, maxi(ParkingGeo.IDS.find(next_lesson()), 0))
 
 

@@ -273,9 +273,8 @@ func _title(id: String) -> String:
 ## extra: {} for a new test, {resume, pose} to carry on, {from_s} to try one bit again.
 func start_level(id: String, extra := {}) -> void:
 	if _starting: return
-	if rig.active and (not _seated or rig.seat_watch.away):
-		_sit_first(start_level.bind(id, extra))
-		return
+	if not _testing() and extra.get("mode") != "first": FirstMinute.remember()      # seen the menu and picked something else: the controls are no longer suggested first
+	if rig.active and (not _seated or rig.seat_watch.away): _sit_quietly()
 	_starting = true
 	panel.clear()
 	menus.starting(id, extra)
@@ -643,8 +642,7 @@ func _bit_done(r: Dictionary) -> void:
 # --- Cards ----------------------------------------------------------------
 
 func _menu() -> void:
-	_after_seat = Callable()
-	rig.seat_watch.asked = false
+	_stop_waiting()
 	_autosave()
 	state = State.MENU
 	car.enabled = false
@@ -737,27 +735,28 @@ func _options(at := 0) -> void: menus.options(at)
 
 # --- Seat ---------------------------------------------------------------------
 
-var _seated := false             ## has sat back and been centred since the game started
-var _after_seat := Callable()    ## what to do once that has happened
+var _seated := false             ## has been centred at the wheel since the game started
+var _sitting := false            ## waiting for a still head, to do that
 
 
-## Once per start, before the first drive. The headset's place when it was being put on is no guide.
-func _sit_first(then: Callable) -> void:
-	_after_seat = then
-	rig.menu_open = true
-	panel.open("Sit back, look ahead", "Hold still for 2 seconds", [{"id": "seat_skip", "title": "Skip"}], 1)
+## The first drive after the headset went on: where it was then is no guide to the seat. No card and no question:
+## the first time the head is still while the car stands, the view is centred. Driving off ends the wait.
+func _sit_quietly() -> void:
+	_sitting = true
 	rig.seat_watch.ask()
 
 
 func _seat_found() -> void:
-	if not _after_seat.is_valid(): return
-	var then := _after_seat
-	_after_seat = Callable()
+	if not _sitting: return
+	_sitting = false
 	rig.seat_watch.asked = false
 	rig.seat_watch.away = false
 	_seated = true
-	audio.play("pick")
-	then.call_deferred()
+
+
+func _stop_waiting() -> void:
+	_sitting = false
+	rig.seat_watch.asked = false
 
 
 func _seat(at := 0) -> void:
@@ -850,7 +849,6 @@ func _chosen(id: String) -> void:
 		"seat_d": _nudge_seat(Vector3(0, -0.02, 0), 3)
 		"seat_c": _act("recentre_now")
 		"seat_done": mirrors.adjust(rig.eye()); _save(); _options(1)
-		"seat_skip": _seat_found()
 		"stick":
 			# Squeeze and hold, then sticky hands, then thumbstick.
 			var was: bool = settings.sticky
@@ -967,6 +965,7 @@ func _control(id: String) -> void:
 
 ## A fingertip on the screen, or a palm on the middle of the wheel for the horn.
 func _touch(dt: float) -> void:
+	if _sitting and car.speed_mph > 0.5: _stop_waiting()
 	if dash_hands: dash_hands.update(state == State.DRIVE and not panel.visible, dt)
 
 
