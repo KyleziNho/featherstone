@@ -11,6 +11,7 @@ signal changed(d: Dictionary)
 
 const PACE := 1.12               ## careful drives took this much longer than the plan speeds, with waits
 const TRUST := 240.0             ## seconds of the learner's own driving before their pace counts half
+const SLOWED := 0.6              ## someone in front below this share of the plan speed is holding us up
 const RISE := 45.0               ## held up longer than planned: one minute more at a time, and never sooner than this
 const STOP_SECS := {"normal_stop": 30.0, "manoeuvre": 75.0, "emergency": 45.0}
 const CELL := 5.0
@@ -18,7 +19,6 @@ const LEAP := 60.0               ## a jump further than this must last before it
 const SHOW_AT := 700.0           ## the examiner asks "show me" from here on
 
 var main: Node
-var on := true                   ## the learner's choice (Options)
 var marks: Array = []            ## {id, kind, at, state}: todo, now, done or gone (not going to happen)
 var fraction := 0.0
 var minutes := -1
@@ -101,7 +101,7 @@ func pace() -> float: return clampf((TRUST * PACE + _spent) / (TRUST + _planned)
 func _physics_process(dt: float) -> void:
 	if _coach == null or not _coach.running or not main.car.enabled: return
 	var ex: RefCounted = _coach.examiner
-	if ex.phase == "drive" and ex._man.is_empty() and _coach.detectors.stopping.is_empty() and not _coach.detectors.parked: _spent += dt
+	if ex.phase == "drive" and not _held() and ex._man.is_empty() and _coach.detectors.stopping.is_empty() and not _coach.detectors.parked: _spent += dt
 	var s := float(_coach.last_frame.get("s", -1.0))
 	if s >= 0.0:
 		# Off the route it holds still. A leap may be the wrong road for a moment.
@@ -116,9 +116,17 @@ func _physics_process(dt: float) -> void:
 		_update()
 
 
+## Stuck behind something slow, like a bicycle. That time is gone, but it says nothing about the road that is left.
+func _held() -> bool:
+	var f: Dictionary = _coach.last_frame
+	var lead: Dictionary = f.get("lead", {})
+	if lead.is_empty() or _s < 0.0: return false
+	return float(lead.v) * 0.44704 < main.world.route_line.speed(_s) * SLOWED and float(lead.gap) < 10.0 + absf(float(f.get("v", 0.0))) * 3.0
+
+
 func _go_to(s: float, driven: bool) -> void:
 	_far = 0.0
-	if driven: _planned += maxf(0.0, plan_left(_s) - plan_left(s))
+	if driven and not _held(): _planned += maxf(0.0, plan_left(_s) - plan_left(s))
 	_s = s
 
 
@@ -169,7 +177,7 @@ func band() -> Array:
 
 
 func data() -> Dictionary:
-	if not on or _coach == null: return {}
+	if _coach == null: return {}
 	return {"at": floorf(fraction * 200.0) / 200.0, "minutes": minutes, "words": words, "band": band(), "marks": marks.map(func(m): return [m.kind, m.at, m.state])}
 
 

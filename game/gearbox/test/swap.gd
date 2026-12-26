@@ -16,7 +16,7 @@ func _initialize() -> void:
 	main = load("res://main.tscn").instantiate(); root.add_child(main); run()
 func run() -> void:
 	await create_timer(0.5).timeout
-	main.settings.manual = false; main._set_manual(false)
+	main.settings.manual = false; main.manual.set_on(false)
 	await create_timer(0.3).timeout
 	var y0: float = main.rig.camera.position.y
 	check(main.car.gearbox == null and main.cockpit.kind == "automatic" and main.cockpit.art.model.has_node("Selector"), "automatic: no gearbox, old cockpit")
@@ -30,8 +30,8 @@ func run() -> void:
 	await shot("roundabout")
 	await main.start_level("gears-hill"); await shot("hill")
 	await main.start_level("gears-bend"); await shot("bend")
-	main._menu(); await shot("menu0"); main._options(); await shot("options"); main._pick_gears(); await shot("menu")
-	main._set_manual(false)
+	main._menu(); await shot("menu")
+	main.manual.set_on(false)
 	await create_timer(0.3).timeout
 	check(main.car.gearbox == null and main.cockpit.kind == "automatic" and look_here() and main.cockpit.art.model.get_node("Selector").visible, "back to the automatic")
 	check(absf(main.rig.camera.position.y - y0) < 0.001, "eye height back to %.2f" % y0)

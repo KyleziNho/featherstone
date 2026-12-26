@@ -63,7 +63,7 @@ func go() -> void:
 	# Middle mirror
 	var was: Vector2 = s.angles("rear"); var d0: Vector3 = s.glass_direction("rear")
 	await move(0, mirror_at()); await wait(0.1)
-	ok("hand near: it glows", s._glowing)
+	ok("hand near: it glows", rig.areas.lit("rear"))
 	st.grip[0] = 1.0; await wait(0.1)
 	ok("L1 takes it", s.held[0] == "rear"); ok("the wheel does not get that hand", not rig.grab.held[0]); ok("car held", car.adjusting and not car.enabled)
 	await twist(0, Vector3(0, deg_to_rad(20), 0)); await wait(0.4)

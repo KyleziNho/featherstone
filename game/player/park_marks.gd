@@ -1,151 +1,233 @@
 class_name ParkMarks
 extends Node3D
-## Pictures for the "Show me" parking lessons, one at a time:
-##   1 the wheel: a curved arrow in the driving display (ui/hud.gd), which way and how far, until the wheel is there
-##   2 the look:  an eye and an arrow to the shoulder to check, before reversing
-##   3 the stop:  the car's outline on the road where this step ends, and an arrow over it
-## The stop is the coach's own finish for the step (ParkingCoach.stop_pose), and green is the coach's own test.
-## In "Pull up on the right" there is no stop arrow while the car is out in the road: nobody should stop there.
+## Shows a parking lesson: the route on the road (art/park_look.gd), and under the words in the windscreen a bar with
+## two marks: white is the steering wheel, amber is where it should be, green when they meet.
+## The coach decides everything. When its route changes, the picture glides from the old shape to the new one.
 
-const LAYERS := (1 << 19) | (1 << 17)        ## seen straight and in the mirrors
-const SIGNS := {"ahead": ["Wheel straight", "wheel"], "left 1": ["Turn the wheel left", "wheel-left-1"], "left 2": ["Lots of left", "wheel-left-2"],
-	"right 1": ["Turn the wheel right", "wheel-right-1"], "right 2": ["Lots of right", "wheel-right-2"],
-	"shoulder_l": ["Look: left shoulder", "shoulder-left"], "shoulder_r": ["Look: right shoulder", "shoulder-right"]}
-const WHEEL_OK := 0.10                       ## of full steer
-const HOLD := 0.8                            ## seconds the green stays after a good stop
-const ARROW_FROM := 1.6                      ## metres to go: from here a reversing step swaps the mirror arrow for the stop arrow
+const N := 40                      ## points along one part
+const GLIDE := 0.35                ## seconds from the old shape to the new, longer when it moves far
+const GLIDE_MOST := 3.0
+const WIDE := 1.95                 ## the lane: the car and a little
+const BAR := Vector2(0.46, 0.020)
+const AMBER := Color(1.0, 0.76, 0.2)
+const GREEN := Color(0.32, 0.9, 0.5)
 
 var coach: ParkingCoach
-var stage := ""                              ## "", wheel, look, stop
-var side := ""                               ## look: shoulder_l or shoulder_r
-var stop: GuideMark
-var hud: Hud                                 ## none in tests without the game
-var _sign_id := ""
-var _set := false                            ## the wheel has been there in this step
-var _key := []
-var _green := 0.0
+var hud: Hud
+var look: Node3D                   ## art/park_look.gd
+var pts := PackedVector3Array()    ## the part being driven as it is drawn now
+var bar: Node3D
+var _old := PackedVector3Array()
+var _goal := PackedVector3Array()
+var _next := PackedVector3Array()
+var _t := 1.0
+var _time := GLIDE
+var _back := false
+var _send := false
+var _sent := 0.0
+var _at0 := 0.0
+var _white: MeshInstance3D
+var _amber: MeshInstance3D
+var _back_bar: Node3D              ## the same words and bar on the back shelf, for a look over the shoulder
+var _back_text: Label3D
+var _pair: Array = []
 
 
 func _init(c: ParkingCoach) -> void:
 	coach = c
-	stop = GuideMark.new(LAYERS)
-	add_child(stop)
+	top_level = true
+	look = load("res://art/park_look.gd").new()
+	add_child(look)
+	c.bent.connect(_shape)
 
 
-func _exit_tree() -> void: if is_instance_valid(hud): hud.drop("guide"); hud.keep = []
-
-
-## A finish in the road itself is only a joint between two steps, never a place to show as a stop.
-static func lawful(id: String, k: int) -> bool: return id != "pull-up-right" or k >= 4
+func _exit_tree() -> void:
+	for b in [bar, _back_bar]: if is_instance_valid(b): b.queue_free()
 
 
 func hush() -> void:
-	stage = ""
-	_green = 0.0
-	stop.visible = false
-	_show_sign("")
+	look.clear()
+	pts = PackedVector3Array(); _old = pts; _goal = pts; _t = 1.0
+	if bar: bar.visible = false
+	if _back_bar: _back_bar.visible = false
 
 
-## True while the coach's own mirror arrow may show: never two arrows at once.
-func arrow_free() -> bool:
-	return stage == "stop" and _green <= 0.0 and (not lawful(coach.id, coach.k) or (coach.geo.segs[coach.k].x < 0.0 and coach.measure()[0] > ARROW_FROM))
-
-
-func update(dt: float, strength: float) -> void:
-	_update(dt, strength)
-	if hud: hud.keep = _must_see() if stop.visible else []
-
-
-## The end of the outline, and the arrow over it.
-func _must_see() -> Array:
-	var p := coach.stop_pose() if coach.phase == "move" else ParkingGeo.pose_of(coach.car.global_transform)
-	var side_: Vector3 = ParkingGeo.to_world(ParkingGeo.at(p, 0.0, 0.92), 0.0) - ParkingGeo.to_world(ParkingGeo.at(p, 0.0, 0.0), 0.0)
-	var arrow := []
-	for e in [-0.4, 0.4]: for h in [0.0, 1.0]: arrow.append(stop.at + side_ * e * stop.size + Vector3.UP * (stop.up + stop.size * h))
-	return [[stop.at - side_, stop.at + side_], arrow]
-
-
-func _update(dt: float, strength: float) -> void:
-	if strength <= 0.02:
-		hush()
-		return
-	var eye: Vector3 = coach.mirrors.camera.global_position
-	# The last stop stays green for a moment, unless the car has been moved.
-	if _green > 0.0:
-		_green -= dt
-		stop.show_to(eye, strength, true, 0.25, 0.9)
-		if _green > 0.0: return
-		stop.visible = false
-	if coach.phase != "move":
-		hush()
-		return
-	var seg: Vector2 = coach.geo.segs[coach.k]
-	if _key != [coach.id, coach.k, coach._from]:
-		_key = [coach.id, coach.k, coach._from]
-		_set = false
-		_place()
-	var car := coach.car
-	var gone: float = coach._len - coach.measure()[0]
-	var want := clampf(-seg.y * ParkingGeo.radius(), -1.0, 1.0)
-	var off := absf(car.steer - want)
-	if off < WHEEL_OK: _set = true
-	elif off > WHEEL_OK * 3.0 and gone < coach._len - 0.4: _set = false
-	side = _look_wanted(seg, gone)
-	if not _set:
-		stage = "wheel"
-		_show_sign("ahead" if want == 0.0 else "%s %d" % ["left" if want < 0.0 else "right", 1 if absf(want) < 0.6 else 2])
-	elif side != "":
-		stage = "look"
-		_show_sign(side)
-	else:
-		stage = "stop"
-		_show_sign("")
-	stop.visible = false
-	if stage == "stop" and lawful(coach.id, coach.k):
-		stop.set_good(good_now())
-		stop.show_to(eye, strength, not arrow_free(), 0.25, 0.9)
-
-
-## The coach would take this as a good stop.
-func good_now() -> bool: return coach.stopped_right()
-
-
-## Called by the coach as a step ends well.
+## A leg is done: its gate turns green and goes.
 func done() -> void:
-	if stage == "stop" and lawful(coach.id, coach.k) and good_now():
-		stop.set_good(true)
-		_green = HOLD
+	if not pts.is_empty(): _show(true)
+	look.clear()
+	pts = PackedVector3Array()
 
 
-func _look_wanted(seg: Vector2, gone: float) -> String:
-	if gone > 0.15: return ""
-	if coach.id == "pull-up-right" and coach.k == 0: return "" if coach.looked.has("shoulder_r") else "shoulder_r"
-	if seg.x >= 0.0: return ""
-	for s in (["shoulder_r", "shoulder_l"] if coach.id == "pull-up-right" else ["shoulder_l", "shoulder_r"]): if not coach.looked.has(s): return s
-	return ""
+## The way for the end of the car that leads: the front wheels going forward, the back wheels in reverse, and on to the bumper.
+static func lane(a: Dictionary) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var on := 0.0 if a.back else ParkingGeo.BASE
+	for i in N: out.append(ParkingGeo.to_world(ParkingGeo.at(ParkingPlan.along(a, a.len * i / (N - 1.0)), on, 0.0), 0.02))
+	for i in 3: out.append(ParkingGeo.to_world(ParkingGeo.at(a.end, on + (-1.0 if a.back else 1.0) * ParkingGeo.TAIL * (i + 1) / 3.0, 0.0), 0.02))
+	return out
 
 
-func _place() -> void:
-	var p := coach.stop_pose()
-	var c := []
-	for q in ParkingGeo.corners(p): c.append(ParkingGeo.to_world(q, 0.025))
-	var front: bool = coach.geo.segs[coach.k].x > 0.0
-	# Over the end that gets there first: the nose going forward, the tail going back.
-	var tip := ParkingGeo.at(p, ParkingGeo.BASE + ParkingGeo.TAIL if front else -ParkingGeo.TAIL, 0.0)
-	stop.put("stop", ParkingGeo.to_world(tip, 0.025), GuideMark.outline(c, 0.10), 1.0 + _low().y * 1.75 if front else 1.18)      # lower in the manual car, under its middle mirror. Reversing: high enough to show in that mirror
+## Another part: nothing of the old one stays.
+func fresh() -> void:
+	pts = PackedVector3Array()
+	_at0 = 0.0
 
 
-# --- The picture in the driving display ---------------------------------------------------
-
-func _low() -> Vector3:
-	var rig := coach.car.body.get_node_or_null("Rig") as VRRig
-	return rig.low if rig else Vector3.ZERO
+## Metres along the drawn lane. A bent part keeps what has been driven, so only the road ahead moves.
+func gone() -> float: return _at0 + maxf(coach.at, 0.0)
 
 
-func _show_sign(id: String) -> void:
-	if id != "" and coach._gear_words(coach._back()) != "": id = ""        # the gear comes first: ui/step_words.gd shows it
-	if id == _sign_id and (id == "" or hud == null or hud.has("guide")): return
-	_sign_id = id
+func _shape() -> void:
+	if coach.parts.is_empty():
+		hush()
+		return
+	var a: Dictionary = coach.parts[0]
+	var to := lane(a)
+	var new: bool = pts.is_empty() or a.back != _back
+	if new: _at0 = 0.0
+	else:
+		var from: Vector3 = to[0]
+		var behind := PackedVector3Array([pts[0]])
+		_at0 = 0.0
+		for i in range(1, pts.size()):
+			var ahead := to[mini(3, to.size() - 1)] - from
+			if (pts[i] - from).dot(ahead) >= 0.0 and pts[i].distance_to(from) < 1.5 or pts[i].distance_to(from) < 0.1: break
+			_at0 += pts[i].distance_to(behind[-1])
+			behind.append(pts[i])
+		_at0 += behind[-1].distance_to(from)
+		to = even(behind + to)
+	if new: to = even(to)
+	_old = to if new else pts
+	_goal = to
+	_back = a.back
+	_t = 1.0 if new else 0.0
+	var far := 0.0
+	for i in to.size(): far = maxf(far, _old[i].distance_to(to[i]))
+	_time = clampf(far * 0.5, GLIDE, GLIDE_MOST)
+	_next = lane(coach.parts[1]) if coach.parts.size() > 1 else PackedVector3Array()
+	_send = true
+
+
+## The same line with its points at even distances.
+static func even(q: PackedVector3Array) -> PackedVector3Array:
+	var all := 0.0
+	for i in range(1, q.size()): all += q[i].distance_to(q[i - 1])
+	var out := PackedVector3Array()
+	var j := 1
+	var run := 0.0
+	for i in N:
+		var s := all * i / (N - 1.0)
+		while j < q.size() - 1 and run + q[j].distance_to(q[j - 1]) < s:
+			run += q[j].distance_to(q[j - 1])
+			j += 1
+		out.append(q[j - 1].lerp(q[j], clampf((s - run) / maxf(q[j].distance_to(q[j - 1]), 0.0001), 0.0, 1.0)))
+	return out
+
+
+func _show(good := false) -> void:
+	if coach.parts.is_empty(): return
+	var a: Dictionary = coach.parts[0]
+	var parts := [{"pts": pts, "back": a.back, "now": true}]
+	if not _next.is_empty(): parts.append({"pts": _next, "back": coach.parts[1].back, "now": false})
+	var last: Dictionary = coach.parts[-1]
+	var tip := pts[-1]
+	var r := {"parts": parts, "width": WIDE, "good": good, "stop": {"at": tip, "way": tip - pts[-2], "width": WIDE + 0.3}, "edges": _edges()}
+	if coach.leg.kind in ["bay", "kerb", "right"]:
+		r.finish = ParkingGeo.car_at(last.end)
+		r.target = _target(last.end)
+	look.show_route(r, coach.help.call())
+
+
+func _target(end: Vector3) -> PackedVector3Array:
+	var h := ParkingGeo.BAY_W * 0.5
+	if coach.leg.kind == "bay": return [ParkingGeo.to_world(Vector2(-h, -5)), ParkingGeo.to_world(Vector2(-h, 0)), ParkingGeo.to_world(Vector2(h, 0)), ParkingGeo.to_world(Vector2(h, -5))]
+	var c := ParkingGeo.at(end, ParkingGeo.BASE * 0.5, 0.0)
+	var y: float = 0.0 if coach.leg.kind == "kerb" else ParkingGeo.ROAD
+	var to := y + (2.3 if y == 0.0 else -2.3)
+	return [ParkingGeo.to_world(Vector2(c.x - 2.7, y)), ParkingGeo.to_world(Vector2(c.x + 2.7, y)), ParkingGeo.to_world(Vector2(c.x + 2.7, to)), ParkingGeo.to_world(Vector2(c.x - 2.7, to))]
+
+
+func _edges() -> Array:
+	var line := func(a: Vector2, b: Vector2, kind: String) -> Dictionary: return {"a": ParkingGeo.to_world(a), "b": ParkingGeo.to_world(b), "kind": kind}
+	var h := ParkingGeo.BAY_W * 0.5
+	var x: float = coach.parts[-1].end.x + ParkingGeo.BASE * 0.5
+	match str(coach.leg.kind):
+		"bay": return [line.call(Vector2(-h, -5), Vector2(-h, 0), "line"), line.call(Vector2(h, -5), Vector2(h, 0), "line")]
+		"kerb": return [line.call(Vector2(x - 5.0, 0.02), Vector2(x + 5.0, 0.02), "kerb")]
+		"right", "right-back": return [line.call(Vector2(x - 6.0, ParkingGeo.ROAD - 0.02), Vector2(x + 6.0, ParkingGeo.ROAD - 0.02), "kerb")]
+	return []
+
+
+func _process(dt: float) -> void:
+	if coach.car == null: return
+	var s: float = coach.help.call() if coach.phase == "drive" and coach.car.enabled else 0.0
+	if s <= 0.0 or coach.parts.is_empty():
+		look.move(0.0, 0.0)
+		if bar: bar.visible = false
+		if _back_bar: _back_bar.visible = false
+		return
+	if _t < 1.0 or _send:
+		_t = minf(_t + dt / _time, 1.0)
+		var e := smoothstep(0.0, 1.0, _t)
+		pts = _goal.duplicate()
+		if _t < 1.0: for i in pts.size(): pts[i] = _old[i].lerp(_goal[i], e)
+		_sent -= dt
+		if _send or _sent <= 0.0 or _t >= 1.0:
+			_sent = 0.04
+			_show()
+		_send = false
+	look.move(gone(), s)
+	_wheel()
+
+
+# --- The wheel bar -----------------------------------------------------------------------------------
+
+func _wheel() -> void:
 	if hud == null: return
-	hud.drop("guide")
-	if id != "": hud.show_cue("guide", SIGNS[id][0], SIGNS[id][1], 0.0)
+	if bar == null:
+		bar = _make_bar()
+		hud.add_child(bar)
+		bar.position = Vector3(0, -(Hud.HIGH + Hud.GAP) * 0.5, 0.002)
+		_back_bar = Node3D.new()
+		coach.car.body.add_child(_back_bar)
+		var copy := _make_bar()
+		_back_bar.add_child(copy)
+		_back_text = Label3D.new()
+		_back_text.font_size = 72
+		_back_text.outline_size = 24
+		_back_text.pixel_size = 0.0011
+		_back_text.position.y = 0.075
+		_back_text.layers = 1 << 19
+		_back_text.render_priority = 40
+		_back_text.outline_render_priority = 39
+		_back_bar.add_child(_back_text)
+		_back_bar.scale = Vector3.ONE * 1.25
+	var on: bool = coach.cue.get("icon", "") != "gear"
+	var near := absf(coach.car.steer - coach.want) < ParkingCoach.WHEEL_IN
+	bar.visible = on and hud._plate.visible
+	for q in _pair:
+		q[0].position.x = coach.car.steer * (BAR.x * 0.5 - 0.02)
+		q[1].position.x = coach.want * (BAR.x * 0.5 - 0.02)
+		q[1].material_override.set_shader_parameter("col", GREEN if near else AMBER)
+	# Behind the seats, where an eye over the shoulder finds it. Only while the car is to go back.
+	var eye: Vector3 = hud.main.rig.eye()
+	_back_bar.visible = coach.way() < 0 and not coach.cue.is_empty()
+	_back_bar.position = Vector3(0.0, eye.y - 0.20, eye.z + 1.35)
+	_back_bar.basis = Basis.looking_at(_back_bar.position - eye, Vector3.UP).scaled(Vector3.ONE * 1.25)
+	_back_text.text = coach.cue.get("main", "")
+
+
+func _make_bar() -> Node3D:
+	var b := Node3D.new()
+	b.add_child(CardPanel.plate(BAR, Color(0.05, 0.07, 0.10, 0.94), BAR.y * 0.5, 35))
+	var mid := CardPanel.plate(Vector2(0.003, BAR.y), Color(0.5, 0.56, 0.62), 0.001, 36)
+	var amber := CardPanel.plate(Vector2(0.050, BAR.y + 0.012), AMBER, 0.008, 37)
+	var white := CardPanel.plate(Vector2(0.018, BAR.y - 0.004), Color.WHITE, 0.008, 38)
+	var z := 0.001
+	for q in [mid, amber, white]:
+		q.position.z = z
+		z += 0.001
+		b.add_child(q)
+	_pair.append([white, amber])
+	return b

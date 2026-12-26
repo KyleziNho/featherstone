@@ -20,6 +20,9 @@ static func size(kind: String) -> Array: return ArtRider.INFO.get(kind, ArtVehic
 ## A pedestrian that walks when moved.
 static func person() -> Node3D: return ArtPerson.new()
 
+## The way to drive, on the road: see park_look.gd.
+static func route() -> Node3D: return ArtRoute.new()
+
 ## Meshes, so that they can go straight into a MultiMesh. Origin on the ground.
 ## kind: bareLarge (10 m), bareSmall (6 m), conifer (8 m), evergreen (4.5 m).
 static func tree(kind: String) -> Mesh:
@@ -120,6 +123,16 @@ static func material(n: String) -> Material:
 		var p := plain({"road": Color(0.19, 0.195, 0.205), "pavement": Color(0.5, 0.49, 0.47), "grass": Color(0.23, 0.31, 0.14), "kerb": Color(0.62, 0.61, 0.58), "paint": Color(0.86, 0.86, 0.83), "metal": Color.WHITE, "hedge": Color(0.17, 0.2, 0.1), "wall_red": Color(0.5, 0.27, 0.2), "wall_brown": Color(0.45, 0.33, 0.25), "wall_render": Color(0.8, 0.77, 0.7), "wall_industrial": Color(0.60, 0.64, 0.67), "roof_grey": Color(0.27, 0.28, 0.31), "roof_clay": Color(0.42, 0.25, 0.19), "roof_industrial": Color(0.52, 0.54, 0.56)}.get(n, Color(0.55, 0.55, 0.53)), {"metal": 0.5, "paint": 0.65, "wall_industrial": 0.6}.get(n, 0.9))
 		p.vertex_color_use_as_albedo = n == "metal" or n.begins_with("wall"); p.vertex_color_is_srgb = true; m = p
 	_mats[n] = m; return m
+
+## The same road, pavement, grass or paint for flat meshes without UVs; also kerb, kerb_x and kerb_z (joints along x or z).
+static func flat(n: String) -> Material:
+	var k := "flat_" + n
+	if not _mats.has(k):
+		var m: ShaderMaterial
+		if n.begins_with("kerb"): m = ShaderMaterial.new(); m.shader = res("shaders/kerb.gdshader"); m.set_shader_parameter("albedo_tex", tex("concrete")); m.set_shader_parameter("run", Vector2(1, 0) if n == "kerb_x" else Vector2(0, 1) if n == "kerb_z" else Vector2.ZERO)
+		else: m = (material(n) as ShaderMaterial).duplicate(); m.set_shader_parameter("world_uv", 1.0)
+		_mats[k] = m
+	return _mats[k]
 
 ## Winter daylight: thin bright cloud with a soft low sun a little west of south. Returns a node holding the WorldEnvironment ("Air") and light ("Sun").
 const SUN_BEARING := 205.0   ## compass degrees, 0 = north

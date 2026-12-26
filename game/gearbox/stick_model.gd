@@ -56,10 +56,3 @@ func build(text := "1 3 5\n2 4 R") -> void:
 	b.rotation.x = -PI / 2
 	_part(_cyl(0.006, 0.006, 0.012), Vector3(0, 0.0, -0.226), steel, brake).rotation.x = -PI / 2
 	var g := Node3D.new(); g.name = "GripHandbrake"; g.position = Vector3(0, 0.0, -0.15); brake.add_child(g)
-
-
-func glow(on: bool) -> void:
-	if _knob == null: return
-	_knob.emission_enabled = on
-	_knob.emission = Color(1.0, 0.55, 0.1)
-	_knob.emission_energy_multiplier = 0.8

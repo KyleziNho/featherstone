@@ -176,7 +176,6 @@ func go() -> void:
 
 	# Captions: nothing wider than the space between the pillars, whatever is said.
 	main.panel.clear()
-	main.card_open = {}
 	var said := ["Turn left.", "At the roundabout, take the third exit, signed Wolverhampton and the city centre.", "Three Tuns Island: keep in the right-hand lane, signal right, then signal left as you pass the exit before yours."]
 	for i in said.size():
 		main.say(said[i])

@@ -37,7 +37,7 @@ func go() -> void:
 	MeetingRoad.bare = true
 	road = MeetingRoad.new()
 	root.add_child(road)
-	road.load_scene("meet-solo")
+	road.load_scene("meet-cars")
 	car = PlayerCar.new()
 	root.add_child(car)
 	car.world = road
@@ -73,7 +73,7 @@ func one(kind: String, who: String, p_seed: int) -> void:
 	L.coach = coach
 	L.d = Learner.person(who, p_seed)
 	coach.force = {"kind": kind, "seed": p_seed}
-	coach.start({"id": "meet-solo"}, car, road)
+	coach.start({"id": "meet-cars"}, car, road)
 	await physics_frame
 	await physics_frame
 	if absf(car.global_position.x - MeetingRoad.LEARNER_X) > 0.02: fail("pushed aside at the start: %s %d %s" % [kind, p_seed, car.global_position])

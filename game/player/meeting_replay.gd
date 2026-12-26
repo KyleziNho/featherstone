@@ -3,8 +3,8 @@ extends Node3D
 ## The moment again, from above, on a board in front of the driver. Drawn flat, so the view in the
 ## headset never moves. The learner always travels to the right. Blue = you. Red = moving, white = stopped.
 
-const SIZE := Vector2i(1000, 440)
-const WIDE := 1.02                 ## metres across, before the panel's own scale
+const SIZE := Vector2i(1000, 290)
+const WIDE := 0.80                 ## metres across, before the panel's own scale
 const SLOW := 0.7
 const HOLD := 1.4                  ## seconds frozen on the moment itself
 const BEFORE := 3.5

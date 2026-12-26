@@ -160,22 +160,52 @@ func _bend_mph() -> float: return clampf(sqrt(2.2 * _bend.x) * 2.237, 12.0, 28.0
 
 # --- the lever itself ------------------------------------------------------------------------------
 
-## Put the lever where their arm likes it, then a few changes so it learns which way this arm pulls.
+## The stick stays where the car has it. This learns where their hand comes down, offers a small seat move when that is far
+## off, then asks for a few changes to learn which way this arm pulls.
 func _place() -> Array:
 	var l := []
 	if gb.rig and gb.rig.get("hands") is Array and gb.rig.hands.size() > 0 and in_vr:
-		var ask := _s_("Left hand where a gear stick feels right", func(): return gb.rig.grip(0) > 0.5, "Then squeeze L1 for a second", 1.0)
+		var ask := _s_("Rest your hand on the stick", func(): return gb.rig.grip(0) > 0.5, "Then squeeze L1", 0.4)
 		ask["placing"] = true
-		ask["then"] = gb.place_here
+		ask["then"] = func(): _wish = gb.land_here(); _say_wish()
 		l.append(ask)
 		var off := _s_("Let go", func(): return gb.rig.grip(0) < 0.1)
 		off["placing"] = true
 		l.append(off)
+		_seat_step = _s_("Hold L1: the seat moves", _seat_moves)
+		_seat_step["placing"] = true
+		_seat_step["skip"] = func(): return _wish == Vector3.ZERO
+		l.append(_seat_step)
+		var off2 := _s_("Let go", func(): return gb.rig.grip(0) < 0.1)
+		off2["placing"] = true
+		off2["skip"] = func(): return gb.rig.grip(0) < 0.1
+		l.append(off2)
 	for g in [1, 2, 1, 2, 3, 4, 3, 4]:
-		var s := _s_("Now %s" % gb.gear_name(g), func(): return gb.gear == g, "Slowly, the way your arm wants to move" if l.size() < 4 else "")
+		var s := _s_("Now %s" % gb.gear_name(g), func(): return gb.gear == g, "Slowly, the way your arm wants to move" if l.size() < 6 else "")
 		s["gear"] = g
 		l.append(s)
 	return l
+
+
+## A small seat move, only while they hold L1, slowly. R1 leaves the seat alone.
+var _wish := Vector3.ZERO
+var _seat_step := {}
+func _say_wish() -> void:
+	var w: PackedStringArray = []
+	if absf(_wish.z) > 0.005: w.append("%d cm %s" % [roundi(absf(_wish.z) * 100.0), "closer" if _wish.z < 0.0 else "back"])
+	if absf(_wish.y) > 0.005: w.append("%d cm %s" % [roundi(absf(_wish.y) * 100.0), "up" if _wish.y > 0.0 else "down"])
+	_seat_step.note = ", ".join(w) + ". Squeeze R1 to leave it"
+
+
+func _seat_moves() -> bool:
+	if gb.rig.grip(1) > 0.5: _wish = Vector3.ZERO
+	if _wish == Vector3.ZERO: return true
+	if gb.rig.grip(0) > 0.5:
+		var step := _wish.limit_length(0.04 * get_physics_process_delta_time())
+		gb.rig.move_seat(step)
+		_wish -= step
+		if _wish.length() < 0.001: _wish = Vector3.ZERO
+	return _wish == Vector3.ZERO
 
 
 func _drill_start() -> void:
@@ -269,6 +299,7 @@ func _next() -> void:
 	if k >= steps.size():
 		_end_turn()
 		return
+	if steps[k].has("skip") and steps[k].skip.call(): return _next()
 	gb.asked = steps[k].get("gear", 99)
 	gb.placing = steps[k].get("placing", false)
 	if steps[k].has("then"): _then = steps[k].then
@@ -378,7 +409,7 @@ func _end_turn() -> void:
 		gb.drill = false
 		gb.lever.reset(0); gb.drive.set_gear(0)
 		gb.save()
-		finished.emit({"mode": mode, "lesson": id, "clean": 1, "turns": 1, "stalls": 0, "good": "The stick is set for your arm", "fix": "Now try the one-minute drill. Set this up again any time."})
+		finished.emit({"mode": mode, "lesson": id, "clean": 1, "turns": 1, "stalls": 0, "good": "The stick knows your arm now", "fix": "Now try the one-minute drill. Set this up again any time."})
 		return
 	var stats: Dictionary = gb.settings.get("clean", {})
 	if clean_turns == turn: stats[level + ":" + id] = true

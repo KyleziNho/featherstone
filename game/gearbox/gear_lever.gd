@@ -39,6 +39,7 @@ var glow := false                       ## a free hand is near enough to take it
 var lifted := false
 var six := false                        ## the old gate
 var need_lift := true                   ## six-speed gate only: lift the hand for reverse
+var land := Vector3.ZERO                ## where this hand comes down, from the knob: it may take hold anywhere between the two
 var toggle := false                     ## squeeze once to hold, again to let go
 var allow := Callable()                 ## (gear) -> bool. false = it grinds and stays out
 var may_reverse := Callable()           ## () -> bool. false = the reverse slot is shut (moving)
@@ -103,6 +104,12 @@ func reset(g := 0) -> void:
 	lifted = false; _r_shut = false; _loose = 0.0
 
 
+## From the hand to the knob, or to the way between the knob and where this hand comes down. The stick itself never moves.
+func far(hand: Vector3) -> float:
+	var p := Vector3(hand.x - pos.x, hand.y * 0.7, hand.z - pos.y)
+	return p.distance_to(Geometry3D.get_closest_point_to_segment(p, Vector3.ZERO, land * Vector3(1.0, 0.7, 1.0)))
+
+
 ## hand: position in lever space, with y measured from the knob. grip 0..1.
 func update(dt: float, hand: Vector3, grip: float, seen: bool, lift_button := false) -> void:
 	_grind_t -= dt
@@ -114,7 +121,7 @@ func update(dt: float, hand: Vector3, grip: float, seen: bool, lift_button := fa
 	_seen = seen
 	var here := Vector2(hand.x - lean * hand.z, hand.z) * Vector2(1.0, GAIN)
 	# Reaching from above or from the wheel is normal, so height counts for less.
-	var near := Vector3(hand.x - pos.x, hand.y * 0.7, hand.z - pos.y).length()
+	var near := far(hand)
 	var squeeze := grip > (0.25 if _press else 0.5)
 	var pressed := squeeze and not _press
 	if seen or not squeeze: _press = squeeze

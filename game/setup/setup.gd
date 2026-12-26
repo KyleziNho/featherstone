@@ -17,8 +17,7 @@ const IDS := ["left", "rear", "right"]
 const ART := {"left": "Left", "rear": "Centre", "right": "Right"}
 const FILE := "user://setup.json"
 const LAYER_BACK := 1 << 16      ## the back window's frame: only the middle mirror sees it
-const REACH := 0.17              ## metres from the middle mirror where L1 or R1 takes it
-const EASY := 0.28               ## the same while the mirror is being asked for
+const EASY := 0.28               ## the middle mirror is taken from this far while it is being asked for
 const RIM := 0.13
 const LOST := 0.45               ## a hand this far away has let go
 const CALM := 0.10               ## seconds of smoothing, so a shaking hand does not show
@@ -26,7 +25,7 @@ const WRIST := 0.7               ## degrees of glass for each degree of wrist
 const MOTOR := 3.5               ## degrees a second: slow enough to stop where you want
 const KEY_TURN := 7.0
 const DIP := 7.0                 ## door mirrors down, parking lessons only
-const LEVER_REACH := 0.11
+const WHEEL_LOW := Vector3(-0.02, -0.005, -4.0)      ## lower or further away, fingers on the rim go into the dash (gearbox/test/clear.gd)
 const FINGER := 0.026            ## metres sideways a fingertip may be off
 const SEAT_STEP := 0.1           ## metres a second with keys
 
@@ -64,8 +63,6 @@ var _hum: AudioStreamPlayer
 var _pace := 0.0
 var _save_in := 0.0
 var _check := 0.0
-var _glow: Material
-var _glowing := false
 var _near_was := false
 var _was_enabled := false
 var _frame: MeshInstance3D
@@ -88,11 +85,6 @@ func attach(p_main: Node) -> void:
 	rig.camera.cull_mask &= ~LAYER_BACK
 	for id in ["left", "right"]: main.mirrors.camera_of(id).cull_mask &= ~LAYER_BACK
 	_sharpen()
-	_glow = StandardMaterial3D.new()
-	_glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_glow.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	_glow.albedo_color = Color(0.10, 0.50, 0.65, 0.55)
 	_hum = AudioStreamPlayer.new()
 	_hum.stream = Hum.wave()
 	_hum.volume_db = -60.0
@@ -136,8 +128,7 @@ func _new_car() -> void:
 	var s: Variant = all[kind].get("seat")
 	if s is Array: rig.move_seat(_v3(s) - rig.seat)
 	_seat = rig.seat
-	var c: Array = all[kind].column
-	if art.has_method("set_column"): art.set_column(c[0], c[1], c[2])
+	if art.has_method("set_column"): _move_column(Vector3.ZERO)        # also brings an older, too low setting back up
 	_refit()
 	_back_window()
 	for t in ["MirrorSwitch/TouchLeft", "MirrorSwitch/TouchOff", "MirrorSwitch/TouchRight", "MirrorPad/TouchUp", "MirrorPad/TouchDown", "MirrorPad/TouchLeft", "MirrorPad/TouchRight"]:
@@ -301,7 +292,7 @@ func column() -> Vector3: return _v3(all[kind].column) if art else Vector3.ZERO
 
 func _move_column(d: Vector3) -> void:
 	if not has_column(): return
-	var c := (column() + d).clamp(art.COLUMN_MIN, art.COLUMN_MAX)
+	var c := (column() + d).clamp((art.COLUMN_MIN as Vector3).max(WHEEL_LOW), art.COLUMN_MAX)
 	all[kind].column = [c.x, c.y, c.z]
 	art.set_column(c.x, c.y, c.z)
 	_refit()
@@ -332,7 +323,7 @@ func hands(at: Array[Vector3], grips: Array[float], seen: Array[bool], dt: float
 	var glow := false
 	var to_car: Transform3D = rig.global_transform.affine_inverse()
 	for i in 2:
-		var grip := grips[i]
+		var grip := _grip(i, grips)
 		var squeeze := grip > (Feel.GRAB_OFF if _squeezed[i] else Feel.GRAB_ON)
 		_late[i] = 0.0 if squeeze and not _squeezed[i] else _late[i] + dt
 		_squeezed[i] = squeeze
@@ -340,37 +331,74 @@ func hands(at: Array[Vector3], grips: Array[float], seen: Array[bool], dt: float
 		if held[i] != "":
 			if not squeeze or not can or not _follow(i, now, seen[i], dt): _drop(i)
 			grips[i] = 0.0
+			_off_rim(i)
 			continue
-		if not can or not seen[i] or rig.grab.held[i] or rig.controls.held[i] != "" or (car.gearbox and car.gearbox.holds(i)): continue
+		if not can or not seen[i] or rig.grab.held[i] and not (squeeze and _late[i] == 0.0 and _rests(i)) or rig.controls.held[i] != "" or (car.gearbox and car.gearbox.holds(i)): continue
 		var item := _near(at[i])
+		if item == "lever": rig.areas.near("tilt")
 		if item == "rear":
 			glow = true
 			if not _near_was: rig.pulse(i, 220.0, 0.15, 0.012)
 		if item != "" and squeeze and _late[i] < 0.35:
+			_off_rim(i)
 			_take(i, item, now)
 			grips[i] = 0.0
 		elif item == "rear" or item == "lever" or asking == "wheel": grips[i] = 0.0
 	_near_was = glow
-	_light((glow or (asking == "rear" and fmod(Time.get_ticks_msec() / 1000.0, 0.9) < 0.55)) and not held.has("rear"))
+	if glow and not held.has("rear"): rig.areas.near("rear")
 	if has_column(): art.set_tilt_lever(1.0 if column_open() else 0.0)
 	_fingers(can, seen, dt)
+
+
+## Hands may rest on the wheel with no button (rest_hold.gd). Then the rig's grip says "holding" for a hand that
+## squeezes nothing, so here the real button counts: a resting hand never moves the wheel or a mirror.
+func _rests(i: int) -> bool: return "resting" in rig.controls and rig.controls.rest and rig.controls.resting.on[i]
+
+
+func _grip(i: int, grips: Array[float]) -> float:
+	return rig.controls.raw[i] if "resting" in rig.controls and rig.controls.rest and not rig.controls.auto else grips[i]
+
+
+## This hand is wanted here, so it no longer rests on the wheel.
+func _off_rim(i: int, stay_off := false) -> void:
+	if not _rests(i) and not (stay_off and "resting" in rig.controls): return
+	rig.controls.resting.drop(i)
+	rig.grab.let_go_of(i)
+
+
+## Is the real finger near the switch? A hand on the wheel is drawn on the rim, so rig.fingertip() cannot say.
+func _by_switch(i: int) -> bool:
+	var glove: Node3D = rig.gloves[i]
+	var tip: Vector3 = rig.hands[i].global_transform.orthonormalized() * (glove.global_transform.affine_inverse() * rig.fingertip(i))
+	for t in _touch:
+		if (_touch[t] as Node3D).global_position.distance_to(tip) < 0.08: return true
+	return false
 
 
 func column_open() -> bool: return held.has("lever") or asking == "wheel"
 
 
 func _near(p: Vector3) -> String:
-	var g := _glass("rear")
-	var ends := g.basis.x * 0.10
-	if p.distance_to(Geometry3D.get_closest_point_to_segment(p, g.origin - ends, g.origin + ends)) < (EASY if asking == "rear" else REACH): return "rear"
+	var m := area("rear")
+	if p.distance_to(Geometry3D.get_closest_point_to_segment(p, m[0], m[1])) < (EASY if asking == "rear" else float(TouchAreas.SIZE.rear[1])): return "rear"
 	if not has_column(): return ""
 	if column_open() and rig.grab.rim_distance(rig.wheel_pivot.global_transform.affine_inverse() * (car.body.global_transform * p)) < RIM: return "wheel"
-	var l := _node("TiltLever/Grip") as Node3D
-	if l == null: return ""
 	# Between the lever and the rim above it, the rim wins: driving comes first.
-	var far: float = (car.body.global_transform.affine_inverse() * l.global_position).distance_to(p)
-	if far < LEVER_REACH and far < rig.grab.rim_distance(rig.wheel_pivot.global_transform.affine_inverse() * (car.body.global_transform * p)) - 0.03: return "lever"
+	var t := area("tilt")
+	if t.is_empty(): return ""
+	var far: float = t[0].distance_to(p)
+	if far < TouchAreas.SIZE.tilt[1] and rig.areas.margin("tilt", far) < rig.areas.margin("wheel", rig.areas.far("wheel", p)): return "lever"
 	return ""
+
+
+## For touch_areas.gd: the line its shape is drawn round.
+func area(id: String) -> Array:
+	if art == null: return []
+	if id == "rear":
+		var g := _glass("rear")
+		return [g.origin - g.basis.x * 0.10, g.origin + g.basis.x * 0.10]
+	var l := _node("TiltLever/Grip") as Node3D if has_column() else null
+	return [car.body.global_transform.affine_inverse() * l.global_position, car.body.global_transform.affine_inverse() * l.global_position] if l else []
 
 
 func _take(i: int, item: String, now: Transform3D) -> void:
@@ -457,7 +485,8 @@ func _fingers(can: bool, seen: Array[bool], dt: float) -> void:
 	for i in 2:
 		var id := ""
 		var z := 1.0
-		if can and seen[i] and held[i] == "" and not rig.grab.held[i]:
+		if can and seen[i] and held[i] == "" and (not rig.grab.held[i] or _rests(i)):
+			if not _squeezed[i] and _by_switch(i): _off_rim(i, true)       # the rim is close by: it must not pull this hand in
 			var tip: Vector3 = rig.fingertip(i)
 			var least := FINGER
 			for t in _touch:
@@ -623,14 +652,6 @@ func _hold_still(on: bool) -> void:
 	elif _was_enabled and session == null and main.state == main.State.DRIVE:
 		car.enabled = true
 		car.hold = true
-
-
-func _light(on: bool) -> void:
-	if on == _glowing: return
-	_glowing = on
-	var house := _node("MirrorCentre/MirrorCentreHousing") as MeshInstance3D
-	if house == null: house = _node("MirrorCentre") as MeshInstance3D
-	house.material_overlay = _glow if on else null
 
 
 # --- Menu, session, first time ------------------------------------------------------------------

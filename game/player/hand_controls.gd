@@ -11,9 +11,8 @@ signal noted(text: String)                       ## for the log
 signal refused(item: String)                     ## R, P or D asked for while rolling
 
 const GEARS := ["P", "R", "N", "D"]
-const SELECTOR_REACH := 0.12
-const STALK_REACH := 0.075
-const STALK_BIAS := 0.030        ## the rim is right in front of the stalk, so a doubtful hand gets the wheel
+## How near is near, and who wins, is in touch_areas.gd: the rim is right in front of the stalk, so a doubtful hand gets the wheel.
+const STICKS := 0.012            ## a hand that was already nearest to the stalk stays there
 const BREAK := 0.25              ## a hand this far away has let go
 const PLACE := 0.022             ## metres of hand for each gear place
 const CLICK := 0.6               ## share of the way to the next place where it clicks over
@@ -25,6 +24,7 @@ const AUTO_BREAK := 0.13
 const LOST := 0.6                ## seconds without tracking before a held control is let go
 
 var car: PlayerCar
+var areas: TouchAreas
 var cockpit: Cockpit
 var grab: WheelGrab
 var pulse := func(_hand: int, _freq: float, _amp: float, _secs: float): pass
@@ -136,12 +136,15 @@ func let_go() -> void:
 
 
 func _pick(i: int, p: Vector3, w: Vector3, use_wheel: bool) -> String:
-	if cockpit.selector and p.distance_to(cockpit.knob()) < SELECTOR_REACH + (0.01 if near[i] == "selector" else 0.0): return "selector"
+	if cockpit.selector and p.distance_to(cockpit.knob()) < float(TouchAreas.SIZE.selector[1]) + (0.01 if near[i] == "selector" else 0.0): return "selector"
 	var rim := grab.rim_distance(w)
 	if cockpit.stalk:
 		var d := p.distance_to(Geometry3D.get_closest_point_to_segment(p, cockpit.stalk_point(0.45), cockpit.stalk_point(1.2)))
-		if d < STALK_REACH and d + (STALK_BIAS if near[i] != "stalk" else STALK_BIAS * 0.6) < rim: return "stalk"
+		if d < TouchAreas.SIZE.stalk[1] and _margin("stalk", d) - (STICKS if near[i] == "stalk" else 0.0) < _margin("wheel", rim): return "stalk"
 	return "wheel" if use_wheel and rim < Feel.GRAB_REACH else ""
+
+
+func _margin(id: String, far: float) -> float: return areas.margin(id, far) if areas else far - float(TouchAreas.SIZE[id][0])
 
 
 func _value(item: String) -> int:

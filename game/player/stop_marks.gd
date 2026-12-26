@@ -7,14 +7,13 @@ extends Node
 ##   give way, roundabout            the empty triangle, because you only stop there if you have to
 ##   "Pull up on the left"           a box by the kerb, where the examiner's own checks find nothing wrong
 ## Not shown: green lights, turns with no line, places the paint does not confirm (stop_places.json), the final
-## stop in the yard, manoeuvres. Never in exam mode. Green = the examiner would call it stopped in the right place.
+## stop in the yard, manoeuvres. Only with Guidance on, so never in a mock test. Green = the examiner would call it stopped in the right place.
 
 const FILE := "res://player/stop_places.json"
 const MS := 0.44704
 const ZONE := 3.0                 ## metres before the line that still count as stopped at it
 const EARLY := 6.0                ## seconds ahead it appears
 const KERB := 0.30                ## metres from the kerb to aim for
-const FADE_OVER := 14             ## good stops before "Fade away" is gone
 
 var main: Node
 var coach: Node
@@ -52,17 +51,6 @@ func _ready() -> void:
 func _exit_tree() -> void: if _probe: _probe.free()
 
 
-## How much of the help is left: 1 = all, 0 = none. Settings > Arrows.
-static func strength(settings: Dictionary) -> float:
-	if settings.get("exam", false) or not settings.get("help", true): return 0.0
-	match int(settings.get("arrows", 2)):
-		0: return 0.0
-		1:
-			var k := 1.0 - float(settings.get("arrow_good", 0)) / FADE_OVER
-			return k if k > 0.2 else 0.0
-	return 1.0
-
-
 ## "stop", "give" or "" for an event with no place to mark.
 static func kind_of(e: Dictionary) -> String:
 	if e.kind == "crossing": return "stop" if e.get("type") in ["signal", "zebra"] else ""
@@ -82,7 +70,7 @@ func confirmed(s: float) -> Array:
 
 ## Does the examiner want a stop there now? f = its own view of this moment.
 func _wanted(e: Dictionary, d: float, f: Dictionary) -> bool:
-	if e.has("stop_id"):
+	if e.get("stop_id") != null:       # a give way has the name too, with nothing in it
 		var st: String = f.get("signals", {}).get(str(e.stop_id), "")
 		if st in ["red", "redamber"]: return true
 		if st != "amber": return false
@@ -113,7 +101,7 @@ func find(f: Dictionary) -> Dictionary:
 
 func _physics_process(dt: float) -> void:
 	if main == null or main.world == null or not "data" in main.world or not coach.running: return
-	var k := strength(main.settings) if not coach.exam and coach.examiner.phase == "drive" else 0.0
+	var k := 1.0 if main.help_on() and coach.examiner.phase == "drive" else 0.0
 	var f: Dictionary = coach.last_frame
 	if k <= 0.0 or f.is_empty():
 		_drop()
@@ -128,9 +116,7 @@ func _physics_process(dt: float) -> void:
 		mark.visible = false
 		return
 	var good := _good(f)
-	if good and not _was_good:
-		main.settings.arrow_good = int(main.settings.get("arrow_good", 0)) + 1
-		main.audio.play("pick")
+	if good and not _was_good: main.audio.play("pick")
 	_was_good = good
 	mark.set_good(good)
 	_alpha = move_toward(_alpha, k, dt * 2.0)
