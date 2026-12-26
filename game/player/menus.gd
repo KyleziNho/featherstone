@@ -151,9 +151,11 @@ func modes() -> void:
 	panel.open(ParkingCoach.TITLES[id], "", list + [small("lesson_end", "Back", "back")], 3, MODES.find(mode_for(id)))
 
 
-func routes() -> void:
+func routes(from := 0) -> void:
 	var list := []
-	for r in main.routes.slice(0, 4): list.append({"id": "go:" + r.id, "title": r.title, "icon": "road"})
+	var all: bool = main.routes.size() <= 4
+	for r in main.routes.slice(from, from + (4 if all else 3)): list.append({"id": "go:" + r.id, "title": r.title, "icon": "road"})
+	if from + 3 < main.routes.size() and not all: list.append({"id": "routes:%d" % (from + 3), "title": "More routes", "icon": "more"})
 	panel.open("Mock test", "Practice routes, not official ones", list + [small("menu", "Back", "back")], 1)
 
 
@@ -224,6 +226,7 @@ func options(at := 0, second := false) -> void:
 		{"id": "shade", "title": "Comfort shade", "icon": "shade", "value": ["Off", "Light", "Strong"][s.vignette], "step": [s.vignette, 3], "on": s.vignette > 0, "quick": true},
 		{"id": "voice", "title": "Voice", "icon": "voice", "value": "On" if s.voice else "Off", "on": s.voice, "quick": true},
 		{"id": "sharp", "title": "Sharpness, next start", "icon": "sharp", "value": "%d%%" % roundi(s.sharp * 100), "step": [maxi(sharp.find(s.sharp), 0), 4], "quick": true},
+		{"id": "stop_at_fail", "title": "Stop at a fail", "icon": "flag", "value": "On" if s.stop_at_fail else "Off", "on": s.stop_at_fail, "quick": true},
 		small("options", "Back", "back")], 2, at)
 
 
@@ -242,6 +245,9 @@ func starting(id: String, how: Dictionary) -> void:
 
 ## Picks that belong to these pages. True when it was one of them.
 func chosen(id: String) -> bool:
+	if id.begins_with("routes:"):
+		routes(int(id.trim_prefix("routes:")))
+		return true
 	match id:
 		"practise": practise()
 		"more": more()
@@ -255,6 +261,10 @@ func chosen(id: String) -> bool:
 		"fix_next":
 			main.picked = to_fix()
 			if not main.picked.is_empty(): main.start_level(main.report.route, {"from_s": float(main.picked.retry_s)})
+		"stop_at_fail":
+			main.settings.stop_at_fail = not main.settings.stop_at_fail
+			main._save()
+			options(3, true)
 		"arrows":
 			main.settings.arrows = (int(main.settings.arrows) + 2) % 3
 			if int(main.settings.arrows) == 1: main.settings.arrow_good = 0

@@ -255,5 +255,6 @@ static func open_report(panel: CardPanel, r: Dictionary, worst: Array, tones: Di
 	list.append({"id": "headings:0", "title": "By heading"})
 	list.append({"id": "untested", "title": "Not tested here"})
 	list.append(Menus.small("menu", "Menu", "menu"))
+	for q in r.get("not_sure", []).slice(0, 2): rows.append(["Not sure, not marked: " + str(q.show), "%d:%02d" % [int(q.t) / 60, int(q.t) % 60], tones.driving])
 	rows.append(["Practice marking, not an official result.", "", CardPanel.DIM])
 	panel.open(good[0] if str(good[0]).begins_with("You") else "Went well: " + good[0], "", list, 2, 0, rows, GREEN)

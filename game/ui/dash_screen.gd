@@ -43,6 +43,22 @@ func _fit(s: String, px: int, w: float) -> int:
 
 
 func _draw() -> void:
+	_face_now()
+	if near.begins_with("menu"): _menu_lit(near == "menu!")
+
+
+## A finger is about to tap the screen itself: what that does, lit. Yellow and filled while it touches.
+func _menu_lit(down: bool) -> void:
+	var c := Color(1.0, 0.83, 0.0) if down else Color(0.30, 0.78, 1.0)
+	draw_rect(Rect2(Vector2(7, 7), size - Vector2(14, 14)), c, false, 14.0)
+	var r := Rect2(224, 120, 320, 130)
+	_plate(r, c if down else Color(0.13, 0.46, 0.72))
+	var ink := Color(0.05, 0.05, 0.05) if down else INK
+	for i in 3: draw_line(Vector2(258, 160 + i * 25), Vector2(318, 160 + i * 25), ink, 9.0)
+	_text(Vector2(340, 205), "Menu", 60, ink)
+
+
+func _face_now() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), BACK)
 	if face == "status":
 		draw_multiline_string(_font, Vector2(30, 56), status, HORIZONTAL_ALIGNMENT_LEFT, 708, 36, 8, INK)

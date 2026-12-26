@@ -130,7 +130,8 @@ func _show_sign(id: String) -> void:
 	if id == "" or coach.car == null: return
 	_sign = Node3D.new()
 	coach.car.body.add_child(_sign)
-	_sign.position = DASH
+	var rig := coach.car.body.get_node_or_null("Rig") as VRRig
+	_sign.position = DASH + (rig.low if rig else Vector3.ZERO)       # the manual car's seat and dash are lower
 	_sign.basis = Basis.looking_at(DASH - VRRig.EYE, Vector3.UP).scaled(Vector3.ONE * 1.25)
 	var look := id.begins_with("shoulder")
 	_sign.add_child(CardPanel.plate(Vector2(0.25, 0.105), Color(0.03, 0.045, 0.06, 0.88), 0.03, 10))

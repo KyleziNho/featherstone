@@ -6,7 +6,7 @@ var pn: CardPanel
 var bad := 0
 var got := []
 const OLD := ["mock", "resume_test", "park", "learn", "how", "report", "options", "quit", "first", "counts", "stick", "shade", "voice", "sharp", "exam", "seat", "seat_c",
-	"lesson:reverse-bay", "lesson:parallel", "lesson:forward-bay", "lesson:pull-up-right", "go:rio-10", "go:rio-5", "go:rio-8"]
+	"lesson:reverse-bay", "lesson:parallel", "lesson:forward-bay", "lesson:pull-up-right", "go:rio-10", "go:rio-5", "go:rio-6", "go:rio-8", "go:rio-9", "stop_at_fail"]
 
 func ok(n: String, c: bool, x = "") -> void:
 	print(("ok   " if c else "FAIL ") + n + "  " + str(x))
@@ -45,6 +45,7 @@ func page(n: String) -> void:
 func go() -> void:
 	await wait(1.0)
 	pn = main.panel
+	if FileAccess.file_exists(main.RESUME_FILE): DirAccess.remove_absolute(main.RESUME_FILE)      # APPDATA is a spare folder
 	await suggestions()
 	await reach()
 	await picks()
@@ -89,7 +90,7 @@ func reach() -> void:
 	main._write(main.RESUME_FILE, {"minutes": 3.0})
 	var seen := {}
 	var todo := [[]]
-	const GO_IN := ["practise", "more", "how", "park", "mock", "options", "options2", "seat", "report"]
+	const GO_IN := ["practise", "more", "how", "park", "mock", "options", "options2", "seat", "report", "routes:3"]
 	var been := {}
 	while not todo.is_empty():
 		var way: Array = todo.pop_front()
@@ -160,7 +161,7 @@ func value(id: String) -> Array:
 
 func settings() -> void:
 	home(); main._chosen("more"); main._chosen("options")
-	for q in [["options", ["stick", "arrows", "exam"]], ["options2", ["shade", "voice", "sharp"]]]:
+	for q in [["options", ["stick", "arrows", "exam"]], ["options2", ["shade", "voice", "sharp", "stop_at_fail"]]]:
 		main._chosen(q[0])
 		for id in q[1]:
 			await wait(0.25)
@@ -169,7 +170,7 @@ func settings() -> void:
 			ok("setting %s: pressed" % id, pn.press())
 			await wait(0.25)
 			ok("  its value changes in front of you, on the same page", value(id) != was and pn.visible and pn.index == ids().find(id), [was, value(id)])
-	main.settings.merge({"stick": false, "sticky": false, "exam": false, "voice": true, "vignette": 1, "sharp": 1.0, "arrows": 2}, true)
+	main.settings.merge({"stick": false, "sticky": false, "exam": false, "voice": true, "vignette": 1, "sharp": 1.0, "arrows": 2, "stop_at_fail": true}, true)
 	main.rig.stick_only = false; main.rig.drive.sticky = false
 
 

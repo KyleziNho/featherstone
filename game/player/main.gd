@@ -45,8 +45,9 @@ var picked := {}                  ## the fault being looked at
 var page := 0
 var card_open := {}               ## the examiner's tell-me card
 var settings := {"stick": false, "sticky": false, "vignette": 1, "voice": true, "sharp": 1.0, "exam": false, "manual": false, "car_asked": false, "told": [], "seat": [0.0, 0.0, 0.0],
-	"arrows": 2, "arrow_good": 0, "learned": {}, "fixed": ""}      ## see menus.gd and stop_marks.gd
+	"arrows": 2, "arrow_good": 0, "learned": {}, "fixed": "", "stop_at_fail": true}      ## see menus.gd and stop_marks.gd
 var menus: Menus
+var test_over := TestOver.new(self)      ## a fail ends the mock test: test_over.gd
 var _save_wait := 0.0
 const CAPTION_WIDE := 0.60        ## metres of words that fit between the pillars from the driver's seat
 const HANDS_SAY := 0.7            ## seconds with no hand on the wheel before "Hold the wheel" is said
@@ -122,6 +123,7 @@ func _ready() -> void:
 	rewards.setup(self)
 	add_child(ControllerWatch.new(self))
 	add_child(LostController.new(self))
+	add_child(test_over)
 	add_child(manual)
 	manual.set_on(settings.manual or args.has("manual"))
 	rig.action.connect(_act)
@@ -320,6 +322,7 @@ func retry() -> void:
 	_fade = 1.0
 	voice.hush()
 	_last_event = -1
+	test_over.begin()
 	car.reset_to(_start_pose())
 	if world.has_method("car_moved"):      # tells the route tracker where the car went
 		var at := float(level.get("from_s", 0.0))
@@ -486,7 +489,9 @@ func _counters(c: Dictionary) -> void:
 
 ## One soft sound and the words on the dash. Nothing covers the road.
 func _fault(f: Dictionary) -> void:
+	if test_over.doubted(f): return
 	_note("FAULT %s %s: %s" % [f.get("severity"), f.get("heading"), f.get("show")])
+	test_over.saw(f)
 	if settings.exam: return
 	audio.play("mark")
 
@@ -533,6 +538,7 @@ func _finished(r: Dictionary) -> void:
 	r = r.duplicate(true)
 	r.route = level.id
 	r.whole = whole
+	test_over.note_doubts(r)
 	if whole:
 		report = r
 		if not _testing():
@@ -915,6 +921,10 @@ func _act(what: String) -> void:
 func _control(id: String) -> void:
 	if id == "" or state != State.DRIVE: return
 	_note("control " + id)
+	if id == "menu":              # a tap on the screen itself
+		audio.play("pick")
+		_act("menu")
+		return
 	audio.play({"horn": "horn", "wash_front": "wash", "wash_rear": "wash", "window": "window"}.get(id, "pick"))
 	if cockpit.screen:
 		var lit: Dictionary = cockpit.screen.lit
@@ -927,8 +937,8 @@ func _control(id: String) -> void:
 
 
 ## A fingertip on the screen, or a palm on the middle of the wheel for the horn.
-func _touch() -> void:
-	if dash_hands: dash_hands.update(state == State.DRIVE and not panel.visible)
+func _touch(dt: float) -> void:
+	if dash_hands: dash_hands.update(state == State.DRIVE and not panel.visible, dt)
 
 
 ## Next turn for the sat-nav face, only while the examiner has asked for it.
@@ -986,6 +996,9 @@ func _unhandled_input(e: InputEvent) -> void:
 			JOY_BUTTON_DPAD_RIGHT: panel.move(Vector2i(1, 0))
 			JOY_BUTTON_DPAD_UP: panel.move(Vector2i(0, -1))
 			JOY_BUTTON_DPAD_DOWN: panel.move(Vector2i(0, 1))
+	elif state == State.DRIVE and not panel.visible and not rig.active and e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+		var spot := cockpit.screen_ray(rig.camera.project_ray_origin(e.position), rig.camera.project_ray_normal(e.position))
+		if spot.z > 0.0 and ScreenTap.over(spot, cockpit.screen != null and cockpit.screen.strip): _control("menu")
 	elif panel.visible and not rig.active and (e is InputEventMouseMotion or e is InputEventMouseButton):
 		var cam := rig.camera
 		var hit: Variant = panel.point_at(cam.project_ray_origin(e.position), cam.project_ray_normal(e.position))
@@ -1008,7 +1021,7 @@ func _process(dt: float) -> void:
 	if _cap_left > 0.0:
 		_cap_left -= dt
 		if _cap_left <= 0.0: _hide_caption()
-	_touch()
+	_touch(dt)
 	if _toast > 0.0:
 		_toast -= dt
 		if _toast <= 0.0 and cockpit.screen:

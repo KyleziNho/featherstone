@@ -289,6 +289,15 @@ func on_screen(p: Vector3) -> Vector3:
 	return _face.affine_inverse() * (glass.global_transform.affine_inverse() * p)
 
 
+## Where a line from the eye or a hand meets the centre screen: as on_screen, with z = metres to it. z < 0 = not at all.
+func screen_ray(from: Vector3, way: Vector3) -> Vector3:
+	var a := on_screen(from)
+	var b := on_screen(from + way)
+	if glass == null or a.z <= 0.0 or b.z >= a.z - 0.001: return Vector3(-1, -1, -1)
+	var k := a.z / (a.z - b.z)
+	return Vector3(lerpf(a.x, b.x, k), lerpf(a.y, b.y, k), k * way.length())
+
+
 func _plain() -> void:
 	var dark := mat(Color(0.075, 0.08, 0.09), 0.9)
 	var soft := mat(Color(0.13, 0.135, 0.15), 0.95)

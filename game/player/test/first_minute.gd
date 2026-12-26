@@ -510,7 +510,7 @@ func one_controller() -> void:
 # --- Flat screen ------------------------------------------------------------------------------
 
 func flat() -> void:
-	FirstMinute.offer(main.panel, false); await tap(KEY_ENTER); await wait(0.5); await settled()
+	FirstMinute.offer(main.panel, false); await tap(KEY_ENTER); await wait(0.9); await settled()
 	ok("flat: Enter starts it", main.coach is FirstMinute and car.gear == "P")
 	await wait(0.3); ok("flat: keys named, the wheel glows", words() == "A and D steer" and await blinks("wheel"), words())
 	await keys_through("flat keys")

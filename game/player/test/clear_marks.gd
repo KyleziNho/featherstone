@@ -129,7 +129,7 @@ func routes() -> void:
 	var eye := Vector3(0, 1.2, 0)
 	ok("covers: a car behind the arrow", GuideMark.covers(eye, Vector3(0, 0, -20), 1.9, 1.0, [[Vector3(0, 0, -40), 1.0, 0.0, 6.0]]))
 	ok("  not one well to the side, nor one in front", not GuideMark.covers(eye, Vector3(0, 0, -20), 1.9, 1.0, [[Vector3(15, 0, -40), 1.0, 0.0, 6.0], [Vector3(0, 0, -10), 1.0, 0.0, 6.0]]))
-	for id in ["rio-10", "rio-5", "rio-8"]: await route(id)
+	for id in ["rio-10", "rio-5", "rio-6", "rio-8", "rio-9"]: await route(id)
 
 
 func route(id: String) -> void:
