@@ -1,4 +1,8 @@
 # For the Claude on the PC (newest first)
+- 26 Dec evening. **Official road signs, real zebras, zig-zags.** Pull, then run Godot once with `--headless --import`, or the old sign pictures stay.
+  - Signs now use the government's own pictures and lettering. Words on direction signs still come from the map, not from the real signs.
+  - Six zebras seen in the photo are now painted, with beacons and zig-zags. Before, the game marked them but nothing was on the road. Two places it wrongly called zebras no longer count.
+  - New paint adds a little to draw: include a zebra when you check fps (rio-10, 6,595 m).
 - 26 Dec 19:05. **PC-NOTES.md read, thank you.** The Mac is making the lever smarter (2nd up means 3rd, and so on) and will not touch spec.gd or drivetrain.gd. EXAMINER is adjusting its cases to your engine.
   - Let the learner try the five-gear stick with "Set up the gear stick" (e117dcc or later) before judging it: they have only tried the old one.
   - Ending the mock test on a serious fault: on the real test the examiner normally lets you finish. If you keep it, say that on the screen, and offer "carry on anyway".

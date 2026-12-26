@@ -66,3 +66,16 @@ The Celica cockpit (`models/celica_cockpit.glb`, `tex/celica*.webp`, `game/art/s
 
 The Celica from outside, and the bonnet, mirror housings and wing the driver sees (`models/celica_out.glb`, `models/celica_shell.glb`, cut down by `game/art/src/st205.py`): This work is based on "Toyota Celica ST205 GT4" (https://sketchfab.com/3d-models/toyota-celica-st205-gt4-af4fec1626f047339857d98b4f0f7273) by Rtag63 (https://sketchfab.com/Rtag63) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 Origin unconfirmed: we could not confirm that the uploader made this model. It is here for private practice only and must be removed, from the git history too, before the project is ever shared or made public.
+
+## Official road signs (`game/tools/signs/`, `game/tools/faces.js`, `game/art/src/bus970.json`)
+Traffic signs are Crown copyright. Contains public sector information licensed under the Open Government Licence v3.0 (https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). Checked on 26 December 2026.
+
+| Item | Source | Licence |
+|---|---|---|
+| Sign pictures 510, 512, 543, 602, 606, 610, 611.1, 629.2A, 670, 671 | Department for Transport, https://www.gov.uk/guidance/traffic-sign-images | Crown copyright, OGL v3.0 |
+| Transport alphabet, medium and heavy (`transport.json`), taken from the official drawings | Department for Transport, https://www.gov.uk/government/publications/traffic-signs-working-drawings-tsrgd-2016-schedule-17 | Crown copyright, OGL v3.0 |
+| Layout rules for direction signs and road markings (no pictures copied) | Traffic Signs Manual, chapters 3, 5, 6 and 7, https://www.gov.uk/government/publications/traffic-signs-manual | Crown copyright, OGL v3.0 |
+| Bus stop sign, 970 | UK Government, https://commons.wikimedia.org/wiki/File:UK_traffic_sign_970.svg | OGL v1.0 |
+| Chevron board, 515: proportions measured, then redrawn | UK Government, https://commons.wikimedia.org/wiki/File:UK_traffic_sign_515.svg | marked public domain there |
+
+Changed by us: backgrounds removed, 512 also mirrored for left bends, numbers added to blank 670 and 629.2A. The words on direction signs come from the map, not from the real signs. Street name plates are not official pictures.

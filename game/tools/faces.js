@@ -1,53 +1,69 @@
-// UK sign faces drawn on canvas. Used by export.mjs inside headless Chrome to make each scene's sign atlas.
-const RED = '#c8102e', BLUE = '#00539f', GREEN = '#00703c', YEL = '#ffd100', INK = '#111';
-const FONT = '"Arial Narrow",Arial,sans-serif';
-
-const disc = (g, w, fill, ring) => { g.fillStyle = ring || fill; g.beginPath(); g.arc(w / 2, w / 2, w / 2 - 1, 0, 7); g.fill(); if (ring) { g.fillStyle = fill; g.beginPath(); g.arc(w / 2, w / 2, w * .385, 0, 7); g.fill(); } };
-const tri = (g, w, h, up) => {
-  const p = m => { g.beginPath(); const t = [[w / 2, m * 1.7], [w - m * 1.5, h - m], [m * 1.5, h - m]]; t.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, up ? y : h - y)); g.closePath(); };
-  g.lineJoin = 'round'; g.fillStyle = g.strokeStyle = RED; g.lineWidth = w * .07; p(w * .05); g.fill(); g.stroke(); g.fillStyle = '#fff'; p(w * .145); g.fill();
-};
-const text = (g, s, x, y, size, col, max, align = 'center', weight = 700) => { g.fillStyle = col; g.textAlign = align; g.textBaseline = 'middle'; g.font = `${weight} ${size}px ${FONT}`; g.fillText(s, x, y, max); };
-const arrowHead = (g, x, y, a, s) => { g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); g.moveTo(s, 0); g.lineTo(-s * .5, -s * .75); g.lineTo(-s * .5, s * .75); g.closePath(); g.fill(); g.restore(); };
-const spin = (g, x, y, r, lw, s) => { g.lineWidth = lw; for (let i = 0; i < 3; i++) { const a = -Math.PI / 2 + i * 2.094; g.beginPath(); g.arc(x, y, r, a + .35, a + 1.6); g.stroke(); arrowHead(g, x + r * Math.cos(a + 1.75), y + r * Math.sin(a + 1.75), a + 1.75 + Math.PI / 2, s); } };
+// UK sign faces. Used by export.mjs inside headless Chrome to make each scene's sign atlas.
+// Official: the gov.uk pictures in signs/ (PICS) and the official Transport alphabet (TRANSPORT). Numbers below are TSRGD diagram numbers.
+// Direction signs have no ready picture. They follow Traffic Signs Manual Chapter 7; every length there is in stroke widths (sw).
+// Crown copyright, Open Government Licence v3.0. The wording on direction signs comes from the map, not from the real signs.
+const BLUE = '#0079c1', GREEN = '#00703c', YEL = '#ffd200', INK = '#000';
+const PIC = n => (g, w, h) => { const i = PICS[n], k = Math.min(w / i.width, h / i.height) * .985; g.imageSmoothingQuality = 'high'; g.drawImage(i, (w - i.width * k) / 2, (h - i.height * k) / 2, i.width * k, i.height * k); };
+// ---------- the Transport alphabet: 'm' medium for light letters, 'h' heavy for black ones ----------
+const PULL = { m: { T: .44, V: .68, Y: .48 }, h: { T: .48, V: .52, Y: .4 } }, WIDE = { m: 7.56, h: 8 };
+const tiles = (s, f) => { const o = []; let x = 0; [...s.replace(/'/g, '’')].forEach((c, i, L) => { const t = TRANSPORT[f][c], n = L[i + 1] || ''; if (!t) { x += 2.5; return; } if (/\d/.test(c) && /[A-Z]/.test(L[i - 1] || '')) x += 1; o.push([t, x]); x += c === 'W' && /[TVXYZ]/.test(n) ? WIDE[f] : t[0]; if (/[aegoru]/.test(n)) x -= PULL[f][c] || 0; }); return { o, w: x }; };
+const wide = (s, f) => tiles(s, f).w;
+const word = (g, s, x, y, sw, f, col) => { const t = tiles(s, f); g.fillStyle = col; g.beginPath(); for (const [[, P], dx] of t.o) for (const p of P) { for (let i = 0; i < p.length; i += 2) g[i ? 'lineTo' : 'moveTo'](x + (dx + p[i]) * sw, y + p[i + 1] * sw); g.closePath(); } g.fill('evenodd'); return t.w * sw; };
 
 const FACES = {
-  limit: n => [`l${n}`, 128, 128, (g, w) => { if (n >= 60) { disc(g, w, '#fff', '#999'); g.fillStyle = '#fff'; g.beginPath(); g.arc(w / 2, w / 2, w / 2 - 4, 0, 7); g.fill(); g.save(); g.beginPath(); g.arc(w / 2, w / 2, w / 2 - 4, 0, 7); g.clip(); g.strokeStyle = INK; g.lineWidth = w * .16; g.beginPath(); g.moveTo(w * .08, w * .92); g.lineTo(w * .92, w * .08); g.stroke(); g.restore(); } else { disc(g, w, '#fff', RED); text(g, n, w / 2, w * .54, w * .46, INK); } }],
-  giveway: () => ['gw', 160, 140, (g, w, h) => { tri(g, w, h, false); text(g, 'GIVE', w / 2, h * .27, h * .19, INK); text(g, 'WAY', w / 2, h * .46, h * .19, INK); }],
-  roundabout: () => ['ra', 160, 140, (g, w, h) => { tri(g, w, h, true); g.strokeStyle = g.fillStyle = INK; spin(g, w / 2, h * .64, 22, 8, 10); }],
-  bend: left => ['b' + left, 160, 140, (g, w, h) => { tri(g, w, h, true); g.save(); if (!left) { g.translate(w, 0); g.scale(-1, 1); } g.strokeStyle = g.fillStyle = INK; g.lineWidth = 12; g.beginPath(); g.moveTo(w * .56, h * .86); g.lineTo(w * .56, h * .66); g.quadraticCurveTo(w * .56, h * .52, w * .46, h * .46); g.stroke(); arrowHead(g, w * .43, h * .42, -2.5, 15); g.restore(); }],
-  signals: () => ['sg', 160, 140, (g, w, h) => { tri(g, w, h, true); g.fillStyle = INK; g.fillRect(w * .42, h * .36, w * .16, h * .5); ['#d22', '#fa0', '#1a4'].forEach((c, i) => { g.fillStyle = c; g.beginPath(); g.arc(w / 2, h * (.45 + i * .155), 8.5, 0, 7); g.fill(); }); }],
-  mini: () => ['mini', 128, 128, (g, w) => { disc(g, w, BLUE); g.strokeStyle = g.fillStyle = '#fff'; spin(g, w / 2, w / 2, 34, 11, 15); }],
-  keepleft: () => ['kl', 128, 128, (g, w) => { disc(g, w, BLUE); g.strokeStyle = g.fillStyle = '#fff'; g.lineWidth = 16; g.beginPath(); g.moveTo(w * .7, w * .3); g.lineTo(w * .42, w * .58); g.stroke(); arrowHead(g, w * .34, w * .66, Math.PI * .75, 24); }],
-  turnleft: () => ['tl', 128, 128, (g, w) => { disc(g, w, BLUE); g.strokeStyle = g.fillStyle = '#fff'; g.lineWidth = 16; g.beginPath(); g.moveTo(w * .8, w * .5); g.lineTo(w * .4, w * .5); g.stroke(); arrowHead(g, w * .3, w * .5, Math.PI, 24); }],
-  chevron: left => ['cv' + left, 320, 96, (g, w, h) => { g.fillStyle = INK; g.fillRect(0, 0, w, h); g.save(); if (!left) { g.translate(w, 0); g.scale(-1, 1); } g.fillStyle = '#fff'; for (let i = 0; i < 4; i++) { const x = 8 + i * 78; g.beginPath(); g.moveTo(x, h / 2); g.lineTo(x + 34, 6); g.lineTo(x + 66, 6); g.lineTo(x + 32, h / 2); g.lineTo(x + 66, h - 6); g.lineTo(x + 34, h - 6); g.fill(); } g.restore(); }],
-  // Height limit at a low bridge: metres over feet and inches, as on the UK sign
-  height: (m, ft) => ['ht' + m, 160, 160, (g, w) => { disc(g, w, '#fff', RED); g.fillStyle = INK; for (const u of [1, -1]) { g.beginPath(); g.moveTo(w / 2, w / 2 - u * w * .22); g.lineTo(w / 2 - 13, w / 2 - u * w * .34); g.lineTo(w / 2 + 13, w / 2 - u * w * .34); g.fill(); } text(g, m + 'm', w / 2, w * .41, 38, INK, 112); text(g, ft, w / 2, w * .62, 34, INK, 104); }],
-  street: name => ['st' + name, 384, 64, (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.strokeStyle = INK; g.lineWidth = 5; g.strokeRect(4, 4, w - 8, h - 8); text(g, name.toUpperCase(), w / 2, h * .54, 36, INK, w - 30); }],
-  // Map-type direction sign. arms: [{rel: radians clockwise from straight on, label, isRef, kind:'mway'|'trunk'|'other'}]
-  // Drawn in a 640 x 533 space. Names sit past the arrow tips, wrapped on two lines, and never touch an arrow, the ring or another name.
-  ads: (key, primary, arms, mini) => ['ads' + key, 480, 400, (g, w0) => {
-    const w = 640, h = 533, bg = primary ? GREEN : '#fff', fg = primary ? '#fff' : INK; g.save(); g.scale(w0 / w, w0 / w);
-    g.fillStyle = fg; rr(g, 0, 0, w, h, 24); g.fill(); g.fillStyle = bg; rr(g, 8, 8, w - 16, h - 16, 17); g.fill();
-    const cx = w / 2, cy = h * .54, R = mini ? 24 : 48, T = 22, solid = []; g.strokeStyle = g.fillStyle = fg;
-    const seg = (x0, y0, x1, y1, r) => { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 6); for (let i = 0; i <= n; i++) solid.push([x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, r]); };
-    g.lineWidth = 30; g.beginPath(); g.moveTo(cx, h - 28); g.lineTo(cx, cy + R); g.stroke(); seg(cx, h - 28, cx, cy + R, 15); solid.push([cx, cy, R + T / 2]);
-    const pts = arms.filter(a => Math.abs(a.rel) < 2.9).map(a => { const s = Math.sin(a.rel), c = -Math.cos(a.rel), len = Math.min(Math.abs(s) > .01 ? 100 / Math.abs(s) : 1e9, Math.abs(c) > .01 ? 118 / Math.abs(c) : 1e9); return { a, x: cx + s * len, y: cy + c * len, s, c }; });
-    for (const p of pts) { g.lineWidth = p.a.kind === 'other' ? 17 : 25; g.beginPath(); g.moveTo(cx + p.s * R, cy + p.c * R); g.lineTo(p.x, p.y); g.stroke(); arrowHead(g, p.x, p.y, Math.atan2(p.c, p.s), 22); seg(cx, cy, p.x, p.y, 12); seg(p.x - p.s * 11, p.y - p.c * 11, p.x + p.s * 22, p.y + p.c * 22, 15); }
-    g.lineWidth = T; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.stroke(); g.fillStyle = bg; g.beginPath(); g.arc(cx, cy, R - T / 2, 0, 7); g.fill();
-    const used = [], wide = (t, z) => { g.font = `700 ${z}px ${FONT}`; return g.measureText(t).width; };
-    const wrap = t => { const q = t.split(' '); let best = [t]; if (q.length > 1) { let m = 1e9; for (let i = 1; i < q.length; i++) { const two = [q.slice(0, i).join(' '), q.slice(i).join(' ')], z = Math.max(...two.map(u => wide(u, 34))); if (z < m) { m = z; best = two; } } } return best; };
-    const miss = b => { let n = 0; for (const u of used) n += Math.max(0, Math.min(b[0] + b[2], u[0] + u[2]) - Math.max(b[0], u[0]) + 6) * Math.max(0, Math.min(b[1] + b[3], u[1] + u[3]) - Math.max(b[1], u[1]) + 6); for (const [x, y, r] of solid) { const d = r + 5 - Math.hypot(x - Math.max(b[0], Math.min(b[0] + b[2], x)), y - Math.max(b[1], Math.min(b[1] + b[3], y))); if (d > 0) n += d * 10; } return n; };
-    for (const p of pts) {
-      if (!p.a.label) continue;
-      const rows = p.a.isRef ? [...(p.a.dest ? [[p.a.dest, 34, 0]] : []), [p.a.label, p.a.dest ? 42 : 52, 1]] : wrap(p.a.label).map(t => [t, 34, 0]);
-      let best = null; for (const k of [1, .92, .84, .76]) { const bw = Math.min(200, Math.max(...rows.map(r => wide(r[0], r[1] * k)))) + 18, bh = rows.reduce((n, r) => n + r[1] * k * 1.02, 0) + 12; const x0 = p.x + p.s * 34 + (p.s * .5 - .5) * bw, y0 = p.y + p.c * 34 + (p.c * .5 - .5) * bh;
-        for (let dx = -150; dx <= 150; dx += 6) for (let dy = -150; dy <= 150; dy += 6) { const x = x0 + dx, y = y0 + dy; if (x < 16 || y < 16 || x + bw > w - 16 || y + bh > h - 16) continue; const cost = Math.hypot(dx, dy) + (1 - k) * 260; if (best && cost >= best.cost && !best.hit) continue; const hit = miss([x, y, bw, bh]); if (!best || hit < best.hit || hit === best.hit && cost < best.cost) best = { x, y, bw, bh, k, cost, hit }; } }
-      const { x, y, bw, bh, k } = best; used.push([x, y, bw, bh]); if (best.hit && typeof window !== 'undefined') (window.signHits ||= []).push(`${key}: ${p.a.label}`);
-      const box = p.a.kind === 'mway' ? BLUE : primary && p.a.kind === 'other' ? '#fff' : !primary && p.a.kind === 'trunk' ? GREEN : null; if (box) { g.fillStyle = box; rr(g, x, y, bw, bh, 9); g.fill(); }
-      const ink = p.a.kind === 'mway' || p.a.kind === 'trunk' ? '#fff' : INK; let ty = y + 6; for (const [t, z, ref] of rows) { ty += z * k * .51; text(g, t, x + bw / 2, ty + 2, z * k, ref && p.a.kind === 'trunk' ? YEL : ink, bw - 12); ty += z * k * .51; }
-    }
-    g.restore();
-  }],
+  limit: n => [`l${n}`, 128, 128, (g, w, h) => { if (n >= 60) return PIC('671')(g, w, h); if (PICS['670V' + n]) return PIC('670V' + n)(g, w, h); PIC('670')(g, w, h); const sw = w * .0675; word(g, String(n), w / 2 - wide(String(n), 'h') * sw / 2, h / 2 - 3.2 * sw, sw, 'h', INK); }],
+  giveway: () => ['gw', 160, 140, PIC('602')],
+  roundabout: () => ['ra', 160, 140, PIC('510')],
+  bend: left => ['b' + left, 160, 140, PIC(left ? '512L' : '512')],
+  signals: () => ['sg', 160, 140, PIC('543')],
+  mini: () => ['mini', 128, 128, PIC('611.1')],
+  keepleft: () => ['kl', 128, 128, PIC('610')],
+  turnleft: () => ['tl', 128, 128, PIC('606')],
+  // 515: three modules, each 1.485 times as long as the board is high. The cell is taller than that, so the bottom stays clear and shows the posts.
+  chevron: left => ['cv' + left, 320, 96, (g, w, h) => { const H = w / 4.455, y = 0; g.save(); if (!left) { g.translate(w, 0); g.scale(-1, 1); } g.fillStyle = INK; g.fillRect(0, y, w, H); g.fillStyle = '#fff'; for (let i = 0; i < 3; i++) { const x = i * 1.485 * H; g.beginPath(); [[0, .5], [.5, 0], [.9933, 0], [.4967, .5], [.9933, 1], [.5, 1]].forEach(([a, b], j) => g[j ? 'lineTo' : 'moveTo'](x + a * H, y + b * H)); g.fill(); } g.restore(); }],
+  // 629.2A: the plate is official, the number is ours, in the official alphabet and places
+  height: (m, ft) => ['ht' + m, 160, 160, (g, w, h) => { PIC('629.2A')(g, w, h); const [a, b] = m.split('.'), big = w * .0325, sw = w * .0263; const W1 = wide(a, 'h') * big + wide('.' + b, 'h') * sw + (1.2 + wide('m', 'h')) * sw; let x = w * .505 - W1 / 2; const base = h * .452; x += word(g, a, x, base - 6 * big, big, 'h', INK); x += word(g, '.' + b, x, base - 6 * sw, sw, 'h', INK) + 1.2 * sw; word(g, 'm', x, base - 6 * sw, sw, 'h', INK);
+    const [f, i] = ft.split(/['"]/), t = [f, '′', i, '″'], sq = [0, 0, 0, 0], W2 = t.reduce((n, c, k) => n + wide(c, 'h') + sq[k], 0); x = w * .505 - W2 * sw / 2; t.forEach((c, k) => { x += sq[k] * sw; x += word(g, c, x, h * .718 - 6 * sw, sw, 'h', INK); }); }],
+  // Street name plates are the council's, not a TSRGD sign: there is no official picture. A plain plate.
+  street: name => ['st' + name, 384, 64, (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.strokeStyle = INK; g.lineWidth = 5; g.strokeRect(4, 4, w - 8, h - 8); const s = name.toUpperCase(), n = wide(s, 'h'), sw = Math.min(6.2, (w - 34) / n); word(g, s, w / 2 - n * sw / 2, h / 2 - 3.2 * sw, sw, 'h', INK); }],
+  // Map-type direction sign. arms: [{rel: radians clockwise from straight on, label, isRef, dest, kind:'mway'|'trunk'|'other'}]
+  ads: (key, primary, arms, mini) => ['ads' + key, 480, 400, (g, W, H) => { const L = adsLayout(primary, arms, mini, W, H); if (L.hits.length && typeof window !== 'undefined') (window.signHits ||= []).push(...L.hits.map(t => `${key}: ${t}`)); adsDraw(g, L, primary, W, H); }],
 };
+// Chapter 7: ring 12 outside and 7 inside with a cut-out (mini: 5.5/2.5 or 4.5/2, no cut-out), arms 6 wide for motorway or primary and 4 for others,
+// exits at least 12 long, approach at least 8.5 and 1.5 above the border. Names stay 2.5 clear of the ring, 4 of the approach, 2.5 of arms, 1.5 of tips.
+// The largest lettering that fits is used, so signs with long names get smaller letters, as our plate has a fixed size.
+function adsLayout(primary, arms, mini, W, H) {
+  const list = arms.filter(a => Math.abs(a.rel) < 2.9), wa = a => a.kind === 'other' ? 4 : 6, app = primary ? 6 : 4, big = primary || list.some(a => wa(a) === 6), R = mini ? big ? 5.5 : 4.5 : 12, r = mini ? big ? 2.5 : 2 : 7; let fall = null;
+  const lines = a => { const q = (a.label || '').split(' '), o = []; if (a.isRef) { const d = a.dest ? wrap2(a.dest) : [[]]; if (a.dest) o.push([[a.dest, 0], [a.label, 1]]); for (const x of a.dest ? d : []) o.push([...x.map(t => [t, 0]), [a.label, 1]]); if (!a.dest) o.push([[a.label, 1]]); } else { for (const x of wrap2(a.label)) o.push([...(a.dest ? [[a.dest, 0]] : []), ...x.map(t => [t, 0])]); } return o; };
+  for (let u = 5.6; u >= 2; u -= .2) { let pick = null; for (const fx of [.5, .42, .58, .34, .66]) for (const lift of [0, .3, .6, .9]) for (const turn of [1, -1]) {
+    const w = W / u, h = H / u, cx = w * fx, low = h - 3 - 8.5 - R, high = 4 + R + 12; if (high > low || cx < R + 16 || w - cx < R + 16) continue; const cy = low + (high - low) * lift;
+    const A = list.map(a => { const s = Math.sin(a.rel), c = -Math.cos(a.rel); let len = a.label ? (u < 3.6 ? 18 : 12) : wa(a); if (a.label && Math.abs(s) > .75) len = Math.max(12, Math.min(26, (s > 0 ? w - cx : cx) * .62 / Math.abs(s) - R)); return { a, s, c, w: wa(a), tip: [cx + s * (R + len), cy + c * (R + len)] }; });
+    if (A.some(q => q.tip[0] < 3.5 || q.tip[0] > w - 3.5 || q.tip[1] < 3.5 || q.tip[1] > h - 3.5)) continue;
+    const done = [], hits = []; let cost = 0; const caps = [[cx, cy, cx, cy, R + 2.5], [cx, cy, cx, h - 3, app / 2 + 4], ...A.map(q => [cx, cy, q.tip[0] - q.s * q.w / 2, q.tip[1] - q.c * q.w / 2, q.w / 2 + 2])];
+    for (const q of [...A].filter(q => q.a.label).sort((x, y) => turn * (Math.abs(y.a.rel) - Math.abs(x.a.rel)))) { let best = null; const col = q.a.kind === 'mway' ? BLUE : primary && q.a.kind === 'other' ? '#fff' : !primary && q.a.kind === 'trunk' ? GREEN : null, f = (col || (primary ? GREEN : '#fff')) === '#fff' ? 'h' : 'm', px = col ? 2 : 0;
+      for (const rows of lines(q.a)) { const tw = Math.max(...rows.map(t => wide(t[0], f))), bw = tw + 2 * px, bh = rows.length * 8 + (col ? 2.8 : 0); if (bw > w - 8) continue; const T = q.tip, flat = Math.abs(q.s) > .93, ix = flat ? (q.s < 0 ? T[0] - bw / 3 : T[0] - bw * 2 / 3) : T[0] + (q.s * .5 - .5) * bw + q.s * 2, iy = flat ? T[1] + q.w / 2 + 2.5 : T[1] + (q.c * .5 - .5) * bh + q.c * 2;
+        for (let i = 0; i <= 24; i++) for (let j = 0; j <= 16; j++) { const x = T[0] - bw - 6 + (bw + 12) * i / 24, y = T[1] - bh - 6 + (bh + 12) * j / 16; if (x < 4 || y < 4 || x + bw > w - 4 || y + bh > h - 4) continue;
+          const own = reach(x, y, bw, bh, q.tip), z = own + Math.hypot(x - ix, y - iy) * .5 + rows.length * .3; if (own > (u < 3.6 ? 11 : 8) || best && z >= best.z) continue;
+          if (done.some(d => x < d.x + d.bw + 4 && d.x < x + bw + 4 && y < d.y + d.bh + 2.5 && d.y < y + bh + 2.5) || A.some(o => o !== q && reach(x, y, bw, bh, o.tip) < own + (u < 3.6 ? .5 : 2)) || caps.some(k => near(x, y, bw, bh, k) < k[4])) continue;
+          best = { z, x, y, bw, bh, rows, col, f, px }; } }
+      if (best) { done.push(best); cost += best.z; } else { hits.push(q.a.label); if (fall && hits.length >= fall.hits.length) break; } }
+    if (hits.length && fall && hits.length >= fall.hits.length) continue; const out = { u, w, h, cx, cy, R, r, app, A, done, hits, cost, mini }; if (!hits.length) { const ys = [3, ...done.flatMap(b => [b.y, b.y + b.bh]), ...A.map(q => q.tip[1])], xs = [...done.flatMap(b => [b.x, b.x + b.bw]), ...A.map(q => q.tip[0]), cx]; out.cost += Math.abs(Math.min(...ys.slice(1)) - 5) * .35 + Math.abs(Math.min(...xs) - (w - Math.max(...xs))) * .25; if (!pick || out.cost < pick.cost) pick = out; } if (!fall || hits.length < fall.hits.length) fall = out;
+  } if (pick) return pick; }
+  return fall;
+}
+const wrap2 = t => { const q = t.split(' '), o = [[t]]; for (let i = 1; i < q.length; i++) o.push([q.slice(0, i).join(' '), q.slice(i).join(' ')]); return o; };
+const reach = (x, y, w, h, p) => Math.hypot(p[0] - Math.max(x, Math.min(x + w, p[0])), p[1] - Math.max(y, Math.min(y + h, p[1])));
+const near = (x, y, w, h, k) => { let m = 1e9; for (let i = 0; i <= 10; i++) m = Math.min(m, reach(x, y, w, h, [k[0] + (k[2] - k[0]) * i / 10, k[1] + (k[3] - k[1]) * i / 10])); return m; };
+function adsDraw(g, L, primary, W, H) {
+  const { u, w, h, cx, cy, R, r, app, A, done, mini } = L, bg = primary ? GREEN : '#fff', fg = primary ? '#fff' : INK; g.save(); g.scale(u, u);
+  g.fillStyle = fg; rr(g, 0, 0, w, h, 3); g.fill(); g.fillStyle = bg; rr(g, 1.5, 1.5, w - 3, h - 3, 1.5); g.fill(); g.fillStyle = fg;
+  g.fillRect(cx - app / 2, cy + (R + r) / 2, app, h - 3 - cy - (R + r) / 2);
+  for (const q of A) { const l = Math.hypot(q.tip[0] - cx, q.tip[1] - cy), k = q.w / 2; g.save(); g.translate(cx, cy); g.rotate(q.a.rel); g.beginPath(); g.moveTo(-k, -(R + r) / 2); g.lineTo(-k, -l + (q.a.label ? k : 0)); if (q.a.label) g.lineTo(0, -l); g.lineTo(k, -l + (q.a.label ? k : 0)); g.lineTo(k, -(R + r) / 2); g.fill(); g.restore(); }
+  g.beginPath(); g.arc(cx, cy, R, 0, 2 * Math.PI); g.closePath(); g.moveTo(cx + r, cy); g.arc(cx, cy, r, 2 * Math.PI, 0, true); g.fill('evenodd'); g.fillStyle = bg; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill();
+  // The cut-out: 30 degrees wide, half way between the approach and the last exit before it (25 when that exit is low).
+  if (!mini) { const last = Math.min(...A.map(q => Math.PI - q.a.rel).filter(v => v > 0 && v < Math.PI), Math.PI / 2), wd = last < 1.3 ? .436 : .524, a = Math.PI / 2 - last / 2; if (last > .75) { g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, R + .6, a - wd / 2, a + wd / 2); g.fill(); } }
+  for (const b of done) { if (b.col) { const edge = b.col === BLUE && primary || b.col === GREEN ? '#fff' : null; g.fillStyle = b.col; rr(g, b.x, b.y, b.bw, b.bh, 1.5); g.fill(); if (edge && b.col === BLUE) { g.strokeStyle = '#fff'; g.lineWidth = .5; rr(g, b.x + .25, b.y + .25, b.bw - .5, b.bh - .5, 1.3); g.stroke(); } }
+    let y = b.y + (b.col ? 2.2 : 0); for (const [t, ref] of b.rows) { word(g, t, b.x + b.px, y, 1, b.f, ref && (b.col || bg) === GREEN ? YEL : b.f === 'h' ? INK : '#fff'); y += 8; } }
+  g.restore();
+}
 function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
