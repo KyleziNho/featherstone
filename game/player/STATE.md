@@ -39,6 +39,20 @@
 - test/feel_bench.ps1 measures before and after and draws the pictures.
 - **Not like a real car:** a real wheel needs about 500 degrees to full lock, so a tight left takes roughly 270 degrees there against about 115 here, with pull-push. The last moment of a gentle stop eases off by itself; in a real car the foot must do that. No force in the wheel.
 
+## First minute (26 December, tested with made-up hands only, not yet in the headset)
+- first_minute.gd, in order: left hand on the wheel, right hand, brake + D, go, brake, stalk left and right, Square, Cross, brake + R, then looks: middle mirror, left, right, left shoulder, right shoulder. Level "learn", mode "first". Menu > How it works > The controls. Offered once at the first start (user://first-minute.done; --first offers it again).
+- It judges what the car does, not which button did it. So no grip button, thumbstick, keys and pad all work. Words change with what is in use. Glove labels say LEFT or RIGHT.
+- Held still in P except for go and brake; at most 12 mph, and it stops before the first bend. The lever goes back to P if moved without the brake. Only this lesson does that: elsewhere the lever still moves without it.
+- Stuck 8 s: an arrow. 16 s: another way (Square, Cross, Circle, thumbstick).
+- Looks count by the game's own test (look.gd), and a quick one is enough. look_meter.gd measures the angles, shared with the headset check, which skips its looks once they are known.
+- Skip: the dash button, Tab, or the pause menu. Nothing is marked.
+- what_counts.gd: "Game sees / Game can't see". The test checks its words against coach/marking.json, so change both together.
+
+## One controller off (spare_brake.gd, controller_watch.gd), all levels
+- "Off" = lost, and no button from it for 5 s. The caption then says which one, again and again.
+- Left off: the right thumbstick pulled straight back is the brake. Not when pushed up, sideways, diagonal, flicked, or while the left one is seen or in use.
+- Left off for 20 s or never on: the car will not leave a standstill until that brake, a key or a pad has been used.
+
 ## Half done
 - "On my own" parking has only been checked for its verdict maths, not driven from start to finish.
 - Full 12 km tests have only been driven by a test robot (tests/full_mock.gd), never by a person.
@@ -67,4 +81,5 @@
 - godot --headless --xr-mode off -s res://player/test/rewards.gd -- --mute --nosave   (reward and marking agree; --runs= --seed=)
 - godot --headless --xr-mode off -s res://player/test/rewards_game.gd -- --mute --nosave --flat   (add --pics=<folder>, not headless)
 - godot --headless --xr-mode off -s res://player/test/fair_play.gd -- --simvr --mute --nosave   (pause, restart, retry, hands, captions; pictures without --headless)
+- godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/first_minute.gd -- --simvr --mute --nosave   (--flat: keys and pad. --pics=<folder>: pictures, not headless)
 - Pictures go to user://. Start flags are listed at the top of main.gd, for example --level=park-parallel --mode=show.

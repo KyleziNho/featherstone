@@ -6,11 +6,13 @@ extends SceneTree
 ##   --pause_at=<s>    pause there, go to the menu, resume from disk, carry on (not with --from: the game does not save those)
 ##   --after=<style>   drive in this style after the resume
 ##   --style=<x>       good, nolook, nosignal, nogap (does not wait for gaps), late (looks only once a second)
+##   --route=<id>      rio-10 (default), rio-5, rio-8
 ##   --lift=<m>        hold this far right of the lane line      --seedcars=<n>   different traffic
 ##   --wrong_at=<s>    put the car on another road there, then follow the way back       --trace   a line every 10 s
 ## --simvr in place of --flat marks as if a headset were on with no controllers found.
 ## Set APPDATA to an empty folder first: this writes real save files.
 var main; var a := {}
+var route := "rio-10"
 var car; var w; var line; var coach
 var going := false; var t := 0.0; var s := 0.0
 var nose := 0.0; var beat := 0; var give := 0; var still := 0.0; var worst_still := 0.0
@@ -27,6 +29,7 @@ func _initialize() -> void:
 	for q in OS.get_cmdline_user_args():
 		var kv := q.trim_prefix("--").split("=", true, 1)
 		a[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	route = a.get("route", route)
 	main = load("res://main.tscn").instantiate()
 	root.add_child(main)
 	physics_frame.connect(_tick)
@@ -86,11 +89,12 @@ func _go() -> void:
 	await wait(1.5)
 	var t0 := Time.get_ticks_msec()
 	if a.has("from"):
-		main.start_level("rio-10", {"from_s": float(a.from), "seed": int(a.get("seedcars", 3))})
+		main.start_level(route, {"from_s": float(a.from), "seed": int(a.get("seedcars", 3))})
 	else:
 		ok("menu is open", main.panel.visible and main.state == 0, main.panel.cards.map(func(c): return c.id))
 		if a.has("simvr"): main._chosen("mock")  # in a headset the menu starts on Headset check
 		else: await press(KEY_ENTER)               # the first card must be Mock test
+		if not main._starting: main._chosen("go:" + route)      # more than one route to pick from
 		main.level.seed = int(a.get("seedcars", 3))     # the same questions and stops each time
 	while main._starting or main.state != 1: await process_frame
 	print("LOAD ", Time.get_ticks_msec() - t0, " ms")
@@ -145,7 +149,7 @@ func _pause_and_resume() -> void:
 	await process_frame
 	if saves: ok("menu offers Resume", main.panel.cards[1].id == "resume_test" and not main.panel.cards[1].get("off", false))
 	if saves: main._chosen("resume_test")
-	else: main.start_level("rio-10", kept)
+	else: main.start_level(route, kept)
 	await process_frame
 	while main._starting or main.state != 1: await process_frame
 	_hook()

@@ -6,6 +6,7 @@ const WORDS := {"hold0": "L1  Hold", "brake": "L2  Brake", "hold1": "R1  Hold", 
 const DRIVE := [["hold0", "brake"], ["hold1", "go"]]
 
 var used := {}
+var only: Array = []            ## a lesson's own words for the left and right hand; [] = the usual ones
 var _tags: Array[Node3D] = []
 var _words: Array[Label3D] = []
 
@@ -39,6 +40,7 @@ func update(rig: VRRig, in_menu: bool) -> void:
 		var s := ""
 		for id in ([("pick%d" % i)] if in_menu else DRIVE[i]):
 			if not used.has(id): s += ("\n" if s != "" else "") + WORDS[id]
+		if not in_menu and only.size() == 2: s = only[i]
 		var on := s != "" and rig.tracked(i)
 		_tags[i].visible = on
 		if not on: continue

@@ -23,7 +23,7 @@ var near := ""                 ## control a fingertip is about to press
 var praise := ""               ## up to three words, for a moment
 var streak := 0                ## clean junctions
 var streak_paused := false
-var lesson := {}               ## parking lesson: title, do, look, note, steer, want
+var lesson := {}               ## parking lesson: title, do, look, note, steer, want. First minute: done, of, gear, skip
 
 var _font: Font
 
@@ -49,6 +49,9 @@ func _draw() -> void:
 		return
 	if face == "lesson":
 		_lesson()
+		return
+	if face == "first":
+		_first()
 		return
 	var y := 0.0
 	if not nav.is_empty():
@@ -98,6 +101,26 @@ func _lesson() -> void:
 		draw_colored_polygon([Vector2(x, 350), Vector2(x - 18, 322), Vector2(x + 18, 322)], AMBER)
 	draw_circle(Vector2(bar.get_center().x + float(lesson.get("steer", 0.0)) * reach, 365), 16, INK)
 	_text(Vector2(0, 418), "Your wheel", 24, DIM, 768, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+## The first minute: how far along, the gear, and Skip under the last three places of the strip.
+func _first() -> void:
+	var n := int(lesson.get("of", 1))
+	for i in n:
+		var c := Vector2(384 + (i - (n - 1) * 0.5) * 92, 62)
+		if i < int(lesson.get("done", 0)): draw_circle(c, 24, Color(0.50, 0.95, 0.65))
+		elif i == int(lesson.get("done", 0)): draw_arc(c, 22, 0, TAU, 40, INK, 8.0, true)
+		else: draw_circle(c, 11, DIM)
+	for i in 4:
+		var g: String = ["P", "R", "N", "D"][i]
+		var now: bool = g == lesson.get("gear")
+		if now: _plate(Rect2(66 + i * 164, 128, 144, 168), Color(0.13, 0.46, 0.72))
+		_text(Vector2(66 + i * 164, 254), g, 120, INK if now else DIM, 144, HORIZONTAL_ALIGNMENT_CENTER)
+	var w := size.x / CONTROLS.size()
+	var r := Rect2(4 * w + 4, size.y - STRIP + 4, 3 * w - 8, STRIP - 10)
+	if near in ["demist_front", "demist_rear", "window"]: _plate(r.grow(4), Color(0.30, 0.78, 1.0))
+	_plate(r, TILE)
+	_text(r.position + Vector2(0, 50), str(lesson.get("skip", "Skip")), 38, INK, r.size.x, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _plate(r: Rect2, c: Color) -> void:
