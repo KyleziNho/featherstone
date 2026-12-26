@@ -160,7 +160,7 @@ func routes(from := 0) -> void:
 	var all: bool = main.routes.size() <= 4
 	for r in main.routes.slice(from, from + (4 if all else 3)): list.append({"id": "go:" + r.id, "title": r.title, "icon": "road"})
 	if from + 3 < main.routes.size() and not all: list.append({"id": "routes:%d" % (from + 3), "title": "More routes", "icon": "more"})
-	panel.open("Mock test", "Practice routes, not official ones", list + [small("menu", "Back", "back")], 1)
+	panel.open("Mock test", "Practice routes, not official ones", list + [small("menu", "Back", "back")], 2)      # one under another it is taller than the windscreen
 
 
 var _last := {}
