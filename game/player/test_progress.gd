@@ -19,7 +19,6 @@ const LEAP := 60.0               ## a jump further than this must last before it
 const SHOW_AT := 700.0           ## the examiner asks "show me" from here on
 
 var main: Node
-var on := true                   ## the learner's choice (Options)
 var marks: Array = []            ## {id, kind, at, state}: todo, now, done or gone (not going to happen)
 var fraction := 0.0
 var minutes := -1
@@ -178,7 +177,7 @@ func band() -> Array:
 
 
 func data() -> Dictionary:
-	if not on or _coach == null: return {}
+	if _coach == null: return {}
 	return {"at": floorf(fraction * 200.0) / 200.0, "minutes": minutes, "words": words, "band": band(), "marks": marks.map(func(m): return [m.kind, m.at, m.state])}
 
 
