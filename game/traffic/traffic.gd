@@ -48,6 +48,7 @@ var last_entry := {}          ## {t, safe, clear, kind} when the learner last cr
 var people: Node
 var still := 0.0             ## how long the learner has been stopped
 var clock := 0.0
+var _narrow := 0.0           ## how long the learner has been out on the other side
 var _cells := {}
 var _pool: Array = []         ## ready-made cars, so nothing is built while driving
 var _tick := 0
@@ -233,6 +234,7 @@ func _physics_process(dt: float) -> void:
 		pdir = atan2(f.x, -f.z)
 		pv = player.speed if "speed" in player else 0.0
 		still = still + dt if absf(pv) < 0.2 else 0.0
+		_narrow = _narrow + dt if world.track and world.track.wrong_side > 0.4 else 0.0
 	if lines.is_empty(): return
 	if cars.size() < want and (_tick < 60 or _tick % 20 == 0): _spawn(_tick < 60)
 	for i in range(cars.size() - 1, -1, -1):
@@ -332,7 +334,8 @@ func _think(c: Car) -> void:
 	# Meeting the learner beside parked cars: they have the easier choice, so hold back.
 	var meet := _meeting(c)
 	if meet < room: room = meet; lead = 0.0
-	c.stuck = c.stuck + 6.0 / Engine.physics_ticks_per_second if c.v < 0.1 and not c.fixed and room < 5.0 else maxf(0.0, c.stuck - 0.02)
+	var jam := player_room < 5.0 and absf(pv) < 0.1 and cos(angle_difference(pdir, c.dir)) < -0.5      # nose to nose, even if a line is near
+	c.stuck = c.stuck + 6.0 / Engine.physics_ticks_per_second if c.v < 0.1 and (jam or not c.fixed) and room < 5.0 else maxf(0.0, c.stuck - 0.02)
 	# Intelligent Driver Model, comfortable values
 	var free := 1.0 - pow(c.v / top, 4.0)
 	var a := 1.6 * free
@@ -428,6 +431,12 @@ func _meeting(c: Car) -> float:
 	return 1e9
 
 
+## A parked car on our side is next to the learner, or just ahead of them.
+func _beside_parked() -> bool:
+	if ps < 0.0: return false
+	return world.data.get("parked", []).any(func(q): return absf(float(q.get("s", 1e9)) - ps) < 20.0)
+
+
 func _blame(c: Car, room: float) -> void:
 	if _told.get(c.id, -99.0) > clock - 6.0: return
 	_told[c.id] = clock
@@ -437,6 +446,10 @@ func _blame(c: Car, room: float) -> void:
 	if cos(angle_difference(pdir, c.dir)) > 0.8 and not (fresh and not last_entry.safe):
 		kind = "behind"     # they were following: up to them to keep back
 		if world.track and world.track.sideways > 1.4: kind = "lane"; by = "player"
+	elif cos(angle_difference(pdir, c.dir)) < -0.7 and _beside_parked() and (last_entry.is_empty() or ps + NOSE - float(last_entry.s) > 8.0):
+		# Head on beside parked cars. Ours if we went out into their side while they could be seen coming.
+		kind = "meeting"
+		by = "player" if world.track and world.track.wrong_side > 0.4 and Vector2(c.x - px, c.y - py).length() + c.v * _narrow < 70.0 else "other"
 	elif fresh:
 		kind = "crossing" if last_entry.kind == "oncoming" else "emerge"
 		by = "other" if last_entry.safe else "player"
