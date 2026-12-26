@@ -46,6 +46,7 @@ Then `engine\...godot --headless --path game --import`. By hand, if all else fai
 ## How the lever feels now (new, nobody has tried it in a headset)
 - **First time: Menu > Manual gears > Set up the gear stick.** They put their left hand where a gear stick feels right and squeeze; the lever moves there and stays. Then 8 slow changes teach it which way their arm pulls. Then the one-minute drill.
 - Only movement since the grab counts, in the car's own directions. Turning the wrist does nothing. The hand is drawn palm over the knob while the real one may drift.
+- Close calls go to the gear that makes sense: the table `EASY` in gear_lever.gd, plus revs and speed. A clear move always wins. It also learns their arm from ordinary changes.
 - It glows and buzzes within about 17 cm. Forward gears give one sharp tick, back gears two dull ones, reverse three long ones.
 - A small gate picture shows while they hold it, so they need not look down.
 - Options > Gear stick: hold L1 or press once; left hand or thumbstick flick (left stick forward = up a gear, back = down, long pull back standing still = reverse; with "keep_brake", the right stick); picture; 5 or 6 gears; recording; put it back.
@@ -53,7 +54,7 @@ Then `engine\...godot --headless --path game --import`. By hand, if all else fai
 **Why these:** VTOL VR keeps hold when the real hand drifts to a comfier place ([Road to VR](https://roadtovr.com/vtol-vr-hands-on-developer-interview-paolo-encarnacion/)). Players there asked to grab from further away or move the controls ([Steam](https://steamcommunity.com/app/667970/discussions/0/598514446184331966)). Downtown Club, a car game with a hand shifter, was praised for swapping to the thumbstick at any time; its reviewer found grip plus trigger on one hand took practice ([UploadVR](https://www.uploadvr.com/downtown-club-review/)). Meta says to snap the hand's pose to fixed things such as levers ([docs](https://developers.meta.com/vr/documentation/unity/unity-isdk-hand-grab-best-practices/)) and to make it glow and sound when in reach ([docs](https://developers.meta.com/vr/design/grab_bp/)). No player reviews about picking wrong gears by hand were found, so the gate sizes are our own.
 
 ## Real changes, for tuning (please do this)
-Each grab is saved on this PC in `user://gear-shifts.jsonl` (%APPDATA%\Godot\app_userdata\, the game's folder): hand path, gears, speed, time taken. No name, date, voice or route. **Tell the learner it is there, and ask before sharing it with the Mac.** If they say yes, copy it to `game/gearbox/test/shifts.jsonl` and commit it.
+Each grab is saved on this PC in `user://gear-shifts.jsonl` (%APPDATA%\Godot\app_userdata\, the game's folder): hand path, gears, speed, time taken, and for each gear which slot the hand was nearest and whether the bias changed it. No name, date, voice or route. **Tell the learner it is there, and ask before sharing it with the Mac.** If they say yes, copy it to `game/gearbox/test/shifts.jsonl` and commit it.
 `-s res://gearbox/test/replay.gd` plays it through the lever as it is now and lists each wrong gear. Change a number in gear_lever.gd, run it again.
 
 ## Lessons

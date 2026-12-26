@@ -21,6 +21,11 @@ var quiet := false               ## exam conditions: no tips, only what you need
 var taught := false              ## a gear lesson is running and says what to do itself
 var kept := true                 ## settings go to disk
 var want := 1                    ## the way a lesson wants to go: 1 forward, -1 reverse, 0 = the driver decides
+var tips := true                 ## practice: says "Change down". Never in a marked test
+var labour := 0.0                ## 0 to 1: flat out and still losing speed, or lugging. The sound follows it
+var _slow_for := 0.0
+var _said_down := false
+var _was_v := 0.0
 var _eased := false              ## the clutch works itself only because the left controller is gone
 var _was_help := 0
 var _kept_clutch := 0.0
@@ -56,6 +61,7 @@ func attach(p_car: Node3D, p_rig: Node3D = null, p_cockpit: Node3D = null, use_s
 
 func detach() -> void:
 	if cockpit: cockpit.selector = _selector
+	if rig and rig.gloves.size() > 0: rig.gloves[0].visible = true
 	super()
 
 
@@ -147,7 +153,29 @@ func put_back(g: int, brake_on: bool, back: bool) -> void:
 func say(text: String) -> void:
 	if quiet and not (text.begins_with("Stalled") or text.begins_with("Stop first")): return
 	if text == "Handbrake is on" and _ask > 0.0: return          # _prompt says how to take it off
+	if text == "Engine struggling: change down": return           # _strain says it, in practice only
 	super(text)
+
+
+func _watch(dt: float, v: float) -> void:
+	super(dt, v)
+	_strain(dt, v)
+
+
+## Too high a gear for the hill or the speed: foot down, engine holding, and the car still gets slower. Only when
+## a lower gear would really help: not out of breath already, and not too fast for it.
+func _strain(dt: float, v: float) -> void:
+	var gaining := (absf(v) - absf(_was_v)) / maxf(dt, 0.001)
+	_was_v = v
+	var lower: bool = gear > 1 and Drive.S.rpm_at(gear - 1, v) < 5000.0
+	var hard: bool = lower and running and drive.grip > 0.5 and car.throttle > 0.5 and car.brake < 0.05 and not handbrake and (drive.lugging or gaining < -0.03)
+	_slow_for = _slow_for + dt if hard else maxf(_slow_for - 3.0 * dt, 0.0)
+	labour = move_toward(labour, 1.0 if _slow_for > 0.4 else 0.0, dt / 0.5)
+	if _slow_for <= 0.0: _said_down = false
+	if _slow_for > 1.2:
+		_slow_for = 1.2
+		if tips and not quiet and not _said_down: hint.emit("Change down")
+		_said_down = true
 
 
 # --- Hands --------------------------------------------------------------------------------------
@@ -172,11 +200,16 @@ func vr_hands(p_rig: Node3D, grips: Array[float], dt: float) -> void:
 	var brake_far := hand.distance_to(to_root * on_brake.global_position) if on_brake else 9.0
 	# Between the lever and the wheel, the nearer one gets the hand.
 	var ours: bool = not busy and minf(far, brake_far) < rig.grab.rim_distance(rig.wheel_pivot.global_transform.affine_inverse() * rig.hands[0].global_position)
-	var near: bool = ours and rig.tracked(0) and minf(far, brake_far) < Lever.REACH
+	var by_hand: bool = settings.stick == "hand" and not placing
+	var near: bool = ours and rig.tracked(0) and minf(far if by_hand else 9.0, brake_far) < Lever.REACH
 	var mine: Array[float] = [grip, 0.0]
 	if holds(0):
-		if lost > HandControls.LOST: mine[0] = 0.0
+		if lost > HandControls.LOST:
+			mine[0] = 0.0
+			if lever.toggle: lever.held = false          # pressed-once grip: nothing else would let it go
 	elif not ours or _open_first or (squeeze and _since > LATE and far > 0.06): mine[0] = 0.0
+	# The handbrake is nearer the rim than the knob is, so the base would give that hand to the wheel.
+	if not lever.held and not busy: _hand_on_brake(mine[0], rig.tracked(0), hand - Vector3(0, Model.LEN, 0))
 	super(p_rig, mine, dt)
 	var on := holds(0)
 	if on: grips[0] = 0.0
@@ -187,7 +220,7 @@ func vr_hands(p_rig: Node3D, grips: Array[float], dt: float) -> void:
 		c.grabbed.emit("lever", 0)
 		_resting = false
 	_was_on = on
-	if near or _open_first: grips[0] = 0.0
+	if near or _open_first or placing: grips[0] = 0.0
 	var blink := fmod(Time.get_ticks_msec() * 0.001, 0.9) < 0.55
 	lit = not on and (near and far < brake_far or c.hint == "lever" and blink)
 	if model: model.glow(lit)
@@ -205,6 +238,12 @@ func _hold_by_being_there(off: Vector3, far: float, dt: float) -> float:
 			_auto_on = true
 			_dwell = 0.0
 	return 1.0 if _auto_on else 0.0
+
+
+## On the knob gear_hand.gd draws the hand, so the plain glove goes away meanwhile.
+func _process(dt: float) -> void:
+	super(dt)
+	if rig and rig.gloves.size() > 0: rig.gloves[0].visible = not (lever.held and shown and rig.presence._k[0] > 0.6)
 
 
 ## Palm down over the knob, or closed round the handbrake.

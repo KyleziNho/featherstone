@@ -23,7 +23,7 @@ const WHEEL := ["left", "straight", "right"]
 const STEPS := {
 	"reverse-bay": {"mirror": "left", "steps": [
 		{"do": "Drive past your bay, a metre from the lines.", "look": "Stop when the bay is just behind your shoulder.", "aims": [[Vector2(1.25, 0), "your bay starts here"]], "out": "Look over your left shoulder for this one"},
-		{"do": "Full lock right. Creep forward to 45 degrees.", "look": "Stop when the near corner of your bay shows in the left mirror.", "aims": [[Vector2(-1.25, 0), "near corner"]]},
+		{"do": "Full lock right. Creep forward to 45 degrees.", "look": "The near corner of your bay comes into the left mirror. Then a little more, to 45 degrees.", "aims": [[Vector2(-1.25, 0), "near corner"]]},
 		{"do": "Wheels straight. Look all round, then reverse.", "look": "Aim the car at the bay. The corner comes closer in the mirror.", "aims": [[Vector2(-1.25, 0), "near corner"]]},
 		{"do": "Full lock left. Reverse slowly.", "look": "Your back swings round that corner. Stop when you are parallel with the lines.", "aims": [[Vector2(-1.25, 0), "keep a gap here"], [[Vector2(-1.25, -4.9), Vector2(-1.25, -1.5)], "now parallel with this line"]]},
 		{"do": "Wheels straight. Reverse in.", "look": "Keep the same gap to the line in both mirrors.", "aims": [[[Vector2(-1.25, -4.9), Vector2(-1.25, 0)], "even gap to this line"]]}]},

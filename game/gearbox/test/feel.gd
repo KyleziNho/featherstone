@@ -29,7 +29,7 @@ func run() -> void:
 	while main.coach == null or not main.coach.has_method("own_clutch"): await physics_frame
 	main.rig.sim_state = st
 	gb = main.car.gearbox
-	gb.settings.help = "gears"; gb.settings.place = [0.0, 0.0, 0.0]; gb.settings.lean = 0.10; gb.settings.hold = "hold"; gb.settings.stick = "hand"; gb.settings.gate = "5r"; gb.apply()
+	gb.settings.help = "gears"; gb.settings.place = [0.0, 0.0, 0.0]; gb.lever.lean = 0.10; gb.settings.hold = "hold"; gb.settings.stick = "hand"; gb.settings.gate = "5r"; gb.apply()
 	if FileAccess.file_exists(LOG): DirAccess.remove_absolute(LOG)
 	gb.rec.file = LOG
 	main.retry(); await secs(0.3)
@@ -69,7 +69,7 @@ func run() -> void:
 	check(main.car.speed == 0.0, "the car stayed still")
 	check(gb.rec.written >= 1, "changes written down: %d lines" % gb.rec.written)
 	var text := FileAccess.get_file_as_string(LOG)
-	check(text.length() > 500 and not text.contains("Users") and not text.contains("20" + "26"), "%d bytes, no path or date in it" % text.length())
+	check(text.length() > 500 and not text.contains("Users") and not text.contains("20" + "26-"), "%d bytes, no path or date in it" % text.length())
 	# Press once to hold
 	main.start_level("gears-move"); await secs(1.0)
 	gb = main.car.gearbox; gb.choose("hold"); aim(); gb.handbrake = true

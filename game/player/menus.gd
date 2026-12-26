@@ -70,6 +70,7 @@ func next() -> Dictionary:
 	var saved: Dictionary = main._read(main.RESUME_FILE)
 	if not saved.is_empty(): return {"id": "resume_test", "sub": "Your test, %d min in" % int(saved.minutes), "icon": "road"}
 	var headset: bool = main.rig.active or main.args.has("simvr")
+	if headset and main.manual.on() and main.manual.next_lesson() == "place": return {"id": "go:gears-place", "sub": "Set up the gear stick", "icon": "lever"}
 	if headset and not main.look.complete():
 		if not FileAccess.file_exists(FirstMinute.SEEN): return {"id": "first", "sub": "The controls", "icon": "wheel"}
 		return {"id": "learn", "sub": "Headset check", "icon": "look"}
@@ -110,6 +111,9 @@ func finished(r: Dictionary) -> void:
 func home(sub: String) -> void:
 	var go := next()
 	go.merge({"title": "Carry on", "hero": true})
+	if main.manual.on():
+		var note: String = main.manual._once(["record"])      # a line on the page, once, never a card of its own
+		if note != "": sub = note
 	panel.open("Featherstone Drive", sub, [go,
 		{"id": "practise", "title": "Practise", "icon": "wheel"},
 		{"id": "mock", "title": "Mock test", "icon": "test", "off": main.routes.is_empty()},

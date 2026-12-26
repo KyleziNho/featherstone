@@ -96,7 +96,7 @@ func go() -> void:
 	ok("--manual: starts with the gear lever", gb is ManualGearbox and gb.settings.help == "gears")
 	if gb == null: quit(1); return
 	await level("learn")
-	for t in ["one_lever", "drive", "wheel_or_lever", "handbrake", "reverse", "prompts", "drop_out", "never_on", "pauses", "keys", "switch", "lesson", "levels"]:
+	for t in ["one_lever", "drive", "wheel_or_lever", "handbrake", "reverse", "prompts", "drop_out", "never_on", "unmarked", "pauses", "keys", "switch", "lesson", "first_time", "struggles", "levels"]:
 		if arg.has("only") and not arg.only in t: continue
 		print("-- ", t); await call(t)
 	print("BAD ", bad, " of ", bad + n_ok); quit(mini(bad, 100))
@@ -279,6 +279,38 @@ func never_on() -> void:
 	await wait(0.2); rig._pressed("primary_click", 1); await wait(0.4); rig._pressed("primary_click", 1); await wait(0.5); ok("click twice from 1st: reverse", gb.gear == -1, gb.gear)
 
 
+## What a lost controller caused is not a fault. Danger still is, and so is anything the hands have no part in.
+func unmarked() -> void:
+	var coach: Node = load("res://coach/coach.gd").new()
+	var led: RefCounted = coach.Ledger.new()
+	coach.free()
+	var lost_: LostController = main.get_children().filter(func(n): return n is LostController)[0]
+	var now := {"t": 1.0, "s": 0.0, "x": 0.0, "y": 0.0, "place": ""}
+	var kind := func(h: String) -> String: return led.heads[h].kinds.keys()[0]
+	for f in [["progress_hesitation", "driving", "j1"], ["signals_timed", "serious", "g1"], ["progress_speed", "dangerous", "p1"], ["speed", "driving", "v1"]]:
+		led.report(f[0], kind.call(f[0]), f[1], f[2], f[2], now)
+	var left := func() -> Array: return led._wait.map(func(w): return w.heading + w.event)
+	lost_.look(led, false); ok("controllers on: all four faults stay", led._wait.size() == 4, left.call())
+	lost_.look(led, true); ok("one off: holding up traffic and signals are not marked", left.call() == ["progress_speedp1", "speedv1"], left.call())
+	ok("they are 'could not tell' in the report", led.unsure.has("progress_hesitation") and led.unsure.has("signals_timed"))
+	led.report("progress_hesitation", kind.call("progress_hesitation"), "driving", "j1", "j1", now); lost_.look(led, false)
+	ok("the same wait, still going on afterwards, is not marked either", not "progress_hesitationj1" in left.call(), left.call())
+	led.report("progress_hesitation", kind.call("progress_hesitation"), "driving", "j2", "j2", now); lost_.look(led, false)
+	ok("the next one is", "progress_hesitationj2" in left.call(), left.call())
+	lost_.excused.clear(); lost_._left = 0.0
+	# In a real marked drive, through the examiner's own clock: the same wait with both on, then with the left one off.
+	rest(); await level("rio-10", {"from_s": 4350.0, "seed": 3}); gb = car.gearbox
+	await wait(LostController.GRACE + 1.0); ok("both on for a while: marking as usual", lost_._left == 0.0, lost_._left)
+	for off in [false, true]:
+		st.tracked[0] = not off; await wait(1.0)
+		var ex = main.coach; var id := "test-%s" % off
+		ex.ledger.report("progress_hesitation", kind.call("progress_hesitation"), "driving", id, id, {"t": ex.detectors.t, "s": 4350.0, "x": 0.0, "y": 0.0, "place": ""})
+		await wait(ex.ledger.th.settle + 1.5)
+		var hit: bool = ex.ledger.faults.any(func(f): return f.event == id)
+		ok("real drive, left one %s: %s" % ["off" if off else "on", "not marked" if off else "marked"], hit != off, ex.ledger.faults.map(func(f): return f.heading))
+	rest(); lost_.excused.clear(); await level("learn"); gb = car.gearbox
+
+
 func pauses() -> void:
 	await begin(); gb.lever.send(1); await wait(0.5); gb.handbrake = false; await wait(0.2)
 	main._pause(); await wait(0.3); main._resume(); await wait(1.0)
@@ -300,9 +332,9 @@ func doing() -> String: return str(main.cockpit.screen.lesson.get("do", ""))
 ## The Moving off lesson, once, with hands.
 func lesson() -> void:
 	main._menu(); main._chosen("gears"); await wait(0.1)
-	ok("menu: four cards at most, Moving off first and lit", main.panel.cards.size() <= 4 and main.panel.cards[0].id == "go:gears-move" and main.panel.index == 0, main.panel.cards.map(func(c): return c.id))
-	main._chosen("gears:1"); ok("second page", main.panel.cards.size() <= 4 and main.panel.cards[0].id == "go:gears-roundabout")
-	main._chosen("gears:2"); ok("last page ends in Menu", main.panel.cards.size() <= 4 and main.panel.cards[-1].id == "menu")
+	ok("menu: four cards at most, set up, drill, Moving off", main.panel.cards.size() <= 4 and main.panel.cards.slice(0, 3).map(func(c): return c.id) == ["go:gears-place", "go:gears-drill", "go:gears-move"], main.panel.cards.map(func(c): return c.id))
+	main._chosen("gears:1"); ok("second page", main.panel.cards.size() <= 4 and main.panel.cards[0].id == "go:gears-hill")
+	main._chosen("gears:3"); ok("last page ends in Menu", main.panel.cards.size() <= 4 and main.panel.cards[-1].id == "menu")
 	rest(); said.clear()
 	await level("gears-move"); gb = car.gearbox; await wait(0.3)
 	ok("lesson: on the dash and as a caption", doing() == "Lever into 1st" and main.caption.text == "Lever into 1st", [doing(), main.caption.text])
@@ -314,6 +346,45 @@ func lesson() -> void:
 	await until(func(): return doing().begins_with("Handbrake on"), 6.0); ok("stopped", car.speed_mph < 0.2 and doing().begins_with("Handbrake on"), doing())
 	rig._pressed("by_button", 1); st.trigger[0] = 0.0; await change(0); await wait(0.2)
 	ok("first of three done, clean", main.coach.turn == 1 and main.coach.clean_turns == 1, [main.coach.turn, main.coach.tips])
+
+
+## The first start in the manual: the stick, the drill, moving off. Each message once. No page over four cards.
+func first_time() -> void:
+	main._menu(); main.settings.told = []; gb.settings.erase("clean")
+	var ids := func() -> Array: return main.panel.cards.map(func(c): return c.id)
+	main._menu(); ok("Carry on is: set up the stick, lit, and moves are saved on this PC only", ids.call()[0] == "go:gears-place" and main.panel.index == 0 and "record" in main.settings.told and main.panel.find_children("*", "Label3D", true, false).any(func(l): return "this PC only" in l.text))
+	var over := func(id: String) -> void:
+		main.level = {"id": "gears-" + id}; main.manual.lesson_done({"lesson": id, "good": "x", "fix": "y"})
+	over.call("place"); ok("then the drill", ids.call()[0] == "go:gears-drill" and ids.call().size() <= 4 and "reverse" in main.settings.told, ids.call())
+	over.call("drill"); ok("then Moving off", ids.call()[0] == "go:gears-move" and ids.call().size() <= 4, ids.call())
+	main._menu(); main.manual.welcome(); ok("a start asks nothing: the menu is still there", "practise" in ids.call()); main._chosen("buttons"); ok("the Buttons page: Moving off next", ids.call()[0] == "go:gears-move", ids.call())
+	var told: int = main.settings.told.size(); main._menu(); main._chosen("buttons"); main._menu(); main._chosen("buttons"); ok("messages come once", main.settings.told.size() == told, main.settings.told)
+	for p in ["car_page", "gear_page", "clutch_page", "lever:", "lever:page1"]:
+		main._chosen(p); ok("page %s: four cards at most" % p, ids.call().size() <= 4 and main.panel.visible, ids.call())
+	main._chosen("lever:page0"); main._chosen("lever:hold"); ok("press once can be chosen", gb.settings.hold == "press" and gb.lever.toggle); main._chosen("lever:hold")
+	# press-once grip and the controller goes: the right hand can still change gear
+	await level("learn"); if main.coach: main.coach.set_physics_process(false)
+	await begin(); gb.choose("hold"); await move(0, gate(Vector3.ZERO)); st.grip[0] = 1.0; await wait(0.1); st.grip[0] = 0.0; await wait(0.3)
+	ok("pressed once: holds", gb.lever.held and not rig.gloves[0].visible)
+	st.tracked[0] = false; await wait(LostController.GRACE + 1.0); st.stick[1] = Vector2(0, 0.95); await wait(0.5); ok("lost while held: right stick up still changes gear", gb.gear == 1, gb.gear)
+	rest(); gb.choose("hold"); await wait(0.3); ok("one hand again after letting go", rig.gloves[0].visible)
+
+
+## Flat out up a hill in too high a gear: it slows, sounds heavy, and says so once, but never in a marked test.
+func struggles() -> void:
+	for tips in [true, false]:
+		await begin(); gb.tips = tips
+		gb.lever.send(3); await wait(0.6); gb.handbrake = false; car.speed = 11.0; st.trigger[1] = 1.0
+		var v0: float = car.speed; said.clear(); var top := 0.0; var loud := -80.0
+		for k in 270:
+			car.speed = maxf(car.speed - 2.4 / 90.0, 5.0); car.global_position = Vector3(-1.85, 0, 40); car._yaw = 0.0      # a steep hill's pull
+			await wait(0.01); top = maxf(top, gb.labour); loud = maxf(loud, main.audio._strain.volume_db)
+		ok("steep hill in 3rd: slows and labours", car.speed < v0 and top > 0.9, [v0, car.speed, top])
+		ok("practice: says Change down, once" if tips else "marked test: says nothing", said.count("Change down") == (1 if tips else 0), said)
+		ok("and it can be heard", loud > -15.0, loud)
+	await begin(); gb.tips = true; gb.lever.send(1); await wait(0.5); gb.handbrake = false; st.trigger[1] = 1.0; said.clear(); await wait(3.0)
+	ok("pulling away hard in 1st is not labouring", gb.labour == 0.0 and not took("Change down"), [gb.labour, car.speed_mph])
+	rest(); await wait(0.5)
 
 
 ## The two levels with the clutch on L2: the check before driving, a drive, and the left controller going.

@@ -797,6 +797,7 @@ func _chosen(id: String) -> void:
 		"mode": start_level(level.id, {"mode": bits[1]})
 		"car": manual.pick(bits[1])
 		"clutch": manual.clutch(bits[1])
+		"lever": manual.lever(bits[1])
 		"gears": manual.lessons(int(bits[1]) if bits.size() > 1 else 0)
 	if menus.chosen(id): return
 	match id:
@@ -814,6 +815,7 @@ func _chosen(id: String) -> void:
 		"buttons": manual.buttons()
 		"car_page": manual.page()
 		"clutch_page": manual.clutch_page()
+		"gear_page": manual.gear_page()
 		"skip":
 			_resume()
 			coach.skip()
@@ -1139,7 +1141,7 @@ func _hands_told(dt: float) -> int:
 	var was := _loose
 	_loose += dt
 	if was <= HANDS_SAY and _loose > HANDS_SAY:
-		say("Squeeze L1 or R1")
+		say("Hold the wheel")
 		rig.pulse_both(160.0, 0.6, 0.25)
 	return 0 if _loose > HANDS_SAY + HANDS_TIME else -1
 

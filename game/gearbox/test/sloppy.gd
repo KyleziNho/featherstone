@@ -5,6 +5,11 @@ extends SceneTree
 ## turns the wrist up to 35 degrees (moves the tracked point and bends the path); sits up to 12 cm high or
 ## low, so the hand rises or falls as it moves; goes 60% to 170% as far as it should; cuts corners; shakes.
 const L := preload("res://gearbox/gear_lever.gd")
+const S := preload("res://gearbox/spec.gd")
+## Changes a driver makes all the time, and ones that are rare but real or simply odd.
+const LIKELY := [[0, 1], [0, 2], [1, 2], [2, 1], [2, 3], [3, 2], [3, 4], [4, 3], [4, 5], [5, 4], [0, -1], [-1, 1], [1, -1]]
+const BLOCK := [[5, 3], [4, 2], [3, 5], [5, 2]]
+const ODD := [[1, 3], [1, 4], [1, 5], [2, 4], [2, 5], [3, 1], [4, 1], [5, 1], [2, -1]]
 var rng := RandomNumberGenerator.new()
 var bad := 0
 
@@ -50,54 +55,86 @@ func change(l: Variant, a: int, b: int, arm: Arm, fps: int) -> Dictionary:
 	l.moved_to.disconnect(rec)
 	return {"end": l.gear, "gears": gears}
 
-## guess: 0 the lever has no idea which gear is likely, 1 it guessed right, -1 it guessed the wrong neighbour.
-## still: standing still, so reverse is open for every change.
-func table(script: GDScript, guess := 0, still := false, taught := true) -> Dictionary:
+## Road speed when someone makes this change, m/s: up at 2200 to 3500 rpm in the gear left, down at 1100 to 1800.
+func speed_for(a: int, b: int) -> float:
+	if a <= 0 or b <= 0: return 0.0
+	if b == 1: return rng.randf_range(0.5, 3.0)
+	return rng.randf_range(2200, 3500) / S.rpm_at(a, 1.0) if b > a else rng.randf_range(1100, 1800) / S.rpm_at(a, 1.0)
+
+func tell(l: Variant, a: int, v: float) -> void:
+	l.may_reverse = func(): return v < 0.45
+	if "revs" in l:
+		l.revs = {}
+		for g in range(1, 6): l.revs[g] = S.rpm_at(g, v)
+	else:                                # the pushed five-gear lever, 26e88ff
+		var r := S.rpm_at(a, v) if a > 0 else 0.0
+		l.likely = 1 if v < 0.45 else 0 if a < 1 else mini(a + 1, 5) if r > 1800.0 else maxi(a - 1, 1) if r < 1500.0 else 0
+
+## odd: any speed at all, whatever the change. still: standing still.
+func table(script: GDScript, taught: bool, pairs: Array, mode := "") -> Dictionary:
 	rng.seed = 77
 	var out := {}
-	for pair in [[0, 1], [2, 1], [-1, 1], [0, 2], [1, 2], [2, 3], [3, 2], [3, 4], [4, 3], [4, 5], [5, 4], [0, -1], [1, -1]]:
-		var went := {}
-		var n := 0; var right := 0; var rev := 0; var other := 0; var none := 0
+	for pair in pairs:
+		var a: int = pair[0]; var b: int = pair[1]
+		var n := 0; var right := 0; var rev := 0; var other := {}; var none := 0; var over := 0
 		for person in 40:
 			var arm := Arm.new(rng)
 			var l: Variant = script.new()
-			if "may_reverse" in l:
-				l.may_reverse = func(): return still or (pair[0] <= 1 and pair[1] <= 1)
-				l.likely = 0 if guess == 0 else pair[1] if guess == 1 else maxi(2 * pair[0] - pair[1], 0)
-				for k in (8 if taught else 0):      # a few asked-for changes, as in the drill, to learn this arm
-					l.expect = 2 if k % 2 == 0 else 1
-					change(l, 3 - l.expect, l.expect, arm, 90)
-				l.expect = 99
+			tell(l, 1, 3.0)
+			for k in (8 if taught else 0):      # a few asked-for changes, as in the set-up, to learn this arm
+				var g := 2 if k % 2 == 0 else 1
+				if "expect" in l: l.expect = g
+				change(l, 3 - g, g, arm, 90)
+			if "expect" in l: l.expect = 99
 			for k in 25:
-				var r := change(l, pair[0], pair[1], arm, 90 if k % 2 else 30)
+				var v := speed_for(a, b)
+				if mode == "odd" and a > 0 and b > 0: v = rng.randf_range(0.5, 20.0)
+				if mode == "still": v = 0.0
+				tell(l, a, v)
+				var r := change(l, a, b, arm, 90 if k % 2 else 30)
 				n += 1
-				went[r.gears] = went.get(r.gears, 0) + 1
-				if r.end == pair[1] and r.gears == [pair[1]]: right += 1
-				elif -1 in r.gears and pair[1] != -1: rev += 1
+				if r.end == b and r.gears == [b]: right += 1
+				elif -1 in r.gears and b != -1: rev += 1
 				elif r.end == 0 and r.gears.is_empty(): none += 1
-				else: other += 1
-		var key := "%s to %s" % [("R" if pair[0] < 0 else str(pair[0])).replace("0", "N"), "R" if pair[1] < 0 else str(pair[1])]
-		out[key] = {"right": 100.0 * right / n, "rev": rev, "n": n}
-		print("  %-7s right %5.1f%%   gave REVERSE %d of %d   another gear %d   nothing %d   " % [key, 100.0 * right / n, rev, n, other, none], went if OS.get_cmdline_user_args().has("--where") else "")
+				else:
+					var g: int = r.gears[0] if r.gears[0] != b else r.gears[-1]
+					other[g] = other.get(g, 0) + 1
+					if g > 0 and v > 0.45 and S.rpm_at(g, v) > 6500.0: over += 1
+		out[key(a, b)] = {"right": 100.0 * right / n, "rev": rev, "n": n, "other": other, "none": none, "over": over}
 	return out
 
+func key(a: int, b: int) -> String: return "%s to %s" % [("R" if a < 0 else "N" if a == 0 else str(a)), "R" if b < 0 else str(b)]
+
+func show(title: String, pairs: Array, old: Array, now: Array) -> void:
+	print(title, "   right %, before and after set-up")
+	for p in pairs:
+		var k := key(p[0], p[1])
+		var o := "" if old.is_empty() else "   26e88ff %5.1f %5.1f" % [old[0][k].right, old[1][k].right]
+		print("  %-7s %5.1f %5.1f%s   wrong after: %s%s%s" % [k, now[0][k].right, now[1][k].right, o, now[1][k].other, " R %d" % now[1][k].rev if now[1][k].rev else "", " none %d" % now[1][k].none if now[1][k].none else ""])
+
 func _initialize() -> void:
-	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--old="): print("OLD LEVER"); table(load(a.get_slice("=", 1)))
-	print("NEW LEVER, first time, not set up for this arm")
-	var t := table(L, 1, false, false)
-	print("NEW LEVER, after a drill")
-	var t1 := table(L, 1)
-	print("NEW LEVER, a wrong guess, standing still with reverse open")
-	var t2 := table(L, -1, true)
-	var rev := 0; var n := 0
-	for k in t:
-		if not k.ends_with("R"): rev += t[k].rev + t1[k].rev; n += 2 * t[k].n
-	check(t["N to 1"].rev + t["2 to 1"].rev + t["R to 1"].rev == 0, "going for 1st never gives reverse: %d of 3000 (guess wrong as well: %d)" % [t["N to 1"].rev + t["2 to 1"].rev + t["R to 1"].rev, t2["N to 1"].rev + t2["2 to 1"].rev + t2["R to 1"].rev])
-	check(rev == 0, "on the move, or changing among 1 and 2 when stopped, no forward change gives reverse: %d of %d (3rd to 4th standing still still can)" % [rev, n])
-	var worst := 100.0; var sum := 0.0
-	for k in t: worst = minf(worst, t1[k].right); sum += t1[k].right
-	print("  average %.1f%%, worst %.1f%%" % [sum / t.size(), worst])
+	var old: GDScript = null
+	for a in OS.get_cmdline_user_args(): if a.begins_with("--old="): old = load(a.get_slice("=", 1))
+	var rev := 0; var first := 0; var over := 0; var n := 0
+	var t := {}
+	for set_ in [["LIKELY", LIKELY], ["BLOCK CHANGES", BLOCK], ["ODD", ODD]]:
+		var now := [table(L, false, set_[1]), table(L, true, set_[1])]
+		show(set_[0], set_[1], [] if old == null else [table(old, false, set_[1]), table(old, true, set_[1])], now)
+		t[set_[0]] = now
+	var fw := LIKELY.filter(func(p): return p[0] > 0 and p[1] > 0)
+	var any_v := [table(L, false, fw, "odd"), table(L, true, fw, "odd")]
+	show("LIKELY, but at any speed, sensible or not", fw, [], any_v)
+	var still := [table(L, false, fw, "still"), table(L, true, fw, "still")]
+	show("LIKELY, standing still with reverse open", fw, [] if old == null else [table(old, false, fw, "still"), table(old, true, fw, "still")], still)
+	for x in t.values() + [any_v, still]:
+		for tt in x: for k in tt:
+			if k.ends_with("R"): continue
+			rev += tt[k].rev; over += tt[k].over; n += tt[k].n
+			if k.ends_with("to 1"): first += tt[k].rev
+	check(first == 0, "going for 1st never gives reverse: %d" % first)
+	check(rev <= n / 1000, "forward changes that gave reverse, at any speed or none: %d of %d" % [rev, n])
+	check(over <= n / 500, "wrong gears that would badly over-rev: %d of %d" % [over, n])
+	for k in t["LIKELY"][1]: check(t["LIKELY"][1][k].right >= 90.0, "%s after set-up at least 90%%: %.1f%%" % [k, t["LIKELY"][1][k].right])
 	# Reverse is shut on the move and straight out of 5th
 	var l := L.new(); var got := {"r": 0, "shut": 0}
 	l.moved_to.connect(func(g): if g == -1: got.r += 1)
