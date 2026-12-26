@@ -39,6 +39,8 @@ var cockpit: Cockpit:
 		cockpit = c
 		wheel_pivot = c.pivot
 		if controls: controls.cockpit = c
+var hints: HandHints               ## what L1, R1, L2 and R2 do, until each has been used
+var _wait_up: Array[bool] = [false, false]      ## the pull that chose a card must not drive the car
 var lever_wanted := false          ## mock test: choose D with the lever before the trigger drives
 var seat_watch := SeatWatch.new()  ## when to put the eyes back in the seat by itself
 var _rim_flip: Array[float] = [1.0, 1.0]
@@ -124,6 +126,9 @@ func _build_xr() -> void:
 	gloves = presence.models
 	controls = HandControls.new(car, grab)
 	controls.pulse = pulse
+	hints = HandHints.new()
+	add_child(hints)
+	controls.grabbed.connect(func(_item, i): hints.use("hold%d" % i))
 	origin = XROrigin3D.new()
 	add_child(origin)
 	origin.current = active
@@ -293,8 +298,13 @@ func _hands(dt: float) -> void:
 		pos[i] = to_wheel * at[i]
 		grips[i] = 0.0 if menu_open else grip(i)
 	presence.watch(seen, dt, focused or _sim, menu_open)
+	for i in 2:
+		if menu_open: _wait_up[i] = true
+		elif trigger(i) < 0.1: _wait_up[i] = false
 	if menu_open: controls.let_go()
-	else: controls.update(at, pos, grips, seen, dt, not stick_only)
+	else:
+		controls.fallback(at, pos, grips, seen, dt, not stick_only)
+		controls.update(at, pos, grips, seen, dt, not stick_only)
 	for i in 2:
 		if stick_only or presence.lost_for[i] > LOST_WHEEL: grips[i] = 0.0     # gone for good: let the wheel centre
 	grab.update(pos, grips, seen, dt, absf(car.speed))
@@ -314,11 +324,13 @@ func _hands(dt: float) -> void:
 		input.vr_wheel_live = grab.any_held() or absf(grab.angle) > 1.0
 	input.vr_wheel = grab.angle / Feel.WHEEL_LOCK_DEG
 	input.vr_stick = 0.0 if menu_open else stick_x
-	input.vr_go = 0.0 if menu_open else _pedal(trigger(1))
-	input.vr_brake = 0.0 if menu_open else _pedal(trigger(0))
+	input.vr_go = 0.0 if menu_open or _wait_up[1] else _pedal(trigger(1))
+	input.vr_brake = 0.0 if menu_open or _wait_up[0] else _pedal(trigger(0))
 	for i in 2:
 		if grab.just_grabbed[i]: pulse(i, 160.0, 0.5, 0.04)
+		if menu_open: presence.pointing[i] = grip(i) < 0.5
 		_place_hand(i, to_car * hands[i].global_transform, wheel, pos[i], seen[i], dt)
+	hints.update(self, menu_open)
 
 static func _pedal(x: float) -> float:
 	return clampf((x - 0.04) / 0.92, 0.0, 1.0)

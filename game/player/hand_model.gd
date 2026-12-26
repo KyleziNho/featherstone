@@ -11,6 +11,7 @@ static var _ghost: StandardMaterial3D
 static var _mesh: CapsuleMesh
 
 var faded := false: set = set_faded
+var pointing := false            ## first finger straight, whatever the fist does
 var tip: Node3D                  ## end of the first finger
 var _px := -1.0                  ## side the back of the hand is on
 var _parts: Array[MeshInstance3D] = []
@@ -92,11 +93,11 @@ func set_faded(on: bool) -> void:
 
 ## 0 = open, 1 = fist. The first finger can close on its own (trigger).
 func curl(fist: float, first: float) -> void:
-	var now := Vector2(fist, first)
+	var now := Vector2(fist, -1.0 if pointing else first)
 	if now.distance_squared_to(_curl) < 0.0001: return
 	_curl = now
 	for k in 4:
-		var c := maxf(fist, first) if k == 0 else fist
+		var c := fist if k > 0 else 0.0 if pointing else maxf(fist, first)
 		_knuckles[k].rotation.z = -_px * lerpf(0.16, 1.45, c)
 		_joints[k].rotation.z = -_px * lerpf(0.18, 1.75, c)
 	_thumb.quaternion = _thumb_open.slerp(_thumb_shut, fist)

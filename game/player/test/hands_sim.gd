@@ -35,7 +35,7 @@ func snap(id: String) -> void:
 	root.get_texture().get_image().save_png("user://hands-%s.png" % id)
 func aim(p: Vector3, fov := 60.0) -> void:
 	rig.camera.fov = fov
-	rig.camera.transform = Transform3D(Basis.looking_at(p - VRRig.EYE), VRRig.EYE)
+	rig.camera.transform = rig.origin.transform.affine_inverse() * Transform3D(Basis.looking_at(p - VRRig.EYE), VRRig.EYE)
 func key(k: Key, down: bool) -> void:
 	var e := InputEventKey.new(); e.physical_keycode = k; e.keycode = k; e.pressed = down; Input.parse_input_event(e)
 func rim(deg: float) -> Vector3:
@@ -56,10 +56,11 @@ func go() -> void:
 	rig.presence.ever.fill(false)      # as if never seen
 	await wait(0.1)
 	ok("menu: both hands there with no controllers", main.panel.visible and rig.gloves[0].is_visible_in_tree() and rig.gloves[1].is_visible_in_tree())
-	await wait(3.0); ok("menu: prompt", lines == ["Press PS on both controllers"], lines); await snap("menu-asleep")
+	await wait(3.0); ok("menu: prompt", lines == ["Press PS on both controllers"], lines); ok("menu: faded hands wait where they can be found", rig.gloves[0].faded and HandPresence.in_sight(rig.gloves[0].position) and HandPresence.in_sight(rig.gloves[1].position), rig.gloves[0].position); await snap("menu-asleep")
 	st.tracked = [true, true]; at = [Vector3(0.16, 0.95, -0.25), Vector3(0.56, 0.95, -0.25)]; turn = [FIST, FIST]
 	await wait(1.0); ok("menu: awake again", not rig.gloves[0].faded and rig.presence.prompt == ""); await snap("menu-awake")
-	st.grip = [1.0, 0.0]; await wait(0.4); ok("menu: fist closes", rig.gloves[0]._curl.x > 0.9 and rig.gloves[1]._curl.x < 0.1); await snap("menu-fist")
+	st.grip = [1.0, 0.0]; await wait(0.4); ok("menu: a squeeze makes a fist, the other hand points", rig.gloves[0]._curl.x > 0.9 and not rig.gloves[0].pointing and rig.gloves[1].pointing); await snap("menu-fist")
+	await press_tests()
 	main.start_level("learn"); while main._starting or main.state != 1: await process_frame
 
 	# from P with the lever
@@ -133,9 +134,100 @@ func go() -> void:
 	ok("turning: still indicating", car.indicator == 1 and car.steer > 0.16, car.steer)
 	for k in 45: at[1] = rim(90 - k * 2.0); await wait(0.012)
 	await wait(0.4); ok("after the turn it cancels itself", car.indicator == 0 and off[0] == 1, car.steer)
+	await dash_tests()
 	# lesson, menu
 	st.grip = [1.0, 1.0]; main._pause(); await wait(0.2); ok("menu: nothing held", not rig.controls.holding("wheel") and not rig.controls.holding("selector") and not rig.controls.holding("stalk")); ok("menu: hands still drawn", rig.gloves[0].visible and rig.gloves[1].visible)
 	print("BAD ", bad); quit(bad)
+## Move a hand so that its fingertip is at p, in the car's space.
+func tip_to(i: int, p: Vector3, secs := 0.3) -> void:
+	var off: Vector3 = car.body.global_transform.affine_inverse() * rig.fingertip(i) - rig.gloves[i].position
+	await move(i, p - off, secs)
+## A point in front of card n, by metres.
+func card(n: int, off: float) -> Vector3:
+	var pn = main.panel; var c: Vector2 = pn.cards[n].rect.get_center()
+	return car.body.global_transform.affine_inverse() * (pn.global_transform * Vector3(c.x, c.y, 0.022) + pn.global_basis.z.normalized() * off)
+func point_hand(i: int, n: int) -> void:
+	rig.aims[i].global_position = car.body.global_transform * at[i]
+	rig.aims[i].look_at(car.body.global_transform * card(n, 0.0))
+func menu() -> void:
+	st.trigger = [0.0, 0.0]; st.grip = [0.0, 0.0]; at = [Vector3(0.16, 0.90, -0.15), Vector3(0.56, 0.90, -0.15)]; turn = [FIST, FIST]
+	main._menu(); await wait(0.4)
+func press_tests() -> void:
+	await menu(); aim(Vector3(0.36, 1.12, -0.5), 75.0)
+	var got := []
+	var on := func(id): got.append(id)
+	main.panel.chosen.connect(on)
+	var reach: float = card(0, 0.0).distance_to(VRRig.EYE)
+	ok("cards are within reach of a seated arm", reach < 0.62, "%.2f m from the eyes" % reach)
+	var opts: int = main.panel.cards.find_custom(func(c): return c.id == "options")
+	point_hand(0, 0); point_hand(1, 3)
+	ok("hint by the hand in the menu", rig.hints.text(1) == "R2  Choose", rig.hints.text(1))
+	await snap("menu-point")
+	# the hand that is not showing the beam: one pull must do
+	main.menu_hands.aim = 1; rig.aims[1].rotation.y += 2.0; point_hand(0, opts); await wait(0.1)
+	st.trigger = [1.0, 0.0]; await wait(0.3); st.trigger = [0.0, 0.0]
+	ok("one trigger pull with the other hand presses its card", got == ["options"], got)
+	await menu(); got.clear(); point_hand(0, 0); point_hand(1, opts); main.menu_hands.aim = 0; await wait(0.1)
+	st.trigger = [0.0, 1.0]; await wait(0.3); ok("both hands on cards: the pulled one counts", got == ["options"], got)
+	await wait(0.6); ok("a held trigger presses once", got.size() == 1, got); st.trigger = [0.0, 0.0]
+	# poke
+	await menu(); got.clear(); for i in 2: rig.aims[i].look_at(rig.aims[i].global_position + Vector3.UP + Vector3.BACK)
+	opts = main.panel.cards.find_custom(func(c): return c.id == "options")
+	await tip_to(1, card(opts, 0.05)); await wait(0.1)
+	ok("finger near: card lights, nothing pressed", main.panel.index == opts and got.is_empty()); await snap("menu-poke-near")
+	await tip_to(1, card(opts, -0.015), 0.15); await wait(0.2)
+	ok("finger through: pressed once", got == ["options"], got); await snap("menu-poked")
+	await wait(0.5); ok("resting there does not press the next page", got.size() == 1, got)
+	await tip_to(1, card(0, 0.05), 0.2); await tip_to(1, card(0, -0.015), 0.1); await wait(0.2)
+	ok("back out and in presses again", got.size() == 2, got)
+	await menu(); got.clear()
+	await tip_to(1, card(opts, -0.05) + Vector3(0.4, 0, 0)); await tip_to(1, card(opts, -0.02)); await wait(0.2)
+	ok("sliding in from the side presses nothing", got.is_empty(), got)
+	ok("menu hint gone once used", rig.hints.text(1) == "", rig.hints.text(1))
+	main.settings.merge(JSON.parse_string("{\"stick\": false}"), true); rig.stick_only = false
+	main.panel.chosen.disconnect(on); await menu()
+func dash(id: String, off: float) -> Vector3:
+	var n: int = DashScreen.CONTROLS.find_custom(func(c): return c[0] == id)
+	var u := (n + 0.5) / DashScreen.CONTROLS.size(); var v := 1.0 - 41.0 / 432.0
+	cockpit.on_screen(Vector3.ZERO)
+	return car.body.global_transform.affine_inverse() * (cockpit.glass.global_transform * (cockpit._face * Vector3(u, v, off)))
+func dash_tests() -> void:
+	await reset(true); cockpit.screen.face = "test"; cockpit.screen.strip = true; cockpit.redraw()
+	ok("hints: what the buttons do", rig.hints.used.has("hold0") and rig.hints.used.has("go"), rig.hints.used.keys())
+	rig.hints.used.clear(); at = [Vector3(0.18, 0.92, -0.22), Vector3(0.56, 0.92, -0.22)]; await wait(0.1)
+	ok("hints: by both hands when driving", rig.hints.text(0) == "L1  Hold\nL2  Brake" and rig.hints.text(1) == "R1  Hold\nR2  Go"); aim(Vector3(0.36, 0.95, -0.4), 70.0); await snap("hints")
+	var got := []; var on := func(id): got.append(id)
+	main.dash_hands.pressed.connect(on)
+	await tip_to(0, dash("lights", 0.05)); await wait(0.15)
+	ok("dash: near lights the button", cockpit.screen.near == "lights" and got.is_empty(), cockpit.screen.near)
+	ok("dash: first finger out", rig.gloves[0].pointing and rig.gloves[0]._curl.x > 0.5)
+	aim(Vector3(0.05, 0.92, -0.45), 40.0); await snap("dash-near")
+	await tip_to(0, dash("lights", -0.02), 0.15); await wait(0.4)
+	ok("dash: touch presses once", got == ["lights"] and cockpit.screen.lit.get("lights", false), got); await snap("dash-pressed")
+	await tip_to(0, dash("demist_front", -0.02), 0.2); ok("dash: sliding across presses no more", got.size() == 1, got)
+	await tip_to(0, dash("horn", 0.05), 0.2); await tip_to(0, dash("horn", -0.02), 0.1); await wait(0.1); ok("dash: out and in presses the next", got == ["lights", "horn"], got)
+	await move(0, OUT[0]); got.clear()
+	var hub: Vector3 = cockpit.pivot.transform * Vector3(0, 0, 0.08)
+	await tip_to(1, hub); await tip_to(1, cockpit.pivot.transform * Vector3(0, 0, 0.015), 0.15); await wait(0.1); ok("horn: push the middle of the wheel", got == ["horn"], got)
+	main.dash_hands.pressed.disconnect(on); await move(1, OUT[1])
+	# L1 and R1 never arrive
+	await reset(); var said := []; rig.controls.noted.connect(func(x): said.append(x))
+	rig.controls._grip_seen.fill(false); rig.controls.auto = false; rig.controls._at_wheel = 0.0
+	await move(1, rim(60)); await wait(2.0); ok("no grip: waits a little first", not rig.grab.held[1])
+	await wait(2.0); ok("no grip: the hand then holds by itself", rig.grab.held[1] and said.size() == 1, said)
+	for k in 30: at[1] = rim(60 + k * 2.0); await wait(0.012)
+	ok("no grip: and steers", rig.grab.angle > 50.0, rig.grab.angle)
+	await move(1, OUT[1]); await wait(0.2); ok("no grip: moving away lets go", not rig.grab.held[1])
+	await reset(true); await move(0, place(0)); await wait(0.6); ok("no grip: lever taken", rig.controls.held[0] == "selector")
+	await move(0, place(0) + Vector3(0, 0, 0.075)); await wait(0.1); ok("no grip: lever to D", car.gear == "D", car.gear); await move(0, OUT[0]); await wait(0.2); ok("no grip: lever let go", rig.controls.held[0] == "")
+	st.grip = [1.0, 0.0]; await wait(0.1); ok("a real squeeze turns it off", not rig.controls.auto, said); st.grip = [0.0, 0.0]; await wait(0.2)
+	# a pull that chose a card
+	await menu(); st.trigger = [0.0, 1.0]; await wait(0.05); await reset_keep(); await wait(1.0); ok("the pull that chose a card does not drive", car.throttle == 0.0, car.throttle)
+	st.trigger = [0.0, 0.0]; await wait(0.1); st.trigger = [0.0, 0.5]; await wait(0.3); ok("the next pull does", car.throttle > 0.2, car.throttle)
+	await reset()
+func reset_keep() -> void:
+	main.retry(); if main.coach: main.coach.set_physics_process(false)
+	car.enabled = true; await wait(0.05)
 func mock() -> void:
 	main.start_level("rio-10"); while main._starting or main.state != 1: await process_frame
 	st.tracked = [true, true]; at = [OUT[0], OUT[1]]; turn = [FIST, FIST]; rig.sim_state = st

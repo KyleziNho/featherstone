@@ -19,6 +19,7 @@ var models: Array[HandModel] = []
 var ever: Array[bool] = [false, false]
 var asleep: Array[bool] = [false, false]
 var lost_for: Array[float] = [0.0, 0.0]       ## seconds since the last good position
+var pointing: Array[bool] = [false, false]    ## near something to press: first finger out
 var prompt := ""
 
 var _gone: Array[float] = [0.0, 0.0]
@@ -78,6 +79,7 @@ func watch(seen: Array[bool], dt: float, count: bool, in_menu: bool) -> void:
 		_gone[i] += dt
 		if not asleep[i] and _gone[i] > (ASLEEP_AFTER if ever[i] else NEVER_SEEN):
 			asleep[i] = true
+			if not in_sight(_last[i].origin): _go_home(i)
 			changed = true
 	if changed:
 		var was := prompt
@@ -87,6 +89,18 @@ func watch(seen: Array[bool], dt: float, count: bool, in_menu: bool) -> void:
 		if prompt != "" and (was == "" or asleep[0] and asleep[1]): fell_asleep.emit(prompt)
 	_sign_t = 0.0 if in_menu else _sign_t + dt
 	_sign.visible = prompt != "" and _sign_t < DRIVE_PROMPT
+
+
+## Near enough in front of the driver to be found.
+static func in_sight(p: Vector3) -> bool:
+	return p.z < -0.02 and p.y > 0.6 and p.y < 1.25 and absf(p.x - VRRig.EYE.x) < 0.5 and p.z > -0.65
+
+
+## A controller left on the sofa: its hand waits by the wheel instead.
+func _go_home(i: int) -> void:
+	_last[i] = Transform3D(Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN), REST[i])
+	_from[i] = _shown[i]
+	_k[i] = 0.0
 
 
 static func prompt_for(gone: Array[bool]) -> String:
@@ -109,5 +123,7 @@ func place(i: int, at: Transform3D, on: String, seen: bool, squeeze: float, firs
 	var m := models[i]
 	m.transform = _shown[i]
 	m.faded = not seen and (lost_for[i] > FADE_AFTER or not ever[i])
-	_curl[i] = lerpf(_curl[i], 0.92 if on != "" else squeeze, 1.0 - exp(-dt * 30.0))
+	var point := pointing[i] and on == ""
+	if "pointing" in m: m.pointing = point
+	_curl[i] = lerpf(_curl[i], 0.92 if on != "" else maxf(squeeze, 0.8 if point else 0.0), 1.0 - exp(-dt * 30.0))
 	m.curl(_curl[i], first)

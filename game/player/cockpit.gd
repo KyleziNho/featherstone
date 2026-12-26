@@ -165,7 +165,8 @@ func _find_controls() -> void:
 	_glow = StandardMaterial3D.new()
 	_glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_glow.albedo_color = Color(0.25, 0.85, 1.0, 0.45)
+	_glow.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_glow.albedo_color = Color(0.10, 0.50, 0.65, 0.55)
 
 
 ## Light an item up: "wheel", "selector" or "stalk".

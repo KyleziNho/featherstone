@@ -7,6 +7,7 @@ extends RefCounted
 signal grabbed(item: String, hand: int)
 signal released(item: String, hand: int)
 signal moved(item: String, value: Variant)       ## selector: "P" "R" "N" "D". stalk: -1, 0, 1
+signal noted(text: String)                       ## for the log
 signal refused(item: String)                     ## R, P or D asked for while rolling
 
 const GEARS := ["P", "R", "N", "D"]
@@ -18,6 +19,9 @@ const PLACE := 0.022             ## metres of hand for each gear place
 const CLICK := 0.6               ## share of the way to the next place where it clicks over
 const FLICK := 0.025             ## metres up or down for a full push of the stalk
 const LATE := 0.3                ## a squeeze this long before arriving still counts
+const AUTO_AFTER := 3.0          ## seconds at the wheel with no grip button ever, then hands hold by themselves
+const AUTO_DWELL := 0.3
+const AUTO_BREAK := 0.13
 const LOST := 0.6                ## seconds without tracking before a held control is let go
 
 var car: PlayerCar
@@ -39,6 +43,11 @@ var _before := "D"               ## gear when the selector was taken
 var _refused := 0                ## direction being refused, so it buzzes once
 var _was_wheel: Array[bool] = [false, false]
 var _t := 0.0
+var auto := false                ## no grip button in this session: a hand on a control holds it
+var _grip_seen: Array[bool] = [false, false]
+var _at_wheel := 0.0
+var _auto_t: Array[float] = [0.0, 0.0]
+var _auto_on: Array[bool] = [false, false]
 
 
 func _init(p_car: PlayerCar, p_grab: WheelGrab) -> void:
@@ -84,6 +93,39 @@ func finish() -> void:
 	for item in ["wheel", "selector", "stalk"]:
 		var on: bool = not holding(item) and (near[0] == item and not grab.held[0] or near[1] == item and not grab.held[1] or (hint == item and blink))
 		cockpit.glow(item, on)
+
+
+## Stands in for L1 and R1 when they never arrive: holding is being there, letting go is moving away.
+func fallback(at: Array[Vector3], on_rim: Array[Vector3], grips: Array[float], seen: Array[bool], dt: float, use_wheel := true) -> void:
+	if cockpit == null: return
+	for i in 2:
+		if grips[i] > 0.3 and not _grip_seen[i]:
+			_grip_seen[i] = true
+			noted.emit("grip button works: %s %.2f" % [HandPresence.NAMES[i], grips[i]])
+			if auto: noted.emit("holding by itself is off again")
+			auto = false
+	if _grip_seen[0] or _grip_seen[1]: return
+	if not auto:
+		for i in 2:
+			if seen[i] and grab.rim_distance(on_rim[i]) < 0.10:
+				_at_wheel += dt
+				break
+		if _at_wheel < AUTO_AFTER: return
+		auto = true
+		noted.emit("no grip button in %.0f s at the wheel: hands now hold by themselves" % AUTO_AFTER)
+	for i in 2:
+		if not seen[i]:
+			grips[i] = 1.0 if _auto_on[i] else 0.0
+			continue
+		var item := held[i] if held[i] != "" else "wheel" if grab.held[i] else _pick(i, at[i], on_rim[i], use_wheel)
+		var far := grab.rim_distance(on_rim[i]) if item == "wheel" else at[i].distance_to(cockpit.knob()) if item == "selector" else at[i].distance_to(cockpit.stalk_point(0.8)) if item == "stalk" else 9.0
+		if _auto_on[i]: _auto_on[i] = far < AUTO_BREAK
+		else:
+			_auto_t[i] = _auto_t[i] + dt if far < 0.075 else 0.0
+			if _auto_t[i] > AUTO_DWELL:
+				_auto_on[i] = true
+				_auto_t[i] = 0.0
+		grips[i] = 1.0 if _auto_on[i] else 0.0
 
 
 func let_go() -> void:
