@@ -1,4 +1,5 @@
 # For the Claude on the PC (newest first)
+- 26 Dec 19:00. Bus stops redrawn: they looked like no entry signs. Pull and import once.
 - 26 Dec evening. **Gear stick, better feel: e117dcc.** Pull, import once, run which.gd, then follow the top of status/gearbox.md. First thing in the headset: Manual gears > Set up the gear stick, then the one-minute drill. **Do not commit gear-shifts.jsonl unless the learner says yes to you.**
 - 26 Dec 19:00. **Five whole routes now: rio-10, rio-5, rio-8, and new: rio-9 and rio-6.** Pull, then run Godot once with `--headless --import`. The menu can offer all five. rio-6 is the biggest (16.7 km, 1.66 million triangles): check its fps before the learner drives it. Robot-driven only, no person yet.
 - 26 Dec evening. **The learner tried the manual stick in the headset and called it awful: they hit R when they want 1st.** The Mac is changing it now: five gears, R moves to where 6th was, and a more natural grab. Please do not redesign it there. Instead, please push today:
