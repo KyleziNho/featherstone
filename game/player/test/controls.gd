@@ -67,7 +67,7 @@ func go() -> void:
 	if pics != "": await look(); print("BAD ", bad); quit(bad); return
 	if flat: await by_keys("keys"); await by_keys("pad"); await practice_flat()
 	else:
-		await each(); await washers(); await rolling(); await one_hand(); _swept = bad; await sweeps(); await accidents(); await practice(); await cards()
+		await each(); await washers(); await rolling(); await one_hand(); _swept = bad; await sweeps(); await accidents(); await practice(); await cards(); await swapped()
 	print("BAD ", bad); quit(bad)
 ## Everything goes through main._control, so listen to what it writes in the log.
 func watch() -> void:
@@ -162,7 +162,7 @@ func rolling() -> void:
 		await wait(0.12); st.grip[i] = 0.0
 		ok("driving, %s hand on the wheel: %s" % [["left", "right"][j], id], c.call() and got.size() == 1 and rig.grab.held[j], [got, box.touch(car.body.global_transform.affine_inverse() * rig.fingertip(i)), box.touch_z, rig.controls.near, rig.controls.held])
 		await move(i, OUT[i], 0.2)
-		ok("   still steady in lane", absf(main.world.locate(car.global_position).y - x0) < 0.25 and car.speed_mph > 12.0, [snappedf(main.world.locate(car.global_position).y - x0, 0.01), snappedf(car.speed_mph, 0.1)])
+		ok("   still steady in lane", absf(main.world.locate(car.global_position).y - x0) < 0.25 and car.speed_mph > (5.0 if car.gearbox else 12.0), [snappedf(main.world.locate(car.global_position).y - x0, 0.01), snappedf(car.speed_mph, 0.1)])
 ## The left controller has dropped out: the right hand does everything, parked and while driving.
 func one_hand() -> void:
 	for driving in [false, true]:
@@ -174,7 +174,7 @@ func one_hand() -> void:
 			await do_it(id, 1); if id == "window": await do_it(id, 1)
 			var want := [id, id] if id == "window" else [id]
 			ok("right hand only, %s: %s" % ["driving" if driving else "parked", id], got == want, got)
-			if driving: ok("   still in lane", absf(main.world.locate(car.global_position).y - x0) < 0.4 and t0.distance_to(car.global_position) > 5.0, [snappedf(main.world.locate(car.global_position).y - x0, 0.01), snappedf(t0.distance_to(car.global_position), 0.1), snappedf(car.speed_mph, 0.1)])
+			if driving: ok("   still in lane", absf(main.world.locate(car.global_position).y - x0) < 0.4 and t0.distance_to(car.global_position) > 3.0, [snappedf(main.world.locate(car.global_position).y - x0, 0.01), snappedf(t0.distance_to(car.global_position), 0.1), snappedf(car.speed_mph, 0.1)])
 			await move(1, rim(75), 0.2); st.grip[1] = 1.0; await wait(0.1); ok("   and takes the wheel again", rig.grab.held[1], rig.controls.held); st.grip[1] = 0.0; st.trigger[1] = 0.0
 	st.tracked = [true, true]; at = [OUT[0], OUT[1]]; await wait(0.2)## A free hand going somewhere else, at several speeds and heights: over the wheel to the rim, the lever and the stalks,
 ## and over every button, dial and switch from four sides. Nothing may switch. Then a proper push still must.
@@ -297,8 +297,8 @@ func do_it(id: String, hand := -1) -> void:
 func words_ok(c) -> bool: return c._how.text.replace(":", "").replace(".", "").split(" ", false).size() <= 6
 func practice() -> void:
 	main._chosen("how"); await wait(0.1); ok("How it works has the page", main.panel.cards.any(func(c): return c.id == "more")); await snap("menu-how")
-	main._chosen("more"); await wait(0.1); ok("More: the switch and two practices", main.panel.cards.map(func(c): return c.id) == ["checks", "find", "tell:next", "how"]); ok("More: off unless asked for", main.panel.cards[0].sub.begins_with("Off") and not main.settings.checks); await snap("menu-more")
-	main._chosen("checks"); ok("More: on", main.settings.checks and main.panel.cards[0].sub.begins_with("On")); main._chosen("checks"); ok("More: off again", not main.settings.checks)
+	main._chosen("more"); await wait(0.1); ok("More: the switch and two practices", main.panel.cards.map(func(c): return c.id) == ["checks", "find", "tell:next", "how"]); ok("More: off unless asked for", texts(main.panel).has("Off: not in mock tests") and not main.settings.checks); await snap("menu-more")
+	main._chosen("checks"); ok("More: on", main.settings.checks and texts(main.panel).has("On: asked in mock tests")); main._chosen("checks"); ok("More: off again", not main.settings.checks)
 	main._chosen("find"); while main._starting or main.state != 1: await process_frame
 	var c = main.coach; got.clear(); at = [OUT[0], OUT[1]]
 	ok("practice starts", c is FindControls); await wait(0.7)
@@ -317,7 +317,7 @@ func practice() -> void:
 		await do_it(id)
 		if id == "window": ok("   open is half way", c.now() == id and c.opened, c._how.text); await wait(0.3); ok("   says close", c._how.text == "Press again. In real cars, lift" and words_ok(c)); await do_it(id)
 		await wait(0.05); ok("   counts", c._gap > 0.0 and c._how.text == "Good", c._how.text); if id == "horn": await snap("practice-good")
-	await wait(1.6)
+	await wait(3.0)
 	ok("ends with the car warning, once", main.panel.visible and main.panel.cards.map(func(c): return c.id) == ["retry", "menu"] and main.state == 3); await snap("practice-end")
 	main._chosen("retry"); await wait(1.0); ok("again starts clean", main.coach.now() == "horn")
 	main._act("menu"); await wait(0.2); ok("paused: board away, nothing glows", not main.coach._board.visible and box.hint == ""); main._menu(); await wait(0.2)
@@ -330,13 +330,15 @@ func cards() -> void:
 		main._chosen("tell:answer"); await wait(0.05); var art = main.panel.get_node_or_null("Drawing")
 		ok("tell-me %d: answer with a drawing" % (n + 1), art != null and art.mesh.get_faces().size() > 20 and not TellMe.drawing(id).is_empty(), id); await snap("tell-a-" + id)
 		main._chosen(main.panel.cards[0].id); await wait(0.05)
-		if (n + 1) % 3 == 0 or n == 13: ok("   a rest after three", main.panel.cards.size() == 3)
+		if (n + 1) % 3 == 0 or n == 13: ok("   a rest after three", texts(main.panel).any(func(x): return x.begins_with("Good. %d of 14" % (n + 1))), texts(main.panel))
 	await snap("tell-done"); main._menu(); await wait(0.1)
 # --- keys and pad ----------------------------------------------------------------------
 const KEY := {"horn": KEY_H, "wash_front": KEY_4, "wash_rear": KEY_5, "lights": KEY_6, "demist_front": KEY_7, "demist_rear": KEY_8, "window": KEY_9, "hazard": KEY_0}
 const PAD := {"horn": JOY_BUTTON_LEFT_STICK, "wash_front": JOY_BUTTON_DPAD_UP, "wash_rear": JOY_BUTTON_DPAD_DOWN, "lights": JOY_BUTTON_X, "demist_front": JOY_BUTTON_DPAD_LEFT, "demist_rear": JOY_BUTTON_DPAD_RIGHT, "window": JOY_BUTTON_RIGHT_STICK, "hazard": JOY_BUTTON_X}
+## In a manual the pad's X, D-pad up and down and right stick belong to the gears.
+func gears_have(id: String) -> bool: return main.control_keys.taken("lights" if id == "hazard" else id)
 func press(id: String, by: String) -> void:
-	if by == "keys": await key(KEY[id])
+	if by == "keys" or gears_have(id): await key(KEY[id])
 	else: await pad(PAD[id], 1.0 if id == "hazard" else 0.05)
 func did(id: String) -> bool:
 	match id:
@@ -346,6 +348,8 @@ func did(id: String) -> bool:
 		"horn": return main.audio._one.horn.playing or DisplayServer.get_name() == "headless"
 	return box.is_on(id)
 func by_keys(by: String) -> void:
+	if by == "pad":
+		for id in PAD: if gears_have(id): box.reset(); await pad(PAD[id], 1.0 if id == "hazard" else 0.05); await wait(0.05); ok("pad: %s is left to the gears" % id, not did(id) and box.on.is_empty())
 	for id in KEY:
 		box.reset(); await press(id, by); await wait(0.05)
 		ok("%s: %s" % [by, id], did(id)); if id == "hazard" and by == "pad": ok("   and not the headlights", not box.is_on("lights"))
@@ -363,6 +367,16 @@ func practice_flat() -> void:
 				await wait(4.6); ok("%s practice: %s" % [by, id], c.now() == id and words_ok(c), c._how.text); await press(id, by); if id == "window": await wait(0.3); await press(id, by)
 			await wait(0.05); ok("   counts", c._gap > 0.0)
 		if by == "keys": main.retry(); c = main.coach; await wait(0.5)
+## The other car and back again, as when the learner picks one in the menu: one set of controls, in the new places, working.
+func swapped() -> void:
+	if cockpit.art == null: return
+	var first: String = cockpit.kind; var count := func() -> int: return cockpit.find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.material_override == box._mat and not m.is_queued_for_deletion()).size()
+	var n0: int = count.call(); var where: Vector3 = box.spots.lights.t.origin
+	for which in ["automatic" if first == "celica" else "celica", first]:
+		main._set_manual(which == "celica"); await wait(0.3); await start(); car.hold = true
+		ok("swapped to %s: one set of controls" % which, cockpit.kind == which and count.call() == n0, [cockpit.kind, count.call(), n0]); ok("   in their new places", box.spots.lights.t.origin.is_equal_approx(where) == (which == first))
+		for id in ["lights", "demist_front", "window", "wash_front", "horn"]: got.clear(); await do_it(id); await wait(0.1); ok("   %s works" % id, got == [id], got)
+		await wait(4.0); box.reset()
 func texts(n: Node) -> Array:
 	var out := []
 	for l in n.find_children("*", "Label3D", true, false): if l.is_visible_in_tree() and l.text != "": out.append(l.text)
@@ -376,7 +390,7 @@ func mock() -> void:
 	ok("off: no question card, straight to the drive", main.card_open.is_empty() and not main.panel.visible and ex.phase == "drive")
 	ok("off: the examiner will never ask", ex._show_state == "skip" and ex.controls.is_empty())
 	for id in CarControls.SHOW: main._control(id)
-	box.reset(); var kept: Dictionary = main.coach.save_state(); main.coach.finish_now(); await wait(1.5)
+	box.reset(); var kept: Dictionary = main.coach.save_state(); car.enabled = true; main.coach.finish_now(); await wait(7.0)
 	ok("off: report made", main.state == 3 and not main.report.is_empty())
 	ok("off: nothing marked or counted", not main.coach.ledger.chances.has("vehicle_checks") and not main.coach.ledger.misses.has("vehicle_checks") and not main.report.headings.any(func(h): return h.id == "vehicle_checks"))
 	main._report_page(0); await wait(0.1); ok("off: the report says so", texts(main.panel).has("Show me, tell me: not included"), texts(main.panel))

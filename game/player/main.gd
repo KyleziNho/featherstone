@@ -501,7 +501,7 @@ func _leave_out(r: Dictionary) -> void:
 
 
 func _ask(card: Dictionary) -> void:
-@@	card_open = card
+	card_open = card
 	_card_age = 0.0
 	car.hold = true
 	rig.menu_open = true

@@ -1,7 +1,7 @@
 # World, traffic, tools, data: state on 26 December 2026
 ## Done
 - `game/tools/export.mjs` makes a scene in `game/data` (.json, .bin.gz, -signs.png). It fails if an exit number disagrees with data/roundabouts.js.
-- Exported: `rio-10` (12.1 km), `rio-5` (16.7 km), `rio-8` (12.7 km) and `vine-island`. Ground heights come from the survey; `world.ground_at` and `slope_at` read them. Real corrections live in `game/tools/fixes.json`.
+- Exported: `rio-10` (12.1 km), `rio-5` (16.7 km), `rio-8` (12.7 km), `rio-9` (13.7 km), `rio-6` (16.7 km) and `vine-island`. Ground heights come from the survey; `world.ground_at` and `slope_at` read them. Real corrections live in `game/tools/fixes.json`.
 - Every stop and give-way position is measured from the painted line. Check: `python3 game/tests/check_stop_lines.py`.
 - `world/world.gd` loads a scene. `world/route_track.gd`: place on route, wrong-turn way back, `coach_frame(car)` (see coach/INPUTS.md).
 - `traffic/traffic.gd`: 14 vehicles at real sizes. `gap()` is the ONLY clear-gap test: never write a second one.
@@ -14,7 +14,7 @@
 - Parallel park: Winchester Road, `data.places.manoeuvre`. No car park bays built. Only 6 parked cars on the route.
 - Signal lens position against the new signal head: not checked from the front.
 ## Next
-1. Drive all three routes with the real car. 2. Export rio-9, 6, 11, 12 for the game: rio-9 exports but has not been driven.
+1. Drive all five routes with the real car. 2. Export rio-11 and rio-12.
 4. Car park with bays at the test centre (clear 68 m square about 100 m east of it), for parking lessons.
 ## Known faults
 - Near 5294 m (Patshull Avenue lights) a side-road car once braked hard (6.3 m/s2) for the learner. It is marked by "other".
@@ -29,5 +29,5 @@
 - Pictures: `GODOT --path game res://world/preview.tscn -- --scene=rio-10 --cam=x,y,height,heading,pitch --shot=file.png`
 - Data: `node tools/check-data.mjs -v`
 ## Export again
-- `node game/tools/export.mjs rio-10` (about 30 to 45 s). Needs Node 20.11 or newer, and Chrome or Edge to draw signs (set CHROME if not found). TIME=1 shows stages.
+- `node game/tools/export.mjs rio-10` (about 1 to 2 minutes). Needs Node 20.11 or newer, and Chrome or Edge to draw signs (set CHROME if not found). TIME=1 shows stages.
 - Mac only: nothing in these four folders has a Mac-only path. Windows paths were added but not tested on Windows.

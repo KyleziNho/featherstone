@@ -267,4 +267,6 @@ func _learn(p: int) -> void:
 	if not held or gear != expect or _rest or p != _from or _was < 1 or gear < 1: return
 	var d := _raw - _raw_out
 	if absf(d.y) < 0.05: return
+	var was := lean
 	lean = clampf(lerpf(lean, d.x / d.y, 0.12), -0.15, LEAN_MAX)
+	_off.x += (lean - was) * _raw.y          # the knob itself must not jump
