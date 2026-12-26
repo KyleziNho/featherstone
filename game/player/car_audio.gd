@@ -6,6 +6,7 @@ const RATE := 22050
 var car: PlayerCar
 var _engine: AudioStreamPlayer
 var _road: AudioStreamPlayer
+var _strain: AudioStreamPlayer
 var _one := {}
 var _rpm := 850.0
 
@@ -67,6 +68,14 @@ func setup(p_car: PlayerCar) -> void:
 	_one.horn = _player(_tone([415.0, 523.0], 0.45), -9.0)
 	_one.wash = _player(_noise(0.8, 0.25), -20.0)
 	_one.window = _player(_noise(0.9, 0.05), -10.0)
+	# An engine that labours: a slow, heavy judder.
+	var j := PackedFloat32Array()
+	j.resize(RATE)
+	for i in RATE:
+		var t := float(i) / RATE
+		j[i] = tanh((sin(TAU * 38.0 * t) + 0.6 * sin(TAU * 76.0 * t + 0.4)) * 1.6) * 0.6 * pow(0.5 + 0.5 * sin(TAU * 9.0 * t), 1.5)
+	_strain = _player(_wav(j, true), -80.0)
+	_strain.play()
 	_engine.play()
 	_road.play()
 
@@ -137,5 +146,12 @@ func _process(dt: float) -> void:
 	_rpm = lerpf(_rpm, goal, 1.0 - exp(-dt * 5.0))
 	_engine.pitch_scale = clampf(_rpm / 1000.0, 0.5, 4.0)
 	_engine.volume_db = lerpf(-23.0, -13.0, clampf(car.throttle * 0.7 + v / 60.0, 0.0, 1.0))
+	if car.gearbox:
+		_rpm = car.gearbox.rpm
+		_engine.pitch_scale = clampf(_rpm / 1000.0, 0.1, 7.0)
+		_engine.volume_db = lerpf(-23.0, -13.0, clampf(car.gearbox.load * 0.7 + _rpm / 14000.0, 0.0, 1.0)) if _rpm > 150.0 else -80.0
+	var hard: float = car.gearbox.labour if car.gearbox else 0.0
+	_strain.volume_db = lerpf(-34.0, -11.0, hard) if hard > 0.01 else -80.0
+	_strain.pitch_scale = clampf(_rpm / 1800.0, 0.6, 1.6)
 	_road.volume_db = linear_to_db(clampf(v / 30.0, 0.0001, 1.0)) - 14.0
 	_road.pitch_scale = clampf(0.6 + v / 25.0, 0.6, 2.0)

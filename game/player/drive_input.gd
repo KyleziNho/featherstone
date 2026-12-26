@@ -115,5 +115,5 @@ func sample(dt: float) -> void:
 		throttle = clampf(float(_robot.get("throttle", 0.0)), 0.0, 1.0)
 		brake = clampf(float(_robot.get("brake", 0.0)), 0.0, 1.0)
 		if _robot.has("indicator"): indicator = int(_robot.indicator)
-		if _robot.has("reverse") and bool(_robot.reverse) != car.reverse and car.speed_mph < Feel.GEAR_CHANGE_MPH:
+		if _robot.has("reverse") and not car.gearbox and bool(_robot.reverse) != car.reverse and car.speed_mph < Feel.GEAR_CHANGE_MPH:
 			car.reverse = bool(_robot.reverse)

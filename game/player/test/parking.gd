@@ -35,6 +35,7 @@ func go() -> void:
 					vis[key][1] += 1; vis[key][0] += int(c.aim.get("seen", false)); vis[key][2] = c.aim.get("seen", false)
 				var goal: float = clampf((m[0] - 0.05) * 1.2, 0.0, 1.0)
 				var ctl := {"steer": -signf(seg.y) * minf(1.0, absf(seg.y) * ParkingGeo.radius()), "reverse": seg.x < 0}
+				if main.car.gearbox: ctl.merge({"gear": -1 if seg.x < 0 else 1, "handbrake": false})
 				if (mode == "show" and c._told_stop) or goal <= 0.0: ctl.brake = 0.5
 				elif absf(main.car.speed) > goal: ctl.brake = 0.12
 				else: ctl.throttle = 0.12

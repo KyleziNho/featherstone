@@ -14,6 +14,7 @@ var gear_label: Label3D
 var status_label: Label3D
 var arrows: Array[MeshInstance3D] = []
 var art: Node3D
+var kind := "automatic"       ## or "celica", the manual
 var _screen: SubViewport
 var screen: DashScreen
 var glass: Node3D
@@ -97,10 +98,12 @@ func sheet(rows: Array, m: Material) -> void:
 	_add(st.commit(), Transform3D.IDENTITY, dm)
 
 
-func setup() -> void:
-	art = _find_art()
+func setup(which := "automatic") -> void:
+	kind = which
+	art = _find_art(kind)
 	if art:
 		_adopt()
+		_fit_art()
 	else:
 		_plain()
 		_wheel()
@@ -110,27 +113,65 @@ func setup() -> void:
 
 
 ## The art cockpit, only if it loads completely; anything less and the plain one is used.
-func _find_art() -> Node3D:
+func _find_art(which: String) -> Node3D:
 	if OS.get_cmdline_user_args().has("--plain") or not ResourceLoader.exists("res://art/art.gd"): return null
 	var s: Script = load("res://art/art.gd")
 	if s == null or not s.can_instantiate(): return null
-	var n: Variant = s.call("cockpit")
+	var n: Variant = s.call("cockpit", which)
 	if n is Node3D and n.get("model") != null and n.has_method("set_wheel_angle") and n.has_method("mirror_aim") and n.model.has_node("SteeringWheel"): return n
 	if n is Node: n.free()
 	return null
 
 
-func _adopt() -> void:
+## Swap to the other car's inside: "automatic" or "celica". Wheel, screen and stalk stay the same objects for
+## everyone who holds on to them. Without art (--plain) the one plain cockpit does for both.
+func use(which: String) -> void:
+	if kind == which: return
+	kind = which
+	var other := _find_art(which) if art else null
+	if other == null: return
+	for item in _parts: glow(item, false)
+	remove_child(art)
+	art.queue_free()
+	art = other
+	_fit_art()
+	art.set_screen_texture(_screen.get_texture())
+	_find_controls()
+
+
+## How far this car's seat is from the automatic's: the Celica's is 11.5 cm lower.
+func low() -> Vector3: return Vector3(0, art.eye().origin.y - VRRig.EYE.y, 0) if art else Vector3.ZERO
+
+
+## Room above the head for raising the seat.
+func headroom() -> float: return 0.10 if art and art.manual else VRRig.SEAT_MAX.y
+
+
+func _fit_art() -> void:
 	add_child(art)
-	pivot = Node3D.new()
-	pivot.name = "WheelPivot"
-	add_child(pivot)
 	var w: Node3D = art.model.get_node("SteeringWheel")
 	pivot.global_transform = w.global_transform.orthonormalized()
 	art.set_gear("D")
+
 	art.set_indicator(0)
+	var letter: Node3D = art.model.get_node_or_null("ClusterFrame/GearLetter")
+	if art.manual and letter:            # the real one shows no gear, but a learner looks for it: small, in the rev counter
+		letter.visible = true
+		letter.position = Vector3(-0.0835, 0.016, 0.0016)
+		letter.scale = Vector3.ONE * 0.55
+		letter.modulate = Color(0.35, 1.0, 0.55)
 	selector = art.model.get_node_or_null("Selector")
 	stalk = art.model.get_node_or_null("IndicatorStalk")
+	glass = art.model.get_node_or_null("Screen")
+	_face = Transform3D.IDENTITY
+	lever_at = -1.0
+	stalk_free = true
+
+
+func _adopt() -> void:
+	pivot = Node3D.new()
+	pivot.name = "WheelPivot"
+	add_child(pivot)
 	# The centre screen becomes the status readout.
 	_screen = SubViewport.new()
 	_screen.size = Vector2i(768, 432)
@@ -140,7 +181,6 @@ func _adopt() -> void:
 	screen = DashScreen.new()
 	_screen.add_child(screen)
 	art.set_screen_texture(_screen.get_texture())
-	glass = art.model.get_node_or_null("Screen")
 
 
 func _plain_controls() -> void:
@@ -157,12 +197,13 @@ func _plain_controls() -> void:
 func _find_controls() -> void:
 	if stalk: _stalk_home = stalk.transform
 	var wheel_node: Node3D = art.model.get_node("SteeringWheel") if art else spin
-	for d in [["wheel", wheel_node], ["selector", selector], ["stalk", stalk]]:
+	for d in [["wheel", wheel_node], ["selector", selector], ["stalk", stalk], ["lever", art.model.get_node_or_null("GearLever") if art else null]]:
 		var l: Array = []
 		if d[1] is MeshInstance3D: l.append(d[1])
 		if d[1]: l.append_array(d[1].find_children("*", "MeshInstance3D", true, false))
 		_parts[d[0]] = l
 		_glowing[d[0]] = false
+	if _rim_glow: return
 	_glow = StandardMaterial3D.new()
 	_glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -178,7 +219,7 @@ func _find_controls() -> void:
 	_rim_glow.visible = false
 
 
-## Light an item up: "wheel", "selector" or "stalk".
+## Light an item up: "wheel", "selector", "stalk" or "lever" (the manual's).
 func glow(item: String, on: bool) -> void:
 	if _glowing.get(item, on) == on: return
 	_glowing[item] = on
@@ -363,7 +404,7 @@ func update(car: PlayerCar, wheel_deg: float, dt: float) -> void:
 	if art:
 		art.set_wheel_angle(wheel_deg)
 		art.set_speed(car.speed_mph)
-		art.set_gear(car.gear)
+		art.set_gear(car.gearbox.gear_text() if car.gearbox else car.gear)
 		art.set_indicator(car.indicator)
 		_place_controls(car)
 		var lit: bool = art.is_indicator_lit()
@@ -372,7 +413,7 @@ func update(car: PlayerCar, wheel_deg: float, dt: float) -> void:
 		return
 	spin.basis = Basis(Vector3.BACK, deg_to_rad(-wheel_deg))
 	speed_label.text = str(roundi(car.speed_mph))
-	gear_label.text = car.gear
+	gear_label.text = car.gearbox.gear_text() if car.gearbox else car.gear
 	_place_controls(car)
 	if car.indicator != 0:
 		_blink += dt
