@@ -1,6 +1,7 @@
 # World, traffic, tools, data: state on 26 December 2026
 ## Done
 - `game/tools/export.mjs` makes a scene in `game/data` (.json, .bin.gz, -signs.png). It fails if an exit number disagrees with data/roundabouts.js.
+- Sign faces: `game/tools/faces.js` with the official pictures and alphabet in `game/tools/signs/`. After a change of look only: `node game/tools/export.mjs <scene> --signs` writes just the picture, and refuses if the map itself would differ. Crossings marked only "uncontrolled" in OpenStreetMap: `crossings` in fixes.json says which are zebras (seen in the photo).
 - Exported: `rio-10` (12.1 km), `rio-5` (16.7 km), `rio-8` (12.7 km), `rio-9` (13.7 km), `rio-6` (16.7 km) and `vine-island`. Ground heights come from the survey; `world.ground_at` and `slope_at` read them. Real corrections live in `game/tools/fixes.json`.
 - Every stop and give-way position is measured from the painted line. Check: `python3 game/tests/check_stop_lines.py`.
 - `world/world.gd` loads a scene. `world/route_track.gd`: place on route, wrong-turn way back, `coach_frame(car)` (see coach/INPUTS.md).

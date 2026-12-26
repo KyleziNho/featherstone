@@ -99,7 +99,7 @@ func _signal() -> int:
 	return 0
 
 ## Put a real traffic car on the route's own lane, or the nearest lane going the given way.
-func put(at: float, back := false, speed := 0.0, stay := 0.0) -> Object:
+func put(at: float, back := false, speed := 0.0, stay := 0.0, kind := "car") -> Object:
 	var p := line.at(at)
 	var d := line.dir(at) + (PI if back else 0.0)
 	var best: DriveLine
@@ -114,11 +114,17 @@ func put(at: float, back := false, speed := 0.0, stay := 0.0) -> Object:
 	w.traffic._id += 1
 	c.id = w.traffic._id
 	c.line = best; c.s = bs; c.v = speed; c.shy = 1.0
-	var got: Dictionary = w.traffic._pool.pop_back()
+	var want := {"cycle": "cyclist", "motorbike": "motorbike"}.get(kind, "") as String
+	var at_pool: int = w.traffic._pool.find_custom(func(q): return str(q.kind).begins_with(want) if want != "" else not str(q.kind).begins_with("cycl") and not str(q.kind).begins_with("motorb"))
+	if at_pool < 0: return null
+	var got: Dictionary = w.traffic._pool[at_pool]
+	w.traffic._pool.remove_at(at_pool)
+	c.kind = kind
 	c.node = got.node; c.look = got.node.get_node("Look")
 	var z: Vector2 = w.traffic.size_of(got.kind)
 	c.hl = z.x; c.hw = z.y
 	c.node.visible = true
+	if kind == "cycle": c.cruise = speed; c.ride = w.traffic._ride_side(c); c.goal = c.ride; c.off = c.ride
 	while c.give < best.gives.size() and best.gives[c.give].s < c.s + c.hl: c.give += 1
 	w.traffic._pose(c)
 	w.traffic.cars.append(c)
@@ -138,7 +144,7 @@ func done(name: String, want: Array, ignore := []) -> void:
 
 func cases() -> void:
 	var P := ["position_normal", "mirrors", "signals", "junction", "move_off", "progress", "control_footbrake"]     # not what these cases are about
-	for q in [["hazard", _hazard], ["wrongway", _wrong_way], ["stop", _stop], ["view", _look_ahead], ["lane", _lane], ["parallel", _par], ["pullout", _pull_out], ["overtake", _over], ["keepleft", _keep], ["pretend", _pretend], ["basics", _basics], ["emerge", _emerge], ["meet", _meet], ["signals", _signals], ["traffic", _traffic], ["strays", _strays]]:
+	for q in [["hazard", _hazard], ["wrongway", _wrong_way], ["stop", _stop], ["view", _look_ahead], ["lane", _lane], ["parallel", _par], ["pullout", _pull_out], ["overtake", _over], ["keepleft", _keep], ["pretend", _pretend], ["basics", _basics], ["emerge", _emerge], ["meet", _meet], ["riders", _bikes], ["signals", _signals], ["traffic", _traffic], ["strays", _strays]]:
 		if only == "" or q[0].contains(only): await q[1].call(P)
 
 func _hazard(P: Array) -> void:
@@ -357,31 +363,48 @@ func _emerge(P: Array) -> void:
 		var probe := line.at(g.sExit + 10.0)
 		for how in [0, 1, 2]:
 			var go_out: bool = how > 0
-			await begin(g.sLine - 22.0, 9.0)
-			await go(20.0, 9, 0.0, 2.2, g.sLine - (5.0 if how == 2 else 7.5))
-			await go(2.5, 0, 0.0, 2.2)
-			var c: Object = put(g.sExit + 10.0)
-			c.line = null
-			for l in w.traffic.lines:
-				var q: Vector3 = l.project(probe.x, probe.y)
-				if q.z < 1.5 and q.x > 60.0 and q.x < l.L - 90.0 and cos(angle_difference(l.dir(q.x), line.dir(g.sExit + 10.0))) > 0.95 and cos(angle_difference(l.dir(q.x - 25.0), line.dir(g.sLine - 5.0))) < 0.6: c.line = l; c.s = q.x - 45.0
-			if c.line == null:
-				print("     no traffic along the road at ", g.id)
-				w.traffic.cars.clear()
+			var hurt := false
+			# Pulling out is only a test if the other driver has to brake: try from closer until they do.
+			for back in ([45.0] if not go_out else [45.0, 34.0, 25.0, 55.0]):
+				await begin(g.sLine - 22.0, 9.0)
+				await go(20.0, 9, 0.0, 2.2, g.sLine - (5.0 if how == 2 else 7.5))
+				await go(2.5, 0, 0.0, 2.2)
+				var c: Object = put(g.sExit + 10.0)
+				c.line = null
+				for l in w.traffic.lines:
+					var q: Vector3 = l.project(probe.x, probe.y)
+					if q.z < 1.5 and q.x > 60.0 and q.x < l.L - 90.0 and cos(angle_difference(l.dir(q.x), line.dir(g.sExit + 10.0))) > 0.95 and cos(angle_difference(l.dir(q.x - 25.0), line.dir(g.sLine - 5.0))) < 0.6: c.line = l; c.s = q.x - back
+				if c.line == null:
+					print("     no traffic along the road at ", g.id)
+					w.traffic.cars.clear()
+					break
+				c.v = 11.0; c.give = 0
+				while c.give < c.line.gives.size() and c.line.gives[c.give].s < c.s + c.hl: c.give += 1
+				w.traffic._pose(c)
+				if not go_out: await go(9.0, 0)
+				await go(7.0, 12)
+				hurt = logf.has("conflicts")
+				if go_out and not hurt and back != 55.0: continue
+				tried += 1
+				if go_out and not hurt:
+					print("     PROVES NOTHING: nobody had to brake at %s, case %d" % [g.id, how])
+					break
+				print("     entry ", w.traffic.last_entry)
+				done("%s, %s" % [g.id, ["lets it pass first", "pulls out on a car", "creeps over the line, then pulls out on a car"][how]], ["junction_obs/conflict/" + _sev()] if go_out and logf.has("conflicts") else [], P.filter(func(a): return a != "junction") + ["junction_speed", "junction_right", "junction_left", "junction_cut", "following", "awareness", "eta", "lights"])
 				break
-			c.v = 11.0; c.give = 0
-			while c.give < c.line.gives.size() and c.line.gives[c.give].s < c.s + c.hl: c.give += 1
-			w.traffic._pose(c)
-			if not go_out: await go(9.0, 0)
-			await go(7.0, 12)
-			tried += 1
-			print("     entry ", w.traffic.last_entry)
-			done("%s, %s" % [g.id, ["lets it pass first", "pulls out on a car", "creeps over the line, then pulls out on a car"][how]], ["junction_obs/conflict/" + _sev()] if go_out and logf.has("conflicts") else [], P.filter(func(a): return a != "junction") + ["junction_speed", "junction_right", "junction_left", "junction_cut", "following", "awareness", "eta", "lights"])
 
 
 ## What the traffic does by itself: nobody turns round in the road, nobody rolls over a give-way line uncleared.
 func _traffic(_P: Array) -> void:
-	total += 2
+	total += 3
+	# Redhurst Drive (rio-10, 5294 m): the side road must wait. Asking again finds nothing left without a line.
+	var lines := func() -> int: return w.traffic.lines.reduce(func(n, l): return n + l.gives.size(), 0)
+	var near: int = w.traffic.lines.filter(func(l): return l.gives.any(func(g): var q: Vector3 = l.at(g.s); var r: Vector3 = line.project(q.x, q.y); return r.z < 14.0 and absf(r.x - 5294.0) < 12.0)).size()
+	var had: int = lines.call()
+	w.traffic._side_roads_give_way(w.data)
+	var safe: bool = near > 0 and lines.call() == had
+	if not safe: bad += 1
+	print("%s side roads across the route wait (%d lines at 5294 m, %d still without)" % ["ok  " if safe else "FAIL", near, lines.call() - had])
 	var turns := 0
 	for k in w.traffic._cells: for q in w.traffic._cells[k]: if w.traffic._turns_back(w.traffic.lines[q[0]]): turns += 1
 	if turns > 0: bad += 1
@@ -493,6 +516,63 @@ func _keep(P: Array) -> void:
 			done("keep-left sign at %d, passed on the %s" % [p.x, "right" if wrong else "left"], ["signs/breach/serious"] if wrong else [], P + ["speed", "control_steering", "eta"])
 		return
 	print("     no keep-left sign beside the route")
+
+
+## Cyclists and motorbikes from the real traffic. Room is measured from the car's side to the rider.
+func _bikes(P: Array) -> void:
+	var Q := P.filter(func(z): return z != "junction") + ["clearance", "awareness", "eta"]
+	for q in [["cycle", 1.9, []], ["cycle", 1.2, ["judge_overtaking/rider/driving"]], ["cycle", 0.6, ["judge_overtaking/rider/serious"]], ["motorbike", 1.6, []], ["motorbike", 0.3, ["judge_overtaking/rider/serious"]]]:
+		await begin(9400.0, 24.0)
+		var c: Object = put(s + 32.0, false, 5.0, 0.0, q[0])
+		if c == null: print("     no ", q[0], " to be had"); continue
+		for i in 130:
+			c.v = 5.0; c.a = 0.0
+			var ahead: float = c.s - s
+			var lat: float = line.project(c.x, c.y, s, 60).y
+			await go(0.1, 24, maxf(0.0, lat + c.hw + 0.89 + q[1]) if ahead > -9.0 else 0.0)
+		print("     praise ", goods)
+		done("%s at 11 mph, passed with %.1f m" % [q[0], q[1]], q[2], Q)
+		if q[2].is_empty(): done_praise("rider")
+	for close in [false, true]:
+		await begin(9400.0, 14.0)
+		var c: Object = put(s + (22.0 if not close else 9.5), false, 6.2, 0.0, "cycle")
+		if c == null: continue
+		for i in 110:
+			c.v = 6.2; c.a = 0.0
+			await go(0.1, 13.9)
+		print("     praise ", goods)
+		done("stays behind a cyclist, %s" % ("on their back wheel" if close else "well back"), ["following/rider/driving"] if close else [], Q)
+	# A left turn off the main road, with a cyclist going straight on beside us.
+	for g in w.data.route.events:
+		if g.kind != "turn" or g.turn != "left" or g.get("emerge", false) or str(g.get("control", "none")) != "none": continue
+		var main: DriveLine
+		var at := 0.0
+		for l in w.traffic.lines:
+			var u: Vector3 = l.project(line.at(g.sLine - 12.0).x, line.at(g.sLine - 12.0).y)
+			if u.z < 1.5 and u.x > 60.0 and u.x < l.L - 90.0 and cos(angle_difference(l.dir(u.x), line.dir(g.sLine - 12.0))) > 0.95 and cos(angle_difference(l.dir(u.x + 45.0), line.dir(g.sLine - 12.0))) > 0.9: main = l; at = u.x
+		if main == null: continue
+		for how in ["waits", "cuts in", "hook", "squeezes past"]:
+			var wait: bool = how == "waits"
+			await begin(g.sLine - 70.0, 18.0)
+			signals = true
+			var c: Object = put(g.sLine - 40.0, false, 5.0, 0.0, "cycle")
+			if c == null: continue
+			c.line = main; c.s = at - {"waits": 30.0, "cuts in": 45.0, "hook": 26.0, "squeezes past": 29.0}[how]; c.give = 0
+			while c.give < main.gives.size() and main.gives[c.give].s < c.s + c.hl: c.give += 1
+			w.traffic._pose(c)
+			if wait:
+				await go(20.0, 9, 0.0, 2.0, g.sLine - 9.0)
+				await go(4.0, 0, 0.0, 2.5)
+			else:
+				var lat: float = line.project(c.x, c.y, s, 60).y
+				var side: float = lat + c.hw + 0.89 + 1.8
+				await go(20.0, 21, side, 2.0, g.sLine - 20.0)
+				await go(20.0, 12, 0.0, 3.5, g.sLine)
+			await go(12.0, 11, 0.0, 2.0)
+			signals = false
+			print("     praise ", goods, " conflicts ", logf.get("conflicts"))
+			done("%s, turns left, %s" % [g.id, {"waits": "lets the cyclist go on first", "cuts in": "just after passing a cyclist", "hook": "across a cyclist beside", "squeezes past": "after squeezing past, cyclist has to stop"}[how]], {"waits": [], "cuts in": ["judge_overtaking/cutoff/driving"], "hook": ["junction_obs/hook/serious"], "squeezes past": ["junction_obs/hook/serious"]}[how], Q + ["speed", "junction_left"])
+		break
 
 
 ## A parked car on our side and a queue coming the other way, on the real road (the stand-off the learner saw).

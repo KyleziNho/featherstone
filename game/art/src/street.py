@@ -2,7 +2,8 @@
 Origin on the ground (or on the wall for house parts), front +z. One material: vertex colour rgb, alpha = surface / 8
 (0 plain, 1 tinted per instance, 2 brick in the instance tint, 3 glass, 4 vertical boards, 5 metal)."""
 import sys, os, math, random; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from kit import *; import kit
+from kit import *; import kit, json
+from mathutils import Vector; from mathutils.geometry import tessellate_polygon
 OUT = sys.argv[sys.argv.index('--') + 1]; reset(); pi = math.pi
 C = dict(white=((.78, .78, .76), 0), tint=((1, 1, 1), 1), brick=((1, 1, 1), 2), cope=((.50, .48, .44), 0), glass=((.035, .045, .055), 3), dark=((.02, .02, .022), 0), wood=((.30, .19, .105), 4), post=((.42, .41, .38), 0), pole=((.10, .072, .05), 0), metal=((.42, .44, .46), 5),
     galv=((.36, .38, .40), 5), clay=((.33, .13, .07), 0), lead=((.13, .135, .145), 0), step=((.38, .37, .35), 0), yellow=((.85, .55, .02), 0), red=((.45, .02, .02), 0), green=((.03, .10, .05), 0), blue=((.012, .10, .36), 0), paper=((.62, .62, .58), 0), black=((.028, .028, .03), 0), bark=((.05, .04, .03), 0))
@@ -51,15 +52,19 @@ for i, (b, l) in enumerate((('black', 'tint'), ('green', 'green'))):
     g = 'bin%d' % (i + 1); extrude('body', [(-.27, .08), (.24, .08), (.31, .96), (-.31, .96)], -.25, .25, 0, [b], g); B(g, l, (.58, .07, .70), (0, 1.0, .0), .03); B(g, b, (.48, .05, .09), (0, .98, -.36)); [lathe('w', [(.10, -.03), (.10, .03)], 'dark', 10, (x, .10, -.24), (0, 90, 0), g) for x in (-.27, .27)]; finish(g)
 # ---- street
 g = 'pole'; T(g, 'pole', .15, -.1, 8.6, n=9, r1=.10); B(g, 'pole', (1.25, .10, .09), (0, 8.15, .11)); [T(g, 'paper', .035, 8.2, 8.34, (x, 0, .11), 6) for x in (-.52, -.2, .2, .52)]; [B(g, 'galv', (.36, .025, .025), (0, 3.2 + i * .45, .0)) for i in range(9)]; B(g, 'yellow', (.10, .14, .01), (0, 1.75, .147)); B(g, 'black', (.24, .30, .16), (0, 7.4, .17), .03); finish(g)
-g = 'bus_stop'                                                   # white flag, black bus, the word BUS on both sides. Never red with a white bar: that reads as no entry.
-T(g, 'galv', .045, -.05, 2.95, n=8); B(g, 'black', (.46, .64, .024), (.28, 2.55, 0)); B(g, 'white', (.43, .61, .03), (.28, 2.55, 0))
-B(g, 'black', (.33, .20, .036), (.28, 2.69, 0), .012); [B(g, 'white', (.062, .075, .042), (.28 + x, 2.725, 0)) for x in (-.117, -.039, .039, .117)]
-[lathe('w', [(.036, -.02), (.036, .02)], 'black', 10, (.28 + x, 2.585, 0), (0, 0, 0), g) for x in (-.095, .095)]
-SEG = dict(B=[(0, 0, .02, .13), (.03, .055, .06, .02), (.03, 0, .06, .02), (.03, -.055, .06, .02), (.062, .028, .02, .045), (.062, -.028, .02, .045)], U=[(0, 0, .02, .13), (.062, 0, .02, .13), (.031, -.055, .06, .02)], S=[(.031, .055, .08, .02), (.031, 0, .08, .02), (.031, -.055, .08, .02), (0, .028, .02, .05), (.062, -.028, .02, .05)])
-for side in (1, -1):
-    for k, ch in enumerate('BUS'):
-        for x, y, w, h in SEG[ch]: B(g, 'black', (w, h, .004), (.28 + side * (-.145 + k * .115 + x - .0), 2.40 + y, side * .0165))
-B(g, 'black', (.30, .44, .03), (0, 1.45, .06)); B(g, 'paper', (.26, .38, .034), (0, 1.45, .062)); finish(g)
+g = 'bus_stop'                                                   # official sign, TSRGD diagram 970, the same way round on both faces
+T(g, 'galv', .045, -.05, 2.95, n=8); FW, FH = .54, .45; B(g, 'black', (FW, FH, .024), (.045 + FW / 2, 2.67, 0))
+for k, (col, P) in enumerate(json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'bus970.json')))[1:]):
+    L = [[(p[i], p[i + 1]) for i in range(0, len(p), 2)] for p in P]; flat = [q for l in L for q in l]; tri = tessellate_polygon([[Vector((x, y, 0)) for x, y in l] for l in L])
+    for side in (1, -1):
+        bm = bmesh.new(); V = [bm.verts.new((.045 + FW / 2 + side * (x - .6) * FH, -side * (.0135 + (.0015 if col == 'black' else 0)), 2.67 + (y - .5) * FH)) for x, y in flat]
+        for t in tri:
+            f = [V[n] for n in t]
+            if len(set(f)) == 3 and abs((f[1].co - f[0].co).cross(f[2].co - f[0].co).y) > 1e-9:
+                q = bm.faces.new(f); q.normal_update()
+                if q.normal.y * side > 0: q.normal_flip()
+        obj('b', bm, col, g, (0, 0, 0))
+B(g, 'black', (.30, .44, .03), (0, 1.45, .06)); B(g, 'paper', (.26, .38, .034), (0, 1.45, .066)); finish(g)
 g = 'shelter'                                                    # opens to +z
 for x in (-1.75, 0, 1.75): B(g, 'dark', (.07, 2.3, .07), (x, 1.15, -.62))
 for x in (-1.75, 1.75): B(g, 'dark', (.07, 2.3, .07), (x, 1.15, .30)); B(g, 'dark', (.05, .05, .9), (x, .35, -.16)); 

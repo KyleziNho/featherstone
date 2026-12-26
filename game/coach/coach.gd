@@ -59,7 +59,7 @@ func start(level: Dictionary, p_car: Node3D, world: Node) -> void:
 	ledger.marked.connect(_marked)
 	_end = -1.0
 	running = true
-	if from <= 0.0: detectors.set_parked("left")          # "Retry this bit" starts out on the road, not at the kerb
+	if from <= 0.0: detectors.set_parked("left")      # a retry starts in the lane, not at the kerb
 	if level.get("resume") is Dictionary and not level.resume.is_empty(): load_state(level.resume)
 	elif from > 0.0: examiner.begin_from(from)
 	else: examiner.begin(ask.get_connections().size() > 0)
@@ -99,6 +99,7 @@ func _marked(f: Dictionary) -> void:
 	if not h.is_empty():
 		f.fix = h.do
 		f.spot = h.name
+	f.retry_s = detectors.safe_start(float(f.get("retry_s", 0.0)))
 	fault.emit(f)
 	counters.emit(ledger.counters())
 

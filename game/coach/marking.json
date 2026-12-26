@@ -537,7 +537,19 @@
    "v": 4200,
    "unit": "rpm",
    "from": "estimate",
-   "why": "engine working too hard, unless the car sends its own number"
+   "why": "time to change up, at a steady speed. Revving at a stand uses the number the car sends"
+  },
+  "pull_rpm": {
+   "v": 2500,
+   "unit": "rpm",
+   "from": "estimate",
+   "why": "below this a lower gear would pull better"
+  },
+  "still_pulling": {
+   "v": 0.7,
+   "unit": "m/s2",
+   "from": "estimate",
+   "why": "speeding up at least this much explains a low gear"
   },
   "gear_hold": {
    "v": 2.5,
