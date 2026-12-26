@@ -99,6 +99,61 @@ func go() -> void:
 			else: ok("told, but never does: marked, and only well after", told > 0.0 and marked > told + 4.0, [told, marked])
 		car.speed = 0.0
 
+	# The result never stands without the car it was driven in and what was not judged.
+	var board := func() -> String: return " ".join(main.panel.find_children("*", "Label3D", true, false).map(func(l): return l.text))
+
+	var led = main.coach.ledger
+	var kept: Dictionary = main.report
+	for q in [["new", led.result()], ["old", {"passed": true, "why": "Pass: no serious faults, 3 driving faults.", "driving": 3, "faults": []}]]:
+		main.report = q[1]
+		var car_words: Array = [str(q[1].drove), str(q[1].car_note)] if q[0] == "new" else ["not recorded (older report)", "Do not count this as a manual test."]
+		for shown in ["first page", "faults page"]:
+			if shown == "first page": main._report_open()
+			else: main._report_page(0)
+			await process_frame
+			var words: String = " ".join(board.call().split(" ", false))
+			ok("%s report, %s: shows the car and what was not judged" % [q[0], shown], car_words.all(func(w): return w != "" and words.contains(w)) and words.contains("Not a full manual test."), words)
+			await snap("report-%s-%s" % [q[0], shown.replace(" ", "-")])
+	var unclear = led.get_script().new()
+	unclear.report("judge_meeting", "conflict", "serious", "a", "with:meeting", {"t": 5.0, "s": 50.0, "x": 0.0, "y": 0.0, "place": "Bushbury Lane"}, "They had to wait for you.", "You had waited, so it is not clear who should have gone.")
+	unclear.tick(60.0)
+	main.report = unclear.result()
+	main._report_page(0)
+	await process_frame
+	var told_so: String = " ".join(board.call().split(" ", false))
+	ok("a doubtful serious says Not sure, never Fail", told_so.begins_with("Not sure ") and not told_so.contains("Fail") and told_so.contains("You had waited, so it is not clear"), told_so)
+	await snap("report-not-sure")
+	main.report = kept
+	main.rig.menu_open = false
+	main.start_level("rio-10", {"from_s": 4350.0, "seed": 3})
+	await ready_to_drive()
+
+	# A step in the tarmac is no crash; the same step in anything else is.
+	for q in [["c_road_test", false], ["house", true]]:
+		var hits := []
+		var hear := func(o, _v): hits.append(o)
+		car.bumped.connect(hear)
+		var wall := StaticBody3D.new()
+		var cs := CollisionShape3D.new()
+		var bx := BoxShape3D.new()
+		bx.size = Vector3(4.0, 1.2, 0.4)
+		cs.shape = bx
+		cs.name = q[0]
+		wall.add_child(cs)
+		car.enabled = true; car.hold = false
+		root.add_child(wall)
+		wall.global_transform = Transform3D(car.global_basis, car.global_position + car.forward() * 7.0 + Vector3.UP * 0.6)
+		car.set_robot({"throttle": 0.3, "steer": 0.0})
+		var end := 0.0
+		car.speed = 6.0
+		while end < 1.2:
+			await physics_frame
+			end += 1.0 / Engine.physics_ticks_per_second
+		ok("drives into %s: crash %s" % [q[0], q[1]], hits.any(func(o): return o == wall) == q[1], [hits.size(), car.speed])
+		car.bumped.disconnect(hear)
+		wall.queue_free()
+		car.speed = 0.0
+
 	# Restart button.
 	main._act("retry")
 	await process_frame

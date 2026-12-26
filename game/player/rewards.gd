@@ -11,6 +11,7 @@ const WORDS := {
 	"gave_way": ["Good waiting", "Nicely waited"],
 	"rider": ["Plenty of room", "Good space for the rider"],
 	"hazard": ["Well spotted", "Good reaction"],
+	"hill_start": ["Smooth hill start", "No rolling back"],
 	"clean_junction": ["Tidy junction", "Nice junction"],
 	"clean_roundabout": ["Tidy roundabout", "Lovely roundabout"],
 }
@@ -229,7 +230,7 @@ static func good_things(r: Dictionary) -> Array:
 	var w: Dictionary = r.get("goods", {})
 	var out := []
 	for q in [["clean_roundabout", "%d clean roundabout%s"], ["clean_junction", "%d clean junction%s"], ["gave_way", "Gave way well, %d time%s"], ["rider", "Gave %d rider%s room"], ["hazard", "%d hazard%s spotted in time"],
-			["blind_spot", "%d blind spot check%s"], ["junction", "Looked properly at %d junction%s"], ["mirror", "%d mirror check%s in time"], ["look_round", "Looked round before reversing"]]:
+			["hill_start", "%d good hill start%s"], ["gear_change", "%d smooth gear change%s"], ["blind_spot", "%d blind spot check%s"], ["junction", "Looked properly at %d junction%s"], ["mirror", "%d mirror check%s in time"], ["look_round", "Looked round before reversing"]]:
 		var n := int(w.get(q[0], 0))
 		if n > 0: out.append(q[1] % [n, "" if n == 1 else "s"] if "%" in q[1] else q[1])
 	if out.is_empty():
@@ -240,12 +241,30 @@ static func good_things(r: Dictionary) -> Array:
 		out.append("No faults: " + str(best.name).to_lower() if not best.is_empty() else "You got some practice in")
 	return out
 
+## Pass or fail never stands alone: which car it was, and what this drive did not judge.
+## Reports saved before the examiner recorded the car say so.
+static func result_rows(r: Dictionary, tone: Color) -> Array:
+	var why := str(r.get("why", ""))
+	var known: bool = str(r.get("drove", "")) != ""
+	if not known and not why.contains("Not a full manual test"): why += " Not a full manual test."
+	var rows := []
+	for q in [[why, tone], ["Car: " + str(r.drove) if known else "Car: not recorded (older report)", CardPanel.INK],
+			[("Not sure: " + str(r.doubt)) if str(r.get("doubt", "")) != "" else "", CardPanel.INK], [str(r.get("car_note", "")) if known else "Not judged: not recorded. Do not count this as a manual test.", CardPanel.INK]]:
+		var line := ""
+		for word in str(q[0]).split(" ", false):
+			if line.length() + word.length() > 56:
+				rows.append([line, "", q[1]])
+				line = "   "
+			line += ("" if line.strip_edges() == "" else " ") + word
+		if line.strip_edges() != "": rows.append([line, "", q[1]])
+	return rows
+
+
 static func open_report(panel: CardPanel, r: Dictionary, worst: Array, tones: Dictionary) -> void:
 	var good := good_things(r)
 	var rows := []
 	for g in good.slice(1, 4): rows.append(["Also: " + g, ""])
-	rows.append([str(r.get("why", "")), "", GREEN if r.get("passed", false) else tones.serious])
-	if not r.get("full_manual", true): rows.append(["Not a full manual test", str(r.get("drove", "")), tones.driving])
+	rows.append_array(result_rows(r, GREEN if r.get("passed", false) else tones.driving if r.get("verdict", "") == "unsure" else tones.serious))
 	var list := []
 	if worst.is_empty(): rows.append(["No faults seen", "Not every fault is checked"])
 	else:
@@ -255,6 +274,5 @@ static func open_report(panel: CardPanel, r: Dictionary, worst: Array, tones: Di
 	list.append({"id": "headings:0", "title": "By heading"})
 	list.append({"id": "untested", "title": "Not tested here"})
 	list.append(Menus.small("menu", "Menu", "menu"))
-	for q in r.get("not_sure", []).slice(0, 2): rows.append(["Not sure, not marked: " + str(q.show), "%d:%02d" % [int(q.t) / 60, int(q.t) % 60], tones.driving])
 	rows.append(["Practice marking, not an official result.", "", CardPanel.DIM])
 	panel.open(good[0] if str(good[0]).begins_with("You") else "Went well: " + good[0], "", list, 2, 0, rows, GREEN)

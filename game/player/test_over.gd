@@ -3,7 +3,7 @@ extends Node
 ## A serious or dangerous fault, or a 16th driving fault, ends a whole mock test there and then: a full stop, one
 ## screen, one thing to do next time. Settings > More settings > Stop at a fail turns it off: a real examiner
 ## normally carries on to the end.
-## Never from a fault marked "estimate", one that came while a controller was lost, or during the gear controls check.
+## Never from a fault marked "estimate" or not "sure" (see coach/INPUTS.md), one that came while a controller was lost, or during the gear controls check.
 
 const GRACE := 3.0               ## seconds after a controller is back that are still not held against them
 
@@ -24,12 +24,8 @@ const NEXT := {
 	"wait": "Clear? Then go.", "breach": "Read every sign before you turn.", "red": "Red means stop behind the line.", "amber": "Amber means stop, if you can stop safely.",
 	"control_gears/low": "Change up a little sooner.", "rollback": "Find the bite before the handbrake comes off.", "nogear": "Clutch down, first gear, then go.",
 	"eta/collision": "Slow down sooner and leave more room."}
-## Places where the marking itself is known to be unfair: [route, heading, from, to]. A fault there is taken off the sheet
-## and shown as "not sure". Take a row out once the marking marks it "unsure" by itself.
-const DOUBT := [["rio-10", "judge_meeting", 7850.0, 8060.0]]
 
 var main: Node
-var not_sure: Array = []         ## what was taken off the sheet on this drive
 var over := {}                   ## the fault that ended it. {} = still going
 var _off: Array = []             ## [from, to] in test seconds: a controller was gone, or the controls were being checked
 
@@ -40,7 +36,6 @@ func _init(game: Node) -> void: main = game
 ## A drive starts.
 func begin() -> void:
 	over = {}
-	not_sure = []
 	_off = []
 
 
@@ -64,30 +59,11 @@ func _applies() -> bool:
 	return main.settings.get("stop_at_fail", true) and main.is_test() and not main.level.has("from_s") and main.coach != null and "ledger" in main.coach and main.coach.ledger != null
 
 
-## True when this fault cannot be trusted: it goes from the sheet to "couldn't tell", and nobody is told off for it.
-func doubted(f: Dictionary) -> bool:
-	var c: Node = main.coach
-	if not main.is_test() or c == null or not "ledger" in c or f.severity == "driving": return false
-	var s := float(f.get("s", -1.0))
-	if not DOUBT.any(func(q): return q[0] == main.level.id and q[1] == f.heading and s >= q[2] and s <= q[3]): return false
-	c.ledger.faults.erase(f)
-	c.ledger._uncount(f)
-	c.ledger.couldnt_tell(f.heading, f.event, "Not sure this was your fault.")
-	not_sure.append(f)
-	main._note("not sure, not marked: %s at %.0f m" % [f.heading, s])
-	return true
-
-
-## For the report: "Not sure: ..." rows.
-func note_doubts(r: Dictionary) -> void:
-	r.not_sure = not_sure.map(func(f): return {"show": f.show, "t": f.t, "s": f.get("s", 0.0)})
-
-
 ## A fault has just been written down.
 func saw(f: Dictionary) -> void:
 	if not over.is_empty() or main.state != main.State.DRIVE or not _applies(): return
 	var c: Node = main.coach
-	if not c.running or c.examiner.phase == "done" or f.get("estimate", false) or f.get("unsure", false): return
+	if not c.running or c.examiner.phase == "done" or f.get("estimate", false) or not f.get("sure", true): return
 	if f.severity == "driving" and c.ledger.count("driving") <= int(c.ledger.th.pass_max): return
 	var from := float(f.get("t", 0.0))
 	var to := maxf(from, float(f.get("last", from)))
@@ -117,7 +93,6 @@ func _end() -> void:
 	c.ledger.finish()                    # what was seen but not yet written
 	var r: Dictionary = c.result().duplicate(true)
 	r.merge({"route": main.level.id, "whole": true, "stopped_at": over.id}, true)
-	note_doubts(r)
 	main.report = r
 	if not main._testing():
 		main._write(main.REPORT_FILE, r)

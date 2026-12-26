@@ -109,6 +109,8 @@ Use this for the chime, buzz, tick and streak. **Do not work out good looks your
 - Extra or badly timed looks send nothing. Each look is praised once per junction.
 - Nothing is sent in exam conditions. The coach reads main.gd `settings.exam`, or `level.exam`. Totals are always in `result().goods` {kind: count} for the report.
 - A streak should pause on the `fault` signal, not reset.
+- **Ending a test:** only when `coach.ledger.ends_test()` is not empty, or on a `fault` with `sure` true, not `estimate`, and severity serious or dangerous. `sure` false means it may not have been the learner's fault; `doubt` says why. It stays on the report.
+- `result().verdict` is "pass", "fail" or "unsure" (nothing but doubtful faults against a pass; `doubt` says why). `passed` is false for "unsure": show "Not sure", never "Fail".
 - A fault at a known tricky place also has `fix` (up to 3 short steps) and `spot` (its name).
 
 ## PLAYER: read from the car

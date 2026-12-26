@@ -244,6 +244,7 @@ func _spawn(first: bool) -> void:
 		if d > 370.0 or d < (55.0 if first else 190.0 if ahead else 90.0): continue
 		if cars.any(func(o): return absf(o.x - p.x) < 22.0 and absf(o.y - p.y) < 22.0): continue
 		if l.gives.any(func(g): return g.s > q[1] - 6.0 and g.s < q[1] + 30.0): continue
+		if l.stops.any(func(g): return g.s > q[1] - 6.0 and g.s < q[1] + 45.0): continue
 		var pick := _rng.randi() % _pool.size()
 		if _pool[pick].kind == "bus" and not _gentle(l, q[1]): continue   # no bus on a tight little road
 		if l.pins.any(func(e): return q[1] > e.a - 12.0 and q[1] < e.b + 6.0): continue
@@ -312,7 +313,7 @@ func _physics_process(dt: float) -> void:
 		pdir = atan2(f.x, -f.z)
 		pv = player.speed if "speed" in player else 0.0
 		still = still + dt if absf(pv) < 0.2 else 0.0
-	if route and route != _pinned: _pinned = route; _pins_on(route); _wait_places(route)
+	if route and route != _pinned: _pinned = route; _open_crossings(route); _pins_on(route); _wait_places(route)
 	if lines.is_empty(): return
 	if cars.size() < want and (_tick < 60 or _tick % 20 == 0): _spawn(_tick < 60)
 	if _tick % 3 == 0: _learner_meeting(3.0 / Engine.physics_ticks_per_second)
@@ -423,7 +424,14 @@ func _think(c: Car) -> void:
 		# Someone coming at us: look where they will be in a moment, not only where they are.
 		if pv > 1.0 and cos(angle_difference(pdir, c.dir)) < -0.3:
 			var t2 := minf(0.9, Vector2(px - c.x, py - c.y).length() / (pv + c.v + 1.0))
-			player_room = minf(player_room, _ahead_box(c, px + sin(pdir) * pv * t2, py + cos(pdir) * pv * t2, player.global_position.y, pdir, reach))
+			var soon := Vector2(px + sin(pdir) * pv * t2, py + cos(pdir) * pv * t2)
+			var way := pdir
+			if route and ps >= 0.0:             # they follow the bend, not a straight line into our side
+				var lat := (px - route.at(ps).x) * cos(route.dir(ps)) - (py - route.at(ps).y) * sin(route.dir(ps))
+				var q := route.at(ps + pv * t2)
+				way = route.dir(ps + pv * t2)
+				soon = Vector2(q.x + cos(way) * lat, q.y - sin(way) * lat)
+			player_room = minf(player_room, _ahead_box(c, soon.x, soon.y, player.global_position.y, way, reach))
 		if player_room < room:
 			room = player_room; lead = pv * cos(angle_difference(pdir, c.dir))
 			front = -1 if player_room < 9.0 and absf(pv) < 0.3 and cos(angle_difference(pdir, c.dir)) < -0.3 else 0
@@ -436,6 +444,8 @@ func _think(c: Car) -> void:
 		for o in cars: if o.id == c.waits and absf(o.v) < 0.3 and c.id in o.meet.get("by", []) and o.meet.hold < 9.0:
 			if _to_back(o) <= _to_back(c): o.ask = clock
 			else: front = o.id
+	var give_up := _cross_learner(c)
+	if give_up < room: room = give_up; lead = 0.0
 	c.facing = front
 	c.held_pin = c.held_pin + 6.0 / Engine.physics_ticks_per_second if c.meet.get("hold", 1e9) < 9.0 and c.v < 0.4 else 0.0
 	_unjam(c)
@@ -520,6 +530,7 @@ func _ahead_box(c: Car, ox: float, oy: float, oh: float, od: float, reach: float
 	var off := maxf(c.goal, c.off)
 	var ax := c.hl * 0.62
 	var near := c.hl + Feel.HALF_LENGTH + 0.8
+	var side := 0.45 if meeting.get("in", false) and cos(angle_difference(od, c.dir)) < -0.5 else 0.15    # facing them in a narrow place: leave them room to move
 	var last := 99.0
 	var s := c.s
 	while s < c.s + reach and s < c.line.L - ax:
@@ -533,7 +544,7 @@ func _ahead_box(c: Car, ox: float, oy: float, oh: float, od: float, reach: float
 		var re := c.line.at(maxf(0.0, s - ax))
 		var d := atan2(fr.x - re.x, fr.y - re.y)
 		var z := apart(Vector2((fr.x + re.x) * 0.5 + cos(d) * off, (fr.y + re.y) * 0.5 - sin(d) * off), d, c.hl, c.hw, Vector2(ox, oy), od, Feel.HALF_LENGTH, Feel.HALF_WIDTH)
-		if s > c.s and z < 0.15 and z < last - 0.001: return maxf(0.0, s - c.s - 0.4)     # getting closer, not drawing away
+		if s > c.s and z < side and z < last - 0.001: return maxf(0.0, s - c.s - 0.4)     # getting closer, not drawing away
 		last = z
 		s += 0.7
 	return 1e9
@@ -550,6 +561,94 @@ static func apart(p: Vector2, pd: float, pl: float, pw: float, q: Vector2, qd: f
 		var reach := absf(cos(pd - d)) * pl + absf(sin(pd - d)) * pw + absf(cos(qd - d)) * ql + absf(sin(qd - d)) * qw
 		best = maxf(best, absf(r.dot(a)) - reach)
 	return best
+
+
+## Crossroads where the map gives nobody a line. Highway Code rule 146: nobody has priority, so take care.
+## Cars crossing the learner's road there hold back; elsewhere one of the two roads does.
+func _open_crossings(main: DriveLine) -> void:
+	var grid := {}
+	var all: Array = lines.duplicate()
+	all.append(main)
+	for i in all.size():
+		var l: DriveLine = all[i]
+		if l == null: continue
+		var s := 6.0
+		while s < l.L:
+			var p := l.at(s)
+			var k := Vector2i(floori(p.x / 9.0), floori(p.y / 9.0))
+			if not grid.has(k): grid[k] = []
+			grid[k].append([i, s, l.dir(s)])
+			s += 6.0
+	var added := 0
+	for k in grid:
+		var g: Array = grid[k]
+		for a in g.size():
+			for b in range(a + 1, g.size()):
+				if g[a][0] == g[b][0] or absf(sin(g[a][2] - g[b][2])) < 0.6: continue
+				var i: DriveLine = all[g[a][0]]
+				var j: DriveLine = all[g[b][0]]
+				var si: float = g[a][1]
+				var sj: float = g[b][1]
+				var far := 9.0
+				for n in 4:
+					var p := j.at(sj)
+					si = i.project(p.x, p.y, si, 14).x
+					var q := i.at(si)
+					var z := j.project(q.x, q.y, sj, 14)
+					sj = z.x; far = z.z
+				if far > 0.8 or absf(i.at(si).z - j.at(sj).z) > 2.0 or absf(sin(i.dir(si) - j.dir(sj))) < 0.6: continue
+				if _has_line(i, si) or _has_line(j, sj): continue
+				var i_goes := i == main
+				if i != main and j != main:
+					var u := main.project(i.at(si).x, i.at(si).y) if main else Vector3(0, 0, 99)
+					if u.z < 9.0: i_goes = absf(sin(main.dir(u.x) - i.dir(si))) < 0.5
+					elif absf(i.speed(si - 30.0) - j.speed(sj - 30.0)) > 1.0: i_goes = i.speed(si - 30.0) > j.speed(sj - 30.0)
+					else: i_goes = fposmod(i.dir(si), PI) < PI * 0.5
+				var l := j if i_goes else i
+				var at := (sj if i_goes else si) - 4.6
+				if at < 8.0: continue
+				l.gives.append({"s": at, "kind": "giveway", "node": at, "open": true})
+				l.gives.sort_custom(func(x, y): return x.s < y.s)
+				added += 1
+	if added and OS.is_debug_build() and OS.get_cmdline_user_args().has("--trace"): print("crossroads without lines: ", added)
+
+
+func _has_line(l: DriveLine, s: float) -> bool:
+	for q in l.gives: if q.s > s - 35.0 and q.s < s + 3.0: return true
+	for q in l.stops: if q.s > s - 45.0 and q.s < s + 3.0: return true
+	return false
+
+
+## Joining or crossing the learner's road where the map has no give-way line: ordinary drivers hold back for the learner.
+## Metres to where to stop, 1e9 = no clash. Where there is a line or a light, gap() and the lights decide instead.
+func _cross_learner(c: Car) -> float:
+	if route == null or ps < 0.0 or player == null or c.fixed or pv < 1.0 or absf(px - c.x) > 60.0 or absf(py - c.y) > 60.0 or absf(player.global_position.y - c.h) > 4.0: return 1e9
+	if c.line == route or cos(angle_difference(pdir, c.dir)) > 0.98 and absf((px - c.x) * cos(c.dir) - (py - c.y) * sin(c.dir)) < 1.5: return 1e9
+	if route.project(c.x, c.y, ps + Vector2(px - c.x, py - c.y).length(), 45).z < c.hw + Feel.HALF_WIDTH: return 1e9    # already in: they can see us and follow
+	var stop := 1e9                 # the learner's own line: they will wait there
+	for g in route.gives: if g.s > ps + NOSE - 0.5: stop = g.s - NOSE; break
+	for q in route.stops: if q.s > ps + NOSE - 0.5 and q.s < stop + NOSE and world.signal_state(q.id) != "green": stop = q.s - NOSE; break
+	var mine := 1e9
+	for g in c.line.gives: if g.s > c.s + c.hl - 0.5: mine = g.s - c.hl; break
+	var s := c.s
+	var v := c.v
+	var u := ps
+	var hit := -1.0
+	for k in 16:
+		s += v * 0.35
+		v = minf(v + 0.35, maxf(3.0, c.line.speed(s)))
+		u = minf(stop, u + minf(pv, route.speed(u) + 2.0) * 0.35)
+		if s > mine or s > c.line.L - 2.0 or u > route.L - 2.0: return 1e9
+		var p := route.at(u)
+		var q := c.line.at(s)
+		if absf(p.x - q.x) < 8.0 and absf(p.y - q.y) < 8.0 and absf(p.z - q.z) < 2.5 and apart(Vector2(p.x, p.y), route.dir(u), Feel.HALF_LENGTH + 0.8, Feel.HALF_WIDTH, Vector2(q.x, q.y), c.line.dir(s), c.hl + 0.4, c.hw) < 0.3: hit = s; break
+	if hit < 0.0: return 1e9
+	# Back along our line to the last place clear of the learner's path.
+	while hit > c.s:
+		var q := c.line.at(hit + c.hl)
+		if route.project(q.x, q.y, u, 30).z > c.hw + Feel.HALF_WIDTH + 0.5: break
+		hit -= 0.8
+	return maxf(0.0, hit - c.s) if hit > c.s and c.v * c.v / 8.0 < hit - c.s else 1e9
 
 
 # --- Meeting at a narrow place ---------------------------------------------

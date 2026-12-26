@@ -491,7 +491,6 @@ func _counters(c: Dictionary) -> void:
 
 ## One soft sound and the words on the dash. Nothing covers the road.
 func _fault(f: Dictionary) -> void:
-	if test_over.doubted(f): return
 	_note("FAULT %s %s: %s" % [f.get("severity"), f.get("heading"), f.get("show")])
 	test_over.saw(f)
 	if settings.exam: return
@@ -540,7 +539,6 @@ func _finished(r: Dictionary) -> void:
 	r = r.duplicate(true)
 	r.route = level.id
 	r.whole = whole
-	test_over.note_doubts(r)
 	if whole:
 		report = r
 		if not _testing():
@@ -598,13 +596,15 @@ func _report_page(n: int) -> void:
 	elif page > 0: cards_.append(Menus.small("page:0", "First faults"))
 	cards_.append_array([Menus.small("report", "Report", "back"), Menus.small("menu", "Menu", "menu")])
 	var sub := "%d driving, %d serious, %d dangerous" % [report.get("driving", 0), report.get("serious", 0), report.get("dangerous", 0)]
-	panel.open(str(report.get("why", "")), sub + (". Pick a fault to try it again." if not list.is_empty() else ""), cards_, 2, 0, [["Practice marking, not an official result.", "", CardPanel.DIM]], Color(0.50, 0.95, 0.65) if ok else TONE.serious)
+	var unsure: bool = report.get("verdict", "") == "unsure"
+	var tone: Color = Color(0.50, 0.95, 0.65) if ok else TONE.driving if unsure else TONE.serious
+	panel.open("Pass" if ok else "Not sure" if unsure else "Fail", sub + (". Pick a fault to try it again." if not list.is_empty() else ""), cards_, 2, 0, Rewards.result_rows(report, tone) + [["Practice marking, not an official result.", "", CardPanel.DIM]], tone)
 
 
 func _fault_card(id: String) -> void:
 	for f in report.faults: if str(f.id) == id: picked = f
 	var rows := [[SEVERITY.get(picked.severity, ""), _when(picked)], [str(picked.get("name", "")), str(picked.get("place", ""))]]
-	var why := str(picked.get("why", ""))
+	var why := (str(picked.get("why", "")) + (" Not sure: " + str(picked.doubt) if str(picked.get("doubt", "")) != "" else "")).strip_edges()
 	# A known tricky place: what to do there next time.
 	if picked.has("fix"):
 		rows.append([str(picked.get("spot", "")), "next time"])

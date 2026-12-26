@@ -12,11 +12,11 @@ signal finished(result: Dictionary)
 signal lesson(d: Dictionary)
 signal moved
 
-const ORDER := ["move", "hill", "stop", "roundabout", "bend", "gears", "bite", "restart"]
-const TITLES := {"move": "Moving off", "hill": "Hill start", "stop": "Stopping", "roundabout": "Gears for roundabouts", "bend": "Gears for bends",
+const ORDER := ["place", "drill", "move", "hill", "stop", "roundabout", "bend", "gears", "bite", "restart"]
+const TITLES := {"place": "Set up the gear stick", "drill": "One-minute gear drill", "move": "Moving off", "hill": "Hill start", "stop": "Stopping", "roundabout": "Gears for roundabouts", "bend": "Gears for bends",
 	"gears": "1, 2, 3 and back", "bite": "Find the bite", "restart": "After a stall"}
 const NEEDS_CLUTCH := ["bite", "restart"]
-const TURNS := {"move": 3, "hill": 3, "stop": 2, "roundabout": 3, "bend": 1, "gears": 2, "bite": 4, "restart": 1}
+const TURNS := {"place": 1, "drill": 1, "move": 3, "hill": 3, "stop": 2, "roundabout": 3, "bend": 1, "gears": 2, "bite": 4, "restart": 1}
 
 var in_vr := false
 var mode := ""
@@ -42,7 +42,13 @@ var _entry := 0.0
 var _bend := Vector2.ZERO
 var _done := true
 var _s := 0.0
-var _old_help := true
+var _calls: Array = []           ## drill: [asked, got, seconds]
+var _call := 0
+var _left := 0.0
+var _pause := 0.0
+var _word := ""
+var _wait_out := false
+var _rng := RandomNumberGenerator.new()
 var _waited := false
 
 
@@ -55,6 +61,9 @@ func start(level: Dictionary, p_car: Node3D, p_world: Node) -> void:
 	for pair in [[gb.stalled, _stalled], [gb.rolled_back, _rolled], [gb.grind, _ground]]:
 		if not pair[0].is_connected(pair[1]): pair[0].connect(pair[1])
 	_done = false; turn = 0; stalls = 0; clean_turns = 0; tips.clear()
+	_then = Callable()
+	gb.asked = 99; gb.drill = id in ["place", "drill"]; gb.placing = false
+	if id == "drill": return _drill_start()
 	if id in NEEDS_CLUTCH and gb.settings.help == "gears":
 		gb.drive.help = 1            # for this lesson only
 	gb.drive.hill_help = id != "hill"
@@ -62,7 +71,7 @@ func start(level: Dictionary, p_car: Node3D, p_world: Node) -> void:
 
 
 func _exit_tree() -> void:
-	if gb and is_instance_valid(gb): gb.apply(); gb.drive.hill_help = true
+	if gb and is_instance_valid(gb): gb.apply(); gb.drive.hill_help = true; gb.asked = 99; gb.drill = false; gb.placing = false
 
 
 func own_clutch() -> bool: return gb.drive.help != 0
@@ -79,6 +88,7 @@ func _s_(do: String, until: Callable, note := "", hold := 0.0) -> Dictionary: re
 
 func _first() -> Array:
 	var on := [_s_("Clutch right down, then 1st", func(): return gb.gear == 1, "Left and forward")] if own_clutch() else [_s_("Lever into 1st", func(): return gb.gear == 1, "Left and forward")]
+	on[0]["gear"] = 1
 	return on
 
 
@@ -109,6 +119,7 @@ func _halt() -> Array:
 
 func _build() -> Array:
 	match id:
+		"place": return _place()
 		"move": return _off() + _halt()
 		"hill": return _off(true) + [_s_("Lovely. Keep going", func(): return car.speed_mph > 7.0)]
 		"stop": return _off() + [_go(2, 9.0), _s_("Up to about 20", func(): return car.speed_mph > 18.0)] + _halt()
@@ -131,8 +142,10 @@ func _build() -> Array:
 
 
 func _go(g: int, mph: float) -> Dictionary:
-	return _s_("%s at about %d" % [{2: "2nd", 3: "3rd"}[g], roundi(mph / 5.0) * 5] if not own_clutch() else "Off the gas, clutch down, %s" % {2: "2nd", 3: "3rd"}[g],
+	var s := _s_("%s at about %d" % [{2: "2nd", 3: "3rd"}[g], roundi(mph / 5.0) * 5] if not own_clutch() else "Off the gas, clutch down, %s" % {2: "2nd", 3: "3rd"}[g],
 		func(): return gb.gear == g and _clutch_up() and car.speed_mph > mph - 4.0, {2: "Straight back, held left", 3: "Forward, let it centre"}[g])
+	s["gear"] = g
+	return s
 
 
 func _clutch_up() -> bool: return gb.drive.grip > 0.8
@@ -143,6 +156,95 @@ func _to_bend() -> float: return _bend.y - _s
 
 ## About 0.22 g sideways: a calm, passenger-friendly bend. Ours, not official.
 func _bend_mph() -> float: return clampf(sqrt(2.2 * _bend.x) * 2.237, 12.0, 28.0)
+
+
+# --- the lever itself ------------------------------------------------------------------------------
+
+## Put the lever where their arm likes it, then a few changes so it learns which way this arm pulls.
+func _place() -> Array:
+	var l := []
+	if gb.rig and gb.rig.get("hands") is Array and gb.rig.hands.size() > 0 and in_vr:
+		var ask := _s_("Left hand where a gear stick feels right", func(): return gb.rig.grip(0) > 0.5, "Then squeeze L1 for a second", 1.0)
+		ask["placing"] = true
+		ask["then"] = gb.place_here
+		l.append(ask)
+		var off := _s_("Let go", func(): return gb.rig.grip(0) < 0.1)
+		off["placing"] = true
+		l.append(off)
+	for g in [1, 2, 1, 2, 3, 4, 3, 4]:
+		var s := _s_("Now %s" % gb.gear_name(g), func(): return gb.gear == g, "Slowly, the way your arm wants to move" if l.size() < 4 else "")
+		s["gear"] = g
+		l.append(s)
+	return l
+
+
+func _drill_start() -> void:
+	_rng.randomize()
+	_calls.clear(); _call = 0; _left = 60.0; _pause = 1.2; _word = "Gears only. The car stays still"; _wait_out = false
+	gb.lever.reset(0); gb.drive.set_gear(0)
+	if not gb.gear_changed.is_connected(_drill_got): gb.gear_changed.connect(_drill_got)
+	steps = [_s_("Ready", func(): return false)]
+	k = 0
+	say.emit("I say a gear, you put it in")
+
+
+## Mostly one up or one down, as on the road. Extra 1sts, because that is the one that went wrong.
+func _drill_pick() -> int:
+	var g: int = gb.gear
+	if g <= 0: return 1 if g < 0 or _rng.randf() < 0.75 else [2, -1][_rng.randi() % 2]
+	if g == 1: return [2, 2, 2, -1][_rng.randi() % 4]
+	if g == 2: return [1, 1, 3, 3, 3][_rng.randi() % 5]
+	if g >= 5: return [4, 4, 3][_rng.randi() % 3]
+	return [g - 1, g + 1, g + 1 if g == 3 else g - 1, 2][_rng.randi() % 4]
+
+
+func _drill(dt: float) -> void:
+	_left -= dt
+	t += dt
+	if gb.asked == 99:
+		_pause -= dt
+		if _pause <= 0.0:
+			if _left <= 0.0: return _drill_end()
+			_call = _drill_pick()
+			t = 0.0
+			gb.asked = _call
+			say.emit(gb.gear_name(_call).capitalize() if _call < 0 else gb.gear_name(_call))
+	elif t > 7.0: _drill_mark(0)
+	var hits := _calls.filter(func(c): return c[0] == c[1]).size()
+	lesson.emit({"title": TITLES[id], "do": (gb.gear_name(_call).capitalize() if _call < 0 else gb.gear_name(_call)) if gb.asked != 99 else _word, "look": "%d right of %d" % [hits, _calls.size()] if not _calls.is_empty() else "Do not look down",
+		"note": "%d s left" % maxi(ceili(_left), 0), "steer": car.steer})
+
+
+func _drill_got(_from: int, to: int) -> void:
+	if not _done and id == "drill" and gb.asked != 99: _drill_mark(to)
+
+
+func _drill_mark(got: int) -> void:
+	_calls.append([_call, got, snappedf(t, 0.01)])
+	_word = "Yes" if got == _call else "No gear went in" if got == 0 else "That was %s" % gb.gear_name(got)
+	if got != _call: say.emit(_word)
+	gb.asked = 99
+	_pause = 0.6 if got == _call else 1.4
+
+
+func _drill_end() -> void:
+	_done = true
+	gb.drill = false
+	var n := _calls.size()
+	var hits := _calls.filter(func(c): return c[0] == c[1]).size()
+	var firsts := _calls.filter(func(c): return c[0] == 1)
+	var wrong := {}
+	for c in _calls:
+		if c[0] != c[1]:
+			var key := "Asked for %s, got %s" % [gb.gear_name(c[0]), "nothing" if c[1] == 0 else gb.gear_name(c[1])]
+			wrong[key] = int(wrong.get(key, 0)) + 1
+	var most := ""
+	for w in wrong: if most == "" or wrong[w] > wrong[most]: most = w
+	if not car.input.has_robot(): gb.rec.note({"v": 1, "kind": "drill_score", "gate": gb.settings.gate, "calls": _calls})
+	gb.lever.reset(0); gb.drive.set_gear(0)
+	gb.save()
+	finished.emit({"mode": mode, "lesson": id, "clean": hits, "turns": n, "stalls": 0, "good": "%d of %d right. 1st: %d of %d" % [hits, n, firsts.filter(func(c): return c[1] == 1).size(), firsts.size()],
+		"fix": most if most != "" else "In your own car, look at the knob: reverse may be somewhere else."})
 
 
 # --- running ---------------------------------------------------------------------------------------
@@ -161,12 +263,19 @@ func _turn() -> void:
 
 
 func _next() -> void:
+	if _then.is_valid(): _then.call(); _then = Callable()
 	k += 1
 	t = 0.0; held = 0.0; _seen.clear()
 	if k >= steps.size():
 		_end_turn()
 		return
+	gb.asked = steps[k].get("gear", 99)
+	gb.placing = steps[k].get("placing", false)
+	if steps[k].has("then"): _then = steps[k].then
 	say.emit(steps[k].do)
+
+
+var _then := Callable()
 
 
 func _physics_process(dt: float) -> void:
@@ -178,6 +287,7 @@ func _physics_process(dt: float) -> void:
 	if _checked:
 		_checked = false
 		say.emit(steps[k].do)
+	if id == "drill": return _drill(dt)
 	t += dt
 	if car.look_target != "": _seen[car.look_target] = true
 	if id == "bend": _s = world.locate(car.global_position).x
@@ -264,6 +374,12 @@ func _end_turn() -> void:
 		"good": "All %d clean" % turn if clean_turns == turn and turn > 1 else "Clean" if clean_turns == turn else "%d of %d clean" % [clean_turns, turn] if clean_turns > 0 else "Finished it",
 		"fix": tips[0] if not tips.is_empty() else "Triggers cannot teach your foot the bite. Your real car does that." if own_clutch() else "In your real car, clutch down for every change."}
 	# Ready for more: this level's moving off, hill start and stopping all done clean.
+	if id == "place":
+		gb.drill = false
+		gb.lever.reset(0); gb.drive.set_gear(0)
+		gb.save()
+		finished.emit({"mode": mode, "lesson": id, "clean": 1, "turns": 1, "stalls": 0, "good": "The stick is set for your arm", "fix": "Now try the one-minute drill. Set this up again any time."})
+		return
 	var stats: Dictionary = gb.settings.get("clean", {})
 	if clean_turns == turn: stats[level + ":" + id] = true
 	gb.settings["clean"] = stats

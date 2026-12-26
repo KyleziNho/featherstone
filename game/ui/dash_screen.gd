@@ -120,7 +120,9 @@ func _face_now() -> void:
 			var c := INK
 			if i == 0: c = RED if n > 15 else AMBER if n > 10 else INK
 			elif n > 0: c = RED
-			_text(r.position + Vector2(0, 84), ("%d/15" % n) if i == 0 else str(n), 88, c, 240, HORIZONTAL_ALIGNMENT_CENTER)
+			var doubt: bool = i > 0 and n > 0 and int(counts.get("unsure", 0)) >= int(counts.serious) + int(counts.dangerous)      # may not have been theirs
+			if doubt: c = AMBER
+			_text(r.position + Vector2(0, 84), ("%d/15" % n) if i == 0 else str(n) + ("?" if doubt else ""), 88, c, 240, HORIZONTAL_ALIGNMENT_CENTER)
 			_text(r.position + Vector2(0, 130), ["Driving", "Serious", "Dangerous"][i], 36, DIM, 240, HORIZONTAL_ALIGNMENT_CENTER)
 	else:
 		var s := "Driving %d/15    Serious %d    Dangerous %d" % [counts.driving, counts.serious, counts.dangerous]
@@ -128,7 +130,7 @@ func _face_now() -> void:
 	if not hide_counts:
 		var l := str(counts.last)
 		var ly := 188.0 if nav.is_empty() else y + 66.0
-		_text(Vector2(28, ly), "Latest" if l != "" and praise == "" else "", 26, DIM)
+		_text(Vector2(28, ly), "Latest" if l != "" and praise == "" and nav.is_empty() else "", 26, DIM)
 		if praise != "": _text(Vector2(28, ly + 45), praise, 42, Color(0.50, 0.95, 0.65))
 		else: _text(Vector2(28, ly + 45), l if l != "" else "No faults so far", _fit(l, 44, 712), INK if l != "" else DIM)
 		if streak > 0: _text(Vector2(340, ly), "Clean junctions: %d%s" % [streak, " (paused)" if streak_paused else ""], 26, DIM if streak_paused else Color(0.50, 0.95, 0.65), 400, HORIZONTAL_ALIGNMENT_RIGHT)

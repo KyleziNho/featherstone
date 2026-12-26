@@ -16,12 +16,14 @@ const AIR := 0.5 * 1.2 * 0.32 * 2.0 / MASS   ## E: drag area
 const ROLL := 0.12                   ## E: m/s2
 const TRACTION := 4.9                ## E: front tyres, dry road, m/s2
 const IDLE := 750.0                  ## E
-const REDLINE := 6800.0              ## E
+const REDLINE := 6200.0              ## E, for the learner-car engine below
 const STALL := 430.0                 ## E
 const CLUTCH_NM := 260.0             ## E: most the clutch can carry
 const HANDBRAKE := 3.2               ## E: m/s2
-## rpm, full throttle Nm. Peak and 6400 point S, the rest E.
-const TORQUE := [[0, 40], [500, 80], [1000, 118], [1500, 135], [2000, 145], [3000, 159], [4200, 170], [5000, 167], [6000, 160], [6400, 157], [6800, 146], [7400, 110], [9000, 40]]
+## rpm, full throttle Nm. PC, 26 December: NOT the Celica's 170 Nm. The learner said it was far too quick in 1st and never
+## struggled, so this is E, our estimate of a small 1.2 petrol learner car: about 75 bhp, out of breath past 5000.
+## The Celica's own: 500 80, 1000 118, 1500 135, 2000 145, 3000 159, 4200 170, 5000 167, 6000 160, 6400 157, 6800 146.
+const TORQUE := [[0, 38], [500, 74], [1000, 94], [1500, 100], [2000, 103], [3000, 107], [4000, 110], [5000, 104], [5600, 94], [6200, 74], [7000, 40], [9000, 20]]
 
 
 static func torque(rpm: float) -> float:
