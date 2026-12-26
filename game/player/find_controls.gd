@@ -1,8 +1,7 @@
 class_name FindControls
 extends Node
-## "Show me" practice, parked: one control at a time in the examiner's own words. First round: after a few
-## seconds the right one glows. Then a quick round in any order with no glow, unless you are really stuck.
-## No marks and no way to fail. Same interface as the other coaches.
+## "Show me" practice, parked: work each control once, in the examiner's own words. After a few seconds the right
+## one glows. Optional, once through, no quiz (the learner found being asked where a button is useless), no marks.
 
 signal say(text: String)
 signal finished(result: Dictionary)
@@ -18,9 +17,7 @@ const ASK := {
 	"window": "When it's safe to do so, can you show me how you'd open and close the side window?"}
 const HOW := {"horn": "Push the middle of the wheel", "wash_front": "Right stalk: pull towards you", "wash_rear": "Right stalk: push it away", "lights": "Touch the dial by the door",
 	"demist_front": "Button under the heater dials", "demist_rear": "Button under the heater dials", "window": "Press the switch on your door"}
-const HELP := 4.0                 ## seconds before it glows in the first round
-const STUCK := 14.0               ## and in the quick round
-const QUICK := 4                  ## how many in the quick round
+const HELP := 4.0                 ## seconds before it glows
 const GAP := 1.3
 const AT := Vector3(0.36, 1.075, -0.95)
 const GREEN := Color(0.50, 0.95, 0.65)
@@ -30,7 +27,6 @@ var game: Node                    ## main.gd
 var car: PlayerCar
 var list: Array = []
 var at := -1
-var quick := false
 var done := false
 var opened := false               ## the window is half way: open, not closed yet
 var t := 0.0
@@ -43,14 +39,11 @@ var _ask: Label3D
 var _how: Label3D
 var _count: Label3D
 var _pictures := {}
-var _rng := RandomNumberGenerator.new()
 
 
 func start(_level: Dictionary, p_car: PlayerCar, _world: Node) -> void:
 	car = p_car
 	done = false
-	quick = false
-	_rng.randomize()
 	_by = "pad" if not Input.get_connected_joypads().is_empty() else "keys"
 	if _board == null: _build()
 	list = CarControls.SHOW.duplicate()
@@ -64,7 +57,7 @@ func now() -> String: return list[at] if at >= 0 and at < list.size() and _gap <
 
 
 ## Is it being shown where the control is?
-func helping() -> bool: return now() != "" and (opened or t > (STUCK if quick else HELP))
+func helping() -> bool: return now() != "" and (opened or t > HELP)
 
 
 func repeat_last() -> void: if now() != "": game.voice.speak(ASK[now()])
@@ -112,7 +105,7 @@ func _process(dt: float) -> void:
 func _how_words() -> String:
 	if game.rig.controls and not game.rig.no_controllers():
 		return "Press again. In real cars, lift" if opened else game.cockpit.controls.place.get("how", {}).get(now(), HOW[now()])
-	if _by == "pad": return "Now close it" if opened else ControlKeys.PAD_WORDS[now()]
+	if _by == "pad" and not game.control_keys.taken(now()): return "Now close it" if opened else ControlKeys.PAD_WORDS[now()]
 	return "Now close it" if opened else "Press " + ControlKeys.KEYS[now()]
 
 
@@ -121,31 +114,13 @@ func _next() -> void:
 	t = 0.0
 	opened = false
 	if at >= list.size():
-		if quick:
-			_end()
-			return
-		quick = true
-		_shuffle()
-		at = -1
-		_gap = 2.2
-		_words("", "Quick round. No glow", "", AMBER)
+		_end()
 		return
 	var id: String = list[at]
 	if game.cockpit.controls.is_on(id): game.cockpit.controls.on[id] = false        # off, so it can be switched on
 	if id.begins_with("demist"): game.cockpit.controls.glass.fog(0 if id == "demist_front" else 1, 0.7)
 	_words(ASK[id], "")
 	game.voice.speak(ASK[id])
-
-
-func _shuffle() -> void:
-	var was: String = list[-1]
-	var all := CarControls.SHOW.duplicate()
-	list = []
-	while list.size() < QUICK:
-		var id: String = all[_rng.randi_range(0, all.size() - 1)]
-		if list.is_empty() and id == was: continue
-		all.erase(id)
-		list.append(id)
 
 
 func control_used(id: String) -> void:
@@ -180,7 +155,6 @@ func _end() -> void:
 	_hint("")
 	_board.visible = false
 	finished.emit({"good": "You found them all", "fix": "Your car may differ. Check with your instructor.", "cards": [
-		{"id": "tell:next", "title": "Tell me", "sub": "Questions before you start"},
 		{"id": "retry", "title": "Again"},
 		{"id": "menu", "title": "Menu"}]})
 
@@ -190,7 +164,7 @@ func _end() -> void:
 func _build() -> void:
 	_board = Node3D.new()
 	car.body.add_child(_board)
-	_board.position = AT
+	_board.position = AT + game.cockpit.low()
 	_board.basis = Basis.looking_at(AT - VRRig.EYE, Vector3.UP)
 	_back = CardPanel.plate(Vector2(0.80, 0.19), Color(0.03, 0.045, 0.06, 0.90), 0.022, 2)
 	_board.add_child(_back)

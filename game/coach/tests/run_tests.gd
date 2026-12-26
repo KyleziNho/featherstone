@@ -24,6 +24,8 @@ func check(name: String, got: Array, want: Array) -> void:
 	total += 1
 	want = want.duplicate()
 	want.sort()
+	got = got.duplicate()
+	got.sort()
 	for w in want: covered[str(w).get_slice("/", 0) + "/" + str(w).get_slice("/", 1)] = true
 	if got != want:
 		bad += 1
@@ -45,9 +47,14 @@ func c(name: String, want: Array, run: Callable, events := [], mph := 28.0) -> v
 
 func _init() -> void:
 	for a in OS.get_cmdline_user_args(): if a.begins_with("only="): only = a.substr(5)
+	praise()
 	junctions()
 	lights_and_crossings()
 	others()
+	meeting()
+	riders()
+	breakers()
+	manual()
 	speed_and_place()
 	asked_for()
 	manoeuvres()
@@ -57,7 +64,7 @@ func _init() -> void:
 	var led = Sim.Ledger.new()
 	for h in led.marking.headings: for k in h.kinds: if not covered.has(h.id + "/" + k): miss.append(h.id + "/" + k)
 	if only == "": print("fault kinds never provoked: ", miss)
-	var src := FileAccess.get_file_as_string("res://coach/detectors.gd") + FileAccess.get_file_as_string("res://coach/ledger.gd")
+	var src := FileAccess.get_file_as_string("res://coach/detectors.gd") + FileAccess.get_file_as_string("res://coach/ledger.gd") + FileAccess.get_file_as_string("res://coach/manual.gd")
 	print("unused thresholds: ", led.th.keys().filter(func(k): return not src.contains("th." + k)))
 	print("%d cases, %d failed" % [total, bad])
 	quit(1 if bad or (only == "" and miss) else 0)
@@ -135,6 +142,72 @@ func junctions() -> void:
 		for i in 300: a.one(20, {"s": -1.0, "look": "rear"}), [TURN_L])
 
 
+func praise() -> void:
+	if only != "" and not "praise".contains(only): return
+	var goods := func(events: Array, run: Callable, mph := 28.0) -> Array:
+		var a = Sim.new(events, 0.0, mph)
+		run.call(a)
+		var bad_ones: Array = a.done()
+		return a.goods.map(func(g): return g[0]) + bad_ones
+	check("clean left turn is praised", goods.call([TURN_L], func(a): a.junction(TURN_L)), ["mirror", "junction", "clean_junction"])
+	check("clean roundabout is praised", goods.call([RB], func(a): a.junction(RB)), ["junction", "mirror", "mirror", "clean_roundabout"])
+	check("no praise without looking", [goods.call([TURN_L], func(a): a.junction(TURN_L, {"no_look": true, "no_mirror": true})).filter(func(x): return not x.contains("/"))], [[]])
+	check("a fault means no clean praise", [goods.call([TURN_L], func(a): a.junction(TURN_L, {"signal": "none"})).has("clean_junction")], [false])
+	check("looking about for nothing earns nothing", goods.call([], func(a): for i in 40: a.go(0.4, 28, {"look": ["rear", "left", "right", "shoulder_r"][i % 4]})), [])
+	var off := func(secs: float, late := false) -> Callable: return func(a):
+		a.x.sensible = 20.0
+		a.det.set_parked("left")
+		a.go(4, 0)
+		if not late: a.go(secs, 0, {"look": "shoulder_r", "yaw": 80.0})
+		a.go(0.6, 20)
+		if late: a.go(secs, 20, {"look": "shoulder_r", "yaw": 80.0})
+		a.go(5, 20)
+	# Put back on the road after "Resume" or "Retry this bit": that is not pulling out from the kerb.
+	var back := func(parked: bool) -> Callable: return func(a):
+		a.det.load_state({"done": {}, "parked": parked, "side": "left", "drive_t": 60.0, "n": 3})
+		a.go(2, 0)
+		a.go(8, 20, {"sensible": 20.0})
+	check("resumed out on the road", goods.call([], back.call(false), 0.0), [])
+	check("resumed while pulled up at the kerb, no look", goods.call([], back.call(true), 0.0), ["move_off_safely/none/serious"])
+	check("a 0.17 s glimpse counts", goods.call([], off.call(0.17), 0.0), ["blind_spot"])
+	check("a 0.07 s flick does not", goods.call([], off.call(0.07), 0.0), ["move_off_safely/none/serious"])
+	check("the same glimpse after moving earns nothing", goods.call([], off.call(0.17, true), 0.0), ["move_off_safely/late/driving"])
+	check("no praise when head tracking is not ready", goods.call([TURN_L], func(a): a.x.look_ok = false; a.junction(TURN_L)), [])
+	check("waiting for someone at a zebra is praised", goods.call([ZEBRA], func(a):
+		a.x.look = "rear"
+		a.x.peds = {"z": "crossing"}
+		a.to(265, 26)
+		a.to(296, 8)
+		a.go(6, 0, {"blocked": true})
+		a.x.peds = {"z": "none"}
+		a.go(8, 25)), ["mirror", "mirror", "gave_way"])
+	check("staying in the wrong lane safely never fails you", [goods.call([RB], func(a): a.x.merge({"lane": "right", "lanes": 2}, true); a.junction(RB)).filter(func(x): return x.contains("serious"))], [[]])
+	c("pulls out from the kerb in front of a car behind", ["move_off_safely/conflict/serious"], func(a):
+		a.det.set_parked("left")
+		a.go(4, 0)
+		a.go(0.5, 0, {"look": "shoulder_r"})
+		a.go(1.5, 20, {"sensible": 20.0})
+		a.go(1.0, 20, {"sensible": 20.0, "conflicts": [{"id": 3, "kind": "behind", "by": "other", "decel": 4.6}]}), [], 0.0)
+	c("car behind brakes, nothing to do with you", [], func(a): a.go(12, 28); a.go(1.0, 28, {"conflicts": [{"id": 3, "kind": "behind", "by": "other", "decel": 4.6}]}))
+	c("late for someone on a zebra: one fault", ["pedestrian_crossings/crossing/serious"], func(a):
+		a.x.look = "rear"
+		while a.s < 340.0: a.one(28, {"peds": {"z": "crossing" if a.s > 240.0 and a.s < 306.0 else "none"}, "hazards": [{"id": "ped:z", "kind": "stepout", "event": "z", "on": a.s > 240.0 and a.s < 300.0}] if a.s > 240.0 else []}), [ZEBRA])
+	c("reacts late and hits it: one fault", ["eta/collision/dangerous"], func(a):
+		a.x.look = "rear"
+		a.go(3.0, 28, {"hazards": [{"id": 1, "kind": "slowing", "on": true}]})
+		a.one(28, {"hazards": [{"id": 1, "kind": "slowing", "on": true}], "bump": {"kind": "vehicle", "speed": 6.0}})
+		a.go(1.0, 5, {"hazards": [{"id": 1, "kind": "slowing", "on": false}]}))
+	for q in [[true, 0.5, ["move_off_control/rollback/driving"]], [true, 0.15, []], [false, 0.5, []]]:
+		c("rolls back %.2f m, car %s" % [q[1], "can roll" if q[0] else "has hill hold"], q[2], func(a):
+			if q[0]: a.led.heads.move_off_control.detect = "partly"
+			a.x.blocked = true
+			a.go(2, 0)
+			a.pull = 9.0
+			a.brake = 9.0
+			a.go(q[1] / 0.45, -1.0)
+			a.go(2, 0), [], 0.0)
+
+
 func lights_and_crossings() -> void:
 	var st := func(fn: Callable) -> Callable: return func(a, d, _k): a.x.signals = {"7": fn.call(d)}
 	j("green light", LIGHTS, {"roll": 28.0, "each": st.call(func(_d): return "green")}, [])
@@ -169,6 +242,13 @@ func lights_and_crossings() -> void:
 		a.go(6, 0, {"blocked": true})
 		a.x.peds = {"z": "none"}
 		a.go(8, 25), [ZEBRA])
+	for q in [[0.8, "red", ["lights/over/driving"]], [3.0, "red", ["lights/over/driving"]], [0.8, "green", []], [4.0, "green", ["pedestrian_crossings/stopped_on/driving"]]]:
+		c("lit crossing, stops %.1f m past the line at %s" % [q[0], q[1]], q[2], func(a):
+			a.x.look = "rear"
+			while a.s < 299.9 + q[0] and a.t < 90.0: a.one(clampf((300.0 + q[0] - a.s) * 0.8, 1.0, 20.0), {"signals": {"L": q[1]}})
+			a.brake = 5.0
+			a.go(4, 0, {"signals": {"L": q[1]}, "blocked": true})
+			a.go(8, 20, {"signals": {"L": "green"}}), [{"id": "x", "kind": "crossing", "type": "signal", "s": 300.0, "sLine": 300.0, "stop_id": "L", "turn": "ahead", "control": "signals"}])
 	c("stops on the crossing", ["pedestrian_crossings/stopped_on/driving"], func(a):
 		a.x.look = "rear"
 		a.to(240, 28)
@@ -180,7 +260,7 @@ func lights_and_crossings() -> void:
 
 func others() -> void:
 	for k in [["meeting", "judge_meeting"], ["overtake", "judge_overtaking"], ["lane", "position_lane"]]:
-		for d in [[1.0, ""], [2.5, "driving"], [4.5, "serious"]]:
+		for d in [[1.0, ""], [2.5, "serious"], [4.5, "dangerous"]] if k[0] == "meeting" else [[1.0, ""], [2.5, "driving"], [4.5, "serious"]]:
 			c("%s, other slows %.1f" % [k[0], d[0]], [] if d[1] == "" else ["%s/conflict/%s" % [k[1], d[1]]], func(a): a.go(2, 28, {"conflicts": [{"id": 5, "kind": k[0], "by": "player", "decel": d[0]}]}))
 	c("collision with a wall", ["eta/collision/dangerous"], func(a):
 		a.one(28, {"bump": {"kind": "solid", "speed": 5.0}})
@@ -189,6 +269,43 @@ func others() -> void:
 		a.x.blocked = true
 		a.one(0, {"bump": {"kind": "vehicle", "speed": 0.4}})
 		a.go(2, 0), [], 0.0)
+	for q in [["stopped, and a car turns into us", 0.0, 3.0, []], ["still rolling when we hit a car", 12.0, 3.0, ["eta/collision/dangerous"]]]:
+		c(q[0], q[3], func(a):
+			a.x.blocked = true
+			a.go(3, q[1])
+			a.one(q[1], {"bump": {"kind": "vehicle", "speed": q[2]}})
+			a.go(2, 0), [], q[1])
+	# Someone swings across the road: brakes hard at once, or carries on into them.
+	var across := func(slow: float, hz: Dictionary, more := {}) -> Callable: return func(a):
+		a.x.look = "rear"
+		a.brake = 7.0
+		a.go(0.3, 28, {"hazards": [hz]})
+		a.go(1.3, slow, {"hazards": [hz], "conflicts": [{"id": 5, "kind": "lane", "by": "other", "decel": 5.0}]}.merged(more))
+		a.one(slow, {"hazards": [hz], "bump": {"kind": "vehicle", "speed": 3.0}}.merged(more))
+		a.go(2, 0, {"hazards": [{"id": 1, "kind": hz.kind, "on": false}]})
+	var out := {"id": 1, "kind": "pullout", "on": true}
+	c("cut up, braked at once and hard", [], across.call(2.0, out))
+	c("cut up, but never braked", ["eta/collision/dangerous"], across.call(28.0, out))
+	c("ran into the back of a slowing car", ["eta/collision/dangerous"], across.call(2.0, {"id": 1, "kind": "slowing", "on": true}))
+	c("braked hard, but was on the wrong side", ["eta/collision/dangerous"], across.call(2.0, out, {"wrong_side": 0.9}))
+	c("ran a red light and hit someone", ["lights/red/serious", "eta/collision/dangerous"], func(a):
+		a.x.look = "rear"
+		a.x.signals = {"9": "red"}
+		a.to(306, 26)
+		a.one(26, {"conflicts": [{"id": 5, "kind": "lane", "by": "other", "decel": 6.0, "hit": true}]})
+		a.brake = 8.0
+		a.go(1.6, 0)
+		a.one(0, {"bump": {"kind": "vehicle", "speed": 5.0}})
+		a.go(1, 0), [{"id": "z", "kind": "crossing", "type": "signal", "s": 300.0, "sLine": 300.0, "stop_id": "9"}])
+	c("brakes hard for a car that cuts in", [], func(a):
+		a.x.look = "rear"
+		a.brake = 7.0
+		a.one(28, {"conflicts": [{"id": 5, "kind": "lane", "by": "other", "decel": 3.0}]})
+		a.go(1, 8))
+	c("brakes hard for nothing", ["control_footbrake/harsh/driving"], func(a):
+		a.x.look = "rear"
+		a.brake = 7.0
+		a.go(1, 8))
 	c("passes parked car, good gap", [], func(a): a.go(1, 28, {"parked": [{"id": 1, "clear": 1.0, "room": true}]}))
 	c("passes parked car, close", ["clearance/close/driving"], func(a): a.go(1, 28, {"parked": [{"id": 1, "clear": 0.45, "room": true}]}))
 	c("passes parked car, very close", ["clearance/close/serious"], func(a): a.go(1, 28, {"parked": [{"id": 1, "clear": 0.15, "room": true}]}))
@@ -218,6 +335,480 @@ func others() -> void:
 	c("hazard, late", ["awareness/late/driving"], haz.call("pullout", 3.0, 3.0))
 	c("hazard, late and sudden", ["awareness/sudden/driving"], haz.call("pullout", 1.8, 7.5))
 	c("bus signal ignored", ["road_users/late/driving"], haz.call("signal_bus", 3.0, 3.0))
+
+
+## A narrow place at 300 m, as traffic reports it. how: on, wait (stops at 280 for some seconds), late, poke (pulls out and stops).
+## m: overrides for the record once we are in it. conf = braking traffic reports.
+func meet(a: RefCounted, how: String, m := {}) -> void:
+	var q := {"id": "meet1:5", "pin": 1, "priority": "other", "dist": 0.0, "in": false, "entered": false, "clear": false, "clear_in": false, "seen": true, "could_wait": true,
+		"held": false, "held_s": 0.0, "held_id": 0, "by": "", "why": "", "stopped_s": 0.0, "oncoming": {"id": 40, "gap": 30.0, "v": 20.0, "yield": false}}
+	for k in ["priority", "seen", "clear"]: if m.has(k): q[k] = m[k]
+	var still := 0.0
+	var n := 0
+	while a.s < 345.0 and n < 1500:
+		n += 1
+		var goal := 20.0
+		a.brake = 5.0 if how == "poke" else 2.0
+		if how in ["wait", "late"] and a.s > (256.0 if how == "wait" else 274.0) and still < 5.0:
+			goal = 0.0
+			if how == "late": a.brake = 5.5
+		if how == "poke" and a.s > 290.0 and still < 9.0: goal = 0.0
+		if absf(a.v) < 0.1: still += Sim.DT
+		if still >= 4.0 and how != "poke": q.clear = true
+		q.dist = 284.0 - a.s
+		if q.dist < 0.0 and not q.entered:
+			q.entered = true
+			q.clear_in = q.clear
+			if not q.clear: q.oncoming = {"id": 40, "gap": 12.0, "v": 9.0, "yield": false}
+			for k in m: if q.has(k): q[k] = m[k]
+			q.held = q.by != ""
+			q.held_id = 40
+		var k := {"oncoming": 20.0, "wrong_side": 0.9 if q.entered else 0.0, "look": "rear" if int(a.t * 2.0) % 3 == 0 else "", "kerb_gap": 2.0, "blocked": still > 0.0 and not q.clear and how == "wait"}
+		if a.s < 330.0: k.meet = q
+		elif not q.has("sent"):
+			q.sent = true
+			k.met = [q]
+		if m.has("conf") and q.entered and a.s < 292.0: k.conflicts = [{"id": 40, "kind": m.get("kind", "meeting"), "by": m.get("conf_by", "player"), "decel": m.conf}]
+		if m.has("stop") and n == 1: a.det.ask_stop("st")
+		if m.has("breaking"): k.breaking = {"40": m.breaking}
+		a.one(goal, k)
+	a.go(4, 20)
+
+func meeting() -> void:
+	var cs := func(name: String, want: Array, how: String, m := {}, praised := false) -> void:
+		c("meeting: " + name, want, func(a):
+			a.s = 200.0
+			meet(a, how, m)
+			check("meeting: " + name + " (praise)", [a.goods.any(func(q): return q[0] == "gave_way")], [praised]), [], 20.0)
+	var S := ["judge_meeting/conflict/serious"]
+	var D := ["judge_meeting/conflict/dangerous"]
+	var went := {"by": "player", "why": "went"}
+	cs.call("nobody coming", [], "on", {"clear": true})
+	cs.call("drives on, they have to stop", S, "on", went)
+	cs.call("drives on, they brake hard", D, "on", with(went, {"conf": 4.5}))
+	cs.call("pulls out and stops nose to nose", S, "poke", went)
+	cs.call("same, while asked to pull up: no kerb mark", S, "poke", with(went, {"stop": 1}))
+	cs.call("same, and traffic reports gentle braking too: one fault", S, "poke", with(went, {"conf": 2.8}))
+	cs.call("same, just after a roundabout: still one fault", S, "poke", with(went, {"conf": 2.8, "kind": "emerge"}))
+	cs.call("went when clear, then stopped in the gap", S, "poke", {"by": "player", "why": "stopped", "clear": true, "clear_in": true})
+	cs.call("waits behind the parked car", [], "wait", {}, true)
+	cs.call("waits, while asked to pull up", [], "wait", {"stop": 1}, true)
+	cs.call("brakes late, then waits", ["judge_meeting/late/driving"], "late")
+	cs.call("their parked car, they held us up", [], "poke", {"by": "other", "priority": "player"})
+	cs.call("could not be seen in time", [], "on", {"by": "other", "seen": false})
+	cs.call("same, and traffic saw braking", [], "on", {"by": "other", "seen": false, "conf": 4.5})
+	cs.call("they are breaking a rule", [], "on", with(went, {"breaking": "speeding"}))
+	c("waits just after a roundabout, an oncoming car brakes: not yours", [], func(a):
+		a.x.look = "rear"
+		var q := {"id": "meet1:9", "pin": 1, "priority": "other", "dist": 4.0, "in": false, "entered": false, "clear": false, "clear_in": true, "seen": true, "could_wait": true,
+			"held": false, "held_s": 0.0, "held_id": 0, "by": "", "why": "", "stopped_s": 0.0, "oncoming": {"id": 41, "gap": 5.0, "v": 9.0, "yield": false}}
+		a.go(3, 0, {"meet": q, "blocked": true})
+		a.go(1, 0, {"meet": q, "blocked": true, "conflicts": [{"id": 40, "kind": "emerge", "by": "player", "decel": 9.0, "turn": 142}]})
+		a.go(5, 20))
+	c("over the centre line, they have to wait", S, func(a):
+		var q := {"id": "meet-1:9", "pin": -1, "priority": "other", "dist": 0.0, "in": true, "entered": true, "clear": false, "clear_in": true, "seen": true, "could_wait": false,
+			"held": true, "held_s": 1.0, "held_id": 40, "by": "player", "why": "wrong_side", "stopped_s": 1.0, "oncoming": {}}
+		a.x.look = "rear"
+		a.go(2, 4, {"meet": q, "wrong_side": 1.0, "oncoming": 8.0})
+		a.go(0.1, 4, {"met": [q]})
+		a.go(5, 20))
+	c("rammed a waiting car after pulling out: one fault", D, func(a):
+		a.x.look = "rear"
+		var q := {"id": "meet1:9", "pin": 1, "priority": "other", "dist": -3.0, "in": true, "entered": true, "clear": false, "clear_in": false, "seen": true, "could_wait": true,
+			"held": true, "held_s": 1.0, "held_id": 40, "by": "player", "why": "went", "stopped_s": 0.0, "oncoming": {}}
+		a.go(1, 10, {"meet": q})
+		a.one(10, {"meet": q, "bump": {"kind": "vehicle", "id": 40, "speed": 4.0}})
+		a.go(1, 10, {"meet": q})
+		a.go(0.1, 10, {"met": [q]}))
+	c("held up nose to nose is not pulling up", [], func(a):
+		a.det.ask_stop("st")
+		a.x.look = "rear"
+		a.go(14, 0, {"oncoming": 4.0, "wrong_side": 1.2, "kerb_gap": 2.5})
+		a.go(8, 20))
+	c("gives way, then sits there a while: not a pull-up", [], func(a):
+		a.det.ask_stop("st")
+		a.x.look = "rear"
+		a.go(12, 0, {"blocked": true, "stop_bad": "junction"})
+		a.go(20, 0, {"stop_bad": "junction"})
+		a.go(8, 20))
+	c("gives way, then signals left and pulls up there", ["normal_stop/place/driving"], func(a):
+		a.det.ask_stop("st")
+		a.x.look = "rear"
+		a.go(12, 0, {"blocked": true, "stop_bad": "junction"})
+		a.go(5, 0, {"stop_bad": "junction", "ind": -1}))
+	c("a real stop far out is still marked", ["normal_stop/far/driving"], func(a):
+		a.det.ask_stop("st")
+		a.x.look = "rear"
+		a.go(10, 0, {"kerb_gap": 1.4}))
+
+
+## One rider. al = centre to centre ahead at the start. at.call(a, r) may change it each tick.
+func ride(a: RefCounted, secs: float, goal: Variant, r0: Dictionary, each := Callable()) -> void:
+	var r := {"id": 9, "kind": "cycle", "ahead": 30.0, "side": -2.4, "clear": 1.6, "v": 12.0, "way": "same", "moved": 0.0}
+	r.merge(r0, true)
+	for i in int(secs / Sim.DT):
+		r.ahead += (r.v * 0.44704 - a.v) * Sim.DT
+		r.gap = absf(r.ahead) - 2.1 - 0.9
+		var k := {"riders": [r.duplicate()]}
+		if each.is_valid(): each.call(a, r, k)
+		k.riders = [r.duplicate()]
+		a.one(goal.call(a, r) if goal is Callable else goal, k)
+
+func riders() -> void:
+	var cs := func(name: String, want: Array, run: Callable, praise: Variant = null, ev := [], mph := 20.0) -> void:
+		c("rider: " + name, want, func(a):
+			a.x.look = "rear"
+			run.call(a)
+			if praise != null: check("rider: " + name + " (praise)", [a.goods.any(func(q): return q[0] == "rider")], [praise]), ev, mph)
+	cs.call("passes with 1.6 m", [], func(a): ride(a, 14, 20, {}), true)
+	cs.call("passes with 1.2 m", ["judge_overtaking/rider/driving"], func(a): ride(a, 14, 20, {"clear": 1.2}), false)
+	cs.call("passes with 0.6 m", ["judge_overtaking/rider/serious"], func(a): ride(a, 14, 20, {"clear": 0.6}), false)
+	cs.call("cyclist wobbles towards you", [], func(a): ride(a, 14, 20, {}, func(_a, r, _k):
+		if r.ahead < 1.0 and r.ahead > -1.5:
+			r.clear = 0.9
+			r.moved = 0.7), true)
+	cs.call("waits behind, then passes well", [], func(a):
+		ride(a, 9, 12, {"ahead": 14.0})
+		ride(a, 8, 24, {"ahead": 14.0}), true)
+	cs.call("waits behind until they turn off", [], func(a):
+		ride(a, 9, 12, {"ahead": 14.0})
+		a.go(5, 20), true)
+	cs.call("sits on their back wheel", ["following/rider/driving"], func(a): ride(a, 8, 12, {"ahead": 6.5}), false, [], 12.0)
+	cs.call("cyclist filters past in a queue", [], func(a):
+		a.x.blocked = true
+		ride(a, 6, 3, {"ahead": -14.0, "clear": 0.7})
+		ride(a, 4, 8, {"ahead": 3.5, "clear": 0.7, "v": 2.0}, func(_a, _r, k): k.lead = {"id": 3, "gap": 4.0, "v": 5.0}), null, [], 3.0)
+	cs.call("oncoming cyclist", [], func(a): ride(a, 5, 20, {"way": "oncoming", "clear": 0.8, "side": 2.5, "v": -12.0}))
+	cs.call("motorbike passed with 1.2 m", [], func(a): ride(a, 14, 24, {"kind": "motorbike", "clear": 1.2, "v": 14.0}), true, [], 24.0)
+	cs.call("motorbike passed with 0.7 m", ["judge_overtaking/rider/driving"], func(a): ride(a, 14, 24, {"kind": "motorbike", "clear": 0.7, "v": 14.0}), false, [], 24.0)
+	cs.call("motorbike passed with 0.3 m", ["judge_overtaking/rider/serious"], func(a): ride(a, 14, 24, {"kind": "motorbike", "clear": 0.3, "v": 14.0}), false, [], 24.0)
+	cs.call("moves out without a mirror", ["mirrors_direction/none/driving"], func(a):
+		a.x.look = ""
+		ride(a, 14, 20, {}, func(_a, _r, k): k.sideways = 1.2))
+	cs.call("moves out with a mirror", [], func(a): ride(a, 14, 20, {}, func(_a, _r, k): k.sideways = 1.2), true)
+	cs.call("over the centre line to give room", [], func(a): ride(a, 14, 20, {}, func(_a, r, k): if absf(r.ahead) < 20.0:
+		k.wrong_side = 1.0
+		k.lat = 1.6))
+	cs.call("over a solid line, slow cyclist", [], func(a): ride(a, 14, 20, {"v": 9.0}, func(_a, r, k): if absf(r.ahead) < 0.2: k.breach = {"id": "1", "type": "solid_line"}))
+	cs.call("over a solid line, cyclist at 14 mph", ["markings/solid/serious"], func(a): ride(a, 14, 20, {"v": 14.0}, func(_a, r, k): if absf(r.ahead) < 0.2: k.breach = {"id": "1", "type": "solid_line"}))
+	cs.call("cut in and they brake", ["judge_overtaking/conflict/serious"], func(a): ride(a, 14, 20, {}, func(_a, r, k): if r.ahead < -3.0 and r.ahead > -6.0: k.conflicts = [{"id": 9, "kind": "cyclist", "by": "player", "decel": 3.9}]))
+	cs.call("slow behind a cyclist is not too slow", [], func(a): ride(a, 30, 12, {"ahead": 16.0}), null, [], 12.0)
+	# Turning left with a cyclist going ahead.
+	var left := func(at: float, hook: float, rule := "") -> Callable: return func(a):
+		var r := {"id": 9, "kind": "cycle", "ahead": at, "side": -2.4, "clear": 1.6, "v": 10.0, "way": "same", "moved": 0.0, "gap": 9.0}
+		a.junction(SIDE_L, {"each": func(b, d, _k):
+			r.ahead += (r.v * 0.44704 - b.v) * Sim.DT
+			r.gap = absf(r.ahead) - 3.0
+			b.x.riders = [r.duplicate()]
+			b.x.conflicts = [{"id": 9, "kind": "behind", "by": "other", "decel": hook, "rule": rule}] if hook > 0.0 and d < 0.0 and d > -8.0 else []})
+	cs.call("turns left across a cyclist, who brakes", ["junction_obs/hook/serious"], left.call(90.0, 2.5), null, [SIDE_L], 28.0)
+	cs.call("passes a cyclist, then turns left in front", ["judge_overtaking/cutoff/driving"], left.call(90.0, 0.0), null, [SIDE_L], 28.0)
+	cs.call("cyclist a long way behind when you turn", [], left.call(-60.0, 0.0), null, [SIDE_L], 28.0)
+	# Bike box: first line 5 m before the second.
+	var box := func(stop_at: float, red_from: float) -> Callable: return func(a):
+		while a.s < 300.0 - stop_at and a.t < 80.0: a.one(clampf((300.0 - stop_at - a.s) * 0.8, 2.0, 20.0), {"signals": {"L": "red" if a.s > red_from else "green"}})
+		a.brake = 9.0
+		a.go(4, 0, {"signals": {"L": "red"}, "blocked": true})
+		a.go(8, 20, {"signals": {"L": "green"}})
+	var ev := [{"id": "l", "kind": "signals", "s": 300.0, "sLine": 300.0, "sBox": 295.0, "sExit": 315.0, "turn": "ahead", "control": "signals", "stop_id": "L"}]
+	cs.call("bike box: stops at the first line", [], box.call(6.0, 240.0), null, ev)
+	cs.call("bike box: stops in the box at red", ["lights/bikebox/driving"], box.call(2.5, 240.0), null, ev)
+	cs.call("bike box: already in it when it turned red", [], box.call(2.5, 296.0), null, ev)
+
+
+func breakers() -> void:
+	for q in [["meeting", 5.0], ["lane", 5.0], ["emerge", 5.0], ["behind", 5.0]]:
+		c("rule-breaker: %s conflict is not yours" % q[0], [], func(a):
+			a.x.look = "rear"
+			a.go(2, 28, {"breaking": {"5": "cuts_in"}, "conflicts": [{"id": 5, "kind": q[0], "by": "player", "decel": q[1]}]}))
+	c("rule-breaker: hits you, no time to react", [], func(a):
+		a.go(2, 28)
+		a.go(0.6, 28, {"breaking": {"5": "pulls_out"}, "hazards": [{"id": "car:5", "kind": "pullout", "on": true}]})
+		a.one(28, {"breaking": {"5": "pulls_out"}, "bump": {"kind": "vehicle", "id": 5, "speed": 6.0}})
+		a.go(1, 0))
+	c("rule-breaker: you had time and did nothing", ["eta/collision/dangerous"], func(a):
+		a.go(2, 28)
+		a.go(3.2, 28, {"breaking": {"5": "pulls_out"}, "hazards": [{"id": "car:5", "kind": "pullout", "on": true}]})
+		a.one(28, {"breaking": {"5": "pulls_out"}, "bump": {"kind": "vehicle", "id": 5, "speed": 6.0}})
+		a.go(1, 0))
+	c("rule-breaker: late to react", ["awareness/late/driving"], func(a):
+		a.go(2, 28)
+		a.go(3.2, 28, {"breaking": {"5": "pulls_out"}, "hazards": [{"id": "car:5", "kind": "pullout", "on": true}]})
+		a.go(2, 10))
+	c("rule-breaker: eases off in time", [], func(a):
+		a.x.look = "rear"
+		a.go(2, 28)
+		a.go(0.5, 28, {"breaking": {"5": "pulls_out"}, "hazards": [{"id": "car:5", "kind": "pullout", "on": true}]})
+		a.go(2.5, 12, {"breaking": {"5": "pulls_out"}, "hazards": [{"id": "car:5", "kind": "pullout", "on": true}]})
+		a.go(4, 24, {"hazards": [{"id": "car:5", "kind": "pullout", "on": false}]})
+		check("rule-breaker: eases off in time (praise)", [a.goods.any(func(q): return q[0] == "hazard")], [true]))
+	c("rule-breaker: tailgates you, you brake gently for a junction", [], func(a):
+		a.x.look = "rear"
+		a.go(3, 15, {"breaking": {"5": "tailgates"}, "conflicts": [{"id": 5, "kind": "behind", "by": "other", "decel": 5.0}]}))
+
+
+## Stands in for the car and its gearbox: same names as game/gearbox/gearbox.gd.
+class FakeBox:
+	extends RefCounted
+	signal stalled(d: Dictionary)
+	signal restarted(d: Dictionary)
+	func coach_frame() -> Dictionary: return {"help": "real", "learner": ALL, "gear": 1, "gears": 6, "rpm": 900.0, "clutch": 1.0, "handbrake": false, "running": true, "hill_hold": false, "lug_rpm": 1100.0, "high_rpm": 5500.0}
+
+class FakeCar:
+	extends Node3D
+	var gearbox: Object
+	var speed := 0.0
+	var accel := 0.0
+	var lateral_accel := 0.0
+	var steer := 0.0
+	var brake := 0.0
+	var throttle := 0.0
+	var reverse := false
+	var indicator := 0
+	var look_target := ""
+	var head_pitch := -5.0
+
+# --- The manual car ------------------------------------------------------------------------
+
+const ALL := {"clutch": true, "gears": true, "handbrake": true, "start": true}
+const GEARS_ONLY := {"clutch": false, "gears": true, "handbrake": false, "start": false}
+
+## The state of the car. g.call({...}) = extra frame keys with these parts changed.
+func box(who: Dictionary) -> Callable:
+	return func(ch := {}, more := {}) -> Dictionary:
+		var k := {"help": "real" if who.clutch else "gears", "learner": who, "gear": 3, "gears": 6, "rpm": 2200.0, "clutch": 0.0, "handbrake": false, "running": true, "hill_hold": false, "lug_rpm": 1100.0, "high_rpm": 4200.0, "sensible": [1, 2]}
+		k.merge(ch, true)
+		var f := {"manual": k}
+		f.merge(more, true)
+		return f
+
+## Every case runs twice: with everything left to the learner, then with the clutch, handbrake and start done for them.
+## help = what is left to mark at that help level.
+func mc(name: String, want: Array, run: Callable, mph := 0.0, help := [], ev := []) -> void:
+	for q in [[ALL, want, "all yours"], [GEARS_ONLY, help, "gears only"]]:
+		c("manual (%s): %s" % [q[2], name], q[1], func(a):
+			a.x.look = "rear"
+			a.x.sensible = 0.0
+			run.call(a, box(q[0])), ev, mph)
+
+## Move off through the gears.
+func away(a: RefCounted, g: Callable, more := {}) -> void:
+	a.go(1.0, 0, g.call({"gear": 1, "clutch": 1.0, "rpm": 900.0}, more))
+	a.go(2.0, 8, g.call({"gear": 1, "rpm": 2000.0}, more.merged({"throttle": 0.3})))
+	a.go(0.5, 8, g.call({"gear": 2, "clutch": 1.0}))
+	a.go(5.0, 18, g.call({"gear": 2}, {"throttle": 0.3}))
+
+func manual() -> void:
+	var one := func(a: RefCounted, k: Dictionary, mph := -999.0) -> void: a.one(mph, k)
+	var stall := func(a, g, off := true, more := {}) -> void: a.one(0, g.call({"gear": 1, "running": false, "rpm": 0.0, "stall": {"moving_off": off, "speed_mph": 1.0, "slope": 0.0}}, more))
+	mc("moves off well", [], func(a, g): a.go(2, 0, g.call({"gear": 0, "handbrake": true})); away(a, g))
+	# Stalls
+	mc("one stall moving off", ["move_off_control/stall/driving"], func(a, g):
+		a.go(2, 0, g.call({"gear": 0}))
+		stall.call(a, g)
+		a.go(2, 0, g.call({"gear": 0, "running": false}))
+		a.one(0, g.call({"gear": 0, "start": {"in_gear": false, "clutch_down": true}}))
+		away(a, g))
+	mc("two stalls in different places", ["move_off_control/stall/driving", "move_off_control/stall/driving"], func(a, g):
+		for i in 2:
+			a.go(2, 0, g.call({"gear": 0}))
+			stall.call(a, g)
+			away(a, g)
+			a.go(8, 0, g.call({"gear": 0})))
+	mc("four stalls", ["move_off_control/stall/driving", "move_off_control/stall/driving", "move_off_control/stall/driving", "move_off_control/stall/serious"], func(a, g):
+		for i in 4:
+			a.go(2, 0, g.call({"gear": 0}))
+			stall.call(a, g)
+			away(a, g)
+			a.go(8, 0, g.call({"gear": 0})))
+	mc("stall, and someone has to brake", ["move_off_control/stall/serious"], func(a, g):
+		a.go(2, 0, g.call({"gear": 0}))
+		stall.call(a, g)
+		a.go(1, 0, g.call({"gear": 1, "running": false}, {"conflicts": [{"id": 4, "kind": "behind", "by": "other", "decel": 3.0}]}))
+		a.go(2, 0, g.call({"gear": 0}))
+		away(a, g))
+	mc("stall, holds people up for a long time", ["move_off_control/stall/serious"], func(a, g):
+		a.go(2, 0, g.call({"gear": 0}))
+		stall.call(a, g)
+		a.go(14, 0, g.call({"gear": 0}, {"behind": {"id": 2, "gap": 5.0, "v": 0.0, "held": true}}))
+		away(a, g))
+	mc("stalls while stopping", ["control_clutch/stop/driving"], func(a, g):
+		a.go(2, 10, g.call())
+		stall.call(a, g, false)
+		a.go(3, 0, g.call({"gear": 0})), 12.0)
+	mc("stalls in the emergency stop", [], func(a, g):
+		a.go(2, 28, g.call())
+		a.det.say_stop_now()
+		a.brake = 8.0
+		a.go(0.3, 28, g.call())
+		a.go(1.7, 0, g.call({"clutch": 0.0}))
+		stall.call(a, g, false)
+		a.go(3, 0, g.call({"gear": 0})), 28.0)
+	# Starting again
+	mc("starts in gear, clutch up", ["precautions/ingear/driving"], func(a, g):
+		a.go(1, 0, g.call({"gear": 1, "running": false}))
+		a.one(0, g.call({"gear": 1, "start": {"in_gear": true, "clutch_down": false}}))
+		a.go(2, 0, g.call({"gear": 1, "clutch": 1.0})))
+	mc("starts in gear and jumps at the car in front", ["precautions/ingear/serious"], func(a, g):
+		a.go(1, 0, g.call({"gear": 1, "running": false}))
+		a.one(0, g.call({"gear": 1, "start": {"in_gear": true, "clutch_down": false}}))
+		a.go(1, 3, g.call({"gear": 1}, {"lead": {"id": 3, "gap": 0.8, "v": 0.0}})))
+	mc("starts in gear, jumps and stalls: one mistake", ["precautions/ingear/driving"], func(a, g):
+		a.go(1, 0, g.call({"gear": 1, "running": false}))
+		a.one(0, g.call({"gear": 1, "start": {"in_gear": true, "clutch_down": false}}))
+		a.go(0.3, 1, g.call({"gear": 1}))
+		stall.call(a, g)
+		a.go(2, 0, g.call({"gear": 1, "clutch": 1.0})))
+	mc("starts in gear with the clutch down", [], func(a, g):
+		a.go(1, 0, g.call({"gear": 1, "running": false, "clutch": 1.0}))
+		a.one(0, g.call({"gear": 1, "clutch": 1.0, "start": {"in_gear": true, "clutch_down": true}}))
+		a.go(2, 0, g.call({"gear": 1, "clutch": 1.0})))
+	# Hills and rolling. A car that is being held cannot move, whoever holds it.
+	var back := func(a, g, mph, secs, k := {}, more := {}) -> void:
+		a.pull = 9.0
+		a.brake = 9.0
+		a.go(secs, -mph, g.call({"gear": 1, "clutch": 0.6}.merged(k, true), {"slope": 0.06, "throttle": 0.2}.merged(more, true)))
+		a.go(0.3, 0, g.call({"gear": 1}))
+		a.pull = 1.8
+		a.brake = 2.0
+	mc("hill start, rolls back 0.5 m", ["move_off_control/rollback/driving"], func(a, g):
+		a.go(2, 0, g.call({"gear": 1, "clutch": 1.0}, {"slope": 0.06}))
+		if g.call().manual.learner.clutch: back.call(a, g, 1.2, 1.0)
+		away(a, g, {"slope": 0.06}))
+	mc("hill start, rolls back a hand's width", [], func(a, g):
+		a.go(2, 0, g.call({"gear": 1, "clutch": 1.0}, {"slope": 0.06}))
+		if g.call().manual.learner.clutch: back.call(a, g, 0.6, 0.6)
+		away(a, g, {"slope": 0.06}))
+	mc("hill start, rolls back at the car behind", ["move_off_control/rollback/serious"], func(a, g):
+		a.go(2, 0, g.call({"gear": 1, "clutch": 1.0}, {"slope": 0.06}))
+		if g.call().manual.learner.clutch: back.call(a, g, 1.2, 1.0, {}, {"behind": {"id": 2, "gap": 1.5, "v": 0.0, "held": true}})
+		away(a, g, {"slope": 0.06}))
+	mc("rolls back while waiting, no handbrake", ["control_parking_brake/roll/driving"], func(a, g):
+		a.go(2, 0, g.call({"gear": 0}, {"slope": 0.06}))
+		if g.call().manual.learner.clutch: back.call(a, g, 1.2, 1.0, {"gear": 0, "clutch": 0.0}, {"throttle": 0.0})
+		a.go(2, 0, g.call({"gear": 0, "handbrake": true})))
+	mc("rolls forward in neutral", ["control_parking_brake/roll/driving"], func(a, g):
+		a.go(2, 0, g.call({"gear": 0}))
+		if g.call().manual.learner.clutch: a.go(3, 1.5, g.call({"gear": 0}, {"slope": -0.04}))
+		a.go(2, 0, g.call({"gear": 0, "handbrake": true})))
+	c("manual: good hill start is praised", [], func(a):
+		a.x.look = "rear"
+		a.x.sensible = 0.0
+		var g := box(ALL)
+		a.go(2, 0, g.call({"gear": 1, "clutch": 1.0, "handbrake": true}, {"slope": 0.06}))
+		away(a, g, {"slope": 0.06})
+		check("manual: good hill start is praised (praise)", [a.goods.any(func(q): return q[0] == "hill_start"), a.goods.any(func(q): return q[0] == "gear_change")], [true, true]), [], 0.0)
+	c("manual: the car holds itself on hills, no rolling marks", [], func(a):
+		a.x.look = "rear"
+		var g := box(ALL)
+		a.go(2, 0, g.call({"gear": 1, "clutch": 1.0, "hill_hold": true}))
+		back.call(a, g, 1.2, 1.0, {"hill_hold": true}), [], 0.0)
+	# Handbrake and first gear
+	mc("drives off with the handbrake on", ["move_off_control/handbrake/driving"], func(a, g):
+		a.go(2, 0, g.call({"gear": 1, "clutch": 1.0, "handbrake": true}))
+		a.go(3, 6, g.call({"gear": 1, "handbrake": true}, {"throttle": 0.4}))
+		a.go(3, 15, g.call({"gear": 2})))
+	mc("handbrake off a moment after the bite", [], func(a, g):
+		a.go(2, 0, g.call({"gear": 1, "clutch": 1.0, "handbrake": true}))
+		a.go(0.4, 6, g.call({"gear": 1, "handbrake": true}, {"throttle": 0.4}))
+		a.go(3, 15, g.call({"gear": 2})))
+	mc("handbrake on while still moving", ["control_parking_brake/moving/driving"], func(a, g):
+		a.go(2, 10, g.call())
+		a.go(3, 0, g.call({"handbrake": true, "gear": 0})), 10.0)
+	mc("stops, then handbrake", [], func(a, g):
+		a.go(6, 0, g.call({"clutch": 1.0}))
+		a.go(3, 0, g.call({"handbrake": true, "gear": 0})), 10.0)
+	mc("gas in neutral", ["move_off_control/nogear/driving"], func(a, g):
+		a.go(2, 0, g.call({"gear": 0}))
+		a.go(2.5, 0, g.call({"gear": 0, "rpm": 3000.0}, {"throttle": 0.5})), 0.0, ["move_off_control/nogear/driving"])
+	mc("squeezes go in neutral because the controls check asks", [], func(a, g):
+		a.go(2, 10, g.call())
+		a.go(3, 0, g.call({"gear": 0, "handbrake": true, "checking": true}))
+		a.go(3, 0, g.call({"gear": 0, "handbrake": true, "rpm": 5800.0, "checking": true}, {"throttle": 1.0}))
+		a.go(2, 0, g.call({"gear": 0, "handbrake": true})), 10.0)
+	mc("a short rev in neutral", [], func(a, g):
+		a.go(2, 0, g.call({"gear": 0}))
+		a.go(0.7, 0, g.call({"gear": 0, "rpm": 3000.0}, {"throttle": 0.5})))
+	mc("pulls away in third", ["move_off_control/highgear/driving"], func(a, g):
+		a.go(2, 0, g.call({"gear": 3, "clutch": 1.0}))
+		a.go(5, 15, g.call({"gear": 3, "rpm": 1300.0}, {"throttle": 0.3})), 0.0, ["move_off_control/highgear/driving"])
+	mc("pulls away in second", [], func(a, g):
+		a.go(2, 0, g.call({"gear": 2, "clutch": 1.0}))
+		a.go(5, 15, g.call({"gear": 2, "rpm": 1300.0}, {"throttle": 0.3})))
+	mc("screams the engine while standing", ["control_accelerator/revs/driving"], func(a, g):
+		a.go(2, 0, g.call({"gear": 1, "clutch": 1.0}))
+		a.go(1.6, 0, g.call({"gear": 1, "clutch": 1.0, "rpm": 5200.0}, {"throttle": 0.9})))
+	# On the move
+	mc("coasts with the clutch down", ["control_gears/coast/driving"], func(a, g): a.go(6, 26, g.call({"clutch": 1.0})), 28.0)
+	mc("coasts in neutral", ["control_gears/coast/driving"], func(a, g): a.go(6, 26, g.call({"gear": 0})), 28.0, ["control_gears/coast/driving"])
+	mc("a slow gear change", [], func(a, g):
+		a.go(1, 26, g.call())
+		a.go(2.5, 26, g.call({"clutch": 1.0, "gear": 0}))
+		a.go(3, 26, g.call({"gear": 4})), 28.0)
+	mc("clutch down for the last bit before stopping", [], func(a, g): a.go(8, 0, g.call({"clutch": 1.0})), 13.0)
+	mc("fifth at 15 mph, engine struggling", ["control_gears/high/driving"], func(a, g): a.go(5, 15, g.call({"gear": 5, "rpm": 800.0}, {"throttle": 0.5})), 15.0, ["control_gears/high/driving"])
+	mc("same, car behind has to slow", ["control_gears/high/serious"], func(a, g): a.go(5, 15, g.call({"gear": 5, "rpm": 800.0}, {"throttle": 0.5, "behind": {"id": 2, "gap": 5.0, "v": 15.0, "held": true}})), 15.0, ["control_gears/high/serious"])
+	mc("high gear, rolling gently with no gas", [], func(a, g): a.go(5, 15, g.call({"gear": 4, "rpm": 1000.0})), 15.0)
+	mc("stays in second at 28", ["control_gears/stayed/driving"], func(a, g): a.go(8, 28, g.call({"gear": 2, "rpm": 4700.0}, {"throttle": 0.3})), 28.0, ["control_gears/stayed/driving"])
+	mc("low gear up a steep hill", [], func(a, g): a.go(8, 28, g.call({"gear": 2, "rpm": 4700.0}, {"throttle": 0.6, "slope": 0.08})), 28.0)
+	var change := func(from: int, to: int, push: float, more := {}) -> Callable: return func(a, g):
+		a.go(2, 28, g.call({"gear": from}))
+		a.go(0.6, 28, g.call({"gear": to, "clutch": 1.0}))
+		a.go(0.6, 28, g.call({"gear": to}, {"accel": push}.merged(more)))
+		a.go(3, 28, g.call({"gear": to}))
+	mc("brakes, changes down, still slowing from the brake", [], func(a, g):
+		a.go(2, 28, g.call({"gear": 4}))
+		a.go(0.6, 28, g.call({"gear": 3, "clutch": 1.0}, {"brake": 0.4, "accel": -4.0}))
+		a.go(0.2, 28, g.call({"gear": 3}, {"brake": 0.0, "accel": -3.0}))
+		a.go(3, 28, g.call({"gear": 3})), 28.0)
+	mc("skips from fifth to third", [], change.call(5, 3, -1.2), 28.0)
+	mc("skips from second to fourth", [], change.call(2, 4, 0.5), 28.0)
+	mc("fourth to first by mistake: car slows hard", ["control_gears/low/driving"], change.call(4, 1, -4.0), 28.0, ["control_gears/low/driving"])
+	mc("same, with someone close behind", ["control_gears/low/serious"], change.call(4, 1, -4.0, {"behind": {"id": 2, "gap": 6.0, "v": 28.0, "held": true}}), 28.0, ["control_gears/low/serious"])
+	mc("clutch up with a jerk", ["control_clutch/jerk/driving"], change.call(2, 3, 5.0), 28.0)
+	var looked := func(drift: float) -> Callable: return func(a, g):
+		a.go(2, 28, g.call({"gear": 3}))
+		a.go(1.0, 28, g.call({"gear": 3, "clutch": 1.0}, {"pitch": -32.0}))
+		a.go(1.0, 28, g.call({"gear": 4}, {"pitch": -32.0, "lat": drift}))
+		a.go(3, 28, g.call({"gear": 4}))
+	mc("looks down at the lever and drifts", ["control_gears/looked/driving"], looked.call(0.85), 28.0, ["control_gears/looked/driving"])
+	mc("a look down, stays in lane", [], looked.call(0.1), 28.0)
+	for q in [["reverse_bay", "reverse_park", -1], ["reverse_right", "reverse_right", -1], ["forward_bay", "forward_park", 1]]:
+		mc("stalls during " + q[0], [q[1] + "_control/stall/driving"], func(a, g):
+			for k in 8: a.go(0.25, 0, g.call({"gear": q[2], "clutch": 1.0}, {"look": ["rear", "shoulder_l", "shoulder_r", "left"][k % 4], "yaw": 60.0}))
+			a.det.begin_manoeuvre(q[0], "m")
+			for k in 8: a.go(0.25, 0, g.call({"gear": q[2], "clutch": 1.0}, {"look": ["rear", "shoulder_l", "shoulder_r", "left"][k % 4], "yaw": 60.0}))
+			stall.call(a, g)
+			for k in 12: a.go(0.25, 3.0 * q[2], g.call({"gear": q[2]}, {"look": ["rear", "shoulder_l", "shoulder_r", "left"][k % 4], "yaw": 60.0}))
+			a.go(2, 0, g.call({"gear": q[2], "clutch": 1.0}))
+			a.det.end_manoeuvre())
+	# The join between the real car and the marking
+	var car := FakeCar.new()
+	root.add_child(car)
+	var ad = preload("res://coach/adapter.gd").new()
+	ad.setup(car, null)
+	check("automatic car sends nothing about gears", [ad.frame(0.01).has("manual")], [false])
+	car.gearbox = FakeBox.new()
+	var f0: Dictionary = ad.frame(0.01)
+	car.gearbox.stalled.emit({"moving_off": true})
+	var f1: Dictionary = ad.frame(0.01)
+	var f2: Dictionary = ad.frame(0.01)
+	check("a stall arrives once", [f0.manual.has("stall"), f1.manual.has("stall"), f2.manual.has("stall"), f0.pitch], [false, true, false, -5.0])
+	car.free()
+	# What the report says about the car
+	for q in [["automatic", {}, [false, "Automatic car", 4, "no"]], ["all yours", box(ALL).call(), [true, "Manual car, no help", 0, "partly"]], ["gears only", box(GEARS_ONLY).call(), [false, "Manual car, with help", 3, "no"]]]:
+		var a = Sim.new([], 0.0, 20.0)
+		a.go(3, 20, q[1])
+		var r: Dictionary = a.led.result()
+		check("report names the car: " + q[0], [r.full_manual, r.drove, r.not_judged.size(), a.led.heads.control_clutch.detect], q[2])
+		check("report says so in words: " + q[0], [r.why.contains("Not a full manual test")], [not q[2][0]])
+	var easy = Sim.new([], 0.0, 20.0)
+	easy.go(3, 20, box(ALL).call({"help": "helped"}))
+	check("an easy clutch is not a full manual test", [easy.led.result().full_manual, easy.led.result().car_note], [false, "The clutch was made easier."])
+	var b = Sim.new([], 0.0, 20.0)
+	b.go(3, 20, box(GEARS_ONLY).call())
+	b.go(3, 20, box(ALL).call())
+	check("help turned off half way is not a full manual test", [b.led.result().full_manual, b.led.result().not_judged.size()], [false, 3])
 
 
 func speed_and_place() -> void:
@@ -256,6 +847,7 @@ func speed_and_place() -> void:
 	c("too fast for the view", ["speed/view/driving"], func(a): a.x.limit = 60; a.go(6, 45, {"view": 30.0}), [], 45.0)
 	c("crawls on a clear road", ["progress_speed/slow/driving"], func(a): a.go(16, 16), [], 16.0)
 	c("crawls and holds someone up", ["progress_speed/slow/serious"], func(a): a.go(36, 16, {"behind": {"id": 2, "gap": 9.0, "v": 16.0, "held": true}}), [], 16.0)
+	c("crawls with a car coming but plenty of room", ["progress_speed/slow/driving"], func(a): a.go(16, 16, {"oncoming": 40.0}), [], 16.0)
 	c("slow behind traffic is fine", [], func(a): a.go(30, 16, {"lead": {"id": 4, "gap": 16.0, "v": 16.0}}), [], 16.0)
 	c("slow for a slow road is fine", [], func(a): a.go(30, 16, {"sensible": 18.0}), [], 16.0)
 	c("a bit wide, map not that good", [], func(a): a.go(10, 28, {"lat": 0.8}))
@@ -264,7 +856,8 @@ func speed_and_place() -> void:
 		a.go(5, 28, {"lat": 1.4, "wrong_side": 0.8})
 		a.go(2, 28, {"lat": 1.4, "wrong_side": 0.8, "parked": [{"id": 1, "clear": 1.0, "room": true}]})
 		a.go(3, 28))
-	c("too close to kerb", ["position_normal/kerb/driving"], func(a): a.go(6, 28, {"kerb_gap": 0.12}))
+	c("too close to kerb", ["position_normal/kerb/driving"], func(a): a.go(6, 28, {"kerb_gap": 0.12, "lat": -0.7}))
+	c("near the kerb on the game's own line", [], func(a): a.go(6, 28, {"kerb_gap": 0.12, "lat": -0.1}))
 	c("over the centre line", ["position_normal/wrong/driving"], func(a): a.go(4, 28, {"wrong_side": 1.0}))
 	c("over the centre line at a car", ["position_normal/wrong/serious"], func(a): a.go(4, 28, {"wrong_side": 1.0, "oncoming": 30.0}))
 	c("stays in right lane", ["position_lane/right/driving"], func(a): a.go(26, 28, {"lane": "right", "lanes": 2}))
@@ -337,6 +930,11 @@ func asked_for() -> void:
 	c("moves off, head tracking not ready", [], off.call([], "", {"look_ok": false}), [], 0.0)
 	c("moves off into traffic", ["move_off_safely/conflict/serious"], off.call(["rear"], "", {"conflicts": [{"id": 1, "kind": "moveoff", "by": "player", "decel": 4.5}]}), [], 0.0)
 	c("moves off with left signal", ["signals_correctly/wrong/driving"], off.call(["shoulder_r"], "", {"ind": -1}), [], 0.0)
+	# Only the signal for moving off is looked at here, so the drive ends before the turn.
+	for q in [[95.0, "left", 0], [95.0, "right", 1], [300.0, "left", 1]]:
+		var a = Sim.new([with(TURN_L, {"turn": q[1], "s": q[0], "sLine": q[0], "sExit": q[0] + 12.0})])
+		off.call(["shoulder_r"], "", {"ind": -1}).call(a)
+		check("moves off with left signal, %s turn %d m ahead" % [q[1], q[0]], [a.led.faults.filter(func(z): return z.heading == "signals_correctly").size()], [q[2]])
 	c("moves off, others near, no signal", ["signals_necessary/missing/driving"], off.call(["shoulder_r"], "", {"near": 2}), [], 0.0)
 	var em := func(react: float, br: float, turn := 0.0) -> Callable: return func(a):
 		a.x.dir = 0.0
@@ -533,4 +1131,4 @@ func script_run() -> void:
 	check("tell-me card has 3 answers", [cards.size(), cards[0].options.size()], [1, 3])
 	a.led.finish()
 	check("good driver, whole test, no faults", a.led.faults.map(func(f): return f.kind), [])
-	check("good driver passes", [a.led.result().passed, a.led.result().why], [true, "Pass: no serious faults, 0 driving faults."])
+	check("good driver passes", [a.led.result().passed, a.led.result().why], [true, "Pass: no serious faults, 0 driving faults. Not a full manual test."])

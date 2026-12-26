@@ -1,0 +1,5 @@
+<body><script type=module>
+// edge-keeping smoothing of the light bakes
+for(const n of ['cabin_ao','wheel_ao','celica_ao','celica_wheel_ao']){const i=new Image();i.src='/out/'+n+'.png';await i.decode();const w=i.width,h=i.height,c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(i,0,0);const d=x.getImageData(0,0,w,h);let a=new Float32Array(w*h);for(let k=0;k<a.length;k++)a[k]=d.data[k*4];
+for(let it=0;it<2;it++){const b=new Float32Array(a.length),R=2;for(let y=0;y<h;y++)for(let X=0;X<w;X++){const p=a[y*w+X];let s=0,t=0;const sg=5+p*.05;for(let j=-R;j<=R;j++){const Y=y+j;if(Y<0||Y>=h)continue;for(let q=-R;q<=R;q++){const Z=X+q;if(Z<0||Z>=w)continue;const v=a[Y*w+Z],e=(v-p)/sg,g=Math.exp(-e*e-(j*j+q*q)*.12);s+=v*g;t+=g}}b[y*w+X]=s/t}a=b}
+for(let k=0;k<a.length;k++){const v=a[k]+Math.random()-.5;d.data[k*4]=d.data[k*4+1]=d.data[k*4+2]=v;d.data[k*4+3]=255}x.putImageData(d,0,0);await new Promise(r=>c.toBlob(async b=>{await fetch('/out/'+n+'_dn.png',{method:'POST',body:b});r()}))}window.__done=1</script>

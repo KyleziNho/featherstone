@@ -36,7 +36,7 @@ func rim(deg: float, out := 0.185, z := 0.0) -> Vector3:
 	return cockpit.pivot.transform * Vector3(sin(deg_to_rad(deg)) * out, cos(deg_to_rad(deg)) * out, z)
 func aim(p: Vector3, fov := 70.0) -> void:
 	rig.camera.fov = fov
-	rig.camera.transform = rig.origin.transform.affine_inverse() * Transform3D(Basis.looking_at(p - VRRig.EYE), VRRig.EYE)
+	rig.camera.transform = rig.origin.transform.affine_inverse() * Transform3D(Basis.looking_at(p - VRRig.EYE - cockpit.low()), VRRig.EYE + cockpit.low())
 func snap(id: String, settle := 0.25) -> void:
 	if pics == "": return
 	await wait(settle); await RenderingServer.frame_post_draw
@@ -296,8 +296,9 @@ func do_it(id: String, hand := -1) -> void:
 	await move(i, OUT[i], 0.2)
 func words_ok(c) -> bool: return c._how.text.replace(":", "").replace(".", "").split(" ", false).size() <= 6
 func practice() -> void:
-	main._chosen("how"); await wait(0.1); ok("How it works has the page", main.panel.cards.any(func(c): return c.id == "tell:both")); await snap("menu-how")
-	main._chosen("tell:both"); await wait(0.1); ok("both kinds, and when", main.panel.cards.map(func(c): return c.id) == ["tell:next", "find", "menu"]); await snap("menu-both")
+	main._chosen("how"); await wait(0.1); ok("How it works has the page", main.panel.cards.any(func(c): return c.id == "more")); await snap("menu-how")
+	main._chosen("more"); await wait(0.1); ok("More: the switch and two practices", main.panel.cards.map(func(c): return c.id) == ["checks", "find", "tell:next", "how"]); ok("More: off unless asked for", main.panel.cards[0].sub.begins_with("Off") and not main.settings.checks); await snap("menu-more")
+	main._chosen("checks"); ok("More: on", main.settings.checks and main.panel.cards[0].sub.begins_with("On")); main._chosen("checks"); ok("More: off again", not main.settings.checks)
 	main._chosen("find"); while main._starting or main.state != 1: await process_frame
 	var c = main.coach; got.clear(); at = [OUT[0], OUT[1]]
 	ok("practice starts", c is FindControls); await wait(0.7)
@@ -316,19 +317,9 @@ func practice() -> void:
 		await do_it(id)
 		if id == "window": ok("   open is half way", c.now() == id and c.opened, c._how.text); await wait(0.3); ok("   says close", c._how.text == "Press again. In real cars, lift" and words_ok(c)); await do_it(id)
 		await wait(0.05); ok("   counts", c._gap > 0.0 and c._how.text == "Good", c._how.text); if id == "horn": await snap("practice-good")
-	await wait(1.4); ok("then the quick round", c.quick and c._how.text == "Quick round. No glow", c._how.text); await snap("practice-quick"); await wait(2.4)
-	var seen := []
-	for k in FindControls.QUICK:
-		for q in 400:
-			if c.now() != "": break
-			await wait(0.01)
-		var id: String = c.now(); seen.append(id); await wait(5.0); ok("quick: no glow for " + id, box.hint == "" and c._how.text == "")
-		if k == 0: await wait(10.0); ok("quick: help when really stuck", box.hint == id, c._how.text)
-		await do_it(id); if id == "window": await do_it(id)
-		await wait(0.1)
-	ok("quick: four different ones", seen.size() == 4 and seen.all(func(x): return seen.count(x) == 1), seen); await wait(2.6)
-	ok("ends with the car warning, once", main.panel.visible and main.panel.cards[0].id == "tell:next" and main.state == 3); await snap("practice-end")
-	main._chosen("retry"); await wait(1.0); ok("again starts clean", main.coach.now() == "horn" and not main.coach.quick)
+	await wait(1.6)
+	ok("ends with the car warning, once", main.panel.visible and main.panel.cards.map(func(c): return c.id) == ["retry", "menu"] and main.state == 3); await snap("practice-end")
+	main._chosen("retry"); await wait(1.0); ok("again starts clean", main.coach.now() == "horn")
 	main._act("menu"); await wait(0.2); ok("paused: board away, nothing glows", not main.coach._board.visible and box.hint == ""); main._menu(); await wait(0.2)
 	await start(); ok("the next level has no board and no hint", box.hint == "" and not rig.controls.hint_only)
 func cards() -> void:
@@ -372,18 +363,39 @@ func practice_flat() -> void:
 				await wait(4.6); ok("%s practice: %s" % [by, id], c.now() == id and words_ok(c), c._how.text); await press(id, by); if id == "window": await wait(0.3); await press(id, by)
 			await wait(0.05); ok("   counts", c._gap > 0.0)
 		if by == "keys": main.retry(); c = main.coach; await wait(0.5)
+func texts(n: Node) -> Array:
+	var out := []
+	for l in n.find_children("*", "Label3D", true, false): if l.is_visible_in_tree() and l.text != "": out.append(l.text)
+	return out
 # --- the examiner's question in a real mock test -------------------------------------------
 func mock() -> void:
 	watch(); main.start_level("rio-10"); while main._starting or main.state != 1: await process_frame
-	at = [OUT[0], OUT[1]]; await wait(1.0); main._chosen("answer:0"); await wait(0.5)
-	var ex = main.coach.examiner; car.enabled = true
+	at = [OUT[0], OUT[1]]; await wait(1.0)
+	# as it comes: switched off
+	var ex = main.coach.examiner
+	ok("off: no question card, straight to the drive", main.card_open.is_empty() and not main.panel.visible and ex.phase == "drive")
+	ok("off: the examiner will never ask", ex._show_state == "skip" and ex.controls.is_empty())
+	for id in CarControls.SHOW: main._control(id)
+	box.reset(); var kept: Dictionary = main.coach.save_state(); main.coach.finish_now(); await wait(1.5)
+	ok("off: report made", main.state == 3 and not main.report.is_empty())
+	ok("off: nothing marked or counted", not main.coach.ledger.chances.has("vehicle_checks") and not main.coach.ledger.misses.has("vehicle_checks") and not main.report.headings.any(func(h): return h.id == "vehicle_checks"))
+	main._report_page(0); await wait(0.1); ok("off: the report says so", texts(main.panel).has("Show me, tell me: not included"), texts(main.panel))
+	main._untested(); await wait(0.1); ok("off: and once under Not tested here", texts(main.panel).count("Show me, tell me") == 1 and texts(main.panel).has("not included"), texts(main.panel))
+	# a test saved while a question was still to come
+	kept.examiner.show = "horn"; kept.examiner.show_state = "todo"; kept.examiner.wrong = 1
+	main.start_level("rio-10", {"resume": kept}); while main._starting or main.state != 1: await process_frame
+	ok("off: a saved test does not ask either", main.coach.examiner._show_state == "skip" and main.coach.examiner._wrong == 0)
+	# switched on
+	main.settings.checks = true; main.start_level("rio-10"); while main._starting or main.state != 1: await process_frame
+	at = [OUT[0], OUT[1]]; await wait(1.0); ok("on: a tell me first", not main.card_open.is_empty()); main._chosen("answer:0"); await wait(0.5)
+	ex = main.coach.examiner; car.enabled = true
 	ok("examiner can ask for all seven", ex.controls == CarControls.SHOW, ex.controls)
 	ok("no touch strip", DashScreen.button_at(0.5, 0.95) == "" or cockpit.screen == null or cockpit.screen.face == "test")
 	for id in CarControls.SHOW:
 		var wrong: String = "demist_rear" if id != "demist_rear" else "demist_front"
 		box.reset(); ex._show = id; ex._show_state = "asked"; ex._show_t = main.coach.examiner.det.t; ex._tries = 1; ex._wrong = 0
 		await do_it(wrong); ok("mock, %s: another control is not the answer" % id, ex._show_state == "asked" and box.is_on(wrong))
-		await do_it(id)
+		await do_it(id); ok("mock, %s: no quiz card" % id, main.card_open.is_empty() and not main.panel.visible)
 		if id == "window": ok("mock, window: open is not enough", ex._show_state == "asked"); await do_it(id)
 		await wait(0.05); ok("mock, %s: answered by hand" % id, ex._show_state == "done", ex._show_state)
 	# lights left on earlier: off does not count, on again does

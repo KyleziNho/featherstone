@@ -20,8 +20,11 @@ var reverse: bool:          ## the way the car will go, also while it is in Park
 	get: return _way == "R"
 	set(v): _set_way("R" if v else "D")
 var hold: bool:             ## in Park. Go lets it out again unless lever_first is on
-	get: return gear == "P"
+	get: return gearbox.parked() if gearbox else gear == "P"
 	set(v):
+		if gearbox:
+			if v: gearbox.rest()
+			return
 		if v != (gear == "P"): _change("P" if v else _way)
 var lever_first := false    ## hands are there to work the lever, so the trigger waits for them (a while)
 var indicator := 0
@@ -41,6 +44,7 @@ var enabled := true         ## false = parked (menus)
 var body_scale := 1.0
 var world: Node = null
 var input: DriveInput
+var gearbox: Node = null    ## the manual car (manual_gearbox.gd). null = automatic
 
 var body: Node3D            ## cockpit, camera and mirrors hang here
 var _drive := 0.0
@@ -58,6 +62,8 @@ var _wheel_h: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _wheel_slow: Array[float] = [0.0, 0.0, 0.0, 0.0]   ## the same heights, a moment ago
 var _wheel_ok := false
 var _kerb_quiet := 0.0
+var _wheel_tar := [false, false, false, false]    ## has been on tarmac for a moment
+var _wheel_off := [0.0, 0.0, 0.0, 0.0]            ## seconds since it was on anything else
 var _bump_quiet := 0.0
 var _peak := 0.0            ## indicator self-cancel
 var _ind_dir := 0
@@ -107,6 +113,7 @@ func reset_to(t: Transform3D) -> void:
 	_way = "D"; _rest = false; _ask = 0.0; _ease = 1.0; _change("D")
 	indicator = 0; _ind_dir = 0; _peak = 0.0
 	input.reset()
+	if gearbox: gearbox.reset()
 	global_transform = Transform3D(Basis(Vector3.UP, _yaw), t.origin)
 	_wheel_ok = false
 	if is_inside_tree():
@@ -134,6 +141,9 @@ func forward() -> Vector3:
 
 
 func toggle_reverse() -> void:
+	if gearbox:                      # same button, other job
+		gearbox.toggle_handbrake()
+		return
 	if speed_mph > Feel.GEAR_CHANGE_MPH:
 		gear_refused.emit()
 		return
@@ -209,6 +219,12 @@ func set_robot(d: Variant) -> void:
 	input.set_robot(d)
 
 
+func _on_tarmac(hit: Dictionary) -> bool:
+	if hit.is_empty() or not hit.collider is CollisionObject3D or hit.shape < 0: return false
+	var c: CollisionObject3D = hit.collider
+	return str(c.shape_owner_get_owner(c.shape_find_owner(hit.shape)).name).begins_with("c_road")
+
+
 ## Returns height, pitch, roll of the road under the four wheels.
 func _ground(dt: float, snap := false) -> Vector3:
 	var space := get_world_3d().direct_space_state
@@ -229,7 +245,12 @@ func _ground(dt: float, snap := false) -> Vector3:
 			h = world.height_at(p)
 		if _wheel_ok and dt > 0.0:
 			_wheel_slow[i] = lerpf(_wheel_slow[i] + speed * dt * sin(_pitch), h, 1.0 - exp(-dt / Feel.KERB_MEMORY))
-			jump = maxf(jump, absf(h - _wheel_slow[i]))
+			# A hill or a dip in the tarmac is no kerb: this wheel must be on something else, or just have left it.
+			var tar := _on_tarmac(hit)
+			if not tar or not _wheel_tar[i]: jump = maxf(jump, absf(h - _wheel_slow[i]))
+			if tar: _wheel_off[i] += dt
+			else: _wheel_off[i] = 0.0
+			_wheel_tar[i] = _wheel_off[i] > Feel.KERB_MEMORY
 		else:
 			_wheel_slow[i] = h
 		_wheel_h[i] = h
@@ -246,6 +267,7 @@ func _ground(dt: float, snap := false) -> Vector3:
 
 func _physics_process(dt: float) -> void:
 	input.sample(dt)
+	if gearbox: gearbox.before(dt)
 	throttle = input.throttle if enabled else 0.0
 	brake = input.brake if enabled else 1.0
 	if gear == "P" or gear == "N" or _rest: _leave_rest(dt)
@@ -290,6 +312,7 @@ func _physics_process(dt: float) -> void:
 	v = move_toward(v, 0.0, stop * dt)
 	# Hill hold: the car never rolls against the gear it is in.
 	if v < 0.0 or ((braking or not enabled) and v < 0.015): v = 0.0
+	if gearbox: v = gearbox.step(dt, speed, Feel.BRAKE_MAX * _brk, _pitch) * dir     # engine, clutch, hills and stopping all come from there
 	accel = lerpf(accel, (v - old) / dt * dir, 1.0 - exp(-dt / 0.04))
 	speed = v * dir
 

@@ -1,0 +1,47 @@
+// Real ground. One height grid (25 m triangles) fitted to the road levels in the survey, added to everything at export.
+// Heights in the scene are metres above the test centre yard. Survey: Environment Agency LIDAR DTM, see get-heights.mjs.
+import fs from 'node:fs'; import path from 'node:path'; import { gunzipSync } from 'node:zlib'; import { resample, segNear } from './geo.mjs';
+export const G = 25; const R = Math.PI / 180;
+let raw; const survey = () => { if (raw) return raw; const b = gunzipSync(fs.readFileSync(path.join(import.meta.dirname, 'heights.bin.gz'))), k = b.indexOf(10), h = JSON.parse(b.subarray(0, k)), d = new Int16Array(b.buffer.slice(b.byteOffset + k + 1, b.byteOffset + k + 1 + h.NX * h.NY * 2)), A = new Float32Array(d.length); for (let y = 0; y < h.NY; y++) for (let x = 0, p = 0; x < h.NX; x++) A[y * h.NX + x] = (p += d[y * h.NX + x]) * h.UNIT; return raw = { ...h, A }; };
+// WGS84 to British National Grid (Helmert, good to about 4 m)
+export function bng(lat, lon) {
+  const tm = (a, b) => 1 - (b * b) / (a * a); let a = 6378137, b = 6356752.3141, e2 = tm(a, b), p = lat * R, l = lon * R, nu = a / Math.sqrt(1 - e2 * Math.sin(p) ** 2); const x = nu * Math.cos(p) * Math.cos(l), y = nu * Math.cos(p) * Math.sin(l), z = (1 - e2) * nu * Math.sin(p), s = 20.4894e-6, q = R / 3600, rx = -.1502 * q, ry = -.247 * q, rz = -.8421 * q;
+  const X = -446.448 + (1 + s) * x - rz * y + ry * z, Y = 125.157 + rz * x + (1 + s) * y - rx * z, Z = -542.06 - ry * x + rx * y + (1 + s) * z; a = 6377563.396; b = 6356256.909; e2 = tm(a, b); const r = Math.hypot(X, Y); p = Math.atan2(Z, r * (1 - e2)); for (let i = 0; i < 6; i++) { nu = a / Math.sqrt(1 - e2 * Math.sin(p) ** 2); p = Math.atan2(Z + e2 * nu * Math.sin(p), r); } l = Math.atan2(Y, X);
+  const F = .9996012717, p0 = 49 * R, l0 = -2 * R, n = (a - b) / (a + b), S = Math.sin(p), C = Math.cos(p), T = Math.tan(p); nu = a * F / Math.sqrt(1 - e2 * S * S); const rho = a * F * (1 - e2) / (1 - e2 * S * S) ** 1.5, eta = nu / rho - 1, d = p - p0, m = p + p0;
+  const M = b * F * ((1 + n + 1.25 * n * n + 1.25 * n ** 3) * d - (3 * n + 3 * n * n + 21 / 8 * n ** 3) * Math.sin(d) * Math.cos(m) + (15 / 8 * n * n + 15 / 8 * n ** 3) * Math.sin(2 * d) * Math.cos(2 * m) - 35 / 24 * n ** 3 * Math.sin(3 * d) * Math.cos(3 * m)), L = l - l0;
+  return [400000 + nu * C * L + nu / 6 * C ** 3 * (nu / rho - T * T) * L ** 3 + nu / 120 * C ** 5 * (5 - 18 * T * T + T ** 4 + 14 * eta - 58 * T * T * eta) * L ** 5, -100000 + M + nu / 2 * S * C * L * L + nu / 24 * S * C ** 3 * (5 - T * T + 9 * eta) * L ** 4 + nu / 720 * S * C ** 5 * (61 - 58 * T * T + T ** 4) * L ** 6];
+}
+const OWN = +(process.env.OWN || 50); // how much more the driven route counts than other roads
+const HOME = [52.640545, -2.11383];
+export class Terrain {
+  constructor(map) {
+    const H = this.sv = survey(), j = map.proj, o = bng(j.lat, j.lon), ex = bng(...j.from(1000, 0)), ey = bng(...j.from(0, 1000)); this.o = o; this.ax = [(ex[0] - o[0]) / 1000, (ex[1] - o[1]) / 1000]; this.ay = [(ey[0] - o[0]) / 1000, (ey[1] - o[1]) / 1000];
+    this.zero = 0; const home = j.to(...HOME); this.zero = this.dtm(home[0] - 20, home[1] - 40);
+    const Q = Math.ceil((map.radius + 80) / G) + 1, n = this.n = 2 * Q + 1; this.q = Q; const T = this.T = new Float64Array(n * n), bad = new Uint8Array(n * n), at = (i, k) => k * n + i;
+    for (let k = 0; k < n; k++) for (let i = 0; i < n; i++) { let s = 0; for (const [a, b] of [[0, 0], [7, 0], [-7, 0], [0, 7], [0, -7]]) s += this.dtm((i - Q) * G + a, (k - Q) * G + b); T[at(i, k)] = s / 5; }
+    // Where the survey shows what is under a bridge, take the level from the ground around it.
+    const mask = (P, r) => { for (const p of resample(P, 6)) for (let k = Math.floor((p[1] - r) / G); k <= Math.ceil((p[1] + r) / G); k++) for (let i = Math.floor((p[0] - r) / G); i <= Math.ceil((p[0] + r) / G); i++) if (Math.hypot(i * G - p[0], k * G - p[1]) < r && Math.abs(i) <= Q && Math.abs(k) <= Q) bad[at(i + Q, k + Q)] = 1; };
+    const bridge = w => w.tags.bridge && w.tags.bridge !== 'no', gone = this.gone = []; for (const w of map.ways) if (bridge(w)) { gone.push(w); if (!w.deck) mask(w.pts, 24); } for (const w of map.ways) if (w.under) for (const p of resample(w.pts, 6)) if (map.rings.some(r => Math.hypot(p[0] - r.c[0], p[1] - r.c[1]) < r.R + 45)) mask([p, [p[0] + .1, p[1]]], 42);
+    for (const b of gone) b.box = this.box(b); const decks = gone.filter(w => w.deck);
+    // A road up on a bridge must not lift the one below it, so its readings hardly count.
+    // Both edges of a road are read at the level of its middle, so roads stay level across beside a bank.
+    // The driven route counts most: its own readings always win over a road beside it at another level.
+    const line = (map.routeLine || []).map(p => map.proj.to(p[0], p[1])), near = p => { for (let i = 1; i < line.length; i++) { const a = line[i - 1], b = line[i]; if (Math.min(a[0], b[0]) - 6 < p[0] && Math.max(a[0], b[0]) + 6 > p[0] && Math.min(a[1], b[1]) - 6 < p[1] && Math.max(a[1], b[1]) + 6 > p[1] && segNear(p[0], p[1], a, b)[0] < 5) return true; } return false; };
+    const fix = this.flat(home), S = []; for (const w of map.ways) { if (w.under || bridge(w)) continue; const soft = w.nodes.some(map.nearDeck), P = resample(w.pts, 5); for (const [pi, p] of P.entries()) { if (Math.hypot(...p) > map.radius + 60 || gone.some(b => p[0] > b.box[0] && p[0] < b.box[1] && p[1] > b.box[2] && p[1] < b.box[3] && this.off(b, p) < b.half + 7)) continue; const z = this.dtm(p[0], p[1]), own = near(p), m = own ? OWN : (w.rank ? 1 : .5) * (soft && decks.some(b => p[0] > b.box[0] - 70 && p[0] < b.box[1] + 70 && p[1] > b.box[2] - 70 && p[1] < b.box[3] + 70) ? .01 : 1); S.push([...this.tri(p[0], p[1]), z, m]); const q = P[Math.min(P.length - 1, pi + 1)], b = P[Math.max(0, pi - 1)], l = Math.hypot(q[0] - b[0], q[1] - b[1]) || 1; for (const o of [1, -1]) { const d = o * (w.half + 1.2) / l; S.push([...this.tri(p[0] - (q[1] - b[1]) * d, p[1] + (q[0] - b[0]) * d), z, m * .7]); }; } }
+    // A masked corner beside the driven route has good readings of its own: use them.
+    { const own = new Map(); for (const [a, b, c, u, v, w, , m] of S) if (m === OWN) for (const [i, k] of [[a, u], [b, v], [c, w]]) own.set(i, (own.get(i) || 0) + k); for (const [i, k] of own) if (k > 1) bad[i] = 0; }
+    const fill = () => { for (let k = 1; k < n - 1; k++) for (let i = 1; i < n - 1; i++) if (bad[at(i, k)]) T[at(i, k)] = (T[at(i - 1, k)] + T[at(i + 1, k)] + T[at(i, k - 1)] + T[at(i, k + 1)]) / 4; }; for (let q = 0; q < 80; q++) fill();
+    // A corner that a road only just clips could shoot up to please a few readings, so its shift is tied to its neighbours' shift.
+    const T0 = T.slice(), tie = +(process.env.TIE || 1);
+    const add = new Float64Array(n * n), wt = new Float64Array(n * n); for (let q = 0; q < 300; q++) { add.fill(0); wt.fill(0); for (const [a, b, c, u, v, w, z, m] of S) { const e = z - (T[a] * u + T[b] * v + T[c] * w), g = Math.max(-2, Math.min(2, e)); for (const [I, U] of [[a, u], [b, v], [c, w]]) { add[I] += g * U * m; wt[I] += U * m; } } for (let i = n; i < T.length - n; i++) if (wt[i] > .05) { let m = 0; for (const j of [i - 1, i + 1, i - n, i + n]) m += (T[j] - T0[j]) / 4; add[i] += (m - T[i] + T0[i]) * tie; wt[i] += tie; }
+      for (let i = 0; i < T.length; i++) if (wt[i] > .05) T[i] += add[i] / wt[i] * Math.min(1, wt[i]) * .95; fill(); for (const [i, z] of fix) T[i] = z; }
+    let e2 = 0, worst = 0; for (const [a, b, c, u, v, w, z, m] of S) { if (m < .4) continue; const e = Math.abs(z - (T[a] * u + T[b] * v + T[c] * w)); e2 += e * e; worst = Math.max(worst, e); } this.fit = { points: S.length, rms: Math.sqrt(e2 / S.length), worst };
+  }
+  box(w) { const X = w.pts.map(p => p[0]), Y = w.pts.map(p => p[1]), m = w.half + 8; return [Math.min(...X) - m, Math.max(...X) + m, Math.min(...Y) - m, Math.max(...Y) + m]; }
+  off(w, p) { let d = 1e9; for (let i = 1; i < w.pts.length; i++) d = Math.min(d, segNear(p[0], p[1], w.pts[i - 1], w.pts[i])[0]); return d; }
+  flat(h) { const o = [], q = this.q, n = this.n; for (let k = 0; k < n; k++) for (let i = 0; i < n; i++) { const x = (i - q) * G - h[0], y = (k - q) * G - h[1]; if (x > -78 && x < 58 && y > -112 && y < 92) o.push([k * n + i, 0]); } return o; } // the yard is modelled level
+  dtm(x, y) { const H = this.sv, e = (this.o[0] + this.ax[0] * x + this.ay[0] * y - H.E0) / H.STEP - .5, n = (this.o[1] + this.ax[1] * x + this.ay[1] * y - H.N0) / H.STEP - .5, i = Math.max(0, Math.min(H.NX - 2, Math.floor(e))), k = Math.max(0, Math.min(H.NY - 2, Math.floor(n))), u = Math.max(0, Math.min(1, e - i)), v = Math.max(0, Math.min(1, n - k)), A = H.A, a = k * H.NX + i; return (A[a] * (1 - u) + A[a + 1] * u) * (1 - v) + (A[a + H.NX] * (1 - u) + A[a + H.NX + 1] * u) * v - this.zero; }
+  tri(x, y) { const n = this.n, q = this.q, X = x / G + q, Y = y / G + q, i = Math.max(0, Math.min(n - 2, Math.floor(X))), k = Math.max(0, Math.min(n - 2, Math.floor(Y))), u = Math.max(0, Math.min(1, X - i)), v = Math.max(0, Math.min(1, Y - k)), a = k * n + i; return u + v <= 1 ? [a, a + 1, a + n, 1 - u - v, u, v] : [a + n + 1, a + n, a + 1, u + v - 1, 1 - u, 1 - v]; }
+  at(x, y) { const [a, b, c, u, v, w] = this.tri(x, y), T = this.T; return T[a] * u + T[b] * v + T[c] * w; }
+  json() { return { step: G, n: this.n, min: -this.q * G, cm: Array.from(this.T, v => Math.round(v * 100)), credit: 'Heights: Environment Agency LIDAR, Open Government Licence v3', flat: 'The test centre yard is modelled level.' }; }
+}

@@ -17,6 +17,7 @@ func go() -> void:
 	await wait(1.5)
 	if not ("rig" in main): print("MAIN BROKEN"); quit(1); return
 	await snap("menu")
+	main.settings.checks = true           # the part with a question card; off is in controls.gd --mock
 	var t0 := Time.get_ticks_msec()
 	main._chosen("mock")
 	while main._starting or main.state != 1: await process_frame

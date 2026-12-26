@@ -54,3 +54,15 @@ Checked on the source pages on 26 December 2026. All CC0 1.0.
 Also reused from the lists above: Clean Asphalt, Leafy Grass, Red Brick, Brick Wall 10, White Stucco 02, Grey Roof Tiles 02, Clay Roof Tiles, Fir Tree 01, Free Hedges and the bark from the free vegetation asset pack. Files were resized, tinted and compressed.
 
 Made for this project in Blender 5.3 (scripts in `game/art/src/`): the cockpit, all six vehicles, trees, lamp column, signal head, bollard and walker. No Kenney, Quaternius or rgsdev models are used in the Godot game. The dial faces, icons, centre screen and bare twigs were drawn for this project.
+
+The street scenery (`models/street.glb`, `tex/treeline.webp`, the twigs in `tex/bare.webp`, hedge leaves, fields, road wear, brick, sheds and wires) was also made for this project: `game/art/src/street.py`, `src/props.py`, `src/web/` and `game/art/shaders/`. No new outside assets.
+
+The bicycles, motorbikes and their riders (`models/riders.glb`, `game/art/src/riders.py`, `rider.gd`, `shaders/rider.gdshader`) were made for this project too. No outside models, pictures or brand names.
+
+## Ground heights
+- Environment Agency LIDAR Composite DTM (1 m, read at 5 m), Open Government Licence v3.0. Contains public sector information licensed under the Open Government Licence v3.0. File: `game/tools/heights.bin.gz`, fetched by `game/tools/get-heights.mjs`.
+
+The Celica cockpit (`models/celica_cockpit.glb`, `tex/celica*.webp`, `game/art/src/celica_cockpit.py`, `src/web/celica.html`) was made for this project, by eye from photos used as reference only; no photo or outside model is in it. The Toyota emblem is our own drawing of Toyota's trademark, for private use only.
+
+The Celica from outside, and the bonnet, mirror housings and wing the driver sees (`models/celica_out.glb`, `models/celica_shell.glb`, cut down by `game/art/src/st205.py`): This work is based on "Toyota Celica ST205 GT4" (https://sketchfab.com/3d-models/toyota-celica-st205-gt4-af4fec1626f047339857d98b4f0f7273) by Rtag63 (https://sketchfab.com/Rtag63) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+Origin unconfirmed: we could not confirm that the uploader made this model. It is here for private practice only and must be removed, from the git history too, before the project is ever shared or made public.

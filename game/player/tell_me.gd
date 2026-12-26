@@ -37,11 +37,6 @@ static var at := 0               ## carries on where it was, for as long as the 
 
 static func open(panel: CardPanel, what: String) -> void:
 	match what:
-		"both":
-			panel.open("The examiner asks one of each", "", [
-				{"id": "tell:next", "title": "Tell me", "sub": "Asked before you start"},
-				{"id": "find", "title": "Show me", "sub": "Asked while you drive"},
-				{"id": "menu", "title": "Back"}], 2, 1)
 		"next":
 			at = at % CARDS.size()
 			_board(panel, "%d of %d" % [at + 1, CARDS.size()], CARDS[at][1], [
@@ -54,8 +49,7 @@ static func open(panel: CardPanel, what: String) -> void:
 		"done":
 			panel.open("Good. %d of %d done" % [at, CARDS.size()], "", [
 				{"id": "tell:next", "title": "More" if at < CARDS.size() else "Start again"},
-				{"id": "find", "title": "Show me", "sub": "Find the controls"},
-				{"id": "menu", "title": "Menu"}], 3)
+				{"id": "menu", "title": "Menu"}], 2)
 
 
 ## A page with room for a drawing between the words and the cards.

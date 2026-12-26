@@ -6,12 +6,13 @@ extends SceneTree
 ##   --pause_at=<s>    pause there, go to the menu, resume from disk, carry on (not with --from: the game does not save those)
 ##   --after=<style>   drive in this style after the resume
 ##   --style=<x>       good, nolook, nosignal, nogap (does not wait for gaps), late (looks only once a second)
+##   --route=<id>      rio-10 (default), rio-5, rio-8
 ##   --lift=<m>        hold this far right of the lane line      --seedcars=<n>   different traffic
 ##   --wrong_at=<s>    put the car on another road there, then follow the way back       --trace   a line every 10 s
-##   --fix             try the two proposed traffic fixes
 ## --simvr in place of --flat marks as if a headset were on with no controllers found.
 ## Set APPDATA to an empty folder first: this writes real save files.
 var main; var a := {}
+var route := "rio-10"
 var car; var w; var line; var coach
 var going := false; var t := 0.0; var s := 0.0
 var nose := 0.0; var beat := 0; var give := 0; var still := 0.0; var worst_still := 0.0
@@ -28,6 +29,7 @@ func _initialize() -> void:
 	for q in OS.get_cmdline_user_args():
 		var kv := q.trim_prefix("--").split("=", true, 1)
 		a[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	route = a.get("route", route)
 	main = load("res://main.tscn").instantiate()
 	root.add_child(main)
 	physics_frame.connect(_tick)
@@ -56,29 +58,14 @@ func _hook() -> void:
 		car.bumped.connect(_bump)
 		car.kerb.connect(func(k): print("KERB s=%d t=%d %.2f lat %.2f mph %.1f" % [s, t, k, w.track.lat, car.speed_mph]))
 	give = 0
-	if a.has("fix"): _no_u_turns()
 
 
-## --fix tries two traffic fixes without touching game code: no lines that turn right round in the road...
-func _no_u_turns() -> void:
-	var bad := {}
-	for i in w.traffic.lines.size():
-		var l = w.traffic.lines[i]
-		for u in range(14, int(l.L) - 14, 2):
-			var turn := 0.0
-			for k in 12: turn += angle_difference(l.dir(u - 6.0 + k), l.dir(u - 5.0 + k))
-			var p: Vector3 = l.at(u)
-			if absf(turn) > 2.2 and not w.road_at(p.x, p.y, p.z).get("ring", false): bad[i] = u; break
-	for k in w.traffic._cells: w.traffic._cells[k] = w.traffic._cells[k].filter(func(q): return not bad.has(q[0]))
-	print("FIX dropped ", bad.size(), " of ", w.traffic.lines.size(), " traffic lines")
-
-
-## ...and nobody rolls over a give-way line they have not been cleared to cross.
-func _hold_the_line() -> void:
-	for c in w.traffic.cars:
-		if c.passed or not c.fixed or c.give >= c.line.gives.size(): continue
-		var d: float = float(c.line.gives[c.give].s) - c.s - c.hl
-		if d > -1.5 and d < 6.0: c.a = clampf(minf(c.a, -c.v * c.v / (2.0 * maxf(d - 0.2, 0.3))), -8.0, 1.8)
+## Pedal that holds this speed, and pedal that slows by this much (m/s2).
+func _hold(v: float) -> float: return pow(clampf((v - Feel.CRUISE_BASE) / Feel.CRUISE_SPAN, 0.0, 1.0), 1.0 / Feel.CRUISE_CURVE)
+func _press(slow: float) -> float:
+	var x := 0.0
+	while x < 0.85 and Feel.brake_bite(x) * Feel.BRAKE_MAX < slow: x += 0.01
+	return x
 
 
 func _bump(o: Object, speed: float) -> void:
@@ -102,21 +89,25 @@ func _go() -> void:
 	await wait(1.5)
 	var t0 := Time.get_ticks_msec()
 	if a.has("from"):
-		main.start_level("rio-10", {"from_s": float(a.from), "seed": 3})
+		main.start_level(route, {"from_s": float(a.from), "seed": int(a.get("seedcars", 3))})
 	else:
 		ok("menu is open", main.panel.visible and main.state == 0, main.panel.cards.map(func(c): return c.id))
 		if a.has("simvr"): main._chosen("mock")  # in a headset the menu starts on Headset check
 		else: await press(KEY_ENTER)               # the first card must be Mock test
+		if not main._starting: main._chosen("go:" + route)      # more than one route to pick from
+		main.level.seed = int(a.get("seedcars", 3))     # the same questions and stops each time
 	while main._starting or main.state != 1: await process_frame
 	print("LOAD ", Time.get_ticks_msec() - t0, " ms")
 	_hook()
 	if not a.has("from"):
 		await wait(0.5)
-		ok("tell-me card shown", main.panel.visible and not main.card_open.is_empty(), main.card_open.get("q", ""))
-		var right: int = main.coach.examiner._tell_right
-		for i in right: await press(KEY_DOWN)
-		await press(KEY_ENTER)
-		ok("tell-me answered right", main.coach.examiner._wrong == 0 and main.coach.examiner.phase == "drive", "wrong=%d" % main.coach.examiner._wrong)
+		if a.has("checks"):              # "Show me, tell me" switched on
+			ok("tell-me card shown", main.panel.visible and not main.card_open.is_empty(), main.card_open.get("q", ""))
+			var right: int = main.coach.examiner._tell_right
+			for i in right: await press(KEY_DOWN)
+			await press(KEY_ENTER)
+			ok("tell-me answered right", main.coach.examiner._wrong == 0 and main.coach.examiner.phase == "drive", "wrong=%d" % main.coach.examiner._wrong)
+		else: ok("no question card", main.card_open.is_empty() and main.coach.examiner.phase == "drive")
 	else: s = float(a.from)
 	going = true
 	while not over:
@@ -135,7 +126,7 @@ func _go() -> void:
 		car.set_robot(null)
 		await wait(4.0)
 		ok("report page opens", main.state == 3 and main.panel.visible, main.panel.cards.map(func(c): return c.id))
-		ok("report kept on disk", FileAccess.file_exists("user://last-report.dat"))
+		ok("report kept on disk", a.has("nosave") or FileAccess.file_exists("user://last-report.dat"))
 		ok("resume file gone", not FileAccess.file_exists("user://resume.dat"))
 		print("REPORT ", res.why, " | couldn't tell: ", res.couldnt_tell.map(func(h): return h.name), " | not tested: ", res.not_tested.size())
 		print("HEADINGS ", res.headings.map(func(h): return [h.id, h.chances, h.missed, h.unsure]))
@@ -151,13 +142,16 @@ func _pause_and_resume() -> void:
 	var secs: float = coach.detectors.t
 	var mph: float = car.speed_mph
 	await press(KEY_ESCAPE)
-	ok("paused", main.state == 2 and FileAccess.file_exists("user://resume.dat"))
+	var saves: bool = not a.has("nosave")
+	ok("paused", main.state == 2 and (not saves or FileAccess.file_exists("user://resume.dat")))
 	await wait(1.0)
 	ok("still while paused", car.global_position.distance_to(at) < 0.5, car.global_position.distance_to(at))
+	var kept := {"resume": coach.save_state(), "pose": car.global_transform, "seed": main.level.seed}
 	main._chosen("menu")
 	await process_frame
-	ok("menu offers Resume", main.panel.cards[1].id == "resume_test" and not main.panel.cards[1].get("off", false))
-	main._chosen("resume_test")
+	if saves: ok("menu offers Resume", main.panel.cards[1].id == "resume_test" and not main.panel.cards[1].get("off", false))
+	if saves: main._chosen("resume_test")
+	else: main.start_level(route, kept)
 	await process_frame
 	while main._starting or main.state != 1: await process_frame
 	_hook()
@@ -173,7 +167,6 @@ func _tick() -> void:
 	if not going or main.state != 1 or not main.card_open.is_empty(): return
 	var dt := 1.0 / Engine.physics_ticks_per_second
 	t += dt
-	if a.has("fix"): _hold_the_line()
 	var tr = w.track
 	var x: float = car.global_position.x
 	var y: float = -car.global_position.z
@@ -225,10 +218,13 @@ func _tick() -> void:
 		var st: String = w.signal_state(q.id)
 		if st == "green" or (st == "amber" and v * v / 5.0 > g): continue
 		room = minf(room, g - 0.9)
-	# people at zebras
+	# people at zebras, and anyone crossing (or waiting to cross) the road we turn into
 	for q in w.people.list:
+		if q.e.kind == "turn" and q.state in ["waiting", "crossing"]:
+			var to_them: float = float(q.line) - nose
+			if to_them > -1.0 and to_them < 45.0: room = minf(room, maxf(0.0, to_them - 0.9))
 		var g: float = q.e.sLine - nose
-		if g > -0.5 and g < 45.0 and q.state in ["waiting", "crossing"] and q.e.type == "zebra": room = minf(room, g - 0.9)
+		if g > -0.5 and g < 45.0 and q.state in ["waiting", "crossing"] and q.e.get("type", "") == "zebra": room = minf(room, g - 0.9)
 	# give way
 	if give < line.gives.size() and style != "nogap":
 		var g: float = line.gives[give].s - nose
@@ -262,6 +258,11 @@ func _tick() -> void:
 			if hit:
 				room = minf(room, k * 1.6 - 3.0 + (c.v * c.v / 3.2 - v * 1.5 if same > 0.5 and c.v > 2.0 else 0.0))
 				break
+	# never queue on a crossing: wait before it until there is room beyond it
+	for e in w.data.route.events:
+		if e.kind != "crossing": continue
+		var g: float = float(e.sLine) - nose
+		if g > 0.3 and g < 30.0 and room > g - 0.5 and room < g + 8.0: room = maxf(0.0, g - 0.9)
 	# what the examiner asked for
 	var det = coach.detectors
 	var ex = coach.examiner
@@ -281,9 +282,9 @@ func _tick() -> void:
 	var gas := 0.0
 	var br := 0.0
 	if vt < 0.3 and v < 1.0: br = 0.35
-	elif err > 0.0: gas = clampf(pow(maxf(0.0, (v - 7.0) / 42.0), 0.83) + err * 0.35, 0.06, 0.85)
-	elif err < -0.1 or room < 25.0: br = clampf(pow(clampf(-err * 4.0, 0.05, 6.0) / Feel.BRAKE_MAX, 1.0 / Feel.BRAKE_CURVE), 0.0, 0.8)
-	else: gas = pow(clampf((v - 6.0) / 42.0, 0.0, 1.0), 0.83)
+	elif err > 0.0: gas = clampf(_hold(v) + err * 0.35, 0.06, 0.85)
+	elif err < -0.1 or room < 25.0: br = _press(clampf(-err * 4.0, 0.05, 5.0))
+	else: gas = _hold(v)
 	if not det.estop.is_empty(): gas = 0.0; br = 1.0
 	# steering: aim at the lane line a little ahead of the rear axle
 	var side := float(a.get("lift", 0.0))
@@ -352,8 +353,22 @@ func _tick() -> void:
 func _park_room() -> float:
 	if not has_meta("pa") or coach.detectors.stopping.get("id", "end") != get_meta("pid", ""):
 		set_meta("pid", coach.detectors.stopping.get("id", "end"))
-		set_meta("pa", nose + 50.0 if s < line.L - 60.0 else line.L - 14.0)
+		var at := nose + 50.0
+		while at < nose + 110.0 and _poor_place(at): at += 5.0
+		set_meta("pa", at if s < line.L - 60.0 else line.L - 14.0)
 	return float(get_meta("pa")) - nose
+
+
+## Would the examiner call it a poor place to pull up with our nose here? Asks the same test the marking uses.
+func _poor_place(at: float) -> bool:
+	var tr = w.track
+	var tf = w.traffic
+	var keep := [tf.px, tf.py, tf.pdir, tr.s]
+	var p: Vector3 = line.at(at - 2.1)
+	tf.px = p.x; tf.py = p.y; tf.pdir = line.dir(at - 2.1); tr.s = at - 2.1
+	var why: String = tr._bad_place(tf)
+	tf.px = keep[0]; tf.py = keep[1]; tf.pdir = keep[2]; tr.s = keep[3]
+	return why != ""
 
 
 func _stuck(why: String) -> void:

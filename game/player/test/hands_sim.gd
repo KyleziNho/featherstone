@@ -227,8 +227,8 @@ func reset_keep() -> void:
 func mock() -> void:
 	main.start_level("rio-10"); while main._starting or main.state != 1: await process_frame
 	st.tracked = [true, true]; at = [OUT[0], OUT[1]]; turn = [FIST, FIST]; rig.sim_state = st
-	await wait(3.0); ok("mock: question first, in P", not main.card_open.is_empty() and car.gear == "P")
-	main._chosen("answer:0"); await wait(1.0); ok("mock: lever wanted", rig.lever_wanted and car.lever_first)
+	await wait(3.0); ok("mock: no question unless switched on, in P", main.card_open.is_empty() and not main.panel.visible and car.gear == "P")
+	await wait(1.0); ok("mock: lever wanted", rig.lever_wanted and car.lever_first)
 	st.trigger = [0.0, 0.4]; await wait(0.6); ok("mock: trigger alone waits", car.speed_mph < 0.1 and car.gear == "P", main.caption.text); st.trigger = [0.0, 0.0]
 	st.trigger[0] = 0.8; await take_lever(0); await move(0, place(0) + Vector3(0, 0, 0.075)); st.grip[0] = 0.0; await wait(0.2)
 	ok("mock: D lets the car out of park", car.gear == "D" and not car.hold)

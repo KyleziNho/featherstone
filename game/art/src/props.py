@@ -22,20 +22,61 @@ class Tree:
         me = bpy.data.meshes.new(name); me.from_pydata(s.v, [], s.f); u = me.uv_layers.new(name='UVMap').data
         for l in me.loops: u[l.index].uv = s.uv[l.vertex_index]
         me.materials.append(mat(m)); me.normals_split_custom_set_from_vertices(s.n); o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o); print('PROP', name, sum(len(f) - 2 for f in s.f))
-def bare(name, seed, H, trunk, R0, depth, spread, k0):
-    T = Tree(seed, (0, 0, H * .62)); r = T.r
-    def grow(p, d, L, R, lv):
-        n = 4 if lv < 2 else 3; P = [p]; q = d
-        for i in range(n - 1): q = (q + Vector((r.uniform(-1, 1), r.uniform(-1, 1), r.uniform(-.2, .75))) * (.07 if lv == 0 else .20)).normalized(); P.append(P[-1] + q * L / (n - 1))
-        T.tube(P, [R * (1 - .45 * i / (n - 1)) * (1.45 if lv == 0 and i == 0 else 1) for i in range(n)], max(3, k0 - lv * 2))
-        if lv >= depth:
-            for i in range(2): a = r.uniform(0, 2 * pi); e = (q + Vector((math.cos(a), math.sin(a), r.uniform(-.1, .5))) * .55); T.card(P[-1] - q * L * .28 * i, e, Vector((r.uniform(-1, 1), r.uniform(-1, 1), .6)), L * r.uniform(1.25, 1.7), L * r.uniform(.9, 1.2), r.uniform(-.1, .1))
-            return
-        c = 4 if lv == 0 else 3; o = r.uniform(0, 6.28)
-        for i in range(c + (1 if lv == 0 else 0)):
-            a = o + i * 2.4; lead = i == 0; j = P[-1] if i < c - 1 else P[-2] + (P[-1] - P[-2]) * r.uniform(.2, .8); s = q.cross(Vector((.3, .2, 1)) if abs(q.z) < .95 else Vector((1, 0, 0))).normalized(); m = q.cross(s); e = (q * (1.1 if lead else .72) + (s * math.cos(a) + m * math.sin(a)) * spread * (.35 if lead else 1) + Vector((0, 0, .22))).normalized(); grow(j - q * .02, e, L * r.uniform(.62, .80) * (1.0 if lv else (H - trunk) / trunk * .46), R * .55 * r.uniform(.85, 1.05), lv + 1)
-    grow(Vector((0, 0, -.1)), Vector((0, 0, 1)), trunk, R0, 0); T.done(name, 'bare')
-bare('bareLarge', 11, 10.5, 2.9, .24, 3, .78, 9); bare('bareSmall', 5, 6.2, 1.9, .11, 2, .70, 7)
+def bare(name, seed, H, R0, limbs, reach, k0):
+    """Winter tree: one leader to the top, limbs from a fifth of the way up, fans of twigs at every end."""
+    T = Tree(seed, (0, 0, H * .55)); r = T.r; ax = [Vector((0, 0, -.1))]; d = Vector((0, 0, 1)); n = 8
+    for i in range(n): d = (d + Vector((r.uniform(-1, 1), r.uniform(-1, 1), .5)) * .09).normalized(); ax.append(ax[-1] + d * H * .92 / n)
+    T.tube(ax, [R0 * (1.35 if i == 0 else 1) * (1 - i / n) ** .8 + .012 for i in range(n + 1)], k0)
+    def twigs(p, e, L, c):
+        for i in range(c): a = r.uniform(0, 6.28); T.card(p - e * L * .12 * i, (e + Vector((math.cos(a), math.sin(a), r.uniform(0, .6))) * .5), Vector((r.uniform(-1, 1), r.uniform(-1, 1), .5)), L * r.uniform(.9, 1.2), L * r.uniform(.7, .95), r.uniform(-.1, .1))
+    for i in range(limbs):
+        t = .20 + .74 * (i + r.random() * .6) / limbs; f = t * n; j = int(f); p = ax[j].lerp(ax[j + 1], f - j); a = i * 2.39996 + r.uniform(-.4, .4); L = reach * (math.sin(pi * min(1, (t - .08) / .92) ** .75) * .85 + .22); up = .55 + .9 * t; e = Vector((math.cos(a), math.sin(a), up)).normalized(); q = [p]
+        for m in range(3): e = (e + Vector((r.uniform(-1, 1), r.uniform(-1, 1), .45)) * .16).normalized(); q.append(q[-1] + e * L / 3)
+        rr0 = R0 * (1 - t) ** .8 * .55 + .012; T.tube(q, [rr0, rr0 * .7, rr0 * .45, .010], max(3, k0 - 4)); twigs(q[3], e, L * .62, 2); 
+        for m, k in ((1, 1), (2, -1), (2, 1)):
+            sd = e.cross(Vector((0, 0, 1))).normalized() * k; e2 = (e * .7 + sd * .7 + Vector((0, 0, .35))).normalized(); q2 = [q[m], q[m] + e2 * L * .22, q[m] + (e2 + Vector((0, 0, .2))).normalized() * L * .42]
+            if H > 8: T.tube(q2, [rr0 * .45, rr0 * .3, .008], 3)
+            twigs(q2[2] - e2 * L * .1, e2, L * .60, 1)
+    twigs(ax[-1] - d * .6, d, H * .13, 2); T.done(name, 'bare')
+bare('bareLarge', 11, 12.0, .24, 17, 3.9, 8); bare('bareSmall', 5, 6.4, .10, 10, 1.9, 6)
+def clump(name, seed, W, H, D, n, m):
+    """A bulge of leafy twigs to break up a flat hedge; back at z = 0, 1 m of hedge at a time."""
+    T = Tree(seed, (0, D * .8, H * .3)); r = T.r
+    for i in range(n):
+        x = r.uniform(-W / 2, W / 2); h = r.random() ** .8 * H; face = r.random() < .72; p = Vector((x, -r.uniform(-.06, .06), h)) if face else Vector((x, r.uniform(0, D), H - .12)); e = Vector((r.uniform(-.8, .8), -1 if face else r.uniform(-.7, .4), r.uniform(-.1, .9) if face else 1.1)); T.card(p - e.normalized() * .16, e, Vector((r.uniform(-1, 1), r.uniform(-.4, .4), r.uniform(-1, 1))), r.uniform(.32, .50), r.uniform(.32, .46))
+    T.done(name, m)
+clump('hedge_clump', 21, 1.1, 1.62, .8, 19, 'hedgeleaf')
+def garden():
+    T = Tree(31, (0, 0, .3)); r = T.r
+    for i in range(26):
+        x = r.uniform(-.52, .52); a = r.uniform(0, 6.28); h = r.uniform(.08, .78); T.card(Vector((x, math.sin(a) * .12, h)), Vector((r.uniform(-.5, .5), math.sin(a), .15 + h * .7)), Vector((r.uniform(-1, 1), .3, r.uniform(-1, 1))), .40, .42)
+    T.done('garden_hedge', 'hedgeleaf')
+garden()
+def shrub():
+    T = Tree(33, (0, 0, .4)); r = T.r
+    for i in range(20): a = i * 2.4; h = r.random(); T.card(Vector((0, 0, .15 + h * .35)), Vector((math.cos(a), math.sin(a), .2 + h)), Vector((r.uniform(-1, 1), r.uniform(-1, 1), .4)), r.uniform(.5, .75), .6)
+    T.done('shrub', 'evergreen')
+shrub()
+def field_hedge():
+    """8 m of field boundary for the middle distance: a lumpy body with ragged twigs along the top."""
+    T = Tree(41, (0, 0, 0)); r = T.r; nx = 9; prof = [(-.75, 0), (-.9, .7), (-.55, 1.5), (0, 1.8), (.55, 1.5), (.9, .7), (.75, 0)]; b = len(T.v)
+    for i in range(nx):
+        for j, (y, z) in enumerate(prof): k = 1 if i in (0, nx - 1) else r.uniform(.78, 1.2); T.v.append(Vector((-4 + 8 * i / (nx - 1), y * k, z * k))); T.n.append(Vector((r.uniform(-.2, .2), y, z * .6 + .1)).normalized()); T.uv.append((.30 + .62 * ((i * .37) % 1), .30 + .4 * j / 6))
+    for i in range(nx - 1):
+        for j in range(6): q = b + i * 7 + j; T.f.append((q, q + 7, q + 8, q + 1))
+    T.done('field_hedge_body', 'hedgesolid')
+    T = Tree(42, (0, 0, 0)); r = T.r
+    for i in range(13): x = -3.9 + i * .65; T.card(Vector((x, r.uniform(-.4, .4), 1.25)), Vector((r.uniform(-.4, .4), r.uniform(-.5, .5), 1)), Vector((r.uniform(-.3, .3), 1, 0)), r.uniform(.8, 1.5), 1.0)
+    T.done('field_hedge_top', 'bare')
+field_hedge()
+def treeline():
+    """60 m of far wood as a gently curved picture."""
+    me = bpy.data.meshes.new('treeline'); v = []; u = []; f = []
+    for i in range(7): x = -30 + 10 * i; y = (x / 30) ** 2 * 5; v += [(x, y, -.3), (x, y, 14)]; u += [(.004 + .992 * i / 6, .02), (.004 + .992 * i / 6, .97)]
+    f = [(i * 2, i * 2 + 2, i * 2 + 3, i * 2 + 1) for i in range(6)]; me.from_pydata(v, [], f); L = me.uv_layers.new(name='UVMap').data
+    for l in me.loops: L[l.index].uv = u[l.vertex_index]
+    me.materials.append(mat('treeline')); me.normals_split_custom_set_from_vertices([(0, -.5, .87)] * len(v)); o = bpy.data.objects.new('treeline', me); bpy.context.scene.collection.objects.link(o)
+treeline()
 def fir():
     T = Tree(3, (0, 0, 3.0)); r = T.r; H = 8.2; T.tube([Vector((0, 0, z)) for z in (-.1, 2.5, 5.5, H)], [.17, .13, .07, .01], 7); z = .55; a = 0
     while z < H - .3:

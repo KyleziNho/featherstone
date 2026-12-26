@@ -78,6 +78,7 @@ var _arrows: MeshInstance3D
 var _t := 0.0
 var _haz := 0.0
 var _st: SurfaceTool
+var _made: Array = []
 
 
 func _init() -> void:
@@ -111,6 +112,7 @@ func _end(parent: Node) -> MeshInstance3D:
 	i.layers = Cockpit.LAYER
 	i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(i)
+	_made.append(i)
 	return i
 
 
@@ -150,7 +152,11 @@ static func kind_of(cockpit: Cockpit) -> String:
 	return k if PLACES.has(k) else "automatic"
 
 
+## Again when the cockpit is swapped: the old parts go, the switches stay as they were.
 func setup(cockpit: Cockpit) -> void:
+	for m in _made: if is_instance_valid(m): m.queue_free()
+	_made.clear()
+	_arrows = null
 	var art := cockpit.art != null
 	var kind := kind_of(cockpit)
 	place = PLACES[kind]

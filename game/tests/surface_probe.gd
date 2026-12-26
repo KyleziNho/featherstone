@@ -16,7 +16,9 @@ func _under(p: Vector3) -> String:
 func _go() -> void:
 	w = load("res://world/world.gd").new()
 	root.add_child(w)
-	w.load_scene("rio-10")
+	var id := "rio-10"
+	for q in OS.get_cmdline_user_args(): if q.begins_with("--route="): id = q.substr(8)
+	w.load_scene(id)
 	root.add_child(me)
 	for i in 4: await physics_frame
 	var L: float = w.route_line.L

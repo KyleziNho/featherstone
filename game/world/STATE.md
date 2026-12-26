@@ -1,7 +1,8 @@
 # World, traffic, tools, data: state on 26 December 2026
 ## Done
-- `game/tools/export.mjs` makes a scene in `game/data` (.json, .bin, -signs.png). It fails if an exit number disagrees with data/roundabouts.js.
-- Exported: `rio-10` (whole route, 12.1 km, one world, 709k triangles) and `vine-island` (9 moves).
+- `game/tools/export.mjs` makes a scene in `game/data` (.json, .bin.gz, -signs.png). It fails if an exit number disagrees with data/roundabouts.js.
+- Exported: `rio-10` (12.1 km), `rio-5` (16.7 km), `rio-8` (12.7 km) and `vine-island`. Ground heights come from the survey; `world.ground_at` and `slope_at` read them. Real corrections live in `game/tools/fixes.json`.
+- Every stop and give-way position is measured from the painted line. Check: `python3 game/tests/check_stop_lines.py`.
 - `world/world.gd` loads a scene. `world/route_track.gd`: place on route, wrong-turn way back, `coach_frame(car)` (see coach/INPUTS.md).
 - `traffic/traffic.gd`: 14 vehicles at real sizes. `gap()` is the ONLY clear-gap test: never write a second one.
 - `traffic/people.gd`: people at zebras and light crossings.
@@ -13,7 +14,7 @@
 - Parallel park: Winchester Road, `data.places.manoeuvre`. No car park bays built. Only 6 parked cars on the route.
 - Signal lens position against the new signal head: not checked from the front.
 ## Next
-1. Connect car_moved and direction. 2. Drive all of rio-10 with the real car. 3. Export rio-8, 9, 11, 12 and the other roundabouts: never tried yet.
+1. Drive all three routes with the real car. 2. Export rio-9, 6, 11, 12 for the game: rio-9 exports but has not been driven.
 4. Car park with bays at the test centre (clear 68 m square about 100 m east of it), for parking lessons.
 ## Known faults
 - Near 5294 m (Patshull Avenue lights) a side-road car once braked hard (6.3 m/s2) for the learner. It is marked by "other".

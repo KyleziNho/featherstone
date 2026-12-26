@@ -13,9 +13,37 @@ class Learner extends Stand:
 	var look_ok := true
 	var hands := 2
 	var enabled := true
+	var gearbox: Object
+
+## A careful manual driver's gears and pedals, for --manual. The real gearbox is tested in gear_run.gd.
+class Hands:
+	extends RefCounted
+	const TOP := [0.0, 4.5, 8.5, 12.5, 17.0, 99.0]     # m/s where the next gear goes in
+	const RATE := [0.0, 560.0, 300.0, 205.0, 150.0, 122.0]  # rpm for each m/s
+	var me: Object
+	var gear := 0
+	var busy := 0.0
+	var still := 0.0
+	func tick(dt: float) -> void:
+		busy -= dt
+		still = still + dt if me.speed < 0.1 else 0.0
+		me.throttle = 0.0 if me.accel < -0.2 or still > 0.0 else 0.35
+		var want := gear
+		if still > 1.0: want = 0
+		elif me.speed > 0.05 or still > 0.0:
+			if gear == 0: want = 1
+			elif me.speed > TOP[gear]: want = gear + 1
+			elif gear > 1 and me.speed < TOP[gear - 1] * 0.8 and not (me.accel < -0.5 and me.speed > 3.0): want = gear - 1 if me.speed > 3.0 else 1
+		if want != gear and busy <= 0.0:
+			gear = want
+			busy = 0.7
+	func coach_frame() -> Dictionary:
+		var down: bool = busy > 0.0 or (me.speed < 2.5 and me.accel < -0.1)
+		return {"help": "real", "learner": {"clutch": true, "gears": true, "handbrake": true, "start": true}, "gear": gear, "gears": 6, "rpm": maxf(800.0, RATE[gear] * me.speed), "clutch": 1.0 if down else 0.0, "handbrake": still > 1.0, "running": true, "hill_hold": false, "lug_rpm": 1100.0, "high_rpm": 5500.0, "sensible": [1, 6]}
 var coach: Node
 var faults := []
 var lines := []
+var goods := []
 var old_v := 0.0
 var old_dir := 0.0
 var clock := 0.0
@@ -34,12 +62,16 @@ func _physics_process(dt: float) -> void:
 		coach.set_physics_process(false)
 		coach.say.connect(func(x): lines.append("%d %s" % [s, x]))
 		coach.fault.connect(func(q): faults.append("%d %s %s/%s %s %s" % [q.s, q.severity, q.heading, q.kind, q.place, q.why]))
+		coach.good.connect(func(k, id): goods.append("%d %s %s" % [s, k, id]))
 		coach.finished.connect(func(r): over = true; print("RESULT ", r.passed, " ", r.why, " chances ", JSON.stringify(r.headings.map(func(h): return [h.id, h.chances, h.missed, h.unsure] if h is Dictionary else h))))
-		var lv := {"seed": 3, "emergency": a.has("em"), "controls": []}
+		var lv := {"seed": 3, "emergency": a.has("em"), "controls": [], "exam": a.has("exam")}
 		if s > 50.0: lv.from_s = s
 		coach.start(lv, me, w)
 	clock += dt
 	_act()
+	if a.has("manual"):
+		if me.gearbox == null: me.gearbox = Hands.new(); me.gearbox.me = me
+		me.gearbox.tick(dt)
 	coach.last_frame = coach.adapter.frame(dt)
 	coach.step(coach.last_frame)
 	if a.has("trace"):
@@ -68,6 +100,9 @@ func _physics_process(dt: float) -> void:
 		print("MARKED s=%d t=%d counters=%s" % [s, clock, coach.ledger.counters()])
 		for q in faults: print("  FAULT ", q)
 		for q in lines: print("  SAID ", q)
+		for q in goods: print("  GOOD ", q)
+		print("  SPOTS ", coach.hotspots.spots.map(func(h): return "%s@%d" % [h.id, h.s]))
+		for q in coach.ledger.faults: if q.has("fix"): print("  FIX ", q.show, " -> ", q.fix)
 		var un := {}
 		for q in coach.ledger.result().couldnt_tell: un[str(q)] = 1
 		print("  UNSURE ", un.keys().filter(func(k): return not k.contains("did not come up")))
@@ -81,7 +116,7 @@ func _act() -> void:
 	me.head_yaw = [0.0, 45.0, -45.0, 80.0, -85.0][beat]
 	if bad == "nolook": me.look_target = ""; me.head_yaw = 0.0
 	me.indicator = 1 if coach.detectors.parked else 0
-	var nose := s + 2.1
+	var nose: float = s + 2.1
 	for e in coach.detectors.events:
 		if e.kind not in ["turn", "roundabout"]: continue
 		var at := float(e.sLine)
@@ -93,3 +128,4 @@ func _act() -> void:
 		me.indicator = {"left": -1, "right": 1}.get(on, 0)
 		break
 	if bad == "nosignal": me.indicator = 0
+	if bad == "wrongsignal" and me.indicator == 1: me.indicator = -1

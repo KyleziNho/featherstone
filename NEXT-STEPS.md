@@ -19,7 +19,7 @@ Rule: **reach for it, it glows, squeeze, it moves.** One grip button for everyth
 | Screen buttons | Touch with a fingertip |
 - Pedals stay on the triggers: R2 go, L2 brake.
 - Keep the button shortcuts as a backup (Circle reverse, Square and Cross indicate), and the thumbstick for steering.
-- The car is automatic. The selector is only P, R, N and D, never a clutch or manual gears: they rejected that.
+- **Their real test is in a manual.** Until the manual car is plugged in, the automatic (P, R, N, D) is the default. After that, ask which car on the start menu, manual first. **New on 26 December: they also want a manual car as a choice**, like the last Toyota Celica, with a proper gear stick. The Mac is building it in game/gearbox (logic, lever, clutch) and game/art (car). Do not build your own: finish visible hands and gripping first, and plug it in from game/gearbox/CONNECT.md when status/gearbox.md says it is ready.
 - The art has separate `Selector`, `IndicatorStalk` and `WiperStalk` nodes, and `set_gear()` already slides the lever. wheel_grab.gd shows how gripping works now.
 - A mock test starts in P, so moving off is: brake, grip the lever into D, look round, go. Check that main.gd `car.hold` lets go when D is chosen.
 **First minute:** one short hands-on lesson. Each item glows in turn and waits until it is done: wheel, D, go, brake, indicate, R. No text longer than six words. It can be skipped and repeated.

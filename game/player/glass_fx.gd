@@ -103,8 +103,9 @@ func _init() -> void:
 	_back.set_shader_parameter("rear", 1.0)
 
 
-## Once, for the cockpit in use ("plain" has the automatic's glass).
+## For the cockpit in use, again when it changes ("plain" has the automatic's glass).
 func build(kind: String) -> void:
+	for m in [front, back, side]: if m: m.queue_free()
 	var g: Dictionary = PANES.get(kind, PANES.automatic)
 	var f: Array = g.front
 	var b: Array = g.back

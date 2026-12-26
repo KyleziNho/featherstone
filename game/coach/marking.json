@@ -107,6 +107,18 @@
    "from": "estimate",
    "why": "near the limit of the tyres"
   },
+  "glance": {
+   "v": 0.15,
+   "unit": "s",
+   "from": "estimate",
+   "why": "a look this long in the right place counts; no need to hold still"
+  },
+  "roll_back": {
+   "v": 0.3,
+   "unit": "m",
+   "from": "estimate",
+   "why": "rolled back this far in a forward gear"
+  },
   "look_deg": {
    "v": 22.0,
    "unit": "deg",
@@ -400,6 +412,150 @@
    "unit": "s",
    "from": "estimate",
    "why": "how early a check before moving off still counts"
+  },
+  "meet_late": {
+   "v": 4.5,
+   "unit": "m/s2",
+   "from": "estimate",
+   "why": "braking this hard to give way is a late reaction (DT1: late reaction is a driving fault)"
+  },
+  "rider_room": {
+   "v": 1.5,
+   "unit": "m",
+   "from": "source",
+   "why": "HC rule 163: at least 1.5 m when passing cyclists at up to 30 mph, more if faster"
+  },
+  "rider_slack": {
+   "v": 0.1,
+   "unit": "m",
+   "from": "estimate",
+   "why": "let go: nobody can judge 10 cm"
+  },
+  "rider_near": {
+   "v": 1.0,
+   "unit": "m",
+   "from": "estimate",
+   "why": "so close it puts the cyclist at risk"
+  },
+  "moto_room": {
+   "v": 1.0,
+   "unit": "m",
+   "from": "estimate",
+   "why": "HC rule 163: as much room as a car; the DVSA result guide says 1 m for cars"
+  },
+  "moto_near": {
+   "v": 0.5,
+   "unit": "m",
+   "from": "estimate",
+   "why": "so close it puts the rider at risk"
+  },
+  "stall_many": {
+   "v": 4,
+   "unit": "stalls",
+   "from": "estimate",
+   "why": "DVSA: \"repeatedly stalling\"; it gives no number"
+  },
+  "stall_hold": {
+   "v": 12.0,
+   "unit": "s",
+   "from": "estimate",
+   "why": "someone held up behind this long after a stall"
+  },
+  "no_gear": {
+   "v": 1.5,
+   "unit": "s",
+   "from": "estimate",
+   "why": "gas on in neutral when trying to go"
+  },
+  "high_start": {
+   "v": 3,
+   "unit": "gear",
+   "from": "estimate",
+   "why": "DT1 12.02: too high a gear to pull away; third and up is ours"
+  },
+  "hand_on": {
+   "v": 0.7,
+   "unit": "s",
+   "from": "estimate",
+   "why": "driving with the handbrake on"
+  },
+  "hand_early": {
+   "v": 1.0,
+   "unit": "m/s",
+   "from": "estimate",
+   "why": "handbrake pulled while still moving"
+  },
+  "hill": {
+   "v": 0.04,
+   "unit": "slope",
+   "from": "estimate",
+   "why": "steep enough to need a hill start"
+  },
+  "roll_far": {
+   "v": 1.5,
+   "unit": "m",
+   "from": "estimate",
+   "why": "rolled back this far is serious even with nobody near"
+  },
+  "roll_forward": {
+   "v": 0.5,
+   "unit": "m",
+   "from": "estimate",
+   "why": "rolled forward this far from a stand in neutral"
+  },
+  "jolt": {
+   "v": 2.5,
+   "unit": "m/s2",
+   "from": "estimate",
+   "why": "a push this hard as the clutch comes up"
+  },
+  "coast_s": {
+   "v": 4.0,
+   "unit": "s",
+   "from": "estimate",
+   "why": "clutch down or neutral this long on the move"
+  },
+  "coast_mph": {
+   "v": 6.0,
+   "unit": "mph",
+   "from": "estimate",
+   "why": "slower than this is not coasting"
+  },
+  "coast_stop": {
+   "v": 15.0,
+   "unit": "mph",
+   "from": "estimate",
+   "why": "braking below this is stopping, so the clutch should go down"
+  },
+  "lug_rpm": {
+   "v": 1100,
+   "unit": "rpm",
+   "from": "estimate",
+   "why": "engine struggling, unless the car sends its own number"
+  },
+  "high_rpm": {
+   "v": 4200,
+   "unit": "rpm",
+   "from": "estimate",
+   "why": "engine working too hard, unless the car sends its own number"
+  },
+  "gear_hold": {
+   "v": 2.5,
+   "unit": "s",
+   "from": "estimate",
+   "why": "in the wrong gear this long; twice this for too low"
+  },
+  "look_down": {
+   "v": 20.0,
+   "unit": "deg",
+   "from": "estimate",
+   "why": "head down at the lever"
+  },
+  "look_drift": {
+   "v": 0.6,
+   "unit": "m",
+   "from": "estimate",
+   "why": "the car moved this far across the lane meanwhile"
   }
  },
  "headings": [
@@ -476,6 +632,10 @@
    "serious": "Here: mounts the pavement.",
    "dangerous": "Examiner must act to prevent a collision, or there is one.",
    "kinds": {
+    "stall": {
+     "say": "You stalled. Clutch down, start again.",
+     "show": "Stalled in the manoeuvre"
+    },
     "shunts": {
      "say": "That took several corrections.",
      "show": "Too many corrections"
@@ -540,6 +700,10 @@
    "serious": "Excessive re-positioning, or finishes outside the bay.",
    "dangerous": "Examiner must act to prevent a collision, or there is one.",
    "kinds": {
+    "stall": {
+     "say": "You stalled. Clutch down, start again.",
+     "show": "Stalled in the manoeuvre"
+    },
     "shunts": {
      "say": "That took several corrections.",
      "show": "Too many corrections"
@@ -616,6 +780,10 @@
    "serious": "One or two wheels fully in the next bay.",
    "dangerous": "Examiner must act to prevent a collision, or there is one.",
    "kinds": {
+    "stall": {
+     "say": "You stalled. Clutch down, start again.",
+     "show": "Stalled in the manoeuvre"
+    },
     "shunts": {
      "say": "That took several corrections.",
      "show": "Too many corrections"
@@ -678,12 +846,18 @@
    "dt1": "Control",
    "detect": "no",
    "why": "The game car limits its own pull and shows no over-revving.",
-   "opportunity": "-",
-   "signals": "none",
-   "driving": "Uncontrolled use.",
+   "opportunity": "each time you stand",
+   "signals": "manual",
+   "driving": "DT1 12.02: uncontrolled use, or excessive revs.",
    "serious": "Uncontrolled use affecting others.",
    "dangerous": "Any of this that causes actual danger.",
-   "kinds": {}
+   "kinds": {
+    "revs": {
+     "say": "Less gas. Find the bite first.",
+     "show": "Too many revs"
+    }
+   },
+   "manual": "Revving hard while standing is seen. Rough use on the move is not."
   },
   {
    "id": "control_clutch",
@@ -691,12 +865,22 @@
    "dt1": "Control",
    "detect": "no",
    "why": "Automatic car: no clutch.",
-   "opportunity": "-",
-   "signals": "none",
-   "driving": "Not down before stopping.",
-   "serious": "-",
+   "opportunity": "each stop and gear change",
+   "signals": "manual",
+   "driving": "DT1 12.02: clutch not down before stopping, so it stalls.",
+   "serious": "A stall that affects others, or many of them.",
    "dangerous": "Any of this that causes actual danger.",
-   "kinds": {}
+   "kinds": {
+    "stop": {
+     "say": "Clutch down just before you stop.",
+     "show": "Stalled while stopping"
+    },
+    "jerk": {
+     "say": "Bring the clutch up more gently.",
+     "show": "Rough clutch after changing"
+    }
+   },
+   "manual": "Stalling as you stop and a rough clutch after a change are seen."
   },
   {
    "id": "control_gears",
@@ -704,12 +888,34 @@
    "dt1": "Control",
    "detect": "no",
    "why": "Automatic car: no gears.",
-   "opportunity": "-",
-   "signals": "none",
-   "driving": "Wrong gear slows the car, no risk.",
-   "serious": "Wrong gear makes traffic behind change speed.",
+   "opportunity": "each gear change",
+   "signals": "manual",
+   "driving": "DT1: wrong gear slows the car, no risk. Also coasting.",
+   "serious": "DT1: wrong gear slows the car suddenly and traffic behind must react.",
    "dangerous": "Any of this that causes actual danger.",
-   "kinds": {}
+   "kinds": {
+    "coast": {
+     "say": "Clutch up. Do not coast.",
+     "show": "Coasting"
+    },
+    "high": {
+     "say": "Change down. The engine is struggling.",
+     "show": "Gear too high"
+    },
+    "low": {
+     "say": "That gear was too low.",
+     "show": "Changed down too early"
+    },
+    "stayed": {
+     "say": "Change up. The engine is working hard.",
+     "show": "Stayed in a low gear"
+    },
+    "looked": {
+     "say": "Eyes up when you change gear.",
+     "show": "Drifted looking at the lever"
+    }
+   },
+   "manual": "Coasting, a gear that does not suit the speed, and drifting while looking down are seen."
   },
   {
    "id": "control_footbrake",
@@ -735,12 +941,22 @@
    "dt1": "Control",
    "detect": "no",
    "why": "The game car has no parking brake.",
-   "opportunity": "-",
-   "signals": "none",
-   "driving": "Rolls because it was not applied.",
+   "opportunity": "each stop",
+   "signals": "manual",
+   "driving": "DT1 12.02: rolls because it was not applied, or applied whilst in motion.",
    "serious": "Rolls towards others.",
    "dangerous": "Any of this that causes actual danger.",
-   "kinds": {}
+   "kinds": {
+    "roll": {
+     "say": "Use the handbrake to hold the car.",
+     "show": "Rolled, handbrake not on"
+    },
+    "moving": {
+     "say": "Stop first, then the handbrake.",
+     "show": "Handbrake on while moving"
+    }
+   },
+   "manual": "Rolling with nothing holding the car, and pulling it on while moving, are seen."
   },
   {
    "id": "control_steering",
@@ -774,12 +990,18 @@
    "dt1": "Precautions",
    "detect": "no",
    "why": "The game starts with the engine ready.",
-   "opportunity": "-",
-   "signals": "none",
-   "driving": "Tries to start in gear after a stall.",
-   "serious": "Starts in gear and lurches into the road.",
+   "opportunity": "each engine start",
+   "signals": "manual",
+   "driving": "DT1: tries to start in gear after a stall.",
+   "serious": "DT1: starts in gear and enters the road.",
    "dangerous": "Any of this that causes actual danger.",
-   "kinds": {}
+   "kinds": {
+    "ingear": {
+     "say": "Neutral or clutch down, then start.",
+     "show": "Started in gear"
+    }
+   },
+   "manual": "Starting in gear with the clutch up is seen."
   },
   {
    "id": "ancillary",
@@ -829,13 +1051,35 @@
    "name": "Move off: under control",
    "dt1": "Move off",
    "detect": "no",
-   "why": "No stalling or rolling back in the game car.",
-   "opportunity": "-",
-   "signals": "none",
-   "driving": "Stalls or rolls back slightly.",
-   "serious": "Rolls back towards others.",
+   "why": "The automatic has hill hold, so it cannot roll back, and it cannot stall.",
+   "opportunity": "each time you move off",
+   "signals": "manual, speed, reverse",
+   "driving": "DT1 12.02: a stall, rolling back a little, handbrake left on, no gear or too high a gear.",
+   "serious": "Rolls back towards others, a stall that affects others, or repeated stalls.",
    "dangerous": "Any of this that causes actual danger.",
-   "kinds": {}
+   "kinds": {
+    "rollback": {
+     "say": "You rolled back. Find the bite first.",
+     "show": "Rolled back"
+    },
+    "stall": {
+     "say": "You stalled. Clutch down, start again.",
+     "show": "Stalled moving off"
+    },
+    "handbrake": {
+     "say": "The handbrake is still on.",
+     "show": "Drove with the handbrake on"
+    },
+    "nogear": {
+     "say": "You are in neutral. Choose first gear.",
+     "show": "No gear when moving off"
+    },
+    "highgear": {
+     "say": "Move off in first gear.",
+     "show": "Too high a gear to start"
+    }
+   },
+   "manual": "Stalls, rolling back, the handbrake and the gear are exact."
   },
   {
    "id": "mirrors_signal",
@@ -994,6 +1238,10 @@
     "nolook": {
      "say": "Look both ways before you go.",
      "show": "Did not look at junction"
+    },
+    "hook": {
+     "say": "Let the rider pass before you turn.",
+     "show": "Turned across a rider"
     }
    }
   },
@@ -1056,9 +1304,9 @@
    "name": "Judgement: overtaking",
    "dt1": "Judgement",
    "detect": "partly",
-   "why": "Only the effect on others is seen. Overtaking is rarely needed on this route.",
+   "why": "The gap to cyclists and motorbikes is exact. For cars only the effect on others is seen.",
    "opportunity": "each overtake",
-   "signals": "conflicts",
+   "signals": "conflicts, riders",
    "driving": "Overtakes with a small margin.",
    "serious": "Cuts in, or overtakes where it is unsafe.",
    "dangerous": "A collision, or the other driver has no way to avoid one.",
@@ -1066,6 +1314,14 @@
     "conflict": {
      "say": "That overtake made someone slow.",
      "show": "Unsafe overtake"
+    },
+    "rider": {
+     "say": "Leave more room, or wait behind.",
+     "show": "Too close passing a rider"
+    },
+    "cutoff": {
+     "say": "Stay behind the cyclist when turning left.",
+     "show": "Passed cyclist, then turned left"
     }
    }
   },
@@ -1074,16 +1330,20 @@
    "name": "Judgement: meeting traffic",
    "dt1": "Judgement",
    "detect": "partly",
-   "why": "The effect on oncoming drivers is seen. Marked only when the game traffic really had to react.",
+   "why": "Seen at parked cars and when you are over the centre line. Marked only when oncoming traffic really had to react.",
    "opportunity": "each time the road is too narrow for two",
-   "signals": "conflicts",
+   "signals": "meet, conflicts",
    "driving": "Late reaction when meeting an approaching vehicle.",
    "serious": "Drives on when you should clearly give way.",
    "dangerous": "A collision, or the other driver has no way to avoid one.",
    "kinds": {
     "conflict": {
      "say": "You should have given way there.",
-     "show": "Did not give way"
+     "show": "Did not give way when meeting"
+    },
+    "late": {
+     "say": "Slow sooner when someone is coming.",
+     "show": "Late to give way"
     }
    }
   },
@@ -1276,6 +1536,10 @@
     "close": {
      "say": "Drop back. Leave two seconds.",
      "show": "Too close to car ahead"
+    },
+    "rider": {
+     "say": "Drop back. Give the rider space.",
+     "show": "Too close behind a rider"
     }
    }
   },
@@ -1412,6 +1676,10 @@
     "over": {
      "say": "Stop behind the line.",
      "show": "Stopped over the line"
+    },
+    "bikebox": {
+     "say": "Stop at the first white line.",
+     "show": "Stopped in the bike box"
     }
    }
   },

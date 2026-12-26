@@ -1,7 +1,7 @@
 class_name DriveWorld
 extends Node3D
 ## Builds one exported place (game/data/<scene>.json + .bin + -signs.png) and answers questions about it.
-## Map x east, y north -> Godot x, -z. Meshes come in 160 m cells so the far side of the map is culled.
+## Map x east, y north -> Godot x, -z. Meshes come in 150 m cells so the far side of the map is culled.
 
 signal ready_to_drive
 
@@ -31,7 +31,9 @@ var _lens: MultiMesh
 var _lens_state := {}
 var _tar := {}                    ## 10 m grid of tarmac outline edges
 var _box: Array = []
+var _ground := PackedInt32Array()
 var _art: Script
+var bin := PackedByteArray()      ## unpacked mesh and traffic buffers, let go once everything is built
 static var _seen := {}            ## parsed scenes, so going back to one is quick
 
 
@@ -59,6 +61,7 @@ func load_scene(want: String) -> void:
 		traffic.name = "Traffic"
 		add_child(traffic)
 		traffic.setup(self)
+	bin = PackedByteArray()
 	if data.has("route"):
 		route_line = DriveLine.from_points(data.paths[0].P, data.route.v)
 		route_line.gives = data.route.gives
@@ -70,6 +73,11 @@ func load_scene(want: String) -> void:
 		track = RouteTrack.new()
 		add_child(track)
 		track.setup(self)
+	var extra: GDScript = load("res://world/scenery.gd") if ResourceLoader.exists("res://world/scenery.gd") else null
+	if extra and extra.can_instantiate():
+		var sc: Node3D = extra.new()
+		add_child(sc)
+		sc.build(self)
 	ready_to_drive.emit.call_deferred()
 
 
@@ -115,7 +123,27 @@ func height_at(p: Vector3) -> float:
 	_ray.collision_mask = LAYER_GROUND
 	if _solids: _ray.exclude = [_solids.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(_ray)
-	return hit.position.y if hit else 0.0
+	return hit.position.y if hit else ground_at(p.x, -p.z)
+
+
+## Ground surface at a map point, metres above the test centre yard. Roads on bridges are above this.
+## Heights come from the Environment Agency survey (see tools/terrain.mjs); one plane per 25 m triangle.
+func ground_at(x: float, y: float) -> float:
+	if not data.has("ground"): return 0.0
+	var g: Dictionary = data.ground
+	var n := int(g.n)
+	if _ground.is_empty(): _ground = PackedInt32Array(g.cm)
+	var u := clampf((x - float(g.min)) / float(g.step), 0.0, n - 1.001)
+	var v := clampf((y - float(g.min)) / float(g.step), 0.0, n - 1.001)
+	var a := int(v) * n + int(u)
+	u -= floorf(u); v -= floorf(v)
+	if u + v <= 1.0: return (_ground[a] * (1.0 - u - v) + _ground[a + 1] * u + _ground[a + n] * v) * 0.01
+	return (_ground[a + n + 1] * (u + v - 1.0) + _ground[a + n] * (1.0 - u) + _ground[a + 1] * (1.0 - v)) * 0.01
+
+
+## Uphill is positive: metres of climb per metre driven, on the ground surface, for a car heading dir (0.05 = 5 %).
+func slope_at(x: float, y: float, dir: float) -> float:
+	return (ground_at(x + sin(dir) * 3.0, y + cos(dir) * 3.0) - ground_at(x - sin(dir) * 3.0, y - cos(dir) * 3.0)) / 6.0
 
 
 func path_of(id: String) -> Dictionary:
@@ -125,8 +153,8 @@ func path_of(id: String) -> Dictionary:
 
 
 ## Is this map point on tarmac? Works on the real outline, so kerb checks agree with what you see.
-func on_tarmac(x: float, y: float, h := 0.0) -> bool:
-	if h > 0.3: return true       # ramps and bridges have walls instead
+func on_tarmac(x: float, y: float, h := -999.0) -> bool:
+	if h - ground_at(x, y) > 0.3: return true       # ramps and bridges have walls instead
 	var inside := false
 	for e in _tar.get(floori(y / 10.0), []):
 		if (e[1] > y) != (e[3] > y) and x < (e[2] - e[0]) * (y - e[1]) / (e[3] - e[1]) + e[0]: inside = not inside
@@ -208,8 +236,15 @@ func _sign_material(base: String) -> Material:
 	return s
 
 
+## Scene buffers are gzipped on disk. An older plain .bin still loads.
+static func read_bin(base: String) -> PackedByteArray:
+	if FileAccess.file_exists(base + ".bin.gz"):
+		return FileAccess.get_file_as_bytes(base + ".bin.gz").decompress_dynamic(-1, FileAccess.COMPRESSION_GZIP)
+	return FileAccess.get_file_as_bytes(base + ".bin")
+
+
 func _meshes(base: String) -> void:
-	var bin := FileAccess.get_file_as_bytes(base + ".bin")
+	bin = read_bin(base)
 	var mats := {}
 	var ground := StaticBody3D.new()
 	ground.name = "Ground"
@@ -228,7 +263,13 @@ func _meshes(base: String) -> void:
 		a.resize(Mesh.ARRAY_MAX)
 		a[Mesh.ARRAY_VERTEX] = bin.slice(int(p.p), int(p.p) + nv * 12).to_vector3_array()
 		a[Mesh.ARRAY_NORMAL] = bin.slice(int(p.n), int(p.n) + nv * 12).to_vector3_array()
-		a[Mesh.ARRAY_TEX_UV] = bin.slice(int(p.u), int(p.u) + nv * 8).to_vector2_array()
+		if p.u >= 0: a[Mesh.ARRAY_TEX_UV] = bin.slice(int(p.u), int(p.u) + nv * 8).to_vector2_array()
+		else: # flat ground: textured by map position
+			var at: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			var uv := PackedVector2Array()
+			uv.resize(nv)
+			for k in nv: uv[k] = Vector2(at[k].x, at[k].z)
+			a[Mesh.ARRAY_TEX_UV] = uv
 		if p.c >= 0: a[Mesh.ARRAY_COLOR] = bin.slice(int(p.c), int(p.c) + nv * 16).to_color_array()
 		a[Mesh.ARRAY_INDEX] = bin.slice(int(p.i), int(p.i) + int(p.ni) * 4).to_int32_array()
 		var m := ArrayMesh.new()
@@ -276,7 +317,7 @@ func _solid_things() -> void:
 			shapes[s[2]] = c
 		var cs := CollisionShape3D.new()
 		cs.shape = shapes[s[2]]
-		cs.position = to3(s[0], s[1], 1.5)
+		cs.position = to3(s[0], s[1], ground_at(s[0], s[1]) + 1.5)
 		_solids.add_child(cs)
 
 

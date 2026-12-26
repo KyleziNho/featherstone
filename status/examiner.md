@@ -1,0 +1,15 @@
+# EXAMINER
+**Now:** manual car marking is done. Waiting for TRAFFIC's riders and rule-breakers.
+**Done**
+- Manual car: stalls, clutch, gears, coasting, rolling back, hill starts, handbrake, starting in gear. DVSA's own lists decide where each goes. Only what the learner does at the chosen help level is marked. Tested on the real gearbox (straight road, hills). Not yet by a person.
+- Results say which car was used and what was not judged. A pass with help or in the automatic ends with "Not a full manual test."
+- Pulling out round a parked car on oncoming traffic is serious or dangerous, waiting is praised. Real road, 7,952 m and 8,199 m, also after a 30 s wait.
+- Lights checked at all 5 sets on rio-10.
+- Rules for cyclists, motorbikes and rule-breakers are ready, but cannot fire yet.
+- Fixed a wrong serious mark on Legs Lane (10,523 m): a keep-left sign on the wrong side of the map. WORLD has removed that sign; rechecked on the new map.
+**Next:** riders on the real road, then the real gearbox on the real route once the PC has applied connect.patch.
+**PC must connect** (details in game/coach/INPUTS.md)
+- **Results screen: show `drove` and `car_note` next to pass or fail.** Never show a pass without them.
+- `coach.good(kind, id)`: chime, buzz, tick and streak. New kinds: `rider`, `hazard`, `hill_start`, `gear_change`.
+- `fault` may carry `fix` and `spot`: show them on the report. `result().goods` has the totals for "what went well".
+- `settings.exam` turns off tips and praise too. Its menu text says "Fault counter".

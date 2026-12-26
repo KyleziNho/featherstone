@@ -6,6 +6,9 @@ set "EXE=%~dp0..\engine\win\Godot_v4.8-stable_win64.exe"
 set "LOG=%~dp0last-run.log"
 set "MODE=vr"
 if /i "%~1"=="flat" set "MODE=flat"
+set "CAR="
+if /i "%~1"=="--manual" set "CAR=--manual"
+if /i "%~2"=="--manual" set "CAR=--manual"
 
 if exist "%EXE%" goto have_exe
 echo.
@@ -59,11 +62,11 @@ echo  Getting the game ready. The first time can take a minute or two.
 "%EXE%" --headless --path "%HERE%." --import >nul 2>&1
 echo  Starting (%MODE%). Log: %LOG%
 if "%MODE%"=="flat" goto run_flat
-"%EXE%" --path "%HERE%." --log-file "%LOG%"
+"%EXE%" --path "%HERE%." --log-file "%LOG%" -- %CAR%
 goto ended
 
 :run_flat
-"%EXE%" --path "%HERE%." --log-file "%LOG%" -- --flat
+"%EXE%" --path "%HERE%." --log-file "%LOG%" -- --flat %CAR%
 
 :ended
 if not errorlevel 1 exit /b 0

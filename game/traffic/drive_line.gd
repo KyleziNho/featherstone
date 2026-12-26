@@ -12,6 +12,7 @@ var gives: Array = []      ## [{s, kind: ring|giveway|oncoming, node}]
 var stops: Array = []      ## [{s, id}] traffic lights
 var zebras: Array = []     ## [{s, node}]
 var winks: Array = []      ## [[from, to, side]]
+var pins: Array = []       ## narrow places on it: [{pin, a, b, own}], a to b along the line, own = the parked car is on our side
 
 static func from_points(P: Array, speeds: Array) -> DriveLine:
 	var l := DriveLine.new()
