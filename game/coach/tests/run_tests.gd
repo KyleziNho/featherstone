@@ -187,6 +187,14 @@ func praise() -> void:
 		a.go(8, 20, {"sensible": 20.0})
 	check("resumed out on the road", goods.call([], back.call(false), 0.0), [])
 	check("resumed while pulled up at the kerb, no look", goods.call([], back.call(true), 0.0), ["move_off_safely/none/serious"])
+	# Put down 5 m from the turn: there was no time for a long signal. Driving up to it and signalling there is late.
+	var short := func(from: float) -> Array:
+		var a = Sim.new([TURN_L], from, 0.0)
+		a.go(1, 0)
+		while a.s < 330.0: a.one(12, {"ind": -1 if a.s >= 295.0 and a.s < 312.0 else 0})
+		return a.done().filter(func(x): return x.begins_with("signals"))
+	check("put down close to a turn, signals at once", short.call(295.0), [])
+	check("drives up to the turn, signals just as late", short.call(150.0), ["signals_timed/late/driving"])
 	check("a 0.17 s glimpse counts", goods.call([], off.call(0.17), 0.0), ["blind_spot"])
 	check("a 0.07 s flick does not", goods.call([], off.call(0.07), 0.0), ["move_off_safely/none/serious"])
 	check("the same glimpse after moving earns nothing", goods.call([], off.call(0.17, true), 0.0), ["move_off_safely/late/driving"])
