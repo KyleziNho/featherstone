@@ -6,7 +6,6 @@ extends RefCounted
 var grab := WheelGrab.new()
 var recorder: DriveRecorder           ## null = do not record
 var stick_only := false
-var sticky := false                   ## squeeze to hold, squeeze again to let go
 var on_stick := false                 ## the thumbstick (or keys) steered last, no hand on the wheel since
 var _stick_rest := 9.0                ## seconds since the thumbstick was used
 
@@ -31,7 +30,6 @@ func update(pos: Array[Vector3], grips: Array[float], raw_grips: Array[float], t
 	var squeezes: Array[float] = [0.0, 0.0]
 	if stick_only or menu_open: grab.let_go()
 	else: squeezes = grips
-	grab.sticky = sticky and not auto          # without a button there is no second squeeze
 	var before := grab.angle
 	grab.update(pos, squeezes, seen, dt, v)
 	var firm := false

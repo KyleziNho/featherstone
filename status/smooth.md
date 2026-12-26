@@ -21,6 +21,17 @@ On by default, everywhere except in a mock test, where it is always off. Off = t
 - While being taught, the real touch area is shown as a soft see-through shape, exactly the size the code uses, with the button name on the glove. Afterwards only a glow when a hand is near.
 - One cue at a time, at most six words, always in the same place low in the windscreen, never cut off, never on top of a mirror or the road ahead.
 
+## The small screen in the dash: one thing, then Next
+The learner: "way too much text on the mini screen", no title with a subtext that says the same.
+- **Main thing:** one picture and at most four words, big. Example: a wheel turned left, "Full lock left".
+- **Under it, smaller and dimmer:** "Next: reverse slowly". At most four words after "Next:". Nothing there if there is no next step.
+- **Nothing else:** no title, no lesson name, no "1 of 4", no explanation, no second tip. Progress is a thin line along the edge, no words. Menu is a small icon in the corner.
+- The words are the same as the windscreen cue and the voice, never a second wording. Why and how belongs in the voice, said once.
+- Guided drive: the next turn and its distance. Mock test: only what a real car or sat nav shows, no tips, no "Next".
+- Big enough to read in a glance of one second in the headset: main words at least 1.2 degrees high, "Next" at least 0.8. If it does not fit, use fewer words, never smaller letters.
+- No picture may look like a UK road sign with another meaning. "Stop the car" is a raised flat hand: a red disc with a white bar is no entry, a red octagon is a STOP sign at a junction. New picture: check it against the Highway Code signs first.
+- Every lesson gives `{icon, main, next}` and nothing more. A test fails on longer words, on repeats between the two lines, and on anything cut off.
+
 ## Moving the view
 The car is never moved while the learner is driving. A new place only by their own choice (start, Again) or at the start of a lesson, with a fade. No page or question pops up in the middle of a drive.
 

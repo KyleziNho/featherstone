@@ -295,17 +295,19 @@ func _physics_process(dt: float) -> void:
 	pull *= clampf((top - v) * 1.5, 0.0, 1.0)
 	if gear == "N": pull = 0.0
 	var braking := brake > Feel.BRAKE_HOLD
-	var creep_v := Feel.CREEP_MPH / Feel.MPH
+	# A light foot on the brake makes it creep slower, as in a real automatic: that is how it is parked.
+	var creep_v := Feel.CREEP_MPH / Feel.MPH * clampf(1.0 - brake / Feel.CREEP_BRAKE, 0.0, 1.0)
 	if braking:
 		pull *= 0.15                # a foot on the brake wins
-	_creep = move_toward(_creep, clampf(1.0 - brake / Feel.CREEP_BRAKE, 0.0, 1.0), dt / (Feel.CREEP_RISE if not braking else 0.1))
+	_creep = move_toward(_creep, clampf(1.0 - brake / Feel.CREEP_BRAKE, 0.0, 1.0), dt / Feel.CREEP_RISE)
 	if gear == "N": _creep = 0.0
-	if v < creep_v and not braking:
+	if v < creep_v:
 		pull = maxf(pull, Feel.CREEP_ACCEL * _creep * clampf((creep_v - v) * 1.4, 0.0, 1.0))
 	var stop := Feel.BRAKE_MAX * _brk
 	# The last moment of a gentle stop eases off, as a good driver does. A hard stop does not.
 	if v < Feel.BRAKE_SETTLE_MS and brake < 0.75:
 		stop *= lerpf(1.0, Feel.BRAKE_SETTLE, (1.0 - v / Feel.BRAKE_SETTLE_MS) * clampf((0.75 - brake) / 0.2, 0.0, 1.0))
+	if brake < Feel.CREEP_BRAKE and gear != "N": stop *= clampf((v - creep_v) / 0.25, 0.0, 1.0)
 	stop += Feel.AIR * v * v
 	if v > creep_v:
 		stop += (Feel.COAST + Feel.COAST_PER_MS * v) * clampf((v - _cruise) / 1.5, 0.0, 1.0)     # engine drag, once the pedal asks for less than this
@@ -313,7 +315,7 @@ func _physics_process(dt: float) -> void:
 	v += (pull - 9.81 * sin(_pitch) * dir) * dt
 	v = move_toward(v, 0.0, stop * dt)
 	# Hill hold: the car never rolls against the gear it is in.
-	if v < 0.0 or ((braking or not enabled) and v < 0.015): v = 0.0
+	if v < 0.0 or ((braking and creep_v <= 0.0 or not enabled) and v < 0.015): v = 0.0
 	if gearbox: v = gearbox.step(dt, speed, Feel.BRAKE_MAX * _brk, _pitch) * dir     # engine, clutch, hills and stopping all come from there
 	accel = lerpf(accel, (v - old) / dt * dir, 1.0 - exp(-dt / 0.04))
 	speed = v * dir

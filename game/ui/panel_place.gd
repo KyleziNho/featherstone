@@ -16,6 +16,7 @@ const PILLAR := [0.585, -0.68]    ## the right one: [across, along]
 var main: Node
 var panel: CardPanel
 var _was: Array = []
+var mine := true                 ## false while Get comfortable stands the card beside what it is about
 
 
 func setup(game: Node, p_panel: CardPanel) -> void:
@@ -26,7 +27,7 @@ func setup(game: Node, p_panel: CardPanel) -> void:
 
 
 func _process(_dt: float) -> void:
-	if panel.visible and [main.rig.eye(), main.cockpit.kind, wheel(main.cockpit)] != _was: place()
+	if mine and panel.visible and [main.rig.eye(), main.cockpit.kind, wheel(main.cockpit)] != _was: place()
 
 
 func _glass(on: bool) -> void:
@@ -37,7 +38,7 @@ func _glass(on: bool) -> void:
 func place() -> void:
 	_was = [main.rig.eye(), main.cockpit.kind, wheel(main.cockpit)]
 	_glass(not panel.visible)
-	if panel.wide <= 0.0: return
+	if panel.wide <= 0.0 or not mine: return
 	panel.transform = at(_was[0], _was[1], _was[2], panel.wide, panel.top + CardPanel.BOTTOM + panel.extra)
 
 

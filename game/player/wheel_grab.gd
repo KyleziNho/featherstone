@@ -14,7 +14,6 @@ var angle := 0.0                      ## what the wheel shows
 var speed := 0.0                      ## deg/s of that
 var radius := 0.185
 var lock := Feel.WHEEL_LOCK_DEG
-var sticky := false                   ## squeeze to hold, squeeze again to let go
 var held: Array[bool] = [false, false]
 var just_grabbed: Array[bool] = [false, false]
 var just_dropped: Array[bool] = [false, false]
@@ -104,28 +103,22 @@ func _hold(i: int, p: Vector3, grip: float, seen: bool, dt: float) -> void:
 	_squeezed[i] = squeeze
 	_since[i] = 0.0 if pressed else _since[i] + dt
 	if held[i]:
-		if sticky:
-			if pressed:
-				_drop(i)
-				_since[i] = 9.0            # this squeeze has done its job
-				return
-		elif not squeeze:
+		if not squeeze:
 			_drop(i)
 			return
 	if not seen:
 		if _lost[i] == 0.0: _raw_lost[i] = _raw
 		_lost[i] += dt
 		if held[i] and _lost[i] > Feel.LOST_HOLD: _drop(i)
-		if squeeze and not sticky: _since[i] = 0.0     # still squeezing when it comes back: take hold again
+		if squeeze: _since[i] = 0.0     # still squeezing when it comes back: take hold again
 		return
 	var near := rim_distance(p)
 	if held[i]:
-		if sticky and near > Feel.STICKY_BREAK: _drop(i)
-		else: _follow(i, p, dt)
+		_follow(i, p, dt)
 		return
 	_lost[i] = 0.0
 	# A squeeze counts a little before the hand arrives, and a hand that slides on to the rim holds too.
-	if squeeze and near < (Feel.GRAB_REACH if _since[i] < Feel.GRAB_LATE else Feel.GRAB_SLIDE) and not (sticky and _since[i] > Feel.GRAB_LATE):
+	if squeeze and near < (Feel.GRAB_REACH if _since[i] < Feel.GRAB_LATE else Feel.GRAB_SLIDE):
 		_take(i, p)
 
 

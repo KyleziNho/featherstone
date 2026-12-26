@@ -140,8 +140,7 @@ func _ground() -> void:
 	var p := PlaneMesh.new()
 	p.size = Vector2(1400, 1400)
 	m.mesh = p
-	var g := _mat(Color(0.30, 0.43, 0.19), 0.5, 260.0)
-	m.material_override = g
+	m.material_override = Art.flat("grass")
 	m.position = Vector3(60, -0.05, -40)
 	add_child(m)
 	var b := StaticBody3D.new()
@@ -155,9 +154,9 @@ func _ground() -> void:
 
 
 func _road() -> void:
-	_strip([[-HALF, 0.0], [HALF, 0.0]], _mat(Color(0.36, 0.36, 0.37), 0.35, 1.0), true)
-	var kerb := _mat(Color(0.62, 0.61, 0.58), 0.15)
-	var path := _mat(Color(0.47, 0.46, 0.44), 0.3)
+	_strip([[-HALF, 0.0], [HALF, 0.0]], Art.flat("road"), true)
+	var kerb := Art.flat("kerb")
+	var path := Art.flat("pavement")
 	for s in [-1.0, 1.0]:
 		var a := [[s * HALF, 0.0], [s * (HALF + 0.02), 0.10], [s * (HALF + 0.14), 0.11]]
 		var b := [[s * (HALF + 0.14), 0.11], [s * (HALF + 2.0), 0.13], [s * (HALF + 2.6), -0.06]]
@@ -165,7 +164,7 @@ func _road() -> void:
 		_strip(a, kerb, true)
 		_strip(b, path, true)
 	# Centre line: 4 m dash, 2 m gap, 100 mm wide (diagram 1004 below 40 mph).
-	var white := _mat(Color(0.9, 0.9, 0.88))
+	var white := Art.flat("paint")
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var d := 0.0
@@ -193,35 +192,28 @@ func _props() -> void:
 	for s in [stop_from, (stop_from + stop_to) * 0.5, stop_to]:
 		for side in [-HALF + 0.22, -0.12]:
 			_cone(point(s, side), orange, white)
-	# Plain trees and marker posts, for a sense of speed.
+	# Trees, hedges and marker posts, for a sense of speed.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
-	var trunk := CylinderMesh.new()
-	trunk.top_radius = 0.12; trunk.bottom_radius = 0.2; trunk.height = 3.0; trunk.radial_segments = 7
-	var crown := SphereMesh.new()
-	crown.radius = 1.0; crown.height = 2.0; crown.radial_segments = 12; crown.rings = 7
+	var yard := ArtYard.new(5)
 	var post := BoxMesh.new()
 	post.size = Vector3(0.09, 0.9, 0.09)
-	var tt: Array[Transform3D] = []
-	var ct: Array[Transform3D] = []
 	var pt: Array[Transform3D] = []
-	for i in 260:
-		var s := rng.randf() * length
-		var side := (HALF + rng.randf_range(5.0, 55.0)) * (1.0 if rng.randf() < 0.5 else -1.0)
-		var p := point(s, side)
-		var here := locate(p)
-		if absf(here.y) < HALF + 4.0: continue
-		var k := rng.randf_range(0.8, 1.5)
-		tt.append(Transform3D(Basis.from_scale(Vector3.ONE * k), p + Vector3.UP * 1.4 * k))
-		for j in 4:
-			var o := Vector3(rng.randf_range(-0.9, 0.9), rng.randf_range(3.0, 5.2), rng.randf_range(-0.9, 0.9)) * k
-			ct.append(Transform3D(Basis.from_scale(Vector3(1.6, 1.4, 1.6) * k * rng.randf_range(0.7, 1.1)), p + o))
+	for i in 190:
+		var p := point(rng.randf() * length, (HALF + rng.randf_range(6.0, 50.0)) * (1.0 if rng.randf() < 0.5 else -1.0))
+		if absf(locate(p).y) < HALF + 5.0: continue
+		yard.tree(["bareLarge", "evergreen", "bareSmall", "bareSmall", "conifer"][i % 5], p.x, -p.z)
+	var s1 := 0.0
+	while s1 < length:
+		for e in [-1.0, 1.0]:
+			if fmod(s1, 130.0) < 90.0: yard.put("garden_hedge", frame(s1, e * (HALF + 3.6)) * Transform3D(Basis(Vector3.UP, PI / 2), Vector3.ZERO))
+		s1 += 1.1
+	yard.far(Vector2(60, -5), 190.0, 270.0)
+	add_child(yard.done())
 	var s2 := 0.0
 	while s2 < length:
 		for e in [-1.0, 1.0]: pt.append(frame(s2, e * (HALF + 2.3), 0.4))
 		s2 += 20.0
-	_many(trunk, tt, _mat(Color(0.27, 0.20, 0.14)))
-	_many(crown, ct, _mat(Color(0.20, 0.33, 0.13)))
 	_many(post, pt, white)
 
 
@@ -249,28 +241,4 @@ func _cone(p: Vector3, orange: Material, white: Material) -> void:
 		add_child(m)
 
 
-func _light() -> void:
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-42, 35, 0)
-	sun.light_energy = 1.25
-	sun.light_color = Color(1.0, 0.96, 0.89)
-	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 90.0
-	add_child(sun)
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.28, 0.48, 0.74)
-	sky_mat.sky_horizon_color = Color(0.72, 0.80, 0.86)
-	sky_mat.ground_horizon_color = Color(0.60, 0.68, 0.66)
-	sky_mat.ground_bottom_color = Color(0.3, 0.36, 0.25)
-	var sky := Sky.new()
-	sky.sky_material = sky_mat
-	var e := Environment.new()
-	e.background_mode = Environment.BG_SKY
-	e.sky = sky
-	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	e.ambient_light_energy = 0.9
-	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	var w := WorldEnvironment.new()
-	w.environment = e
-	add_child(w)
+func _light() -> void: add_child(Art.sky())          # the same daylight as the real roads

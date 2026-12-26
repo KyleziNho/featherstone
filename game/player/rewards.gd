@@ -2,7 +2,7 @@ class_name Rewards
 extends Node
 ## Sounds and buzzes for good driving, what the display in the windscreen should say, and the first page of the report.
 ## The examiner decides (its `good` signal, from the same test as the marking); this only shows it.
-## In exam conditions it is silent. The coach keeps the totals in `goods` either way.
+## With Guidance off, and in a mock test, it is silent. The coach keeps the totals in `goods` either way.
 
 signal praised(words: String, icon: String, kind: String)       ## show for about PraisePop.SHOW seconds, until praise_over
 signal praise_over
@@ -13,7 +13,7 @@ const QUIET := 2.0               ## seconds between chimes, so they do not becom
 const EVERYDAY := ["mirror", "junction", "blind_spot", "look_round", "gear_change"]      ## a chime at once; words only now and then
 
 var main: Node
-var helped := false              ## help was on during a marked test: the result says so
+var helped := false              ## only from a test saved by an older game, which let help on in a test: the result says so
 var paused := false              ## a fault pauses the streak, the next clean junction carries it on
 var glance := Glance.new()       ## for the log and for which hand to buzz, never to judge
 var _coach: Node
@@ -38,7 +38,6 @@ func setup(p_main: Node) -> void:
 	pop.popped.connect(_popped)
 	pop.over.connect(praise_over.emit)
 	progress = TestProgress.new(main)
-	progress.on = main.settings.get("progress", true)
 	for c in [pop, moments, progress]: add_child(c)
 	for n in [[659.3, 880.0], [587.3, 784.0], [698.5, 932.3], [784.0, 1046.5]]: _chimes.append(_player(_notes(n, 0.10, 0.42, 9.0), -23.0))
 	for n in [[392.0, 493.9, 587.3], [349.2, 440.0, 523.3], [440.0, 554.4, 659.3]]: _warm.append(_player(_notes(n, 0.05, 1.0, 4.5), -21.0))
@@ -58,10 +57,9 @@ func begin(coach: Node, saved := {}) -> void:
 	if _coach:
 		if not _coach.good.is_connected(_good): _coach.good.connect(_good)
 		if not _coach.fault.is_connected(_fault): _coach.fault.connect(_fault)
-	_dash()
 
 
-func on() -> bool: return is_instance_valid(_coach) and not main.settings.exam
+func on() -> bool: return is_instance_valid(_coach) and main.help_on()
 
 
 func state() -> Dictionary: return {"paused": paused, "helped": helped, "progress": progress.state()}
@@ -73,10 +71,9 @@ func streak() -> int:
 
 
 func _fault(f: Dictionary) -> void:
-	if not main.settings.exam: faulted.emit(str(f.get("show", "")), str(f.get("severity", "")), bool(f.get("sure", true)))
+	if on(): faulted.emit(str(f.get("show", "")), str(f.get("severity", "")), bool(f.get("sure", true)))
 	paused = true                # what was earned stays
 	pop.fault()
-	_dash()
 
 
 func _physics_process(dt: float) -> void:
@@ -98,7 +95,6 @@ func _good(kind: String, id: String) -> void:
 	if kind in EVERYDAY: _chime(kind)
 	# The lane could not be judged there, so do not praise the whole roundabout.
 	if not (kind == "clean_roundabout" and _coach.ledger.unsure.get("position_lane", {}).has(id)): pop.offer(kind, id)
-	if kind.begins_with("clean_"): _dash()
 
 
 ## Praise waits until the junction or the manoeuvre is behind them.
@@ -147,14 +143,6 @@ func _popped(kind: String, icon: String, words: String) -> void:
 		if not main.rig.active: main._pad_rumble(0.12, 0.05)
 		else: main.rig.pulse_both(160.0, 0.18, 0.03)
 	praised.emit(words, icon, kind)
-
-
-func _dash() -> void:
-	var s: DashScreen = main.cockpit.screen
-	if s == null: return
-	s.streak = streak() if on() else 0
-	s.streak_paused = paused
-	main.cockpit.redraw()
 
 
 # --- Sound -----------------------------------------------------------
@@ -224,32 +212,39 @@ static func result_rows(r: Dictionary, tone: Color) -> Array:
 	if r.get("passed", false) and not known: why = "Few enough faults, but the car was not recorded, so this is not a pass."
 	if not known and not why.contains("Not a full manual test"): why += " Not a full manual test."
 	var rows := []
-	for q in [["With help on. Now try it with help off." if r.get("with_help", false) else "", CardPanel.INK], [why, tone], ["Car: " + str(r.drove) if known else "Car: not recorded (older report)", CardPanel.INK],
+	for q in [["Guidance was on for some of this one." if r.get("with_help", false) else "", CardPanel.INK], [why, tone], ["Car: " + str(r.drove) if known else "Car: not recorded (older report)", CardPanel.INK],
 			[("Not sure: " + str(r.doubt)) if str(r.get("doubt", "")) != "" else "", CardPanel.INK], [str(r.get("car_note", "")) if known else "Not judged: not recorded. Do not count this as a manual test.", CardPanel.INK]]:
-		var line := ""
-		for word in str(q[0]).split(" ", false):
-			if line.length() + word.length() > 56:
-				rows.append([line, "", q[1]])
-				line = "   "
-			line += ("" if line.strip_edges() == "" else " ") + word
-		if line.strip_edges() != "": rows.append([line, "", q[1]])
+		rows.append_array(_wrapped(str(q[0]), q[1]))
 	return rows
 
 
-static func open_report(panel: CardPanel, r: Dictionary, worst: Array, tones: Dictionary) -> void:
-	var good := good_things(r)
+static func _wrapped(text: String, tone: Color) -> Array:
 	var rows := []
-	for g in good.slice(1, 4): rows.append(["Also: " + g, ""])
-	rows.append_array(result_rows(r, GREEN if passed(r) else tones.serious if verdict(r) == "Fail" else tones.driving))
-	var list := []
-	if worst.is_empty(): rows.append(["No faults seen", "Not every fault is checked"])
-	else:
-		var f: Dictionary = worst[0]
-		list.append({"id": "fault:" + str(f.id), "title": "Fix next: " + str(f.get("show", f.get("name"))), "sub": str(f.get("spot", "See it, then try again"))})
-		list.append({"id": "page:0", "title": "All faults"})
-	if r.get("goods", {}).size() > 1: list.append({"id": "well", "title": "What went well"})
-	list.append({"id": "headings:0", "title": "By heading"})
-	list.append({"id": "untested", "title": "Not tested here"})
-	list.append(Menus.small("menu", "Menu", "menu"))
-	rows.append(["Practice marking, not an official result.", "", CardPanel.DIM])
-	panel.open(good[0] if str(good[0]).begins_with("You") else "Went well: " + good[0], "", list, 2, 0, rows, GREEN)
+	var line := ""
+	for word in text.split(" ", false):
+		if line.length() + word.length() > 56:
+			rows.append([line, "", tone])
+			line = "   "
+		line += ("" if line.strip_edges() == "" else " ") + word
+	if line.strip_edges() != "": rows.append([line, "", tone])
+	return rows
+
+
+## What the examiner could not check, and where. Never a fault, so never in a fault colour, and no severity.
+static func note_rows(r: Dictionary) -> Array:
+	var rows := []
+	for n in r.get("notes", []):
+		var at: Array = n.get("places", [])
+		var where := ", ".join(at.slice(0, 2)) + (" and %d more" % (at.size() - 2) if at.size() > 2 else "")
+		rows.append_array(_wrapped(str(n.text) + (" (%s)" % where if where != "" else ""), CardPanel.DIM))
+	return rows
+
+
+## The page after a test: why, which car, what was not judged, what went well. The result itself is the title.
+static func report_rows(r: Dictionary, tone: Color) -> Array:
+	var rows := result_rows(r, tone) + note_rows(r)
+	var well := WentWell.rows(r).slice(0, 2)
+	for w in well: rows.append([w[0], w[1], GREEN])
+	if well.is_empty(): rows.append([good_things(r)[0], "", GREEN])
+	rows.append(["Practice marking, not an official result. Not every fault is checked.", "", CardPanel.DIM])
+	return rows

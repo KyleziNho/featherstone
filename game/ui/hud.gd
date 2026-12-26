@@ -8,18 +8,18 @@ extends Node3D
 ##   main.hud.progress = 0.4                   0 to 1; -1 = no strip. By itself it follows the test route, until `auto` is false
 ##   main.hud.shown.connect(func(kind, words)) it is really in view now: play its sound here
 ##
-## Kinds, most important first: safety, serious, fault, pick, turn (directions and lesson steps), say (car messages), guide, praise, step (what the lesson wants now, until it is done: step_words.gd), left (how long is left).
-## Help OFF and exam mode: no fault, guide or praise. rewards.gd picks the moment for praise, never near a junction or in a manoeuvre.
+## Kinds, most important first: safety, serious, fault, turn (directions and lesson steps), say (car messages), guide, praise, step step (what the lesson wants now, until it is done: main.gd `step`), left (how long is left).
+## Guidance off, or a mock test: no fault, guide, praise or step. rewards.gd picks the moment for praise, never near a junction or in a manoeuvre.
 ## About 5 words. Longer ones are shown in turns.
 
 signal shown(kind: String, words: String)
 
-const ORDER := ["safety", "serious", "fault", "pick", "turn", "say", "guide", "praise", "step", "left"]
+const ORDER := ["safety", "serious", "fault", "turn", "say", "guide", "praise", "step", "left"]
 const HELP_ONLY := ["fault", "guide", "praise"]
 const WAITS := ["serious", "fault", "turn", "praise", "left"]     ## these keep their time while something else is in view. The rest go stale
 const LOOK := {                    ## picture, its colour, plate
 	"safety": ["warn", Color(1.0, 0.83, 0.0), Color(0.30, 0.03, 0.03)], "serious": ["quit", Color.WHITE, Color(0.62, 0.05, 0.04)],
-	"fault": ["warn", Color(1.0, 0.76, 0.25), Color(0.13, 0.09, 0.02)], "pick": ["tick", Color.WHITE, Color(0.05, 0.42, 0.20)],
+	"fault": ["warn", Color(1.0, 0.76, 0.25), Color(0.13, 0.09, 0.02)],
 	"turn": ["voice", Color(0.45, 0.82, 1.0), Color(0.03, 0.06, 0.10)], "say": ["wheel", Color.WHITE, Color(0.03, 0.045, 0.06)],
 	"guide": ["how", Color(1.0, 0.83, 0.0), Color(0.03, 0.045, 0.06)], "praise": ["tick", Color(0.50, 0.95, 0.65), Color(0.02, 0.13, 0.07)],
 	"step": ["how", Color(0.45, 0.82, 1.0), Color(0.03, 0.06, 0.10)], "left": ["flag", Color(0.45, 0.82, 1.0), Color(0.03, 0.045, 0.06)]}
@@ -37,6 +37,8 @@ const GAP := 0.005
 const WIDE := 0.90                 ## the widest plate; the pillars are further out
 const TALL := HIGH + GAP + STRIP
 const KEEP := 1.5                  ## degrees below level that always stay free, so the road ahead is never covered
+const ASIDE := 50.0                ## head turned this far from the words: not shown at all
+const SIDE := 42.0                 ## degrees from where the head points
 const HOLD := 10.0                 ## seconds praise waits while something else is in view, or it is dropped
 ## The car's own outline as the driver sees it: [z, highest point] of dash and bonnet. test/hud.gd checks it against the model.
 const EDGE := {"automatic": [[-0.55, 1.036], [-1.12, 0.988], [-1.25, 0.971], [-1.35, 0.963], [-1.45, 0.952]],
@@ -50,6 +52,7 @@ var kind := ""                     ## what is in view
 var words := ""                    ## that page of it
 var icon := ""
 var road_clear := false            ## hidden for a moment, a give-way line is behind it
+var in_view := true                ## the whole of it can be seen from where the head points. Half a line of words is worse than none
 var _slot := {}                    ## kind -> {words, pages, icon, left, page, t, wait, told}
 var _plate: MeshInstance3D
 var _text: Label3D
@@ -122,9 +125,9 @@ func _process(dt: float) -> void:
 	if _due and _calm > 1.0 and _slot.keys().all(func(k): return k == "step") and main.state == main.State.DRIVE and not main._starting:
 		_due = false
 		show_cue("left", str(_left.words), "flag", 3.0)
-	var step := StepWords.now(main) if main.state == main.State.DRIVE else []
-	if step.is_empty(): drop("step")
-	else: show_cue("step", step[0], step[1], 0.0)
+	var d: Dictionary = main.step if main.state == main.State.DRIVE and not main.is_test() and main.car.enabled and main.help_on() else {}
+	if d.is_empty(): drop("step")
+	else: show_cue("step", d.main, d.get("icon", ""), 0.0)
 	for k in _slot.keys():
 		var q: Dictionary = _slot[k]
 		if k in HELP_ONLY and not main.help_on(): _slot.erase(k); continue
@@ -133,18 +136,37 @@ func _process(dt: float) -> void:
 			if q.pages.size() > 1 and q.t > 1.7:
 				q.t = 0.0
 				q.page = (q.page + 1) % q.pages.size()
-		if road_clear and k == "turn": continue                              # its time stands still while a give-way line is behind it
+		if (road_clear or not in_view) and k == "turn": continue            # its time stands still while it cannot be read
 		if k == kind and visible or not k in WAITS: q.left -= dt
 		elif k in ["praise", "left"]: q.wait -= dt
 		if q.left <= 0.0 or q.wait <= 0.0: _slot.erase(k)
 	_pick()
-	visible = not main.panel.visible
+	in_view = _all_seen()
+	visible = not main.panel.visible and in_view
 	road_clear = _line_near()
 	var on := kind != "" and (not road_clear or kind in ["safety", "serious"])
 	_plate.visible = on
 	_text.visible = on
 	if _pic: _pic.visible = on
 	_strip()
+
+
+## All four corners inside the picture, or in a headset well inside what the eyes can see without turning.
+func _all_seen() -> bool:
+	var cam: Camera3D = main.rig.camera
+	var half := Vector2((_plate.mesh as QuadMesh).size.x if kind != "" else LONG, TALL) * 0.5
+	var size := get_viewport().get_visible_rect().size
+	# Over a shoulder the seats are in between: the voice says it, and the words are back when they look ahead.
+	var gaze := -cam.global_basis.z
+	var to := global_position - cam.global_position
+	if absf(Vector2(gaze.x, gaze.z).angle_to(Vector2(to.x, to.z))) > deg_to_rad(ASIDE): return false
+	for x in [-1.0, 1.0]: for y in [-1.0, 1.0]:
+		var p := global_transform * Vector3(half.x * x, half.y * y, 0)
+		if main.rig.active:
+			var q := cam.global_transform.affine_inverse() * p
+			if q.z >= 0.0 or absf(rad_to_deg(atan2(q.x, -q.z))) > SIDE or absf(rad_to_deg(atan2(q.y, -q.z))) > SIDE: return false
+		elif cam.is_position_behind(p) or not Rect2(Vector2.ZERO, size).has_point(cam.unproject_position(p)): return false
+	return true
 
 
 func _pick() -> void:
@@ -335,7 +357,7 @@ func told(d: Dictionary) -> void:
 
 
 func _strip() -> void:
-	var on: bool = progress >= 0.0 and main.state == main.State.DRIVE and kind != "pick"
+	var on: bool = progress >= 0.0 and main.state == main.State.DRIVE
 	_line.visible = on
 	var now := [snappedf(progress, 0.004), band, marks]
 	if not on or now == _drawn: return
@@ -363,7 +385,7 @@ func _piece(a: float, b: float, high: float, c: Color, order: int, up := 0.0) ->
 # --- Captions ------------------------------------------------------------------------------
 
 const SAFETY := ["Stop!", "Hold the wheel", "Hands on the wheel", "Stalled", "Left controller off", "Right controller off", "Left controller back", "Pull right stick", "Press PS"]
-## Car messages the driver has to act on: these stay with Help OFF. The others (Handbrake off, Good, Change up) are help.
+## Car messages the driver has to act on: these stay with Guidance off. The others (Handbrake off, Good, Change up) are help.
 const ACT := ["Stop first", "Clutch down first", "Lift your hand", "Slide the lever", "Click the right stick", "Handbrake is on", "Handbrake off: press", "Pick a gear first", "Lever to 1st", "Too fast for", "Loading the road"]
 const SHORT := {                   ## what is said in full is shown in a few words
 	"Drive on when you are ready, please.": ["Drive on when ready", "ahead"], "Move off when you are ready, please.": ["Move off when ready", "ahead"], "Drive on when you are ready.": ["Drive on when ready", "ahead"],
