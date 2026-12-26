@@ -93,7 +93,6 @@ func setup(cam: Camera3D, p_art: Node3D = null) -> void:
 func change(p_art: Node3D) -> void:
 	if art == null or p_art == null or art == p_art: return
 	art = p_art
-	_set.clear()
 	for id in SPECS:
 		art.mirror_show(ART_NAMES[id], _views[id].get_texture())
 		glass[id] = art.mirror_glass(ART_NAMES[id])
