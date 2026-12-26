@@ -107,7 +107,7 @@ Metres along the route: opens > due, at the usual speed.
       4141 >   4199  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
 
   4149  Parked car  [parked@4174]
-      4129 >   4143  mirror  Mirrors: move out        Highway Code 163: give way to oncoming before passing something parked on your side
+      4129 >   4143  mirror  Mirrors: parked car      Highway Code 163: give way to oncoming before passing something parked on your side
 
   4200  Slow place  [slow@4200]
       4180 >   4200  slow    Slow to about 20         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
@@ -145,7 +145,7 @@ Metres along the route: opens > due, at the usual speed.
 
   5100  Parked car  [parked@5125]
       5074 >   5093  slow    Slow to about 15         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
-      5063 >   5094  mirror  Mirrors: move out        Highway Code 163: give way to oncoming before passing something parked on your side
+      5063 >   5094  mirror  Mirrors: parked car      Highway Code 163: give way to oncoming before passing something parked on your side
       5081 >   5098  gear    Gear about 3             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
 
   5320  Lights, right, Wobaston Road  [turn@5320]
@@ -288,7 +288,7 @@ Metres along the route: opens > due, at the usual speed.
   8649  Parked car  [parked@8674]
       8578 >   8624  slow    Slow to about 15         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
       8612 >   8629  gear    Gear about 3             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
-      8602 >   8643  mirror  Mirrors: move out        Highway Code 163: give way to oncoming before passing something parked on your side
+      8602 >   8643  mirror  Mirrors: parked car      Highway Code 163: give way to oncoming before passing something parked on your side
       8629 >   8651  slow    Slow to about 15         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
       8639 >   8656  gear    Gear about 3             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
       8679 >   8696  slow    Slow to about 15         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
