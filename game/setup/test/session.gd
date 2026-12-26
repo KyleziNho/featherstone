@@ -65,6 +65,11 @@ func poke(i: int, id: String) -> void:
 
 func step() -> String: return s.session.step() if s.session else "none"
 
+## Where every menu goes, for the seat as it is now.
+func at_home() -> bool:
+	var was: Transform3D = main.panel.transform; main._place_ui()
+	return main.panel.transform.is_equal_approx(was)
+
 func go() -> void:
 	await create_timer(3.0).timeout
 	rig = main.rig; car = main.car; s = main.setup
@@ -95,8 +100,9 @@ func go() -> void:
 		ok("it moved, card says Next", s.column().x > 0.01 and title() == "Next", [s.column(), title()])
 		await poke(1, "fit:next"); await wait(0.3); await home(1)
 	ok("then the gear stick", step() == "stick", step())
+	var stick_at: Vector3 = car.gearbox._stick.position
 	var g: Vector3 = car.body.global_transform.affine_inverse() * (car.gearbox._root.global_transform * Vector3(0.0, 0.27, 0.0)) + Vector3(-0.01, 0.03, 0.05)
-	await move(0, g); st.grip[0] = 1.0; await wait(1.3); ok("L1 puts it there", car.gearbox.settings.place != [0.0, 0.0, 0.0] and title() == "Next", car.gearbox.settings.place)
+	await move(0, g); st.grip[0] = 1.0; await wait(1.3); ok("L1: the grab area learns, the stick stays", car.gearbox.settings.land != [0.0, 0.0, 0.0] and car.gearbox._stick.position == stick_at and title() == "Next", car.gearbox.settings.land)
 	await home(0); await poke(1, "fit:next"); await wait(0.3); await home(1)
 	ok("then the middle mirror, knocked out of place", step() == "rear" and not s.good("rear"), s.advice("rear"))
 	await move(0, mirror_at() + Vector3(0, 0, 0.08)); st.grip[0] = 1.0; await wait(0.1); ok("easy to reach: taken from 11 cm", s.held[0] == "rear")
@@ -129,7 +135,7 @@ func go() -> void:
 	await wait(1.2)
 	print("     hands and waiting: %.0f s of game time" % ((Engine.get_process_frames() - frames) / 90.0))
 	ok("finished, with somewhere to go next", s.session == null and ids().has("menu"), ids())
-	ok("card back in its own place", main.panel.transform.is_equal_approx(card_home))
+	ok("card back in its own place", at_home())
 	ok("everything good", car.mirrors_bad.is_empty() and s.IDS.all(func(x): return s.good(x)))
 	main.start_level("learn"); await wait(1.5)
 	ok("the drive starts, no second offer", main.state == main.State.DRIVE and main.world_name == "learn" and s.session == null and car.enabled, ids())
@@ -138,7 +144,7 @@ func go() -> void:
 	ok("one press sets all", s.session == null and s.IDS.all(func(x): return s.good(x)) and s.column() == Vector3.ZERO)
 	main._chosen("fit:start"); await wait(1.5); for k in 3: main._chosen("fit:next")
 	await wait(0.2); var knocked: bool = not s.good("rear"); main._act("menu"); await wait(0.2)
-	ok("pause card is where it always is", main.panel.transform.is_equal_approx(card_home))
+	ok("pause card is where it always is", at_home())
 	main._act("menu"); await wait(0.3); ok("carrying on brings the step back", ids().has("fit:auto") and step() == "rear", step())
 	main._menu(); await main.start_level("learn"); await wait(0.5)
 	ok("left half way: no mirror stays knocked", knocked and s.good("rear") and car.enabled and not car.gearbox.placing)

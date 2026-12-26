@@ -6,7 +6,14 @@
 4. Report: the drill score, 1st out of how many, and what they say about the feel. Ask them before committing `gear-shifts.jsonl`.
 5. Tell the learner once: reverse may be somewhere else in your own car.
 
-**Newest, after the headset numbers (3 to 4 let go early, left in neutral): pull only, nothing to apply.**
+**Newest: the stick stays where the car has it. Pull only.** The set-up may be offered again after the pull.
+- A saved place is dropped and cleared at the first start; the learnt arm is kept. "Put it back" is gone. Nothing to do again.
+- Set-up: "Rest your hand on the stick", squeeze L1, a slow seat move only if the hand is over 6 cm out and only while they hold L1, then the slow changes.
+- The hand glides to the knob in 0.1 s and back, no jump. **Your side:** hide the plain glove while `gearbox.shown.hand.visible`, not while `lever.held`, or two hands show for 0.1 s. With resting hands, measure with `lever.far(hand - Vector3(0, Model.LEN, 0))` instead of the distance to the knob, so the learnt grab area counts there too. Change your menu line "Move it to suit your arm".
+- Pretend tall and short people, seat near and far, hands 5 to 15 cm out: grab worked 144 of 144 before learning, 142 of 144 after; right gear every time it held. The wheel and handbrake were never robbed.
+- New tests: `people`, `place`, `clear` (no part cuts into another: stick, boot and hand in every gear, wheel and column at every end, hands on the wheel). **Not tried in a headset.**
+
+**Before that, after the headset numbers (3 to 4 let go early, left in neutral): pull only, nothing to apply.**
 - Two causes, both fixed. An opening hand on its way back to the wheel dragged the lever out of the gear it had just gone into. And a lever let go in mid-move stayed in the middle: now it finishes a clear, quick move.
 - Pretend flicks of 0.15 to 0.3 s, let go at different points, 3 to 4: 67 to 99% right before, now 98 to 100%. Weakest is 3 to 2 at 82% when let go right in the middle, 91% or more after that.
 - Reverse 0 times and a badly over-revving gear 0 times in 14400. Taken out and left in the middle stays in neutral 999 of 1000. Slow, held changes are exactly as before.
