@@ -96,7 +96,7 @@ func go() -> void:
 	ok("--manual: starts with the gear lever", gb is ManualGearbox and gb.settings.help == "gears")
 	if gb == null: quit(1); return
 	await level("learn")
-	for t in ["one_lever", "drive", "wheel_or_lever", "handbrake", "reverse", "prompts", "drop_out", "never_on", "pauses", "keys", "switch", "lesson", "levels"]:
+	for t in ["one_lever", "drive", "wheel_or_lever", "handbrake", "reverse", "prompts", "drop_out", "never_on", "unmarked", "pauses", "keys", "switch", "lesson", "levels"]:
 		if arg.has("only") and not arg.only in t: continue
 		print("-- ", t); await call(t)
 	print("BAD ", bad, " of ", bad + n_ok); quit(mini(bad, 100))
@@ -277,6 +277,38 @@ func never_on() -> void:
 	rig._pressed("by_button", 1); st.trigger[1] = 0.6; await wait(2.0); ok("drives with the right hand alone", car.speed_mph > 6.0, car.speed_mph)
 	st.trigger[1] = 0.0; st.stick[1] = Vector2(0, -0.9); await wait(3.0); st.stick[1] = Vector2.ZERO; ok("and stops", car.speed == 0.0)
 	await wait(0.2); rig._pressed("primary_click", 1); await wait(0.4); rig._pressed("primary_click", 1); await wait(0.5); ok("click twice from 1st: reverse", gb.gear == -1, gb.gear)
+
+
+## What a lost controller caused is not a fault. Danger still is, and so is anything the hands have no part in.
+func unmarked() -> void:
+	var coach: Node = load("res://coach/coach.gd").new()
+	var led: RefCounted = coach.Ledger.new()
+	coach.free()
+	var lost_: LostController = main.get_children().filter(func(n): return n is LostController)[0]
+	var now := {"t": 1.0, "s": 0.0, "x": 0.0, "y": 0.0, "place": ""}
+	var kind := func(h: String) -> String: return led.heads[h].kinds.keys()[0]
+	for f in [["progress_hesitation", "driving", "j1"], ["signals_timed", "serious", "g1"], ["progress_speed", "dangerous", "p1"], ["speed", "driving", "v1"]]:
+		led.report(f[0], kind.call(f[0]), f[1], f[2], f[2], now)
+	var left := func() -> Array: return led._wait.map(func(w): return w.heading + w.event)
+	lost_.look(led, false); ok("controllers on: all four faults stay", led._wait.size() == 4, left.call())
+	lost_.look(led, true); ok("one off: holding up traffic and signals are not marked", left.call() == ["progress_speedp1", "speedv1"], left.call())
+	ok("they are 'could not tell' in the report", led.unsure.has("progress_hesitation") and led.unsure.has("signals_timed"))
+	led.report("progress_hesitation", kind.call("progress_hesitation"), "driving", "j1", "j1", now); lost_.look(led, false)
+	ok("the same wait, still going on afterwards, is not marked either", not "progress_hesitationj1" in left.call(), left.call())
+	led.report("progress_hesitation", kind.call("progress_hesitation"), "driving", "j2", "j2", now); lost_.look(led, false)
+	ok("the next one is", "progress_hesitationj2" in left.call(), left.call())
+	lost_.excused.clear(); lost_._left = 0.0
+	# In a real marked drive, through the examiner's own clock: the same wait with both on, then with the left one off.
+	rest(); await level("rio-10", {"from_s": 4350.0, "seed": 3}); gb = car.gearbox
+	await wait(LostController.GRACE + 1.0); ok("both on for a while: marking as usual", lost_._left == 0.0, lost_._left)
+	for off in [false, true]:
+		st.tracked[0] = not off; await wait(1.0)
+		var ex = main.coach; var id := "test-%s" % off
+		ex.ledger.report("progress_hesitation", kind.call("progress_hesitation"), "driving", id, id, {"t": ex.detectors.t, "s": 4350.0, "x": 0.0, "y": 0.0, "place": ""})
+		await wait(ex.ledger.th.settle + 1.5)
+		var hit: bool = ex.ledger.faults.any(func(f): return f.event == id)
+		ok("real drive, left one %s: %s" % ["off" if off else "on", "not marked" if off else "marked"], hit != off, ex.ledger.faults.map(func(f): return f.heading))
+	rest(); lost_.excused.clear(); await level("learn"); gb = car.gearbox
 
 
 func pauses() -> void:
