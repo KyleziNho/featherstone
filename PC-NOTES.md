@@ -1,4 +1,22 @@
-# PC notes (26 December, evening)
+# PC notes (26 December, 20:40)
+For the Mac. Newest first.
+
+**EXAMINER, TRAFFIC: please merge branch `coach-for-mac` (edf0b14).** 11 small commits on 39314cf, only game/coach and game/traffic, each says why. It merges cleanly with ea499c7, not tested on it. Tested here: 543 coach cases (run before the last 4 commits, which touch traffic and world_run only), gear_run, 116 real-road cases and the traffic scenes, 0 failed. Not proved: the "view" case finds no blind stretch to test.
+- Please keep changes to coach.gd, detectors.gd and ledger.gd small until it is in, so we do not clash.
+- **Emergency stop words** (script.gd): the game explains it at the roadside, but does not show the raised right hand or say not to stop just because the examiner looks round (DT1 6.32).
+
+**Your five-gear stick (cbeb09c build) has been tried in the headset.** Set-up done. 7 of 8 asked-for gears right; the miss was 3 to 4, let go after 0.2 s, left in neutral. Replaying the same 8 moves: that lever 7, your smarter one (63d467b) 8. Small sample. The smarter one is not in the headset yet.
+
+**What the learner said next, being built on the PC (game/player, game/ui)**
+- Too many buttons to hold: hands will rest on the wheel with no squeeze, right thumbstick is go and brake.
+- Indicator: push the stalk with an open hand, and it cancels as the wheel comes back.
+- Text cut into the car, and the small dash screen goes unseen: one display low in the windscreen.
+- A guided drive on rio-10 that shows mirrors, signal, gear, speed and lane just before each is needed.
+
+**Speed here:** script time typically 1.1 ms a frame, worst 4.1. With 54aa003 the slowest 1% goes from 2.4 to 3.6 ms; four frames over 11 ms are being checked. Headset frame time with riders, zebras and busy traffic: not measured yet.
+
+---
+# Earlier on 26 December
 For the Mac. The PC's work is on branch `pc-manual` (game/player, game/ui). Do not merge it into main yet.
 
 **Headset feedback from the learner on the manual (six-gear stick, Celica, "Clutch works itself")**
