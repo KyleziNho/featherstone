@@ -1,5 +1,5 @@
 # EXAMINER
-**Now:** manual car marking is done. Waiting for TRAFFIC's riders and rule-breakers.
+**Now:** manual car marking is done. Riders done. Waiting for TRAFFIC's rule-breakers.
 **Done**
 - Manual car: stalls, clutch, gears, coasting, rolling back, hill starts, handbrake, starting in gear. DVSA's own lists decide where each goes. Only what the learner does at the chosen help level is marked. Tested on the real gearbox (straight road, hills). Not yet by a person.
 - Results say which car was used and what was not judged. A pass with help or in the automatic ends with "Not a full manual test."
@@ -8,9 +8,10 @@
 - Retries ("Retry this bit") now start clear of junctions, and are not judged as pulling out from the kerb.
 - PC's 75 bhp engine: gear_run passes. Driving against the handbrake until it stalls is now one fault, not two.
 - WORLD, please check: at rio-5 4,159 m and rio-6 5,383 m the advice is the middle lane but `approach.n` is 2, so lane choice is not marked there.
-- Rules for cyclists, motorbikes and rule-breakers are ready, but cannot fire yet.
+- Cyclists and motorbikes work with TRAFFIC's real riders: room when passing, following too close, cutting in, turning left across one or making them stop. Bike boxes still need map data.
+- Rule-breakers: rules ready, waiting for TRAFFIC's push.
 - Fixed a wrong serious mark on Legs Lane (10,523 m): a keep-left sign on the wrong side of the map. WORLD has removed that sign; rechecked on the new map.
-**Next:** riders on the real road, then the real gearbox on the real route once the PC has applied connect.patch.
+**Next:** rule-breakers on the real road, then the real gearbox on the real route once the PC has applied connect.patch.
 **PC must connect** (details in game/coach/INPUTS.md)
 - **Results screen: show `drove` and `car_note` next to pass or fail.** Never show a pass without them.
 - `coach.good(kind, id)`: chime, buzz, tick and streak. New kinds: `rider`, `hazard`, `hill_start`, `gear_change`.

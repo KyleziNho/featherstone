@@ -10,6 +10,7 @@
 - If the map contradicts itself (middle lane wanted but only two drawn, route line on the wrong side), nothing is marked.
 - Lights inside a roundabout do not judge signals. The roundabout does.
 - Driving against the handbrake until it stalls is one mistake.
+- Riders, tested with the real ones on rio-10 (`world_run --only=riders`, 11 drives). Turning left with a cyclist alongside, or making one stop even gently, is serious (Highway Code H3). One incident gives one mark.
 - Stopping in a narrow part because a car is already coming at you is never blamed. Stopping there for nothing is serious.
 
 ## Headings: which car

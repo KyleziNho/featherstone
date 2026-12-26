@@ -1303,5 +1303,23 @@
     ]
    ]
   }
- ]
+ ],
+ "crossings": {
+  "about": "OpenStreetMap says only \"uncontrolled\" here. Seen in the photo: striped (zebra) or not (unmarked). The paint and the marking both read this.",
+  "source": "Esri World Imagery zoom 19, looked at 2026-12-26",
+  "certain": "seen",
+  "zebra": [
+   431452462,
+   6416111706,
+   431452464,
+   431452468,
+   1623834252,
+   1623834251,
+   687497297
+  ],
+  "unmarked": [
+   29578011,
+   429615097
+  ]
+ }
 }
