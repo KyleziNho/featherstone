@@ -340,7 +340,7 @@ func _pretend(P: Array) -> void:
 	for wrong in [false, true]:
 		await begin(e.sLine - 85.0, 20.0)
 		await go(30.0, 15, -3.0 if wrong else 0.0, 2.0, e.sLine + 2.0)
-		done("PRETEND lanes at Vine Island, %s lane" % ("left" if wrong else "right"), ["position_lane/choice/driving"] if wrong else [], P)
+		done("PRETEND lanes at Vine Island, %s lane" % ("left" if wrong else "right"), ["position_lane/choice/driving"] if wrong else [], P + ["lights"])          # whatever the lights happen to show
 	e.erase("approach")
 	e.merge(was, true)
 	var j: Dictionary = D.route.events.filter(func(z): return z.kind == "turn" and z.sLine > 8300.0)[0]
@@ -676,6 +676,8 @@ func _signals(P: Array) -> void:
 	for q in line.stops:
 		for how in ["stops just behind", "stops over", "red, drives through", "green"]:
 			await begin(float(q.s) - 60.0, 18.0)
+			w.people.reset()
+			for ped in w.people.list: ped.rolled = true          # nobody crossing: only the lights matter here
 			w.clock = 0.0
 			var n := 0
 			var want := "green" if how == "green" else "red"
