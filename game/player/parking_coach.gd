@@ -93,6 +93,7 @@ func start(level: Dictionary, p_car: PlayerCar, _world: Node) -> void:
 	k = 0; right = 0; stops = 0; touches = 0; redo = 0; _reversed = 0.0
 	_out.clear(); _wait = 0.0; _touched = ""
 	if mode == "drive":
+		if car.gearbox: car.gearbox.want = 0
 		_put(geo.poses[1 if id == "parallel" else 0])
 		phase = "free"
 		_still = 0.0
@@ -106,10 +107,22 @@ func _on_bump(_o: Object, _v: float) -> void: _touched = "You touched the other 
 
 
 func _put(p: Vector3) -> void:
+	var g: Node = car.gearbox
+	var was: Array = [g.gear, g.handbrake] if g else []
 	car.reset_to(ParkingGeo.car_at(p))
 	car.hold = true
 	marks.hush()
+	if g and mode != "drive": g.put_back(was[0], was[1], _back())
 	moved.emit()
+
+
+func _back() -> bool: return geo.segs[k].x < 0.0
+
+
+## What the gears still need before this step can start. "" = ready.
+func _gear_words(back: bool) -> String:
+	if car.gearbox: return car.gearbox.missing(back)
+	return "" if car.reverse == back else "Press %s for %s" % ["Circle" if in_vr else "R", "reverse" if back else "forward"]
 
 
 func _line(text: String) -> void: _out.append(text)
@@ -122,6 +135,7 @@ static func wheel_of(seg: Vector2) -> int:
 func _begin(n: int) -> void:
 	if n > 0 and mode == "show": marks.done()
 	k = n
+	if car.gearbox: car.gearbox.want = -1 if _back() else 1
 	_told_stop = false; _told_look = false; _told_gear = false; _tried = false; _still = 0.0; _touched = ""
 	looked = {}
 	var want: Vector3 = geo.poses[n]
@@ -139,7 +153,16 @@ func _begin(n: int) -> void:
 	else:
 		phase = "move"
 		_line(steps[n].do)
+		_tell_gear()
 		_line(steps[n].look)
+
+
+## The manual is told its gear with the step, not after: nothing moves without it.
+func _tell_gear() -> void:
+	if car.gearbox == null: return
+	var w := _gear_words(_back())
+	if w != "": _line(w)
+	_told_gear = true
 
 
 func answer(i: int) -> void:
@@ -153,6 +176,7 @@ func answer(i: int) -> void:
 		return
 	phase = "move"
 	_line("Yes. " + steps[k].do)
+	_tell_gear()
 	_line("You decide when to stop.")
 
 
@@ -232,8 +256,7 @@ func _moving() -> void:
 	var gone := _len - left
 	if car.reverse != back and not _told_gear and (back or car.throttle > 0.05):
 		_told_gear = true
-		var key := "Circle" if in_vr else "R"
-		_line("Press %s for %s." % [key, "reverse" if back else "forward"])
+		_line(_gear_words(back) + ".")
 	if gone < -0.7:
 		_again("That was the wrong way. Check the gear.")
 		return
@@ -458,7 +481,8 @@ func _screen() -> Dictionary:
 				d.want = clampf(-geo.segs[k].y * ParkingGeo.radius(), -1.0, 1.0)
 				d.look = steps[k].look
 				d.note = ("Arrow is in the %s mirror: %s" % [STEPS[id].mirror, aim.get("label", "")]) if aim.get("seen", false) else str(steps[k].get("out", "Not in the mirror yet"))
-			if car.reverse != back: d.note = "Press %s for %s" % ["Circle" if in_vr else "R", "reverse" if back else "forward"]
+			var gears := _gear_words(back)
+			if gears != "": d.note = gears
 	return d
 
 

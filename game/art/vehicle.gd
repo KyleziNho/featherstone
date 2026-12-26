@@ -3,7 +3,8 @@ extends Node3D
 ## A traffic vehicle. Origin on the ground at its centre, forward -Z. Three detail levels, one material, no extra nodes for lights.
 const INFO := {   ## length, width without mirrors, height, wheel radius, distance between axles
 	"hatchback": [4.08, 1.76, 1.47, 0.315, 2.55], "saloon": [4.62, 1.80, 1.44, 0.325, 2.78], "suv": [4.42, 1.84, 1.64, 0.355, 2.66],
-	"van": [5.30, 1.98, 2.27, 0.345, 3.20], "bus": [10.8, 2.50, 3.02, 0.48, 5.77], "lorry": [7.6, 2.45, 3.50, 0.47, 4.70]}
+	"van": [5.30, 1.98, 2.27, 0.345, 3.20], "bus": [10.8, 2.50, 3.02, 0.48, 5.77], "lorry": [7.6, 2.45, 3.50, 0.47, 4.70],
+	"celica": [4.42, 1.75, 1.30, 0.307, 2.56]}   ## the learner's car from outside
 const LOD_FAR := [22.0, 60.0, 420.0]
 static var _mat: ShaderMaterial
 static var _meshes := {}
@@ -20,6 +21,11 @@ static func mesh(k: String, lod: int) -> Mesh:
 	if _meshes.is_empty():
 		var ps := Art.res("models/vehicles.glb") as PackedScene; if ps == null: return null
 		var n := ps.instantiate()
+		for m: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false): _meshes[str(m.name)] = m.mesh
+		n.free()
+	if k == "celica" and not _meshes.has("celica_0"):
+		if not ResourceLoader.exists("res://art/models/celica_out.glb"): return _meshes.get("saloon_%d" % lod)
+		var n := (load("res://art/models/celica_out.glb") as PackedScene).instantiate()
 		for m: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false): _meshes[str(m.name)] = m.mesh
 		n.free()
 	return _meshes.get("%s_%d" % [k, lod])

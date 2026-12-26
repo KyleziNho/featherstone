@@ -1,4 +1,14 @@
 # ART
+## Celica: how to switch it on
+`Art.cockpit("celica")` instead of `Art.cockpit()`. Same calls, same mirrors, wheel, stalks and Screen. Put the head at `cockpit.eye()` (y 1.085, lower than the automatic's 1.20).
+- Lever: `set_lever(x, z)` (places in `ArtCockpit.GATE`), or turn node `GearLever` yourself; the leather boot follows. `set_gate("5r")` (default: 1 3 5 over 2 4 R) or `set_gate("6")` changes the pattern on the knob. Hand points: `GearLever/GearKnob`, `Handbrake/GripHandbrake`.
+- `set_revs(rpm)`, `set_pedals(clutch, brake, accelerator)` 0-1, `set_handbrake(0-1)`, `set_speed` (dial to 140). No Selector, so `set_gear` shows nothing.
+- Check: `--headless -s res://art/test/celica_check.gd`. Pictures: `-s res://art/test/celica.gd -- <folder> gears` or `driver,wide,photo_lever,eye`.
+- From outside: `Art.vehicle("celica")`, with lights, wheels and `set_colour` like any traffic car. Its windows are dark, as on all our traffic, so there is no cabin in it.
+- The driver sees the outside model's bonnet, mirror housings and wing (housings are 10-30% bigger than real, to fit the glass). No mirror shows the wing; a real one would cut across the middle mirror.
+- **Before this project is ever shared or made public:** delete `models/celica_out.glb` and `models/celica_shell.glb`, from the git history too (vendor/CREDITS.md). The game then falls back to our own bonnet and a saloon.
+- Guesses: exact cabin sizes (matched to photos by eye). Not tried in the headset.
+
 **Now:** nothing running. Scenery, and cyclists and motorbikes, are finished.
 **Done:** game/world/scenery.gd dresses the map after loading: worn lanes, drains, gutter dirt, house fronts, gardens, drives with parked cars, bins, poles and wires, bus stops, fields, hedges, far woods, haze, hazard strips on low rail bridges. Winter trees redrawn. Test centre has an entrance, arrows, lamp posts and kerb stones.
 **Next (ideas):** faster loading (scenery adds about 3 s), street name plates, more house shapes.

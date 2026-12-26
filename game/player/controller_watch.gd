@@ -19,7 +19,7 @@ func _process(dt: float) -> void:
 	var rig: VRRig = game.rig
 	if rig.controls == null: return
 	var spare := rig.spare
-	if spare.off[0] == spare.off[1] or game.state != game.State.DRIVE or game.panel.visible or game.coach is FirstMinute:
+	if spare.off[0] == spare.off[1] or (rig.car.gearbox and spare.off[0]) or game.state != game.State.DRIVE or game.panel.visible or game.coach is FirstMinute:
 		_t = 0.0
 		_n = 0
 		return

@@ -89,6 +89,16 @@ func setup(cam: Camera3D, p_art: Node3D = null) -> void:
 		glass[id] = m
 
 
+## Another car's glass, the same small cameras.
+func change(p_art: Node3D) -> void:
+	if art == null or p_art == null or art == p_art: return
+	art = p_art
+	_set.clear()
+	for id in SPECS:
+		art.mirror_show(ART_NAMES[id], _views[id].get_texture())
+		glass[id] = art.mirror_glass(ART_NAMES[id])
+
+
 ## Turn each glass so the driver sees straight behind, like setting mirrors before a drive.
 func adjust(eye_local: Vector3) -> void:
 	_aimed = true

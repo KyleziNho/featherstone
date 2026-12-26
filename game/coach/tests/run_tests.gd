@@ -576,7 +576,7 @@ const GEARS_ONLY := {"clutch": false, "gears": true, "handbrake": false, "start"
 ## The state of the car. g.call({...}) = extra frame keys with these parts changed.
 func box(who: Dictionary) -> Callable:
 	return func(ch := {}, more := {}) -> Dictionary:
-		var k := {"help": "real" if who.clutch else "gears", "learner": who, "gear": 3, "gears": 6, "rpm": 2200.0, "clutch": 0.0, "handbrake": false, "running": true, "hill_hold": false, "lug_rpm": 1100.0, "high_rpm": 4200.0}
+		var k := {"help": "real" if who.clutch else "gears", "learner": who, "gear": 3, "gears": 6, "rpm": 2200.0, "clutch": 0.0, "handbrake": false, "running": true, "hill_hold": false, "lug_rpm": 1100.0, "high_rpm": 4200.0, "sensible": [1, 2]}
 		k.merge(ch, true)
 		var f := {"manual": k}
 		f.merge(more, true)
@@ -653,6 +653,12 @@ func manual() -> void:
 		a.go(1, 0, g.call({"gear": 1, "running": false}))
 		a.one(0, g.call({"gear": 1, "start": {"in_gear": true, "clutch_down": false}}))
 		a.go(1, 3, g.call({"gear": 1}, {"lead": {"id": 3, "gap": 0.8, "v": 0.0}})))
+	mc("starts in gear, jumps and stalls: one mistake", ["precautions/ingear/driving"], func(a, g):
+		a.go(1, 0, g.call({"gear": 1, "running": false}))
+		a.one(0, g.call({"gear": 1, "start": {"in_gear": true, "clutch_down": false}}))
+		a.go(0.3, 1, g.call({"gear": 1}))
+		stall.call(a, g)
+		a.go(2, 0, g.call({"gear": 1, "clutch": 1.0})))
 	mc("starts in gear with the clutch down", [], func(a, g):
 		a.go(1, 0, g.call({"gear": 1, "running": false, "clutch": 1.0}))
 		a.one(0, g.call({"gear": 1, "clutch": 1.0, "start": {"in_gear": true, "clutch_down": true}}))
@@ -715,6 +721,11 @@ func manual() -> void:
 	mc("gas in neutral", ["move_off_control/nogear/driving"], func(a, g):
 		a.go(2, 0, g.call({"gear": 0}))
 		a.go(2.5, 0, g.call({"gear": 0, "rpm": 3000.0}, {"throttle": 0.5})), 0.0, ["move_off_control/nogear/driving"])
+	mc("squeezes go in neutral because the controls check asks", [], func(a, g):
+		a.go(2, 10, g.call())
+		a.go(3, 0, g.call({"gear": 0, "handbrake": true, "checking": true}))
+		a.go(3, 0, g.call({"gear": 0, "handbrake": true, "rpm": 5800.0, "checking": true}, {"throttle": 1.0}))
+		a.go(2, 0, g.call({"gear": 0, "handbrake": true})), 10.0)
 	mc("a short rev in neutral", [], func(a, g):
 		a.go(2, 0, g.call({"gear": 0}))
 		a.go(0.7, 0, g.call({"gear": 0, "rpm": 3000.0}, {"throttle": 0.5})))
@@ -745,6 +756,11 @@ func manual() -> void:
 		a.go(0.6, 28, g.call({"gear": to, "clutch": 1.0}))
 		a.go(0.6, 28, g.call({"gear": to}, {"accel": push}.merged(more)))
 		a.go(3, 28, g.call({"gear": to}))
+	mc("brakes, changes down, still slowing from the brake", [], func(a, g):
+		a.go(2, 28, g.call({"gear": 4}))
+		a.go(0.6, 28, g.call({"gear": 3, "clutch": 1.0}, {"brake": 0.4, "accel": -4.0}))
+		a.go(0.2, 28, g.call({"gear": 3}, {"brake": 0.0, "accel": -3.0}))
+		a.go(3, 28, g.call({"gear": 3})), 28.0)
 	mc("skips from fifth to third", [], change.call(5, 3, -1.2), 28.0)
 	mc("skips from second to fourth", [], change.call(2, 4, 0.5), 28.0)
 	mc("fourth to first by mistake: car slows hard", ["control_gears/low/driving"], change.call(4, 1, -4.0), 28.0, ["control_gears/low/driving"])
@@ -786,6 +802,9 @@ func manual() -> void:
 		var r: Dictionary = a.led.result()
 		check("report names the car: " + q[0], [r.full_manual, r.drove, r.not_judged.size(), a.led.heads.control_clutch.detect], q[2])
 		check("report says so in words: " + q[0], [r.why.contains("Not a full manual test")], [not q[2][0]])
+	var easy = Sim.new([], 0.0, 20.0)
+	easy.go(3, 20, box(ALL).call({"help": "helped"}))
+	check("an easy clutch is not a full manual test", [easy.led.result().full_manual, easy.led.result().car_note], [false, "The clutch was made easier."])
 	var b = Sim.new([], 0.0, 20.0)
 	b.go(3, 20, box(GEARS_ONLY).call())
 	b.go(3, 20, box(ALL).call())
@@ -911,6 +930,11 @@ func asked_for() -> void:
 	c("moves off, head tracking not ready", [], off.call([], "", {"look_ok": false}), [], 0.0)
 	c("moves off into traffic", ["move_off_safely/conflict/serious"], off.call(["rear"], "", {"conflicts": [{"id": 1, "kind": "moveoff", "by": "player", "decel": 4.5}]}), [], 0.0)
 	c("moves off with left signal", ["signals_correctly/wrong/driving"], off.call(["shoulder_r"], "", {"ind": -1}), [], 0.0)
+	# Only the signal for moving off is looked at here, so the drive ends before the turn.
+	for q in [[95.0, "left", 0], [95.0, "right", 1], [300.0, "left", 1]]:
+		var a = Sim.new([with(TURN_L, {"turn": q[1], "s": q[0], "sLine": q[0], "sExit": q[0] + 12.0})])
+		off.call(["shoulder_r"], "", {"ind": -1}).call(a)
+		check("moves off with left signal, %s turn %d m ahead" % [q[1], q[0]], [a.led.faults.filter(func(z): return z.heading == "signals_correctly").size()], [q[2]])
 	c("moves off, others near, no signal", ["signals_necessary/missing/driving"], off.call(["shoulder_r"], "", {"near": 2}), [], 0.0)
 	var em := func(react: float, br: float, turn := 0.0) -> Callable: return func(a):
 		a.x.dir = 0.0

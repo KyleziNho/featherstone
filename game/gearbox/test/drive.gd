@@ -26,6 +26,16 @@ func fresh(help: String, hill := 0.0) -> void:
 func robot(d: Dictionary) -> void:
 	var r: Dictionary = car.input._robot.duplicate(); r.merge(d, true); car.set_robot(r)
 
+func _controls(st: Dictionary) -> void:
+	st.trigger = [0.0, 0.0]; await secs(0.4)
+	check(gb.checking() and gb._map == "left_foot" and gb._check[0][0] == "clutch", "new controls: car held, asks for the clutch first")
+	for press in [["trigger", 0], ["stick", 1], ["trigger", 1]]:
+		st[press[0]][press[1]] = 1.0 if press[0] == "trigger" else Vector2(0, -1)
+		await secs(0.2)
+		st[press[0]][press[1]] = 0.0 if press[0] == "trigger" else Vector2.ZERO
+		await secs(0.2)
+	check(not gb.checking(), "clutch, brake, go pressed: ready")
+
 func _initialize() -> void: run()
 
 func run() -> void:
@@ -33,7 +43,7 @@ func run() -> void:
 	ground = StaticBody3D.new(); var cs := CollisionShape3D.new(); cs.shape = WorldBoundaryShape3D.new(); ground.add_child(cs); root.add_child(ground)
 	car = load("res://player/player_car.gd").new(); root.add_child(car)
 	rig = load("res://player/vr_rig.gd").new(); car.body.add_child(rig); rig.setup(car, true, true)
-	cockpit = load("res://player/cockpit.gd").new(); car.body.add_child(cockpit); await process_frame; cockpit.setup(); rig.wheel_pivot = cockpit.pivot
+	cockpit = load("res://player/cockpit.gd").new(); cockpit.kind = "celica"; car.body.add_child(cockpit); await process_frame; cockpit.setup(); rig.wheel_pivot = cockpit.pivot
 	gb = load("res://gearbox/gearbox.gd").new(); gb.attach(car, rig, cockpit, false)
 	for s in ["stalled", "rolled_back", "restarted", "grind", "handbrake_drive", "hint"]: gb.connect(s, func(x): log_.append([s, x]))
 	gb.wrong_gear.connect(func(k, g): log_.append(["wrong_gear", k, g]))
@@ -95,6 +105,10 @@ func run() -> void:
 	var home: Transform3D = rig.origin.global_transform.affine_inverse() * gate.global_transform
 	var put := func(p: Vector3): rig.hands[0].position = home * (p + Vector3(0, 0.24, 0))
 	rig.hands[1].position = Vector3(5, 5, 5)
+	# "real" moves the clutch to L2, so the game must stop, explain, and wait for each press.
+	put.call(Vector3(-0.5, 0.5, 0.0))
+	await _controls(st)
+	gb.handbrake = false
 	put.call(Vector3(0.02, 0.02, 0.01)); await secs(0.2)
 	check(gb.lever.glow, "hand near the lever: it glows")
 	st.grip[0] = 1.0; st.trigger[0] = 1.0; await secs(0.2)
@@ -113,5 +127,17 @@ func run() -> void:
 	check(gb.gear == 2 and not gb.lever.held, "let go: stays in 2nd")
 	st.stick[1] = Vector2(0.1, -0.7); await secs(3.0)
 	check(car.speed == 0.0 and gb.running, "thumbstick back brakes to a stop, clutch down, still running")
+	# Changing level on the move: stops first, L2 stays the clutch until then, nothing drives until every press.
+	st.stick[1] = Vector2.ZERO; st.trigger = [0.0, 0.0]; gb.reset(); gb.handbrake = false
+	car.speed = 8.0; gb.settings.help = "gears"; gb.apply(); await secs(0.3)
+	check(car.speed > 5.0 and gb._map == "left_foot", "level changed at speed: still slowing, controls not swapped yet")
+	st.trigger[0] = 1.0; await secs(3.0)
+	check(car.speed == 0.0 and gb._map == "l2_brake" and gb.handbrake, "stopped, then L2 became the brake, handbrake on")
+	st.trigger[1] = 1.0; await secs(1.0)
+	check(car.speed == 0.0 and gb._check.size() == 2, "still holding L2 from before does not count, and R2 does nothing")
+	st.trigger = [0.0, 0.0]; await secs(0.2); st.trigger[0] = 1.0; await secs(0.2); st.trigger[0] = 0.0; await secs(0.2)
+	check(gb.checking(), "L2 pressed: now waits for R2")
+	st.trigger[1] = 1.0; await secs(0.2)
+	check(not gb.checking(), "R2 pressed: ready to drive")
 	print("DRIVE ", "PASS" if bad == 0 else "FAILED %d" % bad)
 	quit(bad)

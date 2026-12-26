@@ -1,0 +1,21 @@
+<body><script type=module>
+// Dials (left three quarters) and gear pattern (bottom right) for the manual coupe. Orange on black, own drawing.
+const c=document.createElement('canvas');c.width=2048;c.height=652;const x=c.getContext('2d'),O='#ff8a35',F='"Avenir Next","Helvetica Neue",Arial',A=d=>(d-90)*Math.PI/180;
+const T=(s,X,Y,z,col=O,w=600,i='italic')=>{x.font=`${i} ${w} ${z}px ${F}`;x.fillStyle=col;x.textAlign='center';x.textBaseline='middle';x.fillText(s,X,Y)};
+x.fillStyle='#050506';x.fillRect(0,0,2048,652);
+const disc=(X,Y,r,f)=>{x.fillStyle=f;x.beginPath();x.arc(X,Y,r,0,7);x.fill()};
+{const g=x.createLinearGradient(0,40,0,640);g.addColorStop(0,'#3c3e42');g.addColorStop(1,'#1f2124');for(const[X,Y,r]of[[768,331,322],[281,366,272],[1255,366,272]])disc(X,Y,r,g);x.fillStyle=g;x.fillRect(281,440,974,178)}
+for(const s of[-1,1]){x.fillStyle='#08090a';x.beginPath();x.roundRect(768+s*300-34,64,68,68,18);x.fill()}
+for(const[X,Y,r]of[[281,366,251],[1255,366,251],[768,331,301]]){const g=x.createRadialGradient(X,Y,0,X,Y,r);g.addColorStop(0,'#101113');g.addColorStop(.8,'#08090a');g.addColorStop(1,'#141518');disc(X,Y,r,g)}
+const tick=(X,Y,a,r0,r1,w,col)=>{x.strokeStyle=col;x.lineWidth=w;x.beginPath();x.moveTo(X+Math.cos(a)*r0,Y+Math.sin(a)*r0);x.lineTo(X+Math.cos(a)*r1,Y+Math.sin(a)*r1);x.stroke()};
+{const X=768,Y=331,q=v=>A(180+v*260/140);for(let v=0;v<=140;v+=2)tick(X,Y,q(v),290,v%10?270:246,v%10?4:8,O);
+ for(let v=0;v<=140;v+=10)if(v%20==0||v==30||v==50||v==70)T(v,X+Math.cos(q(v))*(v%20?212:204),Y+Math.sin(q(v))*(v%20?212:204),v%20?34:50,v%20?'#ffe3c0':O);T('mph',X+96,Y+84,34,O,500);}
+{const X=281,Y=366,q=v=>A(180+v*260/8000);x.strokeStyle='#e0261c';x.lineWidth=26;x.beginPath();x.arc(X,Y,227,q(6800),q(8000));x.stroke();for(let v=0;v<=8000;v+=200)tick(X,Y,q(v),241,v%1000?224:202,v%1000?4:8,v>=6800?'#ffb0a4':O);
+ for(let v=0;v<=8;v++)T(v,X+Math.cos(q(v*1000))*168,Y+Math.sin(q(v*1000))*168,50,v>6.8?'#ff5a48':O);T('x1000 r/min',X+92,Y+112,25,O,500)}
+{const X=1255,Y=366;x.fillStyle='#26282b';x.fillRect(X-240,Y-46,480,10);x.fillRect(X-206,Y+124,412,10);
+ const w=(s,a,b,col)=>T(s,X+a,Y+b,30,col,700,'');w('(!)',-84,-124,'#3a1512');w('ABS',4,-124,'#3a2a10');w('OIL',92,-124,'#3a1512');
+ x.strokeStyle=O;for(let i=0;i<8;i++){const a=A(-90+i*90/7);tick(X-30,Y+96,a,100,64,i<6?14:3,O)}T('E',X-150,Y+104,28);T('F',X-22,Y-20,28);x.lineWidth=4;x.beginPath();x.arc(X+176,Y+96,100,A(-90),A(0));x.stroke();tick(X+176,Y+96,A(-42),0,92,7,O);T('C',X+62,Y+106,28);T('H',X+192,Y-20,28);T('FUEL',X-118,Y+160,24,O,500,'');T('TEMP',X+96,Y+160,24,O,500,'')}
+// gear patterns: five gears with reverse where sixth would be (top right), six gears with reverse on the left (bottom right)
+for(const[CY,P,x0]of[[163,[['1','2',-19],['3','4',0],['5','R',19]],-19],[489,[['R','',-27],['1','2',-10],['3','4',7],['5','6',24]],-27]]){x.save();x.beginPath();x.rect(1536,CY-163,512,326);x.clip();x.translate(1792,CY);x.scale(512/100,326/100);x.fillStyle='#101113';x.beginPath();x.arc(0,0,72,0,7);x.fill();x.strokeStyle='#f2f4f6';x.lineWidth=3;x.lineCap='round';const L=(a,b,p,q)=>{x.beginPath();x.moveTo(a,b);x.lineTo(p,q);x.stroke()};
+ L(x0,0,P.at(-1)[2],0);for(const[a,b,X]of P){L(X,-14,X,b?14:0);T(a,X,-25,16,'#ffffff',700,'');T(b,X,26,16,'#ffffff',700,'')}x.restore()}
+await new Promise(r=>c.toBlob(async b=>{await fetch('/out/celica.png',{method:'POST',body:b});r()}));window.__done=1</script>

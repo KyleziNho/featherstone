@@ -8,6 +8,7 @@ extends Node3D
 ##   --log=<csv>         speed, steering, body motion      --view=left|right|rear   hold a look
 ##   --from=<s>          start this many metres along the route    --card=menu|report|fault  open that card
 ##   --first             offer the first minute, as on the very first start    --mode=first with --level=learn starts it
+##   --manual            the manual car, whatever was saved
 ##   --plain             built-in cockpit instead of the art one     --scale=<x>   load test
 
 enum State { MENU, DRIVE, PAUSE, RESULT }
@@ -28,6 +29,7 @@ var mirrors: Mirrors
 var audio: CarAudio
 var voice: Voice
 var rewards := Rewards.new()
+var manual := ManualCar.new(self)      ## the car with a gear lever: manual_car.gd
 var look := Look.new()
 var panel: CardPanel
 var caption: Label3D
@@ -42,7 +44,7 @@ var report := {}
 var picked := {}                  ## the fault being looked at
 var page := 0
 var card_open := {}               ## the examiner's tell-me card
-var settings := {"stick": false, "sticky": false, "vignette": 1, "voice": true, "sharp": 1.0, "exam": false, "seat": [0.0, 0.0, 0.0],
+var settings := {"stick": false, "sticky": false, "vignette": 1, "voice": true, "sharp": 1.0, "exam": false, "manual": false, "car_asked": false, "told": [], "seat": [0.0, 0.0, 0.0],
 	"arrows": 2, "arrow_good": 0, "learned": {}, "fixed": ""}      ## see menus.gd and stop_marks.gd
 var menus: Menus
 var _save_wait := 0.0
@@ -72,6 +74,7 @@ var _frame_ms := PackedFloat32Array()
 var _gpu_ms := PackedFloat32Array()
 var _status_wait := 0.0
 var _starting := false
+var _cap: Node3D
 var _notes: FileAccess
 var _last_status := ""
 var _beat := 0.0
@@ -101,12 +104,12 @@ func _ready() -> void:
 	cockpit = Cockpit.new()
 	cockpit.name = "Cockpit"
 	car.body.add_child(cockpit)
-	cockpit.setup()
+	cockpit.setup("celica" if settings.manual or args.has("manual") else "automatic")
 	rig.cockpit = cockpit
 	mirrors = Mirrors.new()
 	car.body.add_child(mirrors)
 	mirrors.setup(rig.camera, cockpit.art)
-	mirrors.adjust(VRRig.EYE)
+	mirrors.adjust(rig.eye())
 	audio = CarAudio.new()
 	add_child(audio)
 	audio.setup(car)
@@ -118,6 +121,9 @@ func _ready() -> void:
 	add_child(rewards)
 	rewards.setup(self)
 	add_child(ControllerWatch.new(self))
+	add_child(LostController.new(self))
+	add_child(manual)
+	manual.set_on(settings.manual or args.has("manual"))
 	rig.action.connect(_act)
 	rig.status_changed.connect(_show_status)
 	rig.pose_ready.connect(func(): _fade = 1.0; mirrors.adjust(rig.eye()); _seat_found())
@@ -168,26 +174,30 @@ func _ready() -> void:
 		if args.get("card") == "report" and not report.is_empty(): _report_open()
 		else:
 			_menu()
-			if FirstMinute.wanted(args): FirstMinute.offer(panel, rig.origin != null)
+			manual.welcome()
 	if xr and rig.active: _note("eye picture size %s" % xr.get_recommended_target_size())
 	_show_status()
+
+
+## Cards and captions sit in front of this car's driver.
+func _place_ui() -> void:
+	panel.position = (VRRig.EYE + (PANEL_AT - VRRig.EYE) * PANEL_NEAR if rig.origin else PANEL_AT) + rig.low
+	_cap.position = Vector3(0.36, 1.045, -1.05) + rig.low
 
 
 func _ui() -> void:
 	panel = CardPanel.new()
 	car.body.add_child(panel)
-	panel.position = PANEL_AT
 	panel.basis = Basis.looking_at(PANEL_AT - VRRig.EYE, Vector3.UP).scaled(Vector3.ONE * PANEL_SCALE)
-	if rig.origin:
-		panel.position = VRRig.EYE + (PANEL_AT - VRRig.EYE) * PANEL_NEAR
-		panel.scale = Vector3.ONE * PANEL_SCALE * PANEL_NEAR
+	if rig.origin: panel.scale = Vector3.ONE * PANEL_SCALE * PANEL_NEAR
 	panel.chosen.connect(_chosen)
 	panel.picked.connect(func(_id): audio.play("pick"))
 	menus = Menus.new(self, panel)
 	var cap := Node3D.new()
+	_cap = cap
 	car.body.add_child(cap)
-	cap.position = Vector3(0.36, 1.045, -1.05)
-	cap.basis = Basis.looking_at(cap.position - VRRig.EYE, Vector3.UP)
+	_place_ui()
+	cap.basis = Basis.looking_at(cap.position - VRRig.EYE - rig.low, Vector3.UP)
 	caption_back = CardPanel.plate(Vector2(0.74, 0.064), Color(0.03, 0.045, 0.06, 0.82), 0.02, 2)
 	cap.add_child(caption_back)
 	caption = CardPanel.text("", 0.030)
@@ -269,6 +279,7 @@ func start_level(id: String, extra := {}) -> void:
 	level = {"id": id, "seed": Time.get_ticks_usec() % 100000, "controls": DashScreen.CONTROLS.map(func(c): return c[0])}
 	level.merge(extra, true)
 	_note("level %s %s" % [id, extra.keys()])
+	if id.begins_with("gears-"): _set_manual(true)
 	if world_name != id:
 		say_caption("Loading the road...")
 		await get_tree().process_frame
@@ -282,7 +293,16 @@ func start_level(id: String, extra := {}) -> void:
 
 
 func is_test() -> bool:
-	return str(level.get("id")) != "learn" and not is_lesson()
+	return str(level.get("id")) != "learn" and not is_lesson() and not is_gears()
+
+
+func is_gears() -> bool:
+	return str(level.get("id")).begins_with("gears-")
+
+
+## Manual or automatic, with its own cockpit, mirrors and seat height.
+func _set_manual(on: bool) -> void: manual.set_on(on)
+func _pick_gears() -> void: manual.lessons(0)
 
 
 func is_lesson() -> bool:
@@ -305,6 +325,7 @@ func retry() -> void:
 		var at := float(level.get("from_s", 0.0))
 		if level.has("resume"): at = float(level.resume.get("s", -1.0))
 		world.car_moved(at)
+	manual.begin()
 	car.hold = is_test()
 	rig.lever_wanted = is_test()
 	rig.grab.reset()
@@ -312,7 +333,7 @@ func retry() -> void:
 	_script_t = 0.0
 	_save_wait = 0.0
 	if cockpit.screen:
-		cockpit.screen.face = "test" if is_test() else "lesson" if is_lesson() else "status"
+		cockpit.screen.face = "test" if is_test() else "lesson" if is_lesson() or is_gears() else "status"
 		cockpit.screen.strip = is_test()
 		cockpit.screen.hide_counts = settings.exam
 		cockpit.screen.nav = {}
@@ -358,6 +379,7 @@ func _load_world(want: String) -> void:
 		world = null
 	world_name = want
 	if want.begins_with("park-"): world = ParkingLot.new()
+	elif want.begins_with("gears-"): world = load("res://gearbox/gear_road.gd").new()
 	elif want != "learn":
 		for path in ["res://world/world.tscn", "res://world/world.gd"]:
 			if world == null and ResourceLoader.exists(path):
@@ -393,8 +415,13 @@ func _make_coach() -> void:
 		coach.moved.connect(func(): _fade = 1.0; rig.grab.reset())
 		coach.help = func() -> float: return 0.0 if panel.visible else StopMarks.strength(settings)
 		coach.lesson.connect(_lesson)
+	elif is_gears():
+		coach = load("res://gearbox/gear_lessons.gd").new()
+		coach.in_vr = rig.active or args.has("simvr")
+		coach.moved.connect(func(): _fade = 1.0; rig.grab.reset())
+		coach.lesson.connect(_lesson)
 	elif world is TestPad and level.get("mode") == "first":
-		coach = FirstMinute.new()
+		coach = FirstMinuteManual.new() if manual.on() else FirstMinute.new()
 		coach.game = self
 		coach.noted.connect(_note)
 	elif world is TestPad:
@@ -426,6 +453,7 @@ func say_caption(text: String) -> void:
 
 
 func say(text: String) -> void:
+	text = manual.words(text)
 	caption.text = text
 	# Fit the plate to the words.
 	var f := caption.font if caption.font else ThemeDB.fallback_font
@@ -497,7 +525,8 @@ func _finished(r: Dictionary) -> void:
 		if state != State.RESULT: return
 		_hide_caption()
 		rig.menu_open = true
-		if is_lesson(): menus.lesson_end(r)
+		if is_gears(): manual.lesson_done(r)
+		elif is_lesson(): menus.lesson_end(r)
 		else: menus.plain_end(r)
 		return
 	var whole := not level.has("from_s")
@@ -591,6 +620,7 @@ func _headings(n: int) -> void:
 
 func _untested() -> void:
 	var rows := []
+	if str(report.get("car_note", "")) != "": rows.append([str(report.car_note), "", TONE.driving])
 	for h in report.get("not_tested", []): rows.append([h.name, "ask your instructor"])
 	for h in report.get("couldnt_tell", []):
 		if rows.size() < 12: rows.append([h.name, "didn't come up" if str(h.why).begins_with("It did not") else "couldn't tell"])
@@ -673,12 +703,13 @@ func _autosave() -> void:
 	if "examiner" in coach and coach.examiner and coach.examiner.phase != "drive": return
 	var d: Dictionary = coach.save_state()
 	d.rewards = rewards.state()
-	_write(RESUME_FILE, {"route": level.id, "seed": level.seed, "pose": Transform3D(Basis(Vector3.UP, car._yaw), car.global_position), "minutes": float(d.get("t", 0.0)) / 60.0, "coach": d})
+	_write(RESUME_FILE, {"route": level.id, "seed": level.seed, "pose": Transform3D(Basis(Vector3.UP, car._yaw), car.global_position), "minutes": float(d.get("t", 0.0)) / 60.0, "manual": manual.on(), "coach": d})
 
 
 func _resume_test() -> void:
 	var d := _read(RESUME_FILE)
 	if d.is_empty(): return
+	_set_manual(d.get("manual", manual.on()))        # in the car it was started in
 	start_level(d.route, {"resume": d.coach, "pose": d.pose, "seed": d.seed})
 
 
@@ -757,18 +788,25 @@ func _chosen(id: String) -> void:
 		"headings": _headings(int(bits[1]))
 		"lesson": start_level("park-" + bits[1], {"mode": menus.mode_for(bits[1])})
 		"mode": start_level(level.id, {"mode": bits[1]})
+		"car": manual.pick(bits[1])
+		"clutch": manual.clutch(bits[1])
+		"gears": manual.lessons(int(bits[1]) if bits.size() > 1 else 0)
 	if menus.chosen(id): return
 	match id:
 		"mock": _pick_route()
 		"park":
 			if state != State.MENU: _menu()
 			menus.lessons()
+		"clutch_next": manual.next_help()
 		"learn": start_level("learn")
 		"first", "not_now":
 			if not _testing(): FirstMinute.remember()
 			if id == "first": start_level("learn", {"mode": "first"})
 			else: _menu()
-		"counts": WhatCounts.open(panel)
+		"counts": WhatCounts.open(panel, car.gearbox.settings.help if manual.on() else "")
+		"buttons": manual.buttons()
+		"car_page": manual.page()
+		"clutch_page": manual.clutch_page()
 		"skip":
 			_resume()
 			coach.skip()
@@ -867,6 +905,7 @@ func _act(what: String) -> void:
 			if state == State.DRIVE: _pause()
 			elif state == State.PAUSE: _resume()
 		"retry": _ask_restart()
+		"repeat" when manual.clicked(): pass
 		"repeat": if state == State.DRIVE and coach and coach.has_method("repeat_last"): coach.repeat_last()
 		"ok": if panel.visible: panel.press()
 		"back": if panel.visible: _back()
@@ -915,6 +954,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		match e.physical_keycode:
 			KEY_Q: _act("ind_left")
 			KEY_E: _act("ind_right")
+			KEY_R when car.gearbox: car.gearbox.lever.send(-1)
 			KEY_R: _act("reverse")
 			KEY_T, KEY_BACKSPACE: _act("retry")
 			KEY_C: _act("recentre_now")
@@ -1056,7 +1096,7 @@ func _hands_told(dt: float) -> int:
 	var was := _loose
 	_loose += dt
 	if was <= HANDS_SAY and _loose > HANDS_SAY:
-		say("Hold the wheel. Squeeze L1 or R1.")
+		say("Squeeze L1 or R1")
 		rig.pulse_both(160.0, 0.6, 0.25)
 	return 0 if _loose > HANDS_SAY + HANDS_TIME else -1
 

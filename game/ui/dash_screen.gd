@@ -111,7 +111,8 @@ func _first() -> void:
 		if i < int(lesson.get("done", 0)): draw_circle(c, 24, Color(0.50, 0.95, 0.65))
 		elif i == int(lesson.get("done", 0)): draw_arc(c, 22, 0, TAU, 40, INK, 8.0, true)
 		else: draw_circle(c, 11, DIM)
-	for i in 4:
+	if lesson.has("gate"): _gate()
+	else: for i in 4:
 		var g: String = ["P", "R", "N", "D"][i]
 		var now: bool = g == lesson.get("gear")
 		if now: _plate(Rect2(66 + i * 164, 128, 144, 168), Color(0.13, 0.46, 0.72))
@@ -121,6 +122,28 @@ func _first() -> void:
 	if near in ["demist_front", "demist_rear", "window"]: _plate(r.grow(4), Color(0.30, 0.78, 1.0))
 	_plate(r, TILE)
 	_text(r.position + Vector2(0, 50), str(lesson.get("skip", "Skip")), 38, INK, r.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+## The manual's gears as they lie: white dot = where the stick is, ring = where it should go. The places come
+## from the gear lever itself, so they are right for whatever pattern it has.
+func _gate() -> void:
+	var spot := func(g: int) -> Vector2:
+		var s: Vector2 = lesson.slots[g]
+		return Vector2(384 + s.x * 2600.0, 212 + s.y * 1250.0)
+	var ends := Vector2(384, 384)
+	var all: Array = lesson.slots.keys()
+	for g in all:
+		var p: Vector2 = spot.call(g)
+		draw_line(Vector2(p.x, 212), p, DIM, 6.0)
+		ends = Vector2(minf(ends.x, p.x), maxf(ends.y, p.x))
+	draw_line(Vector2(ends.x, 212), Vector2(ends.y, 212), DIM, 6.0)
+	for g in all:
+		var p: Vector2 = spot.call(g)
+		var now: bool = g == int(lesson.gate)
+		draw_circle(p, 32, Color(0.13, 0.46, 0.72) if now else TILE)
+		if g == int(lesson.want) and not now: draw_arc(p, 34, 0, TAU, 40, AMBER, 7.0, true)
+		_text(p + Vector2(-32, 17), "R" if g < 0 else str(g), 46, INK if now or g == int(lesson.want) else DIM, 64, HORIZONTAL_ALIGNMENT_CENTER)
+	if int(lesson.gate) == 0: draw_circle(Vector2(384, 212), 15, INK)
 
 
 func _plate(r: Rect2, c: Color) -> void:

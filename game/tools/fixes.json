@@ -1,6 +1,25 @@
 {
  "about": "Corrections to the map, used by every route. Points are lat,lon traced from the aerial photo with photo.mjs and trace_photo.py, good to about 1 m. certain: seen = clear in the photo, guess = partly hidden or inferred.",
- "ways": {},
+ "ways": {
+  "38791213": {
+   "width": 10,
+   "name": "Cannock/Essington, south approach",
+   "source": "Esri World Imagery zoom 19, traced 2026-12-26",
+   "certain": "seen"
+  },
+  "7982216": {
+   "width": 6.2,
+   "name": "Cannock/Essington, south approach",
+   "source": "Esri World Imagery zoom 19, traced 2026-12-26",
+   "certain": "seen"
+  },
+  "36855301": {
+   "width": 4.6,
+   "name": "Cannock/Essington, south approach",
+   "source": "Esri World Imagery zoom 19, traced 2026-12-26",
+   "certain": "seen"
+  }
+ },
  "through": [
   {
    "way": 150788219,
@@ -166,6 +185,58 @@
      -2.1267066
     ]
    ]
+  },
+  {
+   "name": "Cannock/Essington, south approach triangle",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, traced 2026-12-26",
+   "note": "Dark paved triangle. Whether it has a raised kerb cannot be seen; built with one.",
+   "points": [
+    [
+     52.6129813,
+     -2.0992682
+    ],
+    [
+     52.6129635,
+     -2.0992283
+    ],
+    [
+     52.6129262,
+     -2.0991825
+    ],
+    [
+     52.612902,
+     -2.0992526
+    ],
+    [
+     52.6129245,
+     -2.099275
+    ]
+   ]
+  },
+  {
+   "name": "Wood Lane lights, Elston Hall Lane approach refuge",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, traced 2026-12-26",
+   "note": "Small pale block in the centre strip.",
+   "points": [
+    [
+     52.6193043,
+     -2.123692
+    ],
+    [
+     52.6192947,
+     -2.1236621
+    ],
+    [
+     52.619284,
+     -2.1236727
+    ],
+    [
+     52.6192947,
+     -2.1237007
+    ]
+   ]
   }
  ],
  "tarmac": [
@@ -287,6 +358,382 @@
      -2.1207707
     ]
    ]
+  },
+  {
+   "name": "Cannock/Essington, south approach kerbs",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, traced 2026-12-26",
+   "points": [
+    [
+     52.6129736,
+     -2.0993578
+    ],
+    [
+     52.6129399,
+     -2.0993578
+    ],
+    [
+     52.6128937,
+     -2.0993743
+    ],
+    [
+     52.612799,
+     -2.0994377
+    ],
+    [
+     52.6127711,
+     -2.0994649
+    ],
+    [
+     52.6127711,
+     -2.0992867
+    ],
+    [
+     52.6128108,
+     -2.0992526
+    ],
+    [
+     52.6128688,
+     -2.0991893
+    ],
+    [
+     52.6128878,
+     -2.0991503
+    ],
+    [
+     52.6129221,
+     -2.0990773
+    ],
+    [
+     52.6129422,
+     -2.0990189
+    ],
+    [
+     52.6129825,
+     -2.0990968
+    ],
+    [
+     52.6130062,
+     -2.0992526
+    ]
+   ]
+  },
+  {
+   "name": "Wood Lane lights, Elston Hall Lane approach kerbs",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, traced 2026-12-26",
+   "points": [
+    [
+     52.619478,
+     -2.124096
+    ],
+    [
+     52.6194875,
+     -2.1240005
+    ],
+    [
+     52.6194748,
+     -2.1239584
+    ],
+    [
+     52.6194199,
+     -2.1238077
+    ],
+    [
+     52.6193773,
+     -2.1237025
+    ],
+    [
+     52.6193559,
+     -2.1236411
+    ],
+    [
+     52.6193517,
+     -2.1235885
+    ],
+    [
+     52.6193586,
+     -2.1235359
+    ],
+    [
+     52.6193773,
+     -2.1234921
+    ],
+    [
+     52.6194119,
+     -2.1234553
+    ],
+    [
+     52.6193426,
+     -2.1234044
+    ],
+    [
+     52.6192148,
+     -2.123422
+    ],
+    [
+     52.6190229,
+     -2.1234658
+    ],
+    [
+     52.6190496,
+     -2.1235324
+    ],
+    [
+     52.6191188,
+     -2.1235289
+    ],
+    [
+     52.6191561,
+     -2.1235359
+    ],
+    [
+     52.6191988,
+     -2.1235798
+    ],
+    [
+     52.6192361,
+     -2.1236674
+    ],
+    [
+     52.619268,
+     -2.1237551
+    ],
+    [
+     52.6193107,
+     -2.1238602
+    ],
+    [
+     52.6193586,
+     -2.1240005
+    ],
+    [
+     52.6194114,
+     -2.124096
+    ]
+   ]
+  },
+  {
+   "name": "Legs Lane / Northycote Lane roundabout, north strip",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, traced 2026-12-26",
+   "note": "The brown strip here lies in the road. Whether it is raised cannot be seen; built flat.",
+   "points": [
+    [
+     52.6289663,
+     -2.1089422
+    ],
+    [
+     52.6289663,
+     -2.1088409
+    ],
+    [
+     52.6288384,
+     -2.1088456
+    ],
+    [
+     52.6288431,
+     -2.1089422
+    ]
+   ]
+  },
+  {
+   "name": "Legs Lane / Northycote Lane roundabout, west strip",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, traced 2026-12-26",
+   "note": "The brown strip here lies in the road. Whether it is raised cannot be seen; built flat.",
+   "points": [
+    [
+     52.6288147,
+     -2.1093583
+    ],
+    [
+     52.6288147,
+     -2.1091339
+    ],
+    [
+     52.6287503,
+     -2.1091339
+    ],
+    [
+     52.6287532,
+     -2.1093583
+    ]
+   ]
+  },
+  {
+   "name": "Legs Lane / Northycote Lane roundabout, south strip",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, traced 2026-12-26",
+   "note": "The brown strip here lies in the road. Whether it is raised cannot be seen; built flat.",
+   "points": [
+    [
+     52.6287048,
+     -2.1089936
+    ],
+    [
+     52.6287086,
+     -2.1088908
+    ],
+    [
+     52.6285921,
+     -2.1088253
+    ],
+    [
+     52.6285874,
+     -2.108911
+    ]
+   ]
+  },
+  {
+   "name": "New Road, right-turn lane at Paradise Lane kerbs",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, traced 2026-12-26",
+   "points": [
+    [
+     52.6531111,
+     -2.1171642
+    ],
+    [
+     52.6531168,
+     -2.117024
+    ],
+    [
+     52.6531281,
+     -2.1168253
+    ],
+    [
+     52.6531779,
+     -2.1168078
+    ],
+    [
+     52.6532134,
+     -2.1167786
+    ],
+    [
+     52.6532347,
+     -2.1167377
+    ],
+    [
+     52.6531637,
+     -2.1166909
+    ],
+    [
+     52.6531317,
+     -2.1166266
+    ],
+    [
+     52.6531033,
+     -2.1163929
+    ],
+    [
+     52.6530784,
+     -2.1162059
+    ],
+    [
+     52.6530415,
+     -2.1160656
+    ],
+    [
+     52.6529832,
+     -2.1160656
+    ],
+    [
+     52.6529953,
+     -2.1162059
+    ],
+    [
+     52.6530074,
+     -2.1163929
+    ],
+    [
+     52.6529648,
+     -2.1164279
+    ],
+    [
+     52.6529221,
+     -2.1164396
+    ],
+    [
+     52.6529221,
+     -2.1165448
+    ],
+    [
+     52.652979,
+     -2.1165448
+    ],
+    [
+     52.653018,
+     -2.1165799
+    ],
+    [
+     52.6530464,
+     -2.1168604
+    ],
+    [
+     52.6530514,
+     -2.1170941
+    ],
+    [
+     52.6530514,
+     -2.1171642
+    ]
+   ]
+  },
+  {
+   "name": "Brookhouse Lane, wide mouth",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, traced 2026-12-26",
+   "points": [
+    [
+     52.6390397,
+     -2.1140358
+    ],
+    [
+     52.638971,
+     -2.1139832
+    ],
+    [
+     52.6389296,
+     -2.1138313
+    ],
+    [
+     52.6389142,
+     -2.113617
+    ],
+    [
+     52.6388704,
+     -2.1133833
+    ],
+    [
+     52.6388384,
+     -2.1134125
+    ],
+    [
+     52.6388526,
+     -2.113617
+    ],
+    [
+     52.6388586,
+     -2.113656
+    ],
+    [
+     52.6387934,
+     -2.1138313
+    ],
+    [
+     52.6386869,
+     -2.113919
+    ],
+    [
+     52.6387816,
+     -2.1140066
+    ],
+    [
+     52.6389,
+     -2.1140651
+    ]
+   ]
   }
  ],
  "paint": [
@@ -397,10 +844,214 @@
      -2.1088562
     ]
    ]
+  },
+  {
+   "kind": "hatch",
+   "name": "Wood Lane lights, Elston Hall Lane approach centre strip",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, traced 2026-12-26",
+   "note": "Outline and hatching visible; bar spacing is a guess.",
+   "points": [
+    [
+     52.6194039,
+     -2.1239435
+    ],
+    [
+     52.6193895,
+     -2.1238734
+    ],
+    [
+     52.619324,
+     -2.1237025
+    ],
+    [
+     52.6192744,
+     -2.1235903
+    ],
+    [
+     52.6192547,
+     -2.123606
+    ],
+    [
+     52.6192734,
+     -2.1236674
+    ],
+    [
+     52.6193149,
+     -2.1237638
+    ],
+    [
+     52.6193469,
+     -2.123834
+    ]
+   ]
+  },
+  {
+   "kind": "hatch",
+   "name": "New Road, right-turn lane at Paradise Lane west hatching",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, traced 2026-12-26",
+   "points": [
+    [
+     52.6530813,
+     -2.117024
+    ],
+    [
+     52.6530983,
+     -2.1168195
+    ],
+    [
+     52.6530713,
+     -2.1168136
+    ]
+   ]
+  },
+  {
+   "kind": "hatch",
+   "name": "New Road, right-turn lane at Paradise Lane east hatching",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, traced 2026-12-26",
+   "points": [
+    [
+     52.6530663,
+     -2.1164022
+    ],
+    [
+     52.6530386,
+     -2.1163999
+    ],
+    [
+     52.6530159,
+     -2.1161124
+    ]
+   ]
+  },
+  {
+   "kind": "clear",
+   "name": "New Road, right-turn lane at Paradise Lane no centre line",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, traced 2026-12-26",
+   "points": [
+    [
+     52.6531033,
+     -2.1168195
+    ],
+    [
+     52.6530784,
+     -2.1163929
+    ],
+    [
+     52.6530344,
+     -2.1163929
+    ],
+    [
+     52.6530656,
+     -2.1168195
+    ]
+   ]
+  },
+  {
+   "kind": "dash",
+   "name": "New Road, right-turn lane at Paradise Lane north edge",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, traced 2026-12-26",
+   "points": [
+    [
+     52.6530983,
+     -2.1168136
+    ],
+    [
+     52.653094,
+     -2.1166909
+    ],
+    [
+     52.6530841,
+     -2.1165331
+    ],
+    [
+     52.6530663,
+     -2.1164022
+    ]
+   ]
+  },
+  {
+   "kind": "dash",
+   "name": "New Road, right-turn lane at Paradise Lane south edge",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, traced 2026-12-26",
+   "points": [
+    [
+     52.6530713,
+     -2.1168136
+    ],
+    [
+     52.6530599,
+     -2.1166383
+    ],
+    [
+     52.6530543,
+     -2.1165623
+    ],
+    [
+     52.6530386,
+     -2.1163999
+    ]
+   ]
+  },
+  {
+   "kind": "arrow",
+   "dirs": [
+    "right"
+   ],
+   "name": "New Road, right-turn lane at Paradise Lane eastbound right arrow",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, traced 2026-12-26",
+   "at": [
+    52.6530827,
+    -2.1166033
+   ],
+   "to": [
+    52.6530791,
+    -2.1165507
+   ]
+  },
+  {
+   "kind": "arrow",
+   "dirs": [
+    "right"
+   ],
+   "name": "New Road, right-turn lane at Paradise Lane westbound right arrow",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, traced 2026-12-26",
+   "at": [
+    52.653077,
+    -2.1167143
+   ],
+   "to": [
+    52.6530805,
+    -2.116761
+   ]
+  },
+  {
+   "kind": "arrow",
+   "dirs": [
+    "ahead"
+   ],
+   "name": "New Road, right-turn lane at Paradise Lane eastbound ahead arrow",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, traced 2026-12-26",
+   "at": [
+    52.6531026,
+    -2.1165974
+   ],
+   "to": [
+    52.6530983,
+    -2.1165448
+   ]
   }
  ],
  "boxes": [],
- "boxes_note": "Yellow boxes are reported at Wood Lane / Three Tuns Lane lights and New Road / A460 (Rio captions), but none can be made out in the photo. Add the outline here once someone has seen it.",
+ "boxes_note": "Yellow boxes are reported at Wood Lane / Three Tuns Lane lights and New Road / A460 (Rio captions). Looked again at the closest zoom on 2026-12-26: none can be made out at either. Add the outline here once someone has seen it.",
  "destinations": {
   "note": "Sign wording has not been seen. Names come from the learner's list or from where the numbered road goes.",
   "certain": "guess",
@@ -448,5 +1099,209 @@
    "n-a449": "Stafford",
    "s-a449": "Wolverhampton"
   }
- }
+ },
+ "move": [
+  {
+   "name": "Cannock/Essington, south approach",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, traced 2026-12-26",
+   "note": "The road is about 10 m wide and its middle is 1.7 m further west than mapped. Entry and exit pass either side of a paved triangle.",
+   "nodes": {
+    "1643592577": [
+     52.6127711,
+     -2.0993763
+    ],
+    "428489509": [
+     52.6128463,
+     -2.0993062
+    ],
+    "438723": [
+     52.612915,
+     -2.0993208
+    ],
+    "6019963139": [
+     52.6129908,
+     -2.0993169
+    ],
+    "6019962341": [
+     52.6128866,
+     -2.0992039
+    ],
+    "6019963148": [
+     52.6129339,
+     -2.0991211
+    ],
+    "428489543": [
+     52.6129647,
+     -2.0990812
+    ]
+   }
+  },
+  {
+   "name": "Wood Lane lights, Elston Hall Lane approach",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, traced 2026-12-26",
+   "note": "Middle of the hatched strip.",
+   "nodes": {
+    "431452460": [
+     52.6194076,
+     -2.1239584
+    ]
+   }
+  },
+  {
+   "name": "Legs Lane / Northycote Lane roundabout",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, traced 2026-12-26",
+   "note": "The circle is about 2 m further east than mapped, measured on the round patch in the middle.",
+   "nodes": {
+    "1469634179": [
+     52.6287418,
+     -2.1090491
+    ],
+    "1469634182": [
+     52.6287633,
+     -2.1090713
+    ],
+    "3777172735": [
+     52.6287883,
+     -2.1090783
+    ],
+    "1469634186": [
+     52.628813,
+     -2.1090692
+    ],
+    "1637850545": [
+     52.6288338,
+     -2.1090452
+    ],
+    "3777172737": [
+     52.628845,
+     -2.1090189
+    ],
+    "1469634194": [
+     52.6288511,
+     -2.1089882
+    ],
+    "3777172736": [
+     52.62885,
+     -2.1089442
+    ],
+    "1469634193": [
+     52.6288383,
+     -2.1089047
+    ],
+    "1469634188": [
+     52.6288179,
+     -2.1088761
+    ],
+    "1472121983": [
+     52.6287924,
+     -2.1088634
+    ],
+    "1469634184": [
+     52.6287758,
+     -2.1088644
+    ],
+    "1469634181": [
+     52.6287555,
+     -2.1088759
+    ],
+    "3777172732": [
+     52.6287385,
+     -2.1088977
+    ],
+    "1469634173": [
+     52.6287267,
+     -2.1089273
+    ],
+    "3777172733": [
+     52.6287214,
+     -2.1089617
+    ],
+    "1469634174": [
+     52.6287232,
+     -2.108997
+    ],
+    "3777172734": [
+     52.6287318,
+     -2.1090294
+    ]
+   }
+  }
+ ],
+ "split": [
+  {
+   "name": "Cannock/Essington, south approach",
+   "way": 1267207107,
+   "at": 12385202147,
+   "first": {
+    "width": 10
+   },
+   "source": "Esri World Imagery zoom 19, traced 2026-12-26",
+   "certain": "seen"
+  },
+  {
+   "name": "Wood Lane lights, Elston Hall Lane approach",
+   "way": 857316430,
+   "at": 431452460,
+   "first": {
+    "width": 12
+   },
+   "source": "Esri World Imagery zoom 19, traced 2026-12-26",
+   "certain": "seen"
+  },
+  {
+   "name": "New Road, right-turn lane at Paradise Lane",
+   "way": 220748662,
+   "between": [
+    10721576550,
+    1470147577
+   ],
+   "tags": {
+    "width": 11.6
+   },
+   "source": "Esri World Imagery zoom 19, traced 2026-12-26",
+   "certain": "seen"
+  }
+ ],
+ "stops": [
+  {
+   "name": "Wood Lane lights, Elston Hall Lane approach",
+   "certain": "guess",
+   "source": "Esri World Imagery zoom 19, traced 2026-12-26",
+   "note": "The line itself cannot be seen. Placed level with the end of the centre strip, about 6 m further back than before.",
+   "at": [
+    52.6193016,
+    -2.1235666
+   ],
+   "toward": [
+    52.619275,
+    -2.1234903
+   ],
+   "width": 5.4
+  }
+ ],
+ "pockets": [
+  {
+   "name": "New Road, right-turn lane at Paradise Lane",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, traced 2026-12-26",
+   "note": "Right-turning drivers wait in the middle lane.",
+   "points": [
+    [
+     52.6530848,
+     -2.1168019
+    ],
+    [
+     52.6530791,
+     -2.1166909
+    ],
+    [
+     52.653072,
+     -2.1165799
+    ]
+   ]
+  }
+ ]
 }

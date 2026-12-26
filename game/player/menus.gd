@@ -8,15 +8,16 @@ extends RefCounted
 
 const PRACTISE := [
 	{"id": "park", "title": "Parking", "icon": "park"},
+	{"id": "gears", "title": "Manual gears", "icon": "lever"},
 	{"id": "first", "title": "The controls", "icon": "wheel"},
-	# PLACE FOR: "Parked cars: go or wait?"  (icon "road")
-	# PLACE FOR: "Find the controls"         (icon "lever")
+	# PLACE FOR: "Parked cars: go or wait?"  (icon "road"). One more and the page is full:
+	# PLACE FOR: "Find the controls"         then goes with "The controls" (icon "look")
 ]
 const MORE := [
 	{"id": "options", "title": "Settings", "icon": "settings"},
 	{"id": "report", "title": "Last report", "icon": "report"},
 	{"id": "how", "title": "How it works", "icon": "how"},
-	# PLACE FOR: which car, manual or automatic (icon "lever")
+	{"id": "car_page", "title": "Car", "icon": "lever"},
 ]
 const MODES := ["show", "quiz", "drive"]
 const MODE_NAMES := {"show": "Show me", "quiz": "Test me", "drive": "On my own"}
@@ -121,16 +122,19 @@ func practise() -> void:
 
 func more() -> void:
 	var list := MORE.duplicate(true)
-	for c in list: if c.id == "report" and main.report.is_empty(): c.merge({"off": true, "sub": "None yet"})
-	panel.open("More", "", list + [small("menu", "Back", "back"), small("quit", "Quit", "quit")], 3)
+	for c in list:
+		if c.id == "report" and main.report.is_empty(): c.merge({"off": true, "sub": "None yet"})
+		if c.id == "car_page": c.sub = "Manual" if main.manual.on() else "Automatic"
+	panel.open("More", "", list + [small("menu", "Back", "back"), small("quit", "Quit", "quit")], 2)
 
 
 func how() -> void:
-	panel.open("How it works", "", [
+	var list := [
 		{"id": "first", "title": "The controls", "icon": "wheel"},
 		{"id": "learn", "title": "Headset check", "icon": "look"},
-		{"id": "counts", "title": "What counts", "icon": "how"},
-		small("more", "Back", "back")], 3)
+		{"id": "counts", "title": "What counts", "icon": "how"}]
+	if main.manual.on(): list.insert(1, {"id": "buttons", "title": "Buttons", "icon": "lever"})
+	panel.open("How it works", "", list + [small("more", "Back", "back")], 3 if list.size() == 3 else 2)
 
 
 func lessons() -> void:

@@ -28,6 +28,8 @@ var _fwd := 0.0
 var _change_said := -99.0
 var _bang := {}
 var _hb := true
+var _foot_t := -99.0              ## last time the foot brake was on
+var _held_t := -99.0              ## last time a brake was on
 var _est_t := -99.0               ## last time an emergency stop was on
 var _down_lat := 0.0
 var _down_t := -99.0              ## last time the head was down at the lever
@@ -56,6 +58,15 @@ func step() -> void:
 	if not d.estop.is_empty(): _est_t = d.t
 	m = d.f.get("manual", {})
 	if m.is_empty(): return
+	if m.get("checking", false):      # the controls check, not driving
+		_run.clear()
+		_go = {}
+		_shift = {}
+		_roll = 0.0
+		_fwd = 0.0
+		gear = int(m.gear)
+		_hb = bool(m.get("handbrake", false))
+		return
 	mine = m.get("learner", {})
 	if str(mine) != _set:
 		_set = str(mine)
@@ -72,6 +83,7 @@ func step() -> void:
 		_n += 1
 		_place = "stand:%d" % _n
 		_still_t = d.t
+	if _num("brake", 0.0) > 0.05: _foot_t = d.t
 	_shifts(clutch)
 	_starting(clutch)
 	_stalling(still)
@@ -99,6 +111,7 @@ func _stalling(still: bool) -> void:
 	if not m.has("stall") or not _does("clutch"): return
 	# Told to stop as fast as possible: the clutch is not what is being tested.
 	if d.t - _est_t < 3.0: return
+	if not _bang.is_empty(): return
 	stalls += 1
 	var h := "move_off_control"
 	var k := "stall"
@@ -176,12 +189,14 @@ func _rolling(clutch: float, hb: bool, vv: float) -> void:
 		_fwd = 0.0
 		return
 	var gas := _num("throttle", 0.0)
+	if hb or _num("brake", 0.0) > 0.05: _held_t = d.t
 	if vv < -0.02: _roll += -vv * d.f.dt
 	elif vv > 0.1 or d.v < 0.02: _roll = 0.0
 	if _roll > d.th.roll_back:
 		var near: bool = float(d.f.get("behind", {}).get("gap", 99.0)) < 3.0 or not d.f.get("conflicts", []).is_empty()
 		# Trying to go is moving off. Just standing there means nothing was holding it.
-		var going: bool = gas > 0.05 or (gear > 0 and clutch < 0.95)
+		# So is letting the brakes off in gear a moment ago.
+		var going: bool = gas > 0.05 or (gear > 0 and (clutch < 0.95 or d.t - _held_t < 2.5))
 		var h := "move_off_control" if going or not _does("handbrake") else "control_parking_brake"
 		d.led.chance(h, _event())
 		d._mark(h, "rollback" if h == "move_off_control" else "roll", "serious" if near or _roll > d.th.roll_far else "driving", _event(), "roll", "You rolled back %.1f m." % _roll)
@@ -227,7 +242,8 @@ func _shifts(clutch: float) -> void:
 	var push := _num("accel", 0.0)
 	if d.t - _shift.up < 0.8:
 		_shift.hurt = _shift.hurt or _affects()
-		if _num("brake", 0.0) < 0.05: _shift.peak = maxf(_shift.peak, -push if push < 0.0 else push - 1.5)
+		# Slowing left over from the foot brake is not the gear.
+		if d.t - _foot_t > 0.3: _shift.peak = maxf(_shift.peak, -push if push < 0.0 else push - 1.5)
 		return
 	_shift.live = false
 	d.led.chance("control_clutch", _shift.id)
@@ -257,7 +273,9 @@ func _wrong_gear(clutch: float) -> void:
 	var r := float(m.get("rpm", 0.0))
 	var on: bool = _does("gears") and gear > 0 and clutch < 0.3 and d.v > 1.5 and r > 0.0 and d.man.is_empty() and d.estop.is_empty()
 	# Struggling: gas on in too high a gear.
-	if _held("lug", on and gear >= 2 and r < _lug() and _num("throttle", 0.0) > 0.3) > d.th.gear_hold: d._mark("control_gears", "high", "serious" if _affects() else "driving", "gear:%d" % _gear_n, "gear", "The engine was struggling.")
+	# When the clutch works itself it slips and hides the struggle, so go by the gears that suit the speed.
+	var low: bool = r < _lug() if _does("clutch") else gear > int(m.get("sensible", [1, 9])[1]) + 2
+	if _held("lug", on and gear >= 2 and low and _num("throttle", 0.0) > 0.3) > d.th.gear_hold: d._mark("control_gears", "high", "serious" if _affects() else "driving", "gear:%d" % _gear_n, "gear", "The engine was struggling." if _does("clutch") else "Too high for this speed.")
 	# Screaming along at a steady speed. A steep hill or a strong pull explains it.
 	var why: bool = absf(_num("slope", 0.0)) > d.th.hill or _num("accel", 0.0) > 1.5 or gear >= int(m.get("gears", 6))
 	if _held("high", on and not why and r > _high()) > d.th.gear_hold * 2.0: d._mark("control_gears", "stayed", "driving", "gear:%d" % _gear_n, "gear")
