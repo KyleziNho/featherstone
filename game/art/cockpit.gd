@@ -82,6 +82,12 @@ func _init(k := "automatic") -> void:
 		for i in m.mesh.get_surface_count():
 			var n := m.mesh.surface_get_material(i).resource_name if m.mesh.surface_get_material(i) else ""
 			m.set_surface_override_material(i, _material(n, ("celica_wheel_ao" if manual else "wheel_ao") if m.name == &"SteeringWheel" else (("celica_ao" if manual else "cabin_ao") if m.name == &"Cabin" else ("shade" if m.name in [&"Column", &"TiltLever"] else ""))))
+	var side := model.get_node_or_null("Flank") as MeshInstance3D    # seen edge-on in a door mirror, the sun's highlight on this paint breaks into black spots: leave that highlight out here
+	if side:
+		for i in side.mesh.get_surface_count():
+			var sm := side.get_surface_override_material(i)
+			if sm and sm == _mats.get("paint"):
+				var sp := sm.duplicate() as StandardMaterial3D; sp.specular_mode = BaseMaterial3D.SPECULAR_DISABLED; _mats["paint_side"] = sp; side.set_surface_override_material(i, sp)
 	for n in ["Decals", "Glass", "Cluster", "Screen", "SpeedNeedle"] + (["RevNeedle", "MirrorCabin", "MirrorCentre/MirrorCentreHousing", "MirrorLampLeft", "MirrorLampRight", "MirrorSwitchKnob", "MirrorPadKey"] if manual else []): _node(n).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var proxy := model.get_node_or_null("CabinShadow") as MeshInstance3D   # light stand-in, so shadows stay cheap
 	if proxy: proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; _node("Cabin").cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -193,7 +199,8 @@ func set_gear(g: String) -> void:
 	_node("Selector").transform = (_base[&"Selector"] as Transform3D) * Transform3D(Basis.IDENTITY, Vector3(0, 0, {"P": -0.024, "R": -0.008, "N": 0.008, "D": 0.024}.get(g, 0.0)))
 func set_paint(c: Color) -> void:
 	paint = c
-	if _mats.has("paint"): (_mats["paint"] as StandardMaterial3D).albedo_color = c
+	for k in ["paint", "paint_side"]:
+		if _mats.has(k): (_mats[k] as StandardMaterial3D).albedo_color = c
 func set_screen_texture(t: Texture2D) -> void:
 	if model: ((_mats["screen"]) as StandardMaterial3D).emission_texture = t
 func eye() -> Transform3D: return Transform3D(Basis.IDENTITY, Vector3(0.37, 1.085 if manual else 1.20, 0.10))
