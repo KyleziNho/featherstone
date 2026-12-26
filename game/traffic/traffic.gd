@@ -70,6 +70,7 @@ var clock := 0.0
 var rule_breakers := true     ## off: everybody keeps the rules
 var rule_every := Vector2(50.0, 110.0)   ## seconds between one rule-breaker and the next
 var only_rule := ""           ## tests: just this one
+var vanished: Array = []      ## tests: cars that ran out of road in view, [learner's s, id, metres away]
 var broken: Array = []        ## what happened: {t, id, rule, s, room, v}
 var _rule_t := 40.0
 var _breaker: Car
@@ -140,6 +141,22 @@ func _make_kind(kind: String, i: int) -> Dictionary:
 	n.global_position = Vector3(0, -60, 0)
 	n.visible = false
 	return {"node": n, "kind": kind}
+
+
+const DENSITY := {"light": [8, 2], "normal": [14, 3], "busy": [22, 5]}     ## vehicles about, and how many of them are riders
+var density := "normal"
+
+
+## "light", "normal" or "busy". Call it while parked or in the menu: going up builds the extra cars (a short pause).
+func set_density(to: String) -> void:
+	if not DENSITY.has(to): return
+	density = to
+	want = DENSITY[to][0]; bikes = DENSITY[to][1]
+	if lines.is_empty(): return
+	var cars_n := cars.filter(func(c): return c.kind == "car").size() + _pool.filter(func(q): return not ArtRider.INFO.has(q.kind)).size()
+	var bikes_n := cars.size() + _pool.size() - cars_n
+	for i in range(cars_n, want + 2): _pool.append(_make(i))
+	for i in range(bikes_n, bikes): _pool.append(_make_kind(RIDERS[i % RIDERS.size()], i * 5 + 1))
 
 
 func _drop(c: Car) -> void:
@@ -316,7 +333,7 @@ func _physics_process(dt: float) -> void:
 		else: c.v = maxf(0.0, c.v + c.a * dt)
 		c.s = maxf(c.hl, c.s + c.v * dt)
 		c.off = move_toward(c.off, c.goal, c.v * _steer_rate(c) * dt)
-		if (c.s > c.line.L - 6.0 and not _carry_on(c)) or (c.kind == "cycle" and _tick % 90 == 0 and _left_behind(c)) or Vector2(c.x - px, c.y - py).length() > 420.0 or (c.stuck > 25.0 and _unseen(c)):
+		if (c.s > c.line.L - 6.0 and not _carry_on(c)) or (c.kind == "cycle" and _tick % 90 == 0 and _left_behind(c)) or Vector2(c.x - px, c.y - py).length() > 420.0 or (c.stuck > 25.0 and _unseen(c)) or (want > 0 and cars.size() > want and _unseen(c)):
 			_drop(c)
 			if c == _breaker: _breaker = null
 			cars.remove_at(i)
@@ -355,15 +372,28 @@ func _left_behind(c: Car) -> bool:
 
 ## At the end of its line a car joins another one that runs through the same place.
 func _carry_on(c: Car) -> bool:
-	for q in _cells.get(Vector2i(floori(c.x / 120.0), floori(c.y / 120.0)), []):
-		var l: DriveLine = lines[q[0]]
-		if l == c.line: continue
-		var p := l.project(c.x, c.y, q[1], 34)
-		if p.z < 0.8 and absf(angle_difference(l.dir(p.x), c.dir)) < 0.15 and p.x < l.L - 60.0:
-			c.line = l; c.s = p.x; c.give = 0; c.passed = false
-			while c.give < l.gives.size() and l.gives[c.give].s < c.s + c.hl: c.give += 1
-			return true
-	return false
+	var best: DriveLine
+	var at := Vector3(0, 0, 3.0)
+	for i in range(-1, 2):
+		for j in range(-1, 2):
+			for q in _cells.get(Vector2i(floori(c.x / 120.0) + i, floori(c.y / 120.0) + j), []):
+				var l: DriveLine = lines[q[0]]
+				var near := l.at(q[1])
+				if l == c.line or absf(near.x - c.x) > 32.0 or absf(near.y - c.y) > 32.0: continue
+				var p := l.project(c.x, c.y, q[1], 34)
+				if p.z < at.z and p.x < l.L - 60.0 and absf(l.at(p.x).z - c.h) < 2.0 and absf(angle_difference(l.dir(p.x), c.dir)) < 0.15 + 0.1 * (3.0 - p.z): best = l; at = p
+	if best == null:
+		if _seen_now(c): vanished.append([int(ps), c.id, roundi(Vector2(c.x - px, c.y - py).length())])
+		return false
+	c.line = best; c.s = at.x; c.give = 0; c.passed = false
+	c.off = at.y                                                # it eases over to the new line from where it is
+	while c.give < best.gives.size() and best.gives[c.give].s < c.s + c.hl: c.give += 1
+	return true
+
+
+## In front of the learner, near enough to notice.
+func _seen_now(c: Car) -> bool:
+	return Vector2(c.x - px, c.y - py).length() < 150.0 and Vector2(c.x - px, c.y - py).dot(Vector2(sin(pdir), cos(pdir))) > 0.0 and _sees(c.id)
 
 
 func _lamps(c: Car) -> void:
@@ -596,7 +626,7 @@ func _stage() -> void:
 				done[q[0]] = 1
 				var l: DriveLine = lines[q[0]]
 				for g in l.gives:
-					if g.kind != "giveway" or g.s < 20.0: continue
+					if g.kind != "giveway" or g.s < 20.0 or l.L < g.s + 80.0: continue
 					var on := l.at(g.s + 4.0)
 					if absf(on.x - p.x) > 60.0 or absf(on.y - p.y) > 60.0: continue
 					var z := route.project(on.x, on.y, ps + 150.0, 60)
@@ -651,7 +681,7 @@ func _may_break(c: Car, rule: String) -> bool:
 		"pulls_out":
 			if not car or not c.fixed or c.waits != -1 and not c.staged or c.give >= c.line.gives.size() or pv < 5.0: return false
 			var g: Dictionary = c.line.gives[c.give]
-			if g.kind != "giveway" or g.s - c.s - c.hl > 2.0: return false
+			if g.kind != "giveway" or g.s - c.s - c.hl > 2.0 or c.line.L < g.s + 80.0: return false      # must have road to drive on along
 			var p := c.line.at(g.s + 4.0)
 			var z := route.project(p.x, p.y, ps + r.length(), 90)
 			if z.z > 7.0 or z.x - 4.5 - ps - NOSE < pv * 2.5 + pv * pv / 6.0 + 3.0 or z.x - ps > pv * 9.0: return false
