@@ -74,7 +74,22 @@ var _broke := {}                  ## id -> last time that driver was breaking a 
 var _off_t := -99.0               ## last time we set off from the side of the road
 
 
+var placed := false                ## started part way along, standing in our lane ("Retry this bit")
+var _odo := 0.0
+
+## A fair place to start again: not in or just before a junction, so there is time to look and signal.
+func safe_start(at: float) -> float:
+	for i in 8:
+		var hit := false
+		for e in events:
+			if e.kind in ["turn", "roundabout", "signals", "crossing"] and at > float(e.get("sLine", e.s)) - 75.0 and at < float(e.get("sExit", e.get("sLine", e.s))) + 8.0:
+				at = float(e.get("sLine", e.s)) - 80.0
+				hit = true
+		if not hit: break
+	return maxf(at, 0.0)
+
 func setup(ledger: RefCounted, route_events: Array, from_s := 0.0) -> void:
+	placed = from_s > 0.0
 	led = ledger
 	gears.setup(self)
 	th = ledger.th
@@ -131,6 +146,7 @@ func step(frame: Dictionary) -> void:
 	for k in f.get("signals", {}): if f.signals[k] == "amber": _amber_t = t
 	for h in f.get("hazards", []): if h.on: _haz_t = t
 	if v > 1.0: _drive_t += f.dt
+	_odo += v * f.dt
 	if s >= 0.0 and man.is_empty(): _events()
 	_cleaned()
 	if man.is_empty(): _rolling()
@@ -275,7 +291,9 @@ func _at_junction(j: Dictionary, d: float) -> void:
 		led.chance("junction_speed", id)
 		var need := _need(v, d)
 		var clear: bool = f.get("gap", {}).get("clear", false)
-		if _held(id + "a", need > th.approach_driving) > 0.2: _mark("junction_speed", "fast", "driving", id, "approach")
+		# A roundabout you can see is clear may be entered at the speed that suits its bend.
+		var flows: bool = round and clear and f.has("sensible") and mph < float(f.sensible) + 2.0
+		if _held(id + "a", need > th.approach_driving and not flows) > 0.2: _mark("junction_speed", "fast", "driving", id, "approach")
 		if _held(id + "b", need > th.approach_serious and not clear) > 0.2: _mark("junction_speed", "fast", "serious", id, "approach")
 
 	# Position before the turn.
@@ -381,6 +399,12 @@ func _lane_choice(j: Dictionary, round: bool) -> void:
 	if str(e.get("laneSource", "general rule")) == "general rule":
 		led.couldnt_tell("position_lane", e.id, "The real lane arrows were not seen, so lane choice is not marked.")
 		return
+	# The map must agree with itself: a middle lane needs three, and the route line should run in the lane we ask for.
+	var a: Dictionary = e.get("approach", {})
+	var mine := "" if a.is_empty() else "left" if int(a.mine) == 0 else "right" if int(a.mine) == int(a.n) - 1 else "middle"
+	if (want == "middle" and int(e.get("lanes", f.get("lanes", 1))) < 3) or (mine != "" and mine != want):
+		led.couldnt_tell("position_lane", e.id, "The map does not show enough lanes here, so lane choice is not marked.")
+		return
 	led.chance("position_lane", e.id)
 	if f.lane != want: _mark("position_lane", "choice", "driving", e.id, "lane")
 
@@ -414,7 +438,8 @@ func _through(j: Dictionary, round: bool, turn: String) -> void:
 		if not j.has("t_prev") and s > float(e.get("sPrev", 0.0)) - 20.0: j.t_prev = t
 	elif turn == "right" and s > out - 4.0 and s < out + 6.0 and f.has("wrong_side"):
 		led.chance("junction_cut", id)
-		if _held(id + "x", float(f.wrong_side) > th.wrong_side) > 0.4:
+		# On the route line itself, the map is off, not the learner.
+		if _held(id + "x", float(f.wrong_side) > th.wrong_side and (not f.has("lat") or float(f.lat) > th.map_error)) > 0.4:
 			_mark("junction_cut", "cut", "serious" if float(f.get("oncoming", 999.0)) < 25.0 else "driving", id, "lane")
 
 
@@ -429,6 +454,9 @@ func _leave(j: Dictionary) -> void:
 	var other := {"left": "right", "right": "left"}
 	# Straight out of one junction into the next there is no time for a long signal.
 	var tight := line - _last_exit(e) < 60.0
+	# Lights in the middle of a roundabout or turn: the signal belongs to that, and is judged there.
+	for o in events:
+		if o != e and o.kind in ["roundabout", "turn"] and float(o.get("sLine", o.s)) < line and line < float(o.get("sExit", o.s)): return
 	led.chance("signals_correctly", id)
 	# On the way in.
 	if want in other:
@@ -541,6 +569,7 @@ func _meeting() -> void:
 func _judge_meeting(m: Dictionary) -> void:
 	var w: Dictionary = _meets.get(str(m.id), {})
 	if w.is_empty() or m.by != "player" or t - _broke.get(str(m.held_id), -99.0) < 4.0: return
+	if placed and _odo < 12.0 and m.why == "stopped": return      # the game put us there
 	var sev := "serious"
 	var why := "They had to wait for you."
 	if w.hit or w.swerve or w.decel >= th.conflict_serious:

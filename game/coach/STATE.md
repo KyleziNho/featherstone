@@ -5,6 +5,12 @@
 - `world/route_track.gd` measures everything the examiner reads. Names and praise: INPUTS.md.
 - `marking.json` is made by `tests/make_marking.py`. Edit that, not the JSON.
 
+## Fair starts and map doubts
+- "Retry this bit" starts in the lane, not at the kerb, so moving off is not judged there. The start moves back so it is never in or just before a junction.
+- If the map contradicts itself (middle lane wanted but only two drawn, route line on the wrong side), nothing is marked.
+- Lights inside a roundabout do not judge signals. The roundabout does.
+- Driving against the handbrake until it stalls is one mistake.
+
 ## Headings: which car
 | car | can be marked | never |
 |---|---|---|
@@ -37,7 +43,7 @@ Vine Island lane choice is still not marked: the lane count is known, the arrows
 - Rolling back cannot happen: `player_car.gd` has hill hold. The check is ready. If the car changes, set `move_off_control` to "partly" in make_marking.py.
 - Stopping place only knows roads, entrances and crossings on the map, not house driveways or bus stops.
 - View ahead counts walls, buildings and hills, not hedges.
-- Thresholds: 4 from a source, 88 game estimates. The repeat rule is an estimate: DVSA gives no number.
+- Thresholds: 4 from a source, 90 game estimates. The repeat rule is an estimate: DVSA gives no number.
 - Staying in the wrong lane safely is one driving fault at most. A wrong turn is not a fault.
 - NOT tested: a person driving, the headset, real head tracking, the real car's parking.
 

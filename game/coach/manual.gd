@@ -28,6 +28,7 @@ var _fwd := 0.0
 var _change_said := -99.0
 var _bang := {}
 var _hb := true
+var _hand := {}                   ## the last time it drove against the handbrake: {t, e}
 var _foot_t := -99.0              ## last time the foot brake was on
 var _held_t := -99.0              ## last time a brake was on
 var _est_t := -99.0               ## last time an emergency stop was on
@@ -125,6 +126,11 @@ func _stalling(still: bool) -> void:
 	# Stalling again before getting away is another stall, not the same one.
 	var root := "stall" if _stall.is_empty() else "stall%d" % stalls
 	if not _stall.is_empty(): e = "%s:%d" % [e, stalls]
+	# It drove against the handbrake and that killed it: one mistake, already marked under the same heading.
+	if h == "move_off_control" and not _hand.is_empty() and d.t - _hand.t < 5.0:
+		k = "handbrake"
+		e = _hand.e
+		root = "handbrake"
 	d.led.chance(h, e)
 	var many: bool = stalls >= int(d.th.stall_many)
 	d._mark(h, k, "serious" if many else "driving", e, root, "%d stalls in one drive. DVSA says repeated stalling, the number is a game estimate." % stalls if many else "")
@@ -168,7 +174,9 @@ func _moving(clutch: float, hb: bool, still: bool, vv: float) -> void:
 			if _does("gears") and gear >= int(d.th.high_start): _off_bad("highgear")
 		return
 	if hb and vv > 0.5: _go.hb += d.f.dt
-	if _go.hb > d.th.hand_on and _does("handbrake"): _off_bad("handbrake")
+	if _go.hb > d.th.hand_on and _does("handbrake"):
+		_hand = {"t": d.t, "e": _go.e}
+		_off_bad("handbrake")
 	if still: _go = {}
 	elif d.mph > 8.0:
 		var ok: bool = not _go.bad and _does("clutch") and _stall.is_empty() and not d.led.missed(_go.e, "roll") and not d.led.missed(_go.e, "stall") and not m.get("hill_hold", false)
@@ -276,9 +284,11 @@ func _wrong_gear(clutch: float) -> void:
 	# When the clutch works itself it slips and hides the struggle, so go by the gears that suit the speed.
 	var low: bool = r < _lug() if _does("clutch") else gear > int(m.get("sensible", [1, 9])[1]) + 2
 	if _held("lug", on and gear >= 2 and low and _num("throttle", 0.0) > 0.3) > d.th.gear_hold: d._mark("control_gears", "high", "serious" if _affects() else "driving", "gear:%d" % _gear_n, "gear", "The engine was struggling." if _does("clutch") else "Too high for this speed.")
+	# Plenty of gas and still losing speed: a lower gear would pull. (Small engines do this well above labouring revs.)
+	if _held("fade", on and gear >= 3 and r < d.th.pull_rpm and _num("throttle", 0.0) > 0.7 and _num("accel", 0.0) < -0.1 and _num("brake", 0.0) < 0.05) > d.th.gear_hold: d._mark("control_gears", "high", "serious" if _affects() else "driving", "gear:%d" % _gear_n, "gear", "It lost speed uphill. A lower gear pulls better." if _num("slope", 0.0) > 0.02 else "It lost speed. A lower gear pulls better.")
 	# Screaming along at a steady speed. A steep hill or a strong pull explains it.
-	var why: bool = absf(_num("slope", 0.0)) > d.th.hill or _num("accel", 0.0) > 1.5 or gear >= int(m.get("gears", 6))
-	if _held("high", on and not why and r > _high()) > d.th.gear_hold * 2.0: d._mark("control_gears", "stayed", "driving", "gear:%d" % _gear_n, "gear")
+	var why: bool = absf(_num("slope", 0.0)) > d.th.hill or _num("accel", 0.0) > d.th.still_pulling or gear >= int(m.get("gears", 6))
+	if _held("high", on and not why and r > minf(_high(), d.th.high_rpm)) > d.th.gear_hold * 2.0: d._mark("control_gears", "stayed", "driving", "gear:%d" % _gear_n, "gear")
 
 
 ## Revving hard with nothing connected.

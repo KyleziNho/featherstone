@@ -5,6 +5,9 @@
 - Results say which car was used and what was not judged. A pass with help or in the automatic ends with "Not a full manual test."
 - Pulling out round a parked car on oncoming traffic is serious or dangerous, waiting is praised. Real road, 7,952 m and 8,199 m, also after a 30 s wait.
 - Lights checked at all 5 sets on rio-10.
+- Retries ("Retry this bit") now start clear of junctions, and are not judged as pulling out from the kerb.
+- PC's 75 bhp engine: gear_run passes. Driving against the handbrake until it stalls is now one fault, not two.
+- WORLD, please check: at rio-5 4,159 m and rio-6 5,383 m the advice is the middle lane but `approach.n` is 2, so lane choice is not marked there.
 - Rules for cyclists, motorbikes and rule-breakers are ready, but cannot fire yet.
 - Fixed a wrong serious mark on Legs Lane (10,523 m): a keep-left sign on the wrong side of the map. WORLD has removed that sign; rechecked on the new map.
 **Next:** riders on the real road, then the real gearbox on the real route once the PC has applied connect.patch.
