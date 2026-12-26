@@ -10,7 +10,7 @@ const PAGES := [["practise", "Practise"], ["park", "Parking"], ["practise", "Pra
 	["car_page", "Car"], ["clutch_page", "Clutch"], ["clutch:helped", "Clutch"], ["clutch:real", "Clutch"], ["clutch:gears", "Clutch"], ["car_page", "Car"], ["car:automatic", "Car"], ["car:manual", "Car"], ["options", "Settings"],
 	["seat", "Seat"], ["seat_u", "Seat"], ["seat_d", "Seat"], ["seat_done", "Settings"], ["arrows", "Settings"], ["stick", "Settings"], ["exam", "Settings"], ["exam", "Settings"], ["options2", "More settings"], ["shade", "More settings"], ["voice", "More settings"], ["sharp", "More settings"],
 	["stop_at_fail", "More settings"], ["stop_at_fail", "More settings"], ["options", "Settings"], ["menu", "Featherstone Drive"]]
-const STARTS := ["first", "learn", "next_lesson", "lesson:reverse-bay", "lesson:parallel", "lesson:forward-bay", "lesson:pull-up-right", "go:gears-move", "go:gears-hill", "go:rio-10"]
+const STARTS := ["first", "learn", "next_lesson", "lesson:reverse-bay", "lesson:parallel", "lesson:forward-bay", "lesson:pull-up-right", "go:gears-move", "go:gears-hill", "meet", "go:rio-10"]
 
 func ok(n: String, c: bool, x = "") -> void:
 	print(("ok   " if c else "FAIL ") + n + "  " + str(x))

@@ -144,6 +144,7 @@ func _lesson() -> void:
 	draw_multiline_string(_font, Vector2(28, 168), str(lesson.get("look", "")), HORIZONTAL_ALIGNMENT_LEFT, 712, 29, 2, DIM)
 	var note := str(lesson.get("note", ""))
 	_text(Vector2(28, 244), note, _fit(note, 30, 712), AMBER)
+	if not lesson.has("steer"): return          # no steering to show in this one
 	var bar := Rect2(110, 292, 548, 26)
 	_plate(bar, TILE)
 	draw_rect(Rect2(bar.get_center().x - 2, 286, 4, 38), DIM)

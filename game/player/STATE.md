@@ -51,7 +51,7 @@
 
 ## Menus, picks, arrows, mirrors (26 December, not yet in the headset)
 - menus.gd holds every page except the report, the seat and the first minute. At most four big cards, one suggested, the rest one page in or in the small strip. Home: Carry on, Practise, Mock test, More.
-- **To add a page:** "Parked cars: go or wait?" and "Find the controls" go in `Menus.PRACTISE`. One more fits there; More is full (Settings, Last report, How it works, Car); then put the id in main.gd `_chosen`. test/clear_menus.gd fails if a page gets too full.
+- **To add a page:** Practise and More both have their four cards now, so "Find the controls" goes under How it works; then put the id in main.gd `_chosen`. test/clear_menus.gd fails if a page gets too full.
 - Lessons start at once in the first way not finished yet ("learned" in the settings). Other ways are offered after a run.
 - A pick (CardPanel.press): card sinks, turns green, gets a tick, others fade, 0.5 s, then `chosen` once. Settings change on the page. start_banner.gd then says what is starting.
 - ui/card_icon.gd draws the pictures, ui/card_face.gd lays out a card.
@@ -69,6 +69,12 @@
 - "Off" = lost, and no button from it for 5 s. The caption then says which one, again and again.
 - Left off: the right thumbstick pulled straight back is the brake. Not when pushed up, sideways, diagonal, flicked, or while the left one is seen or in use.
 - Left off for 20 s or never on: the car will not leave a standstill until that brake, a key or a pad has been used.
+
+## Parked cars: go or wait? (26 December, scripted drivers only, not yet in the headset)
+- Menu > Practise > Parked cars starts "meet-guide" at once; "No help" is on the card after a go. Hints, arrow and band follow the Help button. "meet-guide": nine situations in order, yellow Decide band and one short question. "meet-solo": mixed, no help. Card after each: one good, one fix, "See it from above", Again, Next.
+- meeting_road.gd (made-up road, NOT a real place, `plan_for(kind, seed)` makes every go different), meeting_driver.gd (oncoming drivers), meeting_rules.gd (the judge, with the Highway Code and DT1 wording quoted at the top), meeting_coach.gd (flow, prompts, card), meeting_replay.gd (plan view on a board).
+- `rules.meet` has the keys of coach/INPUTS.md `meeting` and agrees with traffic.gd: own lane is never blamed, backing out counts as letting you through, stopping over 5 s in the narrow part while they wait is blamed.
+- Ours, not from a source: every number in meeting_rules.gd (seconds in hand, 6 and 9 s of waiting, how far back the band is) and tucking into a gap. Rule 155 is for single-track roads only.
 
 ## Half done
 - "On my own" parking has only been checked for its verdict maths, not driven from start to finish.
@@ -96,6 +102,8 @@
 - godot --headless --fixed-fps 90 -s res://player/test/headset_sim.gd -- --level=learn --simvr --mute --nosave
 - godot --headless --fixed-fps 90 -s res://player/test/hands_sim.gd -- --simvr --mute --nosave   (--mock: real route, heavy. --pics: pictures, not headless)
 - godot --headless --fixed-fps 90 -s res://player/test/parking.gd -- --mute --nosave --flat
+- godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/meeting.gd -- --seeds=30   (add --only=<situation> --who=<driver> --trace --v)
+- godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/meeting_flow.gd -- --mute --nosave --flat   (--pics=<folder>: pictures, not headless)
 - godot --resolution 1600x900 -s res://player/test/mock_flow.gd -- --mute --nosave --flat
 - godot --headless --xr-mode off -s res://player/test/rewards.gd -- --mute --nosave   (reward and marking agree; --runs= --seed=)
 - godot --headless --xr-mode off -s res://player/test/rewards_game.gd -- --mute --nosave --flat   (add --pics=<folder>, not headless)

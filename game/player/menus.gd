@@ -9,9 +9,9 @@ extends RefCounted
 const PRACTISE := [
 	{"id": "park", "title": "Parking", "icon": "park"},
 	{"id": "gears", "title": "Manual gears", "icon": "lever"},
+	{"id": "meet", "title": "Parked cars", "icon": "road", "sub": "Go or wait?"},
 	{"id": "first", "title": "The controls", "icon": "wheel"},
-	# PLACE FOR: "Parked cars: go or wait?"  (icon "road"). One more and the page is full:
-	# PLACE FOR: "Find the controls"         then goes with "The controls" (icon "look")
+	# Full. PLACE FOR "Find the controls": under How it works (icon "look")
 ]
 const MORE := [
 	{"id": "options", "title": "Settings", "icon": "settings"},
@@ -242,6 +242,7 @@ func starting(id: String, how: Dictionary) -> void:
 		var p := id.trim_prefix("park-")
 		banner.say(ParkingCoach.TITLES[p], p)
 	elif id == "learn": banner.say("The controls" if how.get("mode") == "first" else "Headset check", "wheel" if how.get("mode") == "first" else "look")
+	elif id.begins_with("meet-"): banner.say("Go or wait?", "road")
 	elif how.has("resume"): banner.say("Your test goes on", "road")
 	elif how.has("from_s"): banner.say("That bit again", "again")
 	else: banner.say("Mock test", "test")

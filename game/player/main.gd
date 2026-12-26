@@ -295,11 +295,16 @@ func start_level(id: String, extra := {}) -> void:
 
 
 func is_test() -> bool:
-	return str(level.get("id")) != "learn" and not is_lesson() and not is_gears()
+	return str(level.get("id")) != "learn" and not is_lesson() and not is_gears() and not is_meeting()
 
 
 func is_gears() -> bool:
 	return str(level.get("id")).begins_with("gears-")
+
+
+## Parked cars: go or wait?
+func is_meeting() -> bool:
+	return str(level.get("id")).begins_with("meet-")
 
 
 ## Manual or automatic, with its own cockpit, mirrors and seat height.
@@ -336,7 +341,7 @@ func retry() -> void:
 	_script_t = 0.0
 	_save_wait = 0.0
 	if cockpit.screen:
-		cockpit.screen.face = "test" if is_test() else "lesson" if is_lesson() or is_gears() else "status"
+		cockpit.screen.face = "test" if is_test() else "lesson" if is_lesson() or is_gears() or is_meeting() else "status"
 		cockpit.screen.strip = is_test()
 		cockpit.screen.hide_counts = settings.exam
 		cockpit.screen.help = help_word()
@@ -384,6 +389,7 @@ func _load_world(want: String) -> void:
 	world_name = want
 	if want.begins_with("park-"): world = ParkingLot.new()
 	elif want.begins_with("gears-"): world = load("res://gearbox/gear_road.gd").new()
+	elif want.begins_with("meet-"): world = MeetingRoad.new()
 	elif want != "learn":
 		for path in ["res://world/world.tscn", "res://world/world.gd"]:
 			if world == null and ResourceLoader.exists(path):
@@ -412,7 +418,12 @@ func _make_coach() -> void:
 		remove_child(coach)
 		coach.queue_free()
 		coach = null
-	if world is ParkingLot:
+	if world is MeetingRoad:
+		coach = MeetingCoach.new()
+		coach.help = help_on
+		coach.lesson.connect(_lesson)
+		coach.restart.connect(retry)
+	elif world is ParkingLot:
 		coach = ParkingCoach.new()
 		coach.in_vr = rig.active or args.has("simvr")
 		coach.mirrors = mirrors
@@ -531,6 +542,7 @@ func _finished(r: Dictionary) -> void:
 		_hide_caption()
 		rig.menu_open = true
 		if is_gears(): manual.lesson_done(r)
+		elif is_meeting(): coach.card(panel)
 		elif is_lesson(): menus.lesson_end(r)
 		else: menus.plain_end(r)
 		return
@@ -786,6 +798,7 @@ func _saved_seat() -> Vector3:
 
 func _chosen(id: String) -> void:
 	if rig.hints and menu_hands.used: rig.hints.use("pick0"); rig.hints.use("pick1")
+	if coach is MeetingCoach and coach.chosen(id): return
 	var bits := id.split(":", true, 1)
 	match bits[0]:
 		"go": start_level(bits[1])
@@ -807,6 +820,7 @@ func _chosen(id: String) -> void:
 			menus.lessons()
 		"clutch_next": manual.next_help()
 		"learn": start_level("learn")
+		"meet": start_level("meet-guide")
 		"first", "not_now":
 			if not _testing(): FirstMinute.remember()
 			if id == "first": start_level("learn", {"mode": "first"})
