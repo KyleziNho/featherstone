@@ -23,7 +23,7 @@ const RIM := 0.13
 const LOST := 0.45               ## a hand this far away has let go
 const CALM := 0.10               ## seconds of smoothing, so a shaking hand does not show
 const WRIST := 0.7               ## degrees of glass for each degree of wrist
-const MOTOR := 5.0               ## degrees a second
+const MOTOR := 3.5               ## degrees a second: slow enough to stop where you want
 const KEY_TURN := 7.0
 const DIP := 7.0                 ## door mirrors down, parking lessons only
 const LEVER_REACH := 0.11
@@ -49,6 +49,7 @@ var session: Node                ## comfort.gd while it runs
 var _seat := Vector3.INF
 var _start := {}                 ## glass as the car came, for a cockpit without set_mirror
 var _dip := false
+var _soft := {}
 var _want := {}                  ## mirror angles before smoothing
 var _hand: Array[Transform3D] = [Transform3D.IDENTITY, Transform3D.IDENTITY]
 var _on: Array[Transform3D] = [Transform3D.IDENTITY, Transform3D.IDENTITY]   ## where the glove sits on what it holds
@@ -70,6 +71,7 @@ var _was_enabled := false
 var _frame: MeshInstance3D
 var _warned := false             ## bad mirrors are mentioned once each time the game starts
 var _told := 0.0
+var _by_stick := false
 var _key := {}
 
 
@@ -103,8 +105,9 @@ func attach(p_main: Node) -> void:
 func _sharpen() -> void:
 	for id in IDS:
 		var v: SubViewport = main.mirrors._views[id]
-		var wide := 896 if id == "rear" else 576
+		var wide := 640 if id == "rear" else 384              # measured by ART on the Mac: no dearer than before
 		if v.size.x < wide: v.size = Vector2i(wide, roundi(wide * float(v.size.y) / v.size.x))
+		v.msaa_3d = Viewport.MSAA_4X
 
 
 # --- Which car ------------------------------------------------------------------------------
@@ -112,7 +115,7 @@ func _sharpen() -> void:
 func _new_car() -> void:
 	_drop_all()
 	art = main.cockpit.art
-	_start.clear(); _want.clear(); views.clear(); _touch.clear()
+	_soft.clear(); _start.clear(); _want.clear(); views.clear(); _touch.clear()
 	side = 0; _dip = false
 	if art == null:
 		kind = ""
@@ -124,13 +127,12 @@ func _new_car() -> void:
 		_start[id] = g.transform
 		var v := View.new()
 		v.id = id
-		v.size = art.MIRROR[ART[id]].size
+		v.size = art.mirror_size(ART[id]) if art.has_method("mirror_size") else art.MIRROR[ART[id]].size
 		v.curve = art.MIRROR[ART[id]].radius
 		var shell := _node("Shell") as MeshInstance3D
 		if shell:
-			var b := shell.get_aabb()
-			v.half = b.size.x * 0.5
-			v.tail = b.end.z
+			v.flank = _side_of(shell)
+		if art.manual and art.has_method("mirror_view"): v.flank = art.mirror_view().flank
 		views[id] = v
 	var s: Variant = all[kind].get("seat")
 	if s is Array: rig.move_seat(_v3(s) - rig.seat)
@@ -149,17 +151,33 @@ func _new_car() -> void:
 	_told_car()
 
 
+## How wide the car is behind the driver, every half metre, from the model itself.
+func _side_of(shell: MeshInstance3D) -> PackedVector3Array:
+	var wide := {}
+	for i in shell.mesh.get_surface_count():
+		for p: Vector3 in shell.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]:
+			if p.z > 0.25 and p.y > 0.6 and p.y < 1.0: wide[roundi(p.z * 2.0)] = maxf(wide.get(roundi(p.z * 2.0), 0.0), p.x)
+	var out := PackedVector3Array()
+	for z in wide: out.append(Vector3(wide[z], 0.8, z * 0.5))
+	return out
+
+
 func _node(n: String) -> Node: return art.model.get_node_or_null(n)
 
 
 ## A dark frame with the back window's opening in it, so there is a window to frame.
 func _back_window() -> void:
 	if _frame: _frame.queue_free()
+	_frame = null
 	var g := _glass("rear")
 	var e: Vector3 = art.eye().origin
 	var far := e.distance_to(g.origin)
 	var v: RefCounted = views.rear
 	var grow: float = (v.window_z - g.origin.z + far) / far
+	if art.manual and art.has_method("mirror_view"):          # the cockpit has its own back window for the mirror
+		var m: Dictionary = art.mirror_view()
+		v.window = m.window; v.window_z = m.window_z
+		return
 	var s := Vector2(v.size.x * grow * 0.92, v.size.y * grow * 0.86)
 	v.window = Rect2(-s.x * 0.5, g.origin.y - 0.02 - s.y * 0.5, s.x, s.y)
 	var q := QuadMesh.new(); q.size = Vector2(3.4, 1.8)
@@ -174,9 +192,9 @@ void fragment() {
 	if (d < 0.0) discard;
 	ALBEDO = mix(vec3(0.012), vec3(0.075, 0.078, 0.085), smoothstep(0.004, 0.022, d)) * (1.0 - 0.45 * smoothstep(0.0, 0.5, p.y + 0.1 + d));
 }"
-	var m := ShaderMaterial.new(); m.shader = sh; m.set_shader_parameter("hole", s)
+	var mat := ShaderMaterial.new(); mat.shader = sh; mat.set_shader_parameter("hole", s)
 	_frame = MeshInstance3D.new()
-	_frame.mesh = q; _frame.material_override = m; _frame.layers = LAYER_BACK
+	_frame.mesh = q; _frame.material_override = mat; _frame.layers = LAYER_BACK
 	_frame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_frame.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_frame.position = Vector3(0, v.window.get_center().y, v.window_z)
@@ -186,7 +204,11 @@ void fragment() {
 # --- Mirrors --------------------------------------------------------------------------------
 
 func _glass(id: String) -> Transform3D:
-	return car.body.global_transform.affine_inverse() * (art.mirror_glass(ART[id]) as Node3D).global_transform
+	return car.body.global_transform.affine_inverse() * (art.mirror_glass(ART[id]) as Node3D).global_transform * Transform3D(soft(id), Vector3.ZERO)
+
+
+## The automatic's door glass would turn into its fixed housing, so there only the picture turns: mirrors.gd asks for this.
+func soft(id: String) -> Basis: return _soft.get(id, Basis.IDENTITY)
 
 
 ## The way the glass faces, in the car's space.
@@ -225,11 +247,14 @@ func _put(id: String, a: Vector2) -> void:
 
 func _show(id: String, a: Vector2) -> void:
 	if _dip and id != "rear": a.y -= DIP
+	var s: Transform3D = _start[id]
+	if id != "rear" and not art.manual:
+		_soft[id] = s.basis.orthonormalized().inverse() * Basis(Vector3.UP, deg_to_rad(a.x)) * s.basis.orthonormalized() * Basis(Vector3.RIGHT, deg_to_rad(-a.y))
+		return
 	if art.has_method("set_mirror"):
 		art.set_mirror(ART[id], a.x, a.y)
 		return
 	var g: Node3D = art.mirror_glass(ART[id])
-	var s: Transform3D = _start[id]
 	g.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(a.x)) * s.basis * Basis(Vector3.RIGHT, deg_to_rad(-a.y)), s.origin)
 
 
@@ -271,7 +296,7 @@ func dip(on: bool) -> void:
 
 # --- Steering column --------------------------------------------------------------------------
 
-func has_column() -> bool: return art != null and art.has_method("set_column")
+func has_column() -> bool: return art != null and art.manual and art.has_method("set_column")
 func column() -> Vector3: return _v3(all[kind].column) if art else Vector3.ZERO
 
 
@@ -303,6 +328,7 @@ func allowed() -> bool:
 ## Called by the rig before the lever and the wheel get the hands. at: hands in the car's space.
 ## A grip that is used here is set to 0, so nothing else takes it.
 func hands(at: Array[Vector3], grips: Array[float], seen: Array[bool], dt: float) -> void:
+	if main.cockpit.art != art: _new_car()
 	var can := allowed()
 	var glow := false
 	var to_car: Transform3D = rig.global_transform.affine_inverse()
@@ -341,7 +367,10 @@ func _near(p: Vector3) -> String:
 	if not has_column(): return ""
 	if column_open() and rig.grab.rim_distance(rig.wheel_pivot.global_transform.affine_inverse() * (car.body.global_transform * p)) < RIM: return "wheel"
 	var l := _node("TiltLever/Grip") as Node3D
-	if l and (car.body.global_transform.affine_inverse() * l.global_position).distance_to(p) < LEVER_REACH: return "lever"
+	if l == null: return ""
+	# Between the lever and the rim above it, the rim wins: driving comes first.
+	var far: float = (car.body.global_transform.affine_inverse() * l.global_position).distance_to(p)
+	if far < LEVER_REACH and far < rig.grab.rim_distance(rig.wheel_pivot.global_transform.affine_inverse() * (car.body.global_transform * p)) - 0.03: return "lever"
 	return ""
 
 
@@ -458,7 +487,8 @@ func _fingers(can: bool, seen: Array[bool], dt: float) -> void:
 			elif side == 0: main.say_caption("Pick left or right first")
 		if id.begins_with("Pad"): push += {"Pad/TouchUp": Vector2(0, 1), "Pad/TouchDown": Vector2(0, -1), "Pad/TouchLeft": Vector2(-1, 0), "Pad/TouchRight": Vector2(1, 0)}[id]
 	if not can and seen.has(true) and art and car.speed_mph >= 0.1 and main.state == main.State.DRIVE: _too_fast(seen, dt)
-	drive_motor(push, dt)
+	if push != Vector2.ZERO: _by_stick = false
+	if not _by_stick: drive_motor(push, dt)
 
 
 ## A finger on the switch while rolling: nothing moves, and it says why.
@@ -515,7 +545,8 @@ func touch_point(n: String) -> Node3D: return _touch.get(n)
 ## way: x right, y up. Used by the session, for anybody without two controllers.
 func nudge(what: String, way: Vector2, dt: float) -> void:
 	if way == Vector2.ZERO or not allowed():
-		if moving != "" and what in ["left", "right"]: drive_motor(Vector2.ZERO, dt)
+		if _by_stick and moving != "": drive_motor(Vector2.ZERO, dt)
+		else: _by_stick = false
 		return
 	match what:
 		"rear":
@@ -525,6 +556,7 @@ func nudge(what: String, way: Vector2, dt: float) -> void:
 		"left", "right":
 			var s := -1 if what == "left" else 1
 			if side != s: _switch(s)
+			_by_stick = true
 			drive_motor(way, dt)
 		"wheel":
 			_move_column(Vector3(way.y, -way.x, 0) * 0.03 * dt)
@@ -609,7 +641,7 @@ func offer(id: String, extra: Dictionary, then: Callable) -> bool:
 	if art == null or extra.get("mode") == "comfort" or main._testing() and not main.args.has("offer"): return false
 	if kind == "celica" and not all[kind].asked and rig.origin:
 		_go_on = then
-		main.panel.open("Get comfortable first?", "Seat, wheel and mirrors, about 2 minutes", [{"id": "fit:start", "title": "Yes", "sub": "Recommended"}, {"id": "fit:auto_go", "title": "Set them for me"}, {"id": "fit:go", "title": "Skip"}], 3)
+		main.panel.open("Get comfortable first?", "Seat, wheel and mirrors, about 2 minutes", [{"id": "fit:start", "title": "Yes"}, {"id": "fit:auto_go", "title": "Set them for me"}, {"id": "fit:go", "title": "Skip"}], 3)
 		rig.menu_open = true
 		return true
 	_told_car()
@@ -625,6 +657,10 @@ func offer(id: String, extra: Dictionary, then: Callable) -> bool:
 
 
 var _go_on := Callable()
+
+## The Celica, and never done: the menu suggests it first.
+func wanted() -> bool: return art != null and (not main._testing() or main.args.has("offer")) and kind == "celica" and not all[kind].asked
+
 
 ## Cards of ours. True when it was one.
 func chosen(id: String) -> bool:

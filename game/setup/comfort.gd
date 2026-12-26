@@ -8,7 +8,7 @@ signal finished(result: Dictionary)
 signal moved(step: String)
 
 const STEPS := ["seat", "wheel", "stick", "rear", "left", "right"]
-const SCALE := 0.28
+const SCALE := 0.30
 const FAR := 0.60
 const KNOCK := {"rear": Vector2(10, -5), "left": Vector2(-7, 6), "right": Vector2(7, 6)}     ## as if somebody else drove it last
 const GREEN := Color(0.50, 0.95, 0.65)
@@ -18,15 +18,16 @@ uniform sampler2D view : source_color, filter_linear;
 uniform vec2 size;
 uniform float inner;   // 0 none, -1 the car is on the left, 1 on the right
 uniform float strip;
+uniform float gain = 1.0;
 void fragment() {
 	vec2 q = abs((UV - 0.5) * size) - size * 0.5 + 0.018;
 	float d = length(max(q, 0.0)) - 0.018;
-	vec3 c = texture(view, vec2(1.0 - UV.x, UV.y)).rgb;
+	vec3 c = texture(view, vec2(1.0 - UV.x, UV.y)).rgb * gain * vec3(0.93, 0.95, 0.96);
 	if (inner != 0.0) {
-		float line = 1.0 - smoothstep(0.0007, 0.0016, abs(UV.y - 0.5) * size.y);
+		float line = 1.0 - smoothstep(0.0012, 0.0020, abs(UV.y - 0.5) * size.y);
 		c = mix(c, vec3(1.0, 0.80, 0.30), line * step(0.45, fract(UV.x * size.x / 0.014)));
 		float x = inner < 0.0 ? UV.x : 1.0 - UV.x;
-		c = mix(c, vec3(0.35, 0.90, 1.0), 0.28 * (1.0 - step(strip, x)));
+		c = mix(c, vec3(0.35, 0.90, 1.0), 0.45 * (1.0 - step(strip, x)));
 	}
 	ALBEDO = mix(c, vec3(0.02), smoothstep(-0.004, -0.002, d));
 	ALPHA = 1.0 - smoothstep(-0.0005, 0.0005, d);
@@ -47,6 +48,7 @@ var _hint: Label3D
 var _tick: Node3D
 var _view: SubViewport
 var _cam: Camera3D
+var _mat: ShaderMaterial
 var _best := Vector2.ZERO
 var _frames := 0
 var _good_for := 0.0
@@ -63,8 +65,8 @@ func start(_level: Dictionary, p_car: Node3D, p_world: Node) -> void:
 	if setup.session != self: _panel_home = game.panel.transform
 	setup.session = self
 	done = false; k = -1
-	order = STEPS.filter(func(s): return (s != "wheel" or setup.has_column()) and (s != "stick" or (car.gearbox != null and rig.origin != null)))
-	if setup.art == null: order = ["seat"]
+	order = STEPS.filter(func(s): return (s != "seat" or rig.origin != null) and (s != "wheel" or setup.has_column()) and (s != "stick" or (car.gearbox != null and rig.origin != null)))
+	if setup.art == null: order = []
 	fresh = setup.art != null and not setup.all[setup.kind].own
 	car.enabled = false
 	_someone_behind()
@@ -114,7 +116,7 @@ func next() -> void:
 			setup._switch(0)
 			_make_dots()
 	_card()
-	say.emit(_words(s)[0])
+	game.voice.speak(_words(s)[0])          # aloud only: the words are on the card already
 	moved.emit(s)
 
 
@@ -180,8 +182,8 @@ func _place(s: String) -> Dictionary:
 		var g: Vector2 = _seen_at(setup._glass(s).origin)
 		match s:
 			"rear": return {"look": Vector2(g.x + 4, -10), "board": Vector2(g.x, g.y - 15), "card": Vector2(g.x, -28)}
-			"left": return {"look": Vector2(g.x + 13, -9), "board": Vector2(g.x + 26, g.y + 1), "card": Vector2(g.x + 26, g.y - 16)}
-			"right": return {"look": Vector2(g.x - 13, -9), "board": Vector2(g.x - 26, g.y + 6), "card": Vector2(g.x - 26, g.y - 11)}
+			"left": return {"look": Vector2(g.x + 13, -14), "board": Vector2(g.x + 23, g.y - 7), "card": Vector2(g.x + 23, g.y - 25)}
+			"right": return {"look": Vector2(g.x - 22, -9), "board": Vector2(g.x - 25, g.y + 8), "card": Vector2(g.x - 52, g.y + 5)}
 	return {"look": Vector2(-14, -12), "card": Vector2(-30, -12)}
 
 
@@ -226,7 +228,7 @@ func _make_board(s: String) -> void:
 	var q := MeshInstance3D.new()
 	var m := QuadMesh.new(); m.size = pic; q.mesh = m
 	var sh := Shader.new(); sh.code = PICTURE
-	var mat := ShaderMaterial.new(); mat.shader = sh; mat.render_priority = 2
+	var mat := ShaderMaterial.new(); _mat = mat; mat.shader = sh; mat.render_priority = 2
 	mat.set_shader_parameter("view", _view.get_texture())
 	mat.set_shader_parameter("size", pic)
 	mat.set_shader_parameter("inner", {"left": 1.0, "right": -1.0}.get(s, 0.0))
@@ -242,7 +244,7 @@ func _make_board(s: String) -> void:
 	_hint.position = Vector3(0, -pic.y * 0.5 - 0.018, 0.004)
 	_board.add_child(_hint)
 	_tick = CardPanel.icon(true, 0.024)
-	_tick.position = Vector3(-0.030, -pic.y * 0.5 - 0.018, 0.005)
+	_tick.position = Vector3(-0.040, -pic.y * 0.5 - 0.018, 0.005)
 	_tick.visible = false
 	_board.add_child(_tick)
 	_frames = 0
@@ -252,8 +254,9 @@ func _draw_picture() -> void:
 	var s := step()
 	var was: Vector2 = setup.angles(s)
 	setup._show(s, _best)
-	setup.art.mirror_aim(setup.ART[s], _cam, car.body.global_transform * rig.eye(), 260.0)
+	game.mirrors.aim(s, _cam)
 	setup._show(s, was)
+	if "HEADROOM" in setup.art and _cam.environment: _mat.set_shader_parameter("gain", setup.art.HEADROOM)      # stored darker, as in cockpit.gd
 	_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
@@ -275,7 +278,7 @@ func _move_dots() -> void:
 		var a: String = setup.advice(s)
 		n = "" if a == "" else "Pad/TouchUp" if a.begins_with("Up") else "Pad/TouchDown" if a.begins_with("Down") else "Pad/TouchLeft" if a.ends_with("left") else "Pad/TouchRight"
 	var at: Node3D = setup.touch_point(n)
-	_dots[0].visible = at != null and by_hand() and fmod(_t, 0.9) < 0.6
+	_dots[0].visible = at != null and by_hand() and not setup.good(s) and fmod(_t, 0.9) < 0.6
 	if at: _dots[0].global_transform = at.global_transform.orthonormalized() * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.0015))
 
 
@@ -327,6 +330,7 @@ func _process(dt: float) -> void:
 		_squeeze = _squeeze + dt if rig.grip(0) > 0.5 and rig.tracked(0) else 0.0
 		if _squeeze > 1.0:
 			car.gearbox.place_here()
+			if "told" in game.settings and not game.settings.told.has("did:place"): game.settings.told.append("did:place"); game._save()
 			_touched = true
 			rig.pulse(0, 180.0, 0.7, 0.06)
 			_told(true)

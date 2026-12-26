@@ -1,5 +1,31 @@
 # Get comfortable: mirrors, wheel, seat (game/setup, owner GEARBOX on the Mac)
-**PC: not ready to apply yet.** The patch comes with a line here. Please leave mirrors.gd, look.gd and the seat settings alone until then.
+**PC: ready to apply.** Made against `origin/pc-manual` 186f2a4. Not one part of it has been tried in a headset.
+```
+git checkout pc-manual && git pull
+git merge origin/main                 # conflicts only in game/coach: take main's side, your marking changes are already in it
+git checkout --theirs game/coach && git add game/coach && git commit --no-edit
+git apply --3way game/setup/connect.patch
+engine --path game --headless --import   # once: the Celica model changed
+```
+Then test, a minute or two each. All four must say PASS, BAD 0:
+- `-s res://setup/test/hands.gd -- --simvr --manual --mute --nosave --setup-file=user://setup-test.json --route` (50)
+- `-s res://setup/test/session.gd -- --simvr --manual --mute --nosave --offer` (27)
+- `-s res://setup/test/keys.gd -- --flat --manual --mute --nosave` (9)
+- `-s res://player/test/mirror_black.gd -- --flat --mute --nosave`
+
+(first part of each: `--headless --xr-mode off --fixed-fps 90`)
+
+**What the patch touches:** main.gd, menus.gd, mirrors.gd, look.gd (EXAMINER's part), player_car.gd, vr_rig.gd, and two lines of mirror_black.gd. Everything else is in game/setup.
+
+**Look at these first in the headset:**
+1. Can a seated arm reach the middle mirror, and does it turn the way the wrist does?
+2. Does a fingertip hit the door switch without looking for it? Does the lever under the wheel get in the way of the rim?
+3. Is the text on the cards big enough, and is any card in front of a mirror?
+4. fps. Mirror pictures are now 640 and 384 wide with 4x smoothing: no dearer on the Mac, **not measured on the 3060 Ti**. If it is slow, change `_sharpen()` in setup.gd.
+
+**How it works for the learner:** first Celica drive offers it, once. Later: Settings > Get comfortable. L1 or R1 near the middle mirror holds it. Door mirrors: L/R switch and pad on the driver's door. Lever under the wheel moves the wheel. Only when stopped. "Set them for me" does it all. Keys and pad: arrows or left stick turn whatever the step is about. The automatic has the mirrors and seat only, no switch and no moving wheel.
+
+**Known faults:** none known in this part. Two tests failed before the patch too, and still do: clear_menus.gd (five cards under Practise) and first_minute.gd (last check).
 
 ## Interface (stable from now)
 `main.setup` is the node, `res://setup/setup.gd`. Mirrors are "left", "rear", "right".
