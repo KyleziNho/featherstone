@@ -67,6 +67,11 @@ func _physics_process(dt: float) -> void:
 		var lv := {"seed": 3, "emergency": a.has("em"), "controls": [], "exam": a.has("exam")}
 		if s > 50.0: lv.from_s = s
 		coach.start(lv, me, w)
+		if a.has("rule"):          # --rule=pulls_out: other drivers break this one often. --rule=none: nobody does
+			w.traffic.rule_breakers = a.rule != "none"
+			w.traffic.only_rule = str(a.rule)
+			w.traffic.rule_every = Vector2(6, 12)
+			w.traffic._rule_t = 3.0
 	clock += dt
 	_act()
 	if a.has("manual"):
@@ -104,6 +109,7 @@ func _physics_process(dt: float) -> void:
 		for q in faults: print("  FAULT ", q)
 		for q in lines: print("  SAID ", q)
 		for q in goods: print("  GOOD ", q)
+		print("  BROKEN ", w.traffic.broken.map(func(q): return "%s@%d" % [q.rule, q.s]))
 		print("  SPOTS ", coach.hotspots.spots.map(func(h): return "%s@%d" % [h.id, h.s]))
 		for q in coach.ledger.faults: if q.has("fix"): print("  FIX ", q.show, " -> ", q.fix)
 		var un := {}

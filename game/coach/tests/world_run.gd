@@ -52,6 +52,7 @@ func begin(at: float, mph := 0.0, quiet := true) -> void:
 	w.traffic.player = me
 	w.car_moved(s)
 	w.traffic.want = 0 if quiet else 14
+	w.traffic.rule_breakers = false
 	ad.setup(me, w)
 	for i in 3: await get_tree().physics_frame
 
@@ -144,7 +145,7 @@ func done(name: String, want: Array, ignore := []) -> void:
 
 func cases() -> void:
 	var P := ["position_normal", "mirrors", "signals", "junction", "move_off", "progress", "control_footbrake"]     # not what these cases are about
-	for q in [["hazard", _hazard], ["wrongway", _wrong_way], ["stop", _stop], ["view", _look_ahead], ["lane", _lane], ["parallel", _par], ["pullout", _pull_out], ["overtake", _over], ["keepleft", _keep], ["pretend", _pretend], ["basics", _basics], ["emerge", _emerge], ["meet", _meet], ["riders", _bikes], ["signals", _signals], ["zebra", _zebra], ["traffic", _traffic], ["strays", _strays]]:
+	for q in [["hazard", _hazard], ["wrongway", _wrong_way], ["stop", _stop], ["view", _look_ahead], ["lane", _lane], ["parallel", _par], ["pullout", _pull_out], ["overtake", _over], ["keepleft", _keep], ["pretend", _pretend], ["basics", _basics], ["emerge", _emerge], ["meet", _meet], ["riders", _bikes], ["breakers", _breakers], ["signals", _signals], ["zebra", _zebra], ["traffic", _traffic], ["strays", _strays]]:
 		if only == "" or q[0].contains(only): await q[1].call(P)
 
 func _hazard(P: Array) -> void:
@@ -550,6 +551,49 @@ func _keep(P: Array) -> void:
 			done("keep-left sign at %d, passed on the %s" % [p.x, "right" if wrong else "left"], ["signs/breach/serious"] if wrong else [], P + ["speed", "control_steering", "eta"])
 		return
 	print("     no keep-left sign beside the route")
+
+
+## Someone really pulls out on us. Easing off in time is right; carrying on regardless is not.
+func _breakers(P: Array) -> void:
+	var Q := P.filter(func(z): return z != "progress") + ["progress_speed", "progress_hesitation", "judge_meeting", "clearance", "following", "lights", "speed", "control_steering", "judge_overtaking", "pedestrian"]
+	for how in ["eases off", "does nothing"]:
+		var met := 0
+		for from in [5000.0, 900.0, 2700.0, 4300.0, 9400.0, 4700.0, 5050.0, 9100.0, 10900.0, 4950.0, 600.0, 3000.0, 5600.0, 9700.0, 1500.0, 4850.0, 11300.0, 5000.0]:
+			await begin(from, 26.0, false)
+			w.traffic.only_rule = "pulls_out"; w.traffic.rule_every = Vector2(500, 500); w.traffic._rule_t = 0.0; w.traffic._breaker = null; w.traffic._rule = ""; w.traffic.broken.clear(); w.traffic.rule_breakers = true
+			var n := 0
+			while w.traffic.broken.is_empty() and n < 200:
+				n += 1
+				await go(0.1, 26)
+			if w.traffic.broken.is_empty(): continue
+			var id: int = w.traffic.broken[0].id
+			var gone := false
+			for i in 110:
+				var c: Array = w.traffic.cars.filter(func(z): return z.id == id)
+				var gap := 99.0
+				if c.is_empty() and i < 40: gone = true; break
+				if not c.is_empty():
+					var z: Vector3 = line.project(c[0].x, c[0].y, s, 120)
+					if absf(z.y) < 3.5 and z.x > s:
+						gap = z.x - s - 2.1 - c[0].hl
+						c[0].v = 0.0 if absf(z.y) < 0.8 else minf(c[0].v, 2.0)          # and then stalls across our lane, so doing nothing cannot end well
+				await go(0.1, 26 if how == "does nothing" or gap > 45.0 else 4, 0.0, 3.0)
+				if gap < 1.0:              # the stand-in cannot crash by itself: report it as the real car does
+					ad._bump = {"kind": "vehicle", "id": id, "speed": v}
+					v = 0.0
+					await go(1.0, 0)
+					break
+			if gone:
+				print("     SKIPPED, the car vanished in view (its line ends there): ", w.traffic.broken[0])
+				continue
+			met += 1
+			print("     pulled out at ", w.traffic.broken[0], " praise ", goods, " conflicts ", str(logf.get("conflicts")).left(200), " hazards ", logf.get("hazards"))
+			led.finish()
+			var got: Array = led.faults.map(func(q): return "%s/%s/%s" % [q.heading, q.kind, q.severity]).filter(func(k): return not Q.any(func(z): return k.begins_with(z)))
+			if how == "eases off" and "hazard" not in goods: got.append("no praise for easing off")
+			done("someone pulls out at %d, learner %s" % [w.traffic.broken[0].s, how], got if how == "does nothing" and got.any(func(z): return z.begins_with("awareness") or z.begins_with("eta")) else [] if how == "eases off" else ["awareness or eta"], Q)
+			if met >= 2: break
+		if met == 0: print("     PROVES NOTHING: nobody pulled out")
 
 
 ## Cyclists and motorbikes from the real traffic. Room is measured from the car's side to the rider.
