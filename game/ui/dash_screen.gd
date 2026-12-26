@@ -146,7 +146,7 @@ func _game() -> void:
 	var P := PackedVector2Array()
 	for i in 10: P.append(r.position + Vector2(56, 52) + Vector2.from_angle(-PI / 2 + i * TAU / 10) * (34.0 if i % 2 == 0 else 14.0))
 	draw_colored_polygon(P, AMBER)
-	_text(r.position + Vector2(104, 70), "%d of %d" % [game.stars, game.of], 52)
+	_text(r.position + Vector2(104, 70), "%d of %d" % [game.stars, game.of] if game.of > 0 else "Stars", 52)
 	r = Rect2(392, 12, 360, 100)
 	_plate(r, TILE)
 	_text(r.position + Vector2(20, 70), "%d in a row" % game.streak, 52, Color(0.50, 0.95, 0.65) if game.streak > 0 else DIM)

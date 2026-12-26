@@ -19,6 +19,7 @@ const LATER := 2                  ## ...after this many good goes in a row
 const GONE := 4                   ## and not at all after this many
 const NONE := {}                  ## so nothing new is made each frame just to look something up
 const NO := []
+const NO_NEED := {"v": 99.0, "at": 0.0}
 
 var main: Node
 var show: GuideShow
@@ -61,6 +62,7 @@ var _people_last := -99.0
 var _asked := PackedByteArray()  ## 1 = its cue has been on show
 var _last_gear := 1
 var _mirror_t := -99.0
+var _meet_t := -99.0
 var _said := ""
 var _said_icon := ""
 var _last_stars := 0
@@ -161,7 +163,7 @@ func begin(coach: Node) -> void:
 	var from := float(main.level.get("from_s", main.level.get("resume", NONE).get("s", 0.0)))
 	_nose = from
 	_to = float(main.level.get("to_s", 0.0))
-	while _place < plan.places.size() and float(plan.places[_place].from) < from - 5.0: _place += 1
+	while _place < plan.places.size() and from > 20.0 and float(plan.places[_place].line) < from + 45.0: _place += 1
 	for i in state.size(): if float(plan.steps[i].due) < from + 2.0 or _before(plan.steps[i].place): state[i] = SKIPPED
 	if guided:
 		# This is about the road. Reversing has its own lessons, and nobody is asked to follow a sat-nav.
@@ -415,10 +417,10 @@ func _gears(dt: float) -> void:
 	elif not slow.is_empty():
 		# Brakes to slow, then one change into the gear for the new speed.
 		w = maxi(GuidePlan.gear_down(slow.v / MS), GuidePlan.gear_for(mph, g, _up))
-		if w > g: w = g
+		if w > g: w = g + 1 if g == 1 and mph > 15.0 else g      # never left screaming in 1st
 	elif g > 0 and w > g:
 		w = g + 1                     # up through them one at a time
-		if _slow_soon(): w = g
+		if _slow_soon() and not (g == 1 and mph > 14.0): w = g
 	var j: Dictionary = _coach.detectors._junction()
 	if not j.is_empty() and j.crossed and w != g and mph > 6.0: w = g        # both hands for the turn
 	want_gear = w
@@ -509,7 +511,8 @@ func _places() -> void:
 			if state[i] in [DONE, MISSED]: all += 1
 		if all > 0: _give(p.id, done, all)
 		if str(p.id).begins_with("turn") or str(p.id).begins_with("round"): _out_t = _t
-		saved().at = p.to
+		# Where to carry on another day: never close to the next place.
+		if _place >= plan.places.size() or plan.places[_place].line - p.to > 130.0: saved().at = p.to
 
 
 ## 3 stars: all of it. 2: three quarters. 1: half. A driving fault there leaves at most 1, anything worse none.
@@ -588,7 +591,9 @@ func _choose(f: Dictionary, dt: float) -> Dictionary:
 					_people_last = _t
 					if _t - _people_t < 2.5: return _look_cue if _mirror_first() else _people
 	var m: Dictionary = f.get("meet", NONE)
-	if not m.is_empty() and m.priority == "other" and not m.clear and not m.entered and m.dist < 45.0 and not m.oncoming.is_empty() and not _line_before(m.dist): return _look_cue if _mirror_first() else _meet
+	var waits: bool = not m.is_empty() and m.priority == "other" and not m.entered and m.dist < 45.0
+	if waits and not m.clear and not m.oncoming.is_empty() and not _line_before(m.dist): _meet_t = _t
+	if waits and _t - _meet_t < 1.2: return _look_cue if _mirror_first() else _meet        # it stays a moment, so it does not blink
 	var lim := plan.limit_at(_nose)
 	_over_for = _over_for + dt if _v / MS > lim + 1.5 and lim > 0 else 0.0
 	if _over_for > 0.8:
@@ -614,6 +619,9 @@ func _choose(f: Dictionary, dt: float) -> Dictionary:
 	# The one that is up stays up, unless the other cannot wait.
 	if cue.has("i") and state[cue.i] == OPEN and not pick.is_empty() and pick != cue and least > 1.0 and cue.act != "note" and _t - _cue_t < 1.5: pick = cue
 	if pick.get("act") == "slow" and _need(pick) < 2.6 and _mirror_first(): return _look_cue
+	if want_gear == 2 and _last_gear == 1 and _v > 15.0 * MS and _gear_for > 0.3 and _need(pick if pick.get("act") == "slow" else NO_NEED) < 2.0:
+		_gear_cue.words = _gear_words(2, 1)
+		return _gear_cue
 	if not pick.is_empty() and pick.act != "note": return pick
 	if want_gear > 0 and _gear_for > 0.5 and main.car.gearbox.gear != want_gear:
 		var g := _last_gear
@@ -650,6 +658,16 @@ func _gear_words(w: int, g: int) -> String:
 	return _limit_cache[k * 1000]
 
 
+## The gear to arrive in goes with the slowing: near the line the display makes way for the road, and there is no time to read.
+func _with_gear(st: Dictionary) -> String:
+	if not main.manual.on(): return st.words
+	var g := GuidePlan.gear_down(st.v / MS)
+	if g >= _last_gear or not str(st.words).begins_with("Slow to about") and not str(st.words).begins_with("Bend"): return st.words
+	var k: int = 100000 + st.i * 10 + g
+	if not _limit_cache.has(k): _limit_cache[k] = "%s, then %s" % [str(st.words).replace("Slow to about", "About"), ["1st", "2nd", "3rd", "4th", "5th"][g - 1]]
+	return _limit_cache[k]
+
+
 ## Braking still needed for this one, m/s2.
 func _need(st: Dictionary) -> float: return maxf(0.0, _v * _v - st.v * st.v) / (2.0 * maxf(st.at - _nose, 1.0))
 
@@ -670,7 +688,7 @@ func _draw_all(f: Dictionary, dt: float) -> void:
 		cue_changed.emit(cue)
 		_stalk(cue.side if cue.get("act") == "signal" else 0)
 	if not cue.is_empty():
-		_say(cue.words, cue.icon if cue.has("icon") else _icon_of(cue))
+		_say(_with_gear(cue) if cue.act == "slow" and cue.has("i") else cue.words, cue.icon if cue.has("icon") else _icon_of(cue))
 		_pop = 0.0
 	elif _pop > 0.0: _say(STARS_[_last_stars], "star")
 	else: _say("", "")

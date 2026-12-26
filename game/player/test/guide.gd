@@ -23,8 +23,11 @@ class Cued extends RefCounted:
 		# Told to give way to someone coming: stops short of the parked car until they are past.
 		var m: Dictionary = guide._coach.last_frame.get("meet", {})
 		if guide.cue.get("id") == "meet": meet_s = guide._nose + float(m.get("dist", 20.0)) - 9.0
-		if m.is_empty() or m.get("clear", true) or m.get("entered", false): meet_s = -1.0
-		if meet_s > 0.0: return minf(guide.speed_to_be, sqrt(3.0 * maxf(0.0, meet_s - 2.1 - s)))
+		elif m.is_empty() or m.get("clear", true) or m.get("entered", false): meet_s = -1.0
+		if meet_s > 0.0:
+			var v := guide._v
+			var to := minf(guide.speed_to_be, sqrt(3.0 * maxf(0.0, meet_s - 2.1 - s)))
+			return maxf(to, v - 0.45) if v * v / (2.0 * maxf(meet_s + 5.0 - guide._nose, 0.5)) < 1.9 else to        # gently, while there is room
 		var slow := guide._slowing()
 		if slow.is_empty(): return guide.speed_to_be
 		return sqrt(slow.v * slow.v + 2.0 * 1.5 * maxf(0.0, slow.at - 2.1 - s))
@@ -127,6 +130,7 @@ func _tick() -> void:
 	if ready and c.get("act") == "off": ind_now = 0
 	if c.is_empty() and coach.detectors.parked == false and g._dyn_kind == "" and ind_now == 1 and g._next_signal() == 0 and coach.detectors._junction().is_empty() and not a.has("keep"): ind_now = 0      # after moving off
 	r.indicator = ind_now
+	if a.has("meets") and int(t * 90) % 9 == 0 and not coach.last_frame.get("meet", {}).is_empty(): var mm: Dictionary = coach.last_frame.meet; print("MEET s=%.1f v=%.1f acc %.2f dist %.1f clear %s seen %s entered %s brake %.2f gas %.2f gear %d cue %s" % [g._nose, car.speed, coach.last_frame.accel, mm.dist, mm.clear, mm.seen, mm.entered, car.brake, car.throttle, car.gearbox.gear if car.gearbox else 0, cue_id])
 	if a.has("shifts") and coach.detectors.gears._shift.get("live", false): print("SHIFT s=%.1f %d>%d v=%.2f accel %.2f brake %.2f gas %.2f slope %.3f grip %.2f rpm %.0f peak %.2f" % [s, coach.detectors.gears._shift.from, coach.detectors.gears._shift.to, v_(), coach.last_frame.get("accel", 0.0), car.brake, car.throttle, g._up, car.gearbox.drive.grip, car.gearbox.rpm, coach.detectors.gears._shift.peak])
 	car.set_robot(r)
 	var look := ""
