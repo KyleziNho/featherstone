@@ -39,7 +39,7 @@ func _tick() -> void:
 		var aim = pad.point(here.x + ld, pad.LANE)
 		var lp: Vector3 = car.global_transform.affine_inverse() * aim
 		var k := 2.0 * lp.x / lp.length_squared()
-		want = atan(k * Feel.WHEELBASE * (1.0 + Feel.UNDERSTEER * car.speed * car.speed)) / Feel.MAX_ROAD_WHEEL * Feel.WHEEL_LOCK_DEG
+		want = Feel.steer_to_wheel(atan(k * Feel.WHEELBASE * (1.0 + Feel.UNDERSTEER * car.speed * car.speed)) / Feel.MAX_ROAD_WHEEL, car.speed)
 		var vt := 20.0 / Feel.MPH
 		if c.stage == 4: vt = sqrt(maxf(0.0, 2 * 1.4 * (pad.length - 8.5 - 2.0 - c.progress)))
 		vt = minf(vt, 20.0 / Feel.MPH)

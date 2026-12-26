@@ -14,14 +14,14 @@ var vr_on := false
 var vr_go := 0.0
 var vr_brake := 0.0
 var vr_wheel_live := false      ## a hand is on the wheel, or it is still centring
-var vr_wheel := 0.0             ## -1..1
-var vr_stick := 0.0             ## -1..1 thumbstick
+var vr_wheel := 0.0             ## -1..1 steer at the road wheels, from Feel.wheel_to_steer()
+var vr_stick := 0.0             ## -1..1 thumbstick, dead zone already taken off (StickSteer)
 
 var source := "keyboard"
 var _robot: Variant = null
 var _key_steer := 0.0
 var _pad_steer := 0.0
-var _stick_steer := 0.0
+var _stick := StickSteer.new()
 var _go := 0.0
 var _stop := 0.0
 
@@ -42,7 +42,7 @@ func robot_owns_indicator() -> bool:
 
 func reset() -> void:
 	steer = 0.0; throttle = 0.0; brake = 0.0; indicator = 0
-	_key_steer = 0.0; _pad_steer = 0.0; _stick_steer = 0.0; _go = 0.0; _stop = 0.0
+	_key_steer = 0.0; _pad_steer = 0.0; _stick.reset(); _go = 0.0; _stop = 0.0
 
 
 func signal_toggle(dir: int) -> void:
@@ -92,12 +92,12 @@ func sample(dt: float) -> void:
 	brake = maxf(_stop, p_stop)
 
 	if vr_on:
-		_stick_steer = lerpf(_stick_steer, curve_stick(vr_stick) * Feel.steer_limit(v, Feel.STICK_LATERAL), 1.0 - exp(-dt / 0.10))
+		_stick.update(vr_stick, v, dt)
 		if vr_wheel_live:
 			steer = vr_wheel
-			_stick_steer = 0.0
+			_stick.reset()
 		else:
-			steer = clampf(steer + _stick_steer, -1.0, 1.0)
+			steer = clampf(steer + _stick.steer, -1.0, 1.0)
 		throttle = maxf(throttle, vr_go)
 		brake = maxf(brake, vr_brake)
 		if vr_go > 0.05 or vr_brake > 0.05 or vr_wheel_live or absf(vr_stick) > 0.3: source = "vr"

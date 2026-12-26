@@ -19,8 +19,13 @@ var active := false
 var input: DriveInput
 var car: PlayerCar
 var wheel_pivot: Node3D            ## its -Z looks away from the driver, +Y is the top of the wheel
-var grab := WheelGrab.new()
-var stick_only := false            ## no-grab option
+var drive := HandDrive.new()       ## wheel, thumbstick, pedals and recording: hand_drive.gd
+var grab: WheelGrab:
+	get: return drive.grab
+	set(g): drive.grab = g
+var stick_only: bool:              ## no-grab option
+	get: return drive.stick_only
+	set(on): drive.stick_only = on
 var menu_open := false
 var sharp := 1.0                   ## picture size multiplier, on top of SteamVR's own setting
 var seat := Vector3.ZERO           ## player's own seat adjustment
@@ -45,7 +50,6 @@ var _centred := false
 var _settle := 0.0
 var _menu_down := 0.0
 var _menu_was := false
-var _on_stick := false              ## thumbstick steered last, no hand on the wheel since
 var _measure := 0.0
 var _frames := 0
 
@@ -61,6 +65,7 @@ func setup(p_car: PlayerCar, simulate := false, force_flat := false) -> void:
 	else: active = true
 	if active:
 		_start_xr()
+	if active: drive.recorder = DriveRecorder.new()
 	if active or _sim:
 		_build_xr()
 	else:
@@ -200,7 +205,7 @@ func _pressed(button: String, hand: int) -> void:
 			action.emit("menu" if hand == 0 else "repeat")    # left: spare way in if Options is not passed on
 
 
-func on_stick() -> bool: return stick_only or _on_stick
+func on_stick() -> bool: return stick_only or drive.on_stick
 func grip(i: int) -> float: return sim_state.get("grip", [0.0, 0.0])[i] if _sim else hands[i].get_float("grip")
 func trigger(i: int) -> float: return sim_state.get("trigger", [0.0, 0.0])[i] if _sim else hands[i].get_float("trigger")
 func stick(i: int) -> Vector2: return sim_state.get("stick", [Vector2.ZERO, Vector2.ZERO])[i] if _sim else hands[i].get_vector2("primary")
@@ -263,33 +268,14 @@ func _menu_hold(dt: float) -> void:
 
 func _hands(dt: float) -> void:
 	var pos: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
-	var grips: Array[float] = [0.0, 0.0]
 	var seen: Array[bool] = [false, false]
 	var to_wheel := wheel_pivot.global_transform.affine_inverse() if wheel_pivot else Transform3D.IDENTITY
 	for i in 2:
 		seen[i] = tracked(i)
 		pos[i] = to_wheel * hands[i].global_position
-		grips[i] = 0.0 if stick_only or menu_open else grip(i)
-	grab.update(pos, grips, seen, dt, absf(car.speed))
-	var stick_x := stick(0).x if absf(stick(0).x) > absf(stick(1).x) else stick(1).x
-	if grab.any_held(): _on_stick = false
-	elif absf(stick_x) > Feel.STICK_DEADZONE and not menu_open: _on_stick = true
-	if stick_only or _on_stick:            # the wheel turns by itself
-		input.vr_wheel_live = false
-		grab.angle = car.steer * Feel.WHEEL_LOCK_DEG
-	else:
-		input.vr_wheel_live = grab.any_held() or absf(grab.angle) > 1.0
-	input.vr_wheel = grab.angle / Feel.WHEEL_LOCK_DEG
-	input.vr_stick = 0.0 if menu_open else stick_x
-	input.vr_go = 0.0 if menu_open else _pedal(trigger(1))
-	input.vr_brake = 0.0 if menu_open else _pedal(trigger(0))
-	for i in 2:
-		if grab.just_grabbed[i]: pulse(i, 160.0, 0.5, 0.04)
-		_place_glove(i, pos[i], seen[i])
-
-
-static func _pedal(x: float) -> float:
-	return clampf((x - 0.04) / 0.92, 0.0, 1.0)
+	var grips: Array[float] = [grip(0), grip(1)]
+	drive.update(pos, grips, grips, [trigger(0), trigger(1)], [stick(0), stick(1)], seen, dt, car, menu_open, pulse)
+	for i in 2: _place_glove(i, pos[i], seen[i])
 
 
 func _place_glove(i: int, p: Vector3, seen: bool) -> void:
@@ -297,9 +283,8 @@ func _place_glove(i: int, p: Vector3, seen: bool) -> void:
 	g.visible = seen or grab.held[i]
 	if grab.held[i] and wheel_pivot:
 		# Hold the hand on the rim so it looks like a real grip.
-		var flat := Vector2(p.x, p.y)
-		if flat.length() < 0.01: flat = Vector2.UP
-		flat = flat.normalized() * grab.radius
+		var r := grab.rim_point(i)
+		var flat := Vector2(r.x, r.y)
 		var out := Vector3(flat.x, flat.y, 0.0).normalized()
 		var b := Basis(out.cross(Vector3.BACK) * -1.0, Vector3.BACK, Vector3.ZERO)
 		b.z = b.x.cross(b.y)

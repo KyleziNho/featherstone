@@ -35,6 +35,8 @@ var input: DriveInput
 var body: Node3D            ## cockpit, camera and mirrors hang here
 var _drive := 0.0
 var _brk := 0.0
+var _cruise := 0.0          ## speed the go pedal is asking for
+var _creep := 0.0           ## 0 to 1, builds when the brake comes off
 var _yaw := 0.0
 var _pitch := 0.0
 var _roll := 0.0
@@ -84,7 +86,7 @@ func reset_to(t: Transform3D) -> void:
 	_yaw = atan2(-f.x, -f.z)
 	speed = 0.0; accel = 0.0; yaw_rate = 0.0; lateral_accel = 0.0
 	velocity = Vector3.ZERO
-	_drive = 0.0; _brk = 0.0; _vy = 0.0
+	_drive = 0.0; _brk = 0.0; _cruise = 0.0; _creep = 0.0; _vy = 0.0
 	throttle = 0.0; brake = 0.0; steer = 0.0
 	_body = Vector2.ZERO; _body_v = Vector2.ZERO
 	reverse = false; hold = false; indicator = 0; _ind_dir = 0; _peak = 0.0
@@ -168,31 +170,37 @@ func _physics_process(dt: float) -> void:
 	if hold:
 		if throttle > 0.05 and brake < 0.1: hold = false
 		else: brake = maxf(brake, 0.6)
-	steer = move_toward(steer, clampf(input.steer, -1.0, 1.0), Feel.STEER_RATE * dt)
+	steer = move_toward(steer, clampf(input.steer, -1.0, 1.0), (Feel.STEER_RATE_WHEEL if input.source == "vr" and input.vr_wheel_live else Feel.STEER_RATE) * dt)
 	_self_cancel()
 	_kerb_quiet -= dt
 	_bump_quiet -= dt
 
 	# Pedals have a little weight behind them.
 	_drive = lerpf(_drive, pow(throttle, Feel.GO_CURVE), 1.0 - exp(-dt / Feel.GO_LAG))
-	_brk = lerpf(_brk, pow(brake, Feel.BRAKE_CURVE), 1.0 - exp(-dt / Feel.BRAKE_LAG))
+	_cruise = lerpf(_cruise, Feel.cruise(throttle) if throttle > 0.0 else 0.0, 1.0 - exp(-dt / Feel.GO_LAG))
+	_brk = lerpf(_brk, Feel.brake_bite(brake), 1.0 - exp(-dt / Feel.BRAKE_LAG))
 	var dir := -1.0 if reverse else 1.0
 	var v := speed * dir            # speed in the chosen direction, never below zero
 	var old := v
 	var top := (Feel.REVERSE_MAX_MPH if reverse else Feel.TOP_MPH) / Feel.MPH
 	var pull := minf(Feel.DRIVE_ACCEL, Feel.POWER_PER_KG / maxf(v, 1.0)) * _drive
-	pull *= clampf(1.0 - v / (Feel.HOLD_BASE + Feel.HOLD_SPAN * _drive), 0.0, 1.0)
+	pull *= clampf((_cruise - v) / Feel.CRUISE_EASE, 0.0, 1.0)
 	if reverse: pull *= Feel.REVERSE_SCALE
 	pull *= clampf((top - v) * 1.5, 0.0, 1.0)
 	var braking := brake > Feel.BRAKE_HOLD
 	var creep_v := Feel.CREEP_MPH / Feel.MPH
 	if braking:
 		pull *= 0.15                # a foot on the brake wins
-	elif v < creep_v:
-		pull = maxf(pull, Feel.CREEP_ACCEL * clampf((creep_v - v) * 1.4, 0.0, 1.0))
-	var stop := Feel.BRAKE_MAX * _brk + Feel.AIR * v * v
+	_creep = move_toward(_creep, clampf(1.0 - brake / Feel.CREEP_BRAKE, 0.0, 1.0), dt / (Feel.CREEP_RISE if not braking else 0.1))
+	if v < creep_v and not braking:
+		pull = maxf(pull, Feel.CREEP_ACCEL * _creep * clampf((creep_v - v) * 1.4, 0.0, 1.0))
+	var stop := Feel.BRAKE_MAX * _brk
+	# The last moment of a gentle stop eases off, as a good driver does. A hard stop does not.
+	if v < Feel.BRAKE_SETTLE_MS and brake < 0.75:
+		stop *= lerpf(1.0, Feel.BRAKE_SETTLE, (1.0 - v / Feel.BRAKE_SETTLE_MS) * clampf((0.75 - brake) / 0.2, 0.0, 1.0))
+	stop += Feel.AIR * v * v
 	if v > creep_v:
-		stop += (Feel.COAST + Feel.COAST_PER_MS * v) * clampf(1.0 - _drive * 6.0, 0.0, 1.0)
+		stop += (Feel.COAST + Feel.COAST_PER_MS * v) * clampf((v - _cruise) / 1.5, 0.0, 1.0)     # engine drag, once the pedal asks for less than this
 	v += (pull - 9.81 * sin(_pitch) * dir) * dt
 	v = move_toward(v, 0.0, stop * dt)
 	# Hill hold: the car never rolls against the gear it is in.
