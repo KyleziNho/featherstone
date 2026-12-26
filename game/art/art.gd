@@ -9,8 +9,8 @@ static func res(path: String) -> Resource:
 	return _cache[path]
 static func tex(n: String) -> Texture2D: return res("tex/" + n + ".webp") as Texture2D
 
-## Right-hand-drive cockpit, see cockpit.gd.
-static func cockpit() -> Node3D: return ArtCockpit.new()
+## Right-hand-drive cockpit, see cockpit.gd. kind: "automatic", or "celica" for the six-speed manual coupe.
+static func cockpit(kind := "automatic") -> Node3D: return ArtCockpit.new(kind)
 ## kind: hatchback, saloon, suv, van, bus, lorry. Returns an ArtVehicle (set_brake, set_indicator, set_headlights, set_reverse, roll).
 static func vehicle(kind: String, colour := Color(0.6, 0.62, 0.65)) -> Node3D: return ArtVehicle.new().setup(kind, colour) if not ArtRider.INFO.has(kind) else rider(kind, colour)
 ## kind: cyclist, cyclist_hivis, cyclist_unlit, motorbike, motorbike_large. Returns an ArtRider: the ArtVehicle calls, plus glance and set_arm.

@@ -9,10 +9,12 @@
 | car | can be marked | never |
 |---|---|---|
 | Automatic | 40 of 50 | 10: eyesight, accelerator, clutch, gears, parking brake, precautions, ancillary controls, moving off under control, traffic controllers, eco |
-| Manual, no help | 46 of 50 | 4: eyesight, ancillary controls, traffic controllers, eco |
-| Manual, clutch done for you | 42 of 50 if the handbrake is done too (gears and moving off are partly judged) | clutch, accelerator, parking brake, precautions and the 4 above |
+| Manual, real clutch | 46 of 50 | 4: eyesight, ancillary controls, traffic controllers, eco |
+| Manual, easy clutch | 45 of 50 | precautions (it restarts itself) and those 4 |
+| Manual, clutch works itself | 43 of 50 | clutch, accelerator, precautions and those 4 |
 
-`manual.gd` does the manual car. It has only run on made-up drives and a stand-in gearbox so far, **not with the real one**.
+Only the real clutch can give a "full manual" result. `manual.gd` does the marking. Checked three ways: made-up drives, the real gearbox on a straight road with slopes (`tests/gear_run.gd`), and a careful manual driver on the real rio-10 route (`route_run.gd --manual`, pretend gears). **Not checked: a person, the headset, or the real gearbox on the real route.**
+Not seen: rough gas on the move, looking for the lever without drifting, a handbrake not fully off, dry steering.
 
 ## Headings in the game on rio-10 (automatic)
 - **Work (13):** footbrake, signals (3), junction speed, crossing traffic, pedestrian crossings, normal stops, clearance, following, progress (2), traffic lights.
