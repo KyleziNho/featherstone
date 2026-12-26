@@ -45,6 +45,9 @@ var card_open := {}               ## the examiner's tell-me card
 var settings := {"stick": false, "sticky": false, "vignette": 1, "voice": true, "sharp": 1.0, "exam": false, "seat": [0.0, 0.0, 0.0]}
 var _save_wait := 0.0
 const CAPTION_WIDE := 0.60        ## metres of words that fit between the pillars from the driver's seat
+const HANDS_SAY := 0.7            ## seconds with no hand on the wheel before "Hold the wheel" is said
+const HANDS_TIME := 3.0           ## and then before it can start to count
+var _loose := 0.0
 const COUNT := 3.0                ## seconds to take the wheel again after a pause on the move
 var _count := 0.0
 var _card_age := 0.0
@@ -1087,8 +1090,22 @@ func _look(dt: float) -> void:
 	car.head_pitch = rad_to_deg(asin(clampf(f.y, -1.0, 1.0)))
 	var headset: bool = rig.active or args.has("simvr")
 	car.look_ok = look.complete() if headset else true
-	car.hands = hands_on_wheel() if headset else -1
+	car.hands = _hands_told(dt) if headset else -1
 	if not car.input.has_robot(): car.look_target = look.target(car.head_yaw, car.head_pitch)
+
+
+## Nobody is marked for loose hands without being told first: "Hold the wheel" and a buzz, then HANDS_TIME to do it.
+func _hands_told(dt: float) -> int:
+	var n := hands_on_wheel()
+	if n != 0 or state != State.DRIVE or car.speed_mph < 5.0:
+		_loose = 0.0
+		return -1 if n == 0 else n
+	var was := _loose
+	_loose += dt
+	if was <= HANDS_SAY and _loose > HANDS_SAY:
+		say("Hold the wheel. Squeeze L1 or R1.")
+		rig.pulse_both(160.0, 0.6, 0.25)
+	return 0 if _loose > HANDS_SAY + HANDS_TIME else -1
 
 
 ## 0 to 2, or -1 when it cannot be marked: keys, a pad or the thumbstick are driving, or no controller is seen.

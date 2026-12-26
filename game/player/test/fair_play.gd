@@ -76,6 +76,29 @@ func go() -> void:
 		await wait(0.2); car.input.source = "vr"
 		ok("no controller seen: not counted", main.hands_on_wheel() == -1)
 
+	# Loose hands: told first, marked only if nothing is done about it.
+	if rig._sim:
+		car.set_robot(null)
+		rig.sim_state = {"tracked": [true, true]}
+		for holds in [true, false]:
+			car.hold = false; car.enabled = true
+			var before: int = main.coach.ledger.faults.filter(func(f): return f.kind == "hands").size() + main.coach.ledger._wait.filter(func(f): return f.kind == "hands").size()
+			main._hide_caption(); main._loose = 0.0
+			var told := -1.0
+			var marked := -1.0
+			var secs := 0.0
+			while secs < 9.0:
+				await physics_frame
+				secs += 1.0 / Engine.physics_ticks_per_second
+				car.input.source = "vr"; car.speed = 6.0
+				if told < 0.0 and main.caption.text.begins_with("Hold the wheel"): told = secs
+				if holds and told >= 0.0 and secs > told + 1.5: rig.grab.held[0] = true
+				if marked < 0.0 and main.coach.ledger.faults.filter(func(f): return f.kind == "hands").size() + main.coach.ledger._wait.filter(func(f): return f.kind == "hands").size() > before: marked = secs
+			rig.grab.held[0] = false
+			if holds: ok("told to hold the wheel, does it: not marked", told > 0.0 and marked < 0.0, [told, marked])
+			else: ok("told, but never does: marked, and only well after", told > 0.0 and marked > told + 4.0, [told, marked])
+		car.speed = 0.0
+
 	# Restart button.
 	main._act("retry")
 	await process_frame

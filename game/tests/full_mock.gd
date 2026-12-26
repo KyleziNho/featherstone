@@ -216,8 +216,11 @@ func _tick() -> void:
 		var st: String = w.signal_state(q.id)
 		if st == "green" or (st == "amber" and v * v / 5.0 > g): continue
 		room = minf(room, g - 0.9)
-	# people at zebras
+	# people at zebras, and anyone crossing (or waiting to cross) the road we turn into
 	for q in w.people.list:
+		if q.e.kind == "turn" and q.state in ["waiting", "crossing"]:
+			var to_them: float = float(q.line) - nose
+			if to_them > -1.0 and to_them < 45.0: room = minf(room, maxf(0.0, to_them - 0.9))
 		var g: float = q.e.sLine - nose
 		if g > -0.5 and g < 45.0 and q.state in ["waiting", "crossing"] and q.e.get("type", "") == "zebra": room = minf(room, g - 0.9)
 	# give way
