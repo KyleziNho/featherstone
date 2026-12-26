@@ -76,16 +76,19 @@ static func text(s: String, h: float, c := INK, width := 0.0, left := false) -> 
 
 
 ## list: [{id, title, sub, off, tone}]. rows: [[left, right, colour or null]] of plain text above the cards.
-func open(title: String, sub: String, list: Array, p_cols: int, start := 0, rows_text: Array = [], tone := INK) -> void:
+## marks: [left, right] headings: the rows are then big, with a green tick on the left and a red cross on the right.
+func open(title: String, sub: String, list: Array, p_cols: int, start := 0, rows_text: Array = [], tone := INK, marks: Array = []) -> void:
 	clear()
 	cols = p_cols
 	var cw := 0.27 if cols >= 4 else 0.33 if cols == 3 else 0.42 if cols == 2 else 0.90
 	var ch := 0.105 if list.size() > 6 or not rows_text.is_empty() or cols == 1 else 0.13
 	var gap := 0.018
+	var rh := 0.040 if marks.is_empty() else 0.056
+	if not marks.is_empty(): rows_text = [[marks[0], marks[1], DIM]] + rows_text
 	var rows := ceili(float(list.size()) / cols)
 	var w := maxf(cols * cw + (cols - 1) * gap + 0.08, 0.86)
 	var lines := ceili(sub.length() * 0.0145 / (w - 0.10)) if sub != "" else 0
-	var head := 0.105 + lines * 0.042 + rows_text.size() * 0.040 + (0.02 if not rows_text.is_empty() else 0.0) + 0.012
+	var head := 0.105 + lines * 0.042 + rows_text.size() * rh + (0.02 if not rows_text.is_empty() else 0.0) + 0.012
 	var h := head + rows * (ch + gap) + 0.04
 	var back := plate(Vector2(w, h), BASE, 0.035, 0)
 	add_child(back)
@@ -102,6 +105,10 @@ func open(title: String, sub: String, list: Array, p_cols: int, start := 0, rows
 		y -= lines * 0.042
 	if not rows_text.is_empty(): y -= 0.012
 	for r in rows_text:
+		if not marks.is_empty():
+			_marked(r, y, w, r != rows_text[0])
+			y -= rh
+			continue
 		var a := text(str(r[0]), 0.026, r[2] if r.size() > 2 and r[2] != null else INK, 0.0, true)
 		a.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 		a.position = Vector3(-w * 0.5 + 0.045, y, 0.004)
@@ -112,7 +119,7 @@ func open(title: String, sub: String, list: Array, p_cols: int, start := 0, rows
 			b.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 			b.position = Vector3(w * 0.5 - 0.045, y, 0.004)
 			add_child(b)
-		y -= 0.040
+		y -= rh
 	for i in list.size():
 		var c: Dictionary = list[i]
 		var col := i % cols
@@ -139,6 +146,33 @@ func open(title: String, sub: String, list: Array, p_cols: int, start := 0, rows
 	index = clampi(start, 0, maxi(cards.size() - 1, 0))
 	_paint()
 	visible = true
+
+
+## Two columns of big words, each with a tick or a cross in front.
+func _marked(r: Array, y: float, w: float, with_icon: bool) -> void:
+	for k in 2:
+		if str(r[k]) == "": continue
+		var x := -w * 0.5 + 0.05 if k == 0 else 0.02
+		var l := text(str(r[k]), 0.034, r[2] if r.size() > 2 else INK, 0.0, true)
+		l.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		l.position = Vector3(x + (0.05 if with_icon else 0.0), y, 0.004)
+		add_child(l)
+		if not with_icon: continue
+		var i := icon(k == 0)
+		i.position = Vector3(x + 0.018, y - 0.024, 0.004)
+		add_child(i)
+
+
+## A tick or a cross, drawn, so it never depends on the font.
+static func icon(ok: bool, size := 0.034) -> Node3D:
+	var n := Node3D.new()
+	var c := Color(0.50, 0.95, 0.65) if ok else Color(1.0, 0.48, 0.40)
+	for b in ([[0.5, Vector2(-0.27, -0.13), -45.0], [1.0, Vector2(0.22, 0.04), 45.0]] if ok else [[1.0, Vector2.ZERO, 45.0], [1.0, Vector2.ZERO, -45.0]]):
+		var p := plate(Vector2(size * b[0], size * 0.2), c, size * 0.05, 3)
+		p.position = Vector3(b[1].x * size, b[1].y * size, 0.0)
+		p.rotation_degrees.z = b[2]
+		n.add_child(p)
+	return n
 
 
 func clear() -> void:

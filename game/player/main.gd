@@ -108,6 +108,7 @@ func _ready() -> void:
 	_ui()
 	add_child(rewards)
 	rewards.setup(self)
+	add_child(ControllerWatch.new(self))
 	rig.action.connect(_act)
 	rig.status_changed.connect(_show_status)
 	rig.pose_ready.connect(func(): _fade = 1.0; mirrors.adjust(VRRig.EYE + rig.seat))
@@ -597,7 +598,7 @@ func _menu() -> void:
 		{"id": "resume_test", "title": "Resume", "sub": "%d minutes in" % int(saved.minutes) if not saved.is_empty() else "Nothing saved", "off": saved.is_empty()},
 		{"id": "park", "title": "Parking lesson", "sub": "Four ways to park, step by step"},
 		{"id": "learn", "title": "Headset check", "sub": "Two minutes"},
-		{"id": "first", "title": "The controls", "sub": "One minute"},
+		{"id": "how", "title": "How it works", "sub": "Controls, and what counts"},
 		{"id": "report", "title": "Last report", "sub": "" if not report.is_empty() else "None yet", "off": report.is_empty()},
 		{"id": "options", "title": "Options"},
 		{"id": "quit", "title": "Quit"}]
@@ -724,6 +725,8 @@ func _chosen(id: String) -> void:
 			if not _testing(): FirstMinute.remember()
 			if id == "first": start_level("learn", {"mode": "first"})
 			else: _menu()
+		"how": WhatCounts.choose(panel)
+		"counts": WhatCounts.open(panel)
 		"skip":
 			_resume()
 			coach.skip()

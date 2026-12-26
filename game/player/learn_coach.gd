@@ -17,7 +17,6 @@ const GLANCES := [
 	["shoulder_r", "Look over your right shoulder."],
 ]
 const LOOK_STAGE := 10            ## stages 10 to 15 are the glances
-const STEADY := 0.55              ## seconds of still head
 const GIVE_UP := 11.0
 
 var car: PlayerCar
@@ -39,13 +38,10 @@ var _back_from := 0.0
 var _reminded := false
 var _hard := false
 var look: Look
-var _steady := 0.0
-var _ref := Vector2.ZERO
-var _ahead := Vector2.ZERO
+var meter := LookMeter.new()
 var _pause := 0.0
 var _intro := false
 var _asked_again := false
-var _found := {}                  ## angles from this run, kept only if they make sense together
 
 
 func start(_level: Dictionary, p_car: PlayerCar, p_world: Node) -> void:
@@ -53,7 +49,7 @@ func start(_level: Dictionary, p_car: PlayerCar, p_world: Node) -> void:
 	world = p_world
 	stage = -1; t = 0.0; total = 0.0; kerbs = 0; wide_time = 0.0; hard_brakes = 0
 	stop_error = -1.0; overshot = false; done = false; _still = 0.0
-	_intro = false; _asked_again = false; _found = {}
+	_intro = false; _asked_again = false; meter = LookMeter.new()
 	_last_s = world.locate(car.global_position).x
 	progress = _last_s
 	if not car.kerb.is_connected(_on_kerb): car.kerb.connect(_on_kerb)
@@ -68,7 +64,7 @@ func _next(n: int) -> void:
 	stage = n
 	t = 0.0
 	_reminded = false
-	_steady = 0.0
+	meter.start()
 	car.enabled = n < LOOK_STAGE        # never freeze the car without saying so
 	if n >= LOOK_STAGE:
 		_intro = n == LOOK_STAGE
@@ -142,22 +138,7 @@ func _glance(dt: float) -> void:
 		return
 	var id: String = GLANCES[stage - LOOK_STAGE][0]
 	var now := Vector2(car.head_yaw, car.head_pitch)
-	if now.distance_to(_ref) > 4.0:
-		_ref = now
-		_steady = 0.0
-	_steady += dt
-	var from := now - _ahead
-	var right_way := true
-	match id:
-		"left": right_way = from.x < -12.0 and from.x > -75.0
-		"rear": right_way = from.x < -5.0 and from.x > -45.0
-		"right": right_way = from.x > 8.0 and from.x < 65.0
-		"shoulder_l": right_way = from.x < -45.0
-		"shoulder_r": right_way = from.x > 45.0
-	# Wrong way, or an angle no head has for that mirror: keep waiting, never keep the number.
-	if right_way and Look.plausible(id, now.x, now.y) and _steady > STEADY:
-		if id == "": _ahead = now
-		else: _found[id] = now
+	if meter.update(id, now, dt):
 		noted.emit("look %s yaw %.1f pitch %.1f" % ["ahead" if id == "" else id, now.x, now.y])
 		_glance_next()
 	elif t > GIVE_UP:
@@ -170,9 +151,10 @@ func _glance(dt: float) -> void:
 		else: _finish()            # every other angle is measured from this one
 
 
-## The glances come last, with the car parked, so driving is the first thing that works.
+## The glances come last, with the car parked, so driving is the first thing that works. Once they have been
+## measured, here or in the first minute, they are not asked for again.
 func _drive_done() -> void:
-	if in_vr: _next(LOOK_STAGE)
+	if in_vr and not (look and look.complete()): _next(LOOK_STAGE)
 	else: _finish()
 
 
@@ -181,9 +163,9 @@ func _glance_next() -> void:
 		_next(stage + 1)
 		return
 	if look:
-		var bad := Look.odd(_found)
+		var bad := Look.odd(meter.found)
 		if not bad.is_empty(): noted.emit("looks not kept: " + ", ".join(bad))
-		look.learn_all(_found)
+		look.learn_all(meter.found)
 		look.save()
 	_finish()
 

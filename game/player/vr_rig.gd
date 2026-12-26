@@ -47,6 +47,7 @@ var cockpit: Cockpit:
 var hints: HandHints               ## what L1, R1, L2 and R2 do, until each has been used
 var _wait_up := false              ## the pull that chose a card must not drive the car. The brake always works
 var lever_wanted := false          ## mock test: choose D with the lever before the trigger drives
+var spare := SpareBrake.new()      ## which controller is off, and a brake for the right hand when it is the left
 var seat_watch := SeatWatch.new()  ## when to put the eyes back in the seat by itself
 var _rim_flip: Array[float] = [1.0, 1.0]
 
@@ -217,6 +218,7 @@ func move_seat(d: Vector3) -> void:
 
 
 func _pressed(button: String, hand: int) -> void:
+	spare.touched(hand)
 	match button:
 		"ax_button": action.emit("ok" if menu_open else ("ind_left" if hand == 0 else "ind_right"))
 		"by_button":
@@ -313,6 +315,7 @@ func _hands(dt: float) -> void:
 	# Steering, pedals, the feel in the hands and the 10 Hz recording: all in hand_drive.gd.
 	drive.update(pos, grips, [grip(0), grip(1)], [trigger(0), trigger(1)], sticks, seen, dt, car, menu_open, pulse, input.flat_steer(), controls.auto)
 	if _wait_up: input.vr_go = 0.0
+	spare.update(self, dt)
 	controls.finish()
 	# A hand on the lever decides; otherwise only a mock test asks for it, and only if a hand can reach it.
 	car.lever_first = controls.holding("selector") or (lever_wanted and not stick_only and cockpit != null and cockpit.selector != null and (seen[0] or seen[1]))
