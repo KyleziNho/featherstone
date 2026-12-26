@@ -74,6 +74,9 @@ func _physics_process(dt: float) -> void:
 		me.gearbox.tick(dt)
 	coach.last_frame = coach.adapter.frame(dt)
 	coach.step(coach.last_frame)
+	if a.has("watch") and int(clock * 90) % 15 == 0:
+		var z: Dictionary = coach.last_frame
+		print("  W s=%.1f mph=%.1f lat=%.2f ind=%d wrong=%s lane=%s/%s lim=%s sens=%s gap=%s sig=%s cut=%s" % [z.get("s", -1), z.v * 2.237, z.get("lat", 9), z.ind, z.get("wrong_side"), z.get("lane"), z.get("lanes"), z.get("limit"), z.get("sensible"), z.get("gap"), z.get("signals"), z.get("hazards")])
 	if a.has("trace"):
 		var q: Dictionary = coach.last_frame
 		if q.get("wheels_up", 0) > 0 and int(clock * 90) % 30 == 0: print("  UP ", s, " wheels ", q.wheels_up, " lat ", q.get("lat"), " kerb ", q.get("kerb_gap"), " ", q.get("kerb_gap_r"), " road ", w.track.road)

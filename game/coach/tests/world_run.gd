@@ -357,26 +357,35 @@ func _emerge(P: Array) -> void:
 		var probe := line.at(g.sExit + 10.0)
 		for how in [0, 1, 2]:
 			var go_out: bool = how > 0
-			await begin(g.sLine - 22.0, 9.0)
-			await go(20.0, 9, 0.0, 2.2, g.sLine - (5.0 if how == 2 else 7.5))
-			await go(2.5, 0, 0.0, 2.2)
-			var c: Object = put(g.sExit + 10.0)
-			c.line = null
-			for l in w.traffic.lines:
-				var q: Vector3 = l.project(probe.x, probe.y)
-				if q.z < 1.5 and q.x > 60.0 and q.x < l.L - 90.0 and cos(angle_difference(l.dir(q.x), line.dir(g.sExit + 10.0))) > 0.95 and cos(angle_difference(l.dir(q.x - 25.0), line.dir(g.sLine - 5.0))) < 0.6: c.line = l; c.s = q.x - 45.0
-			if c.line == null:
-				print("     no traffic along the road at ", g.id)
-				w.traffic.cars.clear()
+			var hurt := false
+			# Pulling out is only a test if the other driver has to brake: try from closer until they do.
+			for back in ([45.0] if not go_out else [45.0, 34.0, 25.0, 55.0]):
+				await begin(g.sLine - 22.0, 9.0)
+				await go(20.0, 9, 0.0, 2.2, g.sLine - (5.0 if how == 2 else 7.5))
+				await go(2.5, 0, 0.0, 2.2)
+				var c: Object = put(g.sExit + 10.0)
+				c.line = null
+				for l in w.traffic.lines:
+					var q: Vector3 = l.project(probe.x, probe.y)
+					if q.z < 1.5 and q.x > 60.0 and q.x < l.L - 90.0 and cos(angle_difference(l.dir(q.x), line.dir(g.sExit + 10.0))) > 0.95 and cos(angle_difference(l.dir(q.x - 25.0), line.dir(g.sLine - 5.0))) < 0.6: c.line = l; c.s = q.x - back
+				if c.line == null:
+					print("     no traffic along the road at ", g.id)
+					w.traffic.cars.clear()
+					break
+				c.v = 11.0; c.give = 0
+				while c.give < c.line.gives.size() and c.line.gives[c.give].s < c.s + c.hl: c.give += 1
+				w.traffic._pose(c)
+				if not go_out: await go(9.0, 0)
+				await go(7.0, 12)
+				hurt = logf.has("conflicts")
+				if go_out and not hurt and back != 55.0: continue
+				tried += 1
+				if go_out and not hurt:
+					print("     PROVES NOTHING: nobody had to brake at %s, case %d" % [g.id, how])
+					break
+				print("     entry ", w.traffic.last_entry)
+				done("%s, %s" % [g.id, ["lets it pass first", "pulls out on a car", "creeps over the line, then pulls out on a car"][how]], ["junction_obs/conflict/" + _sev()] if go_out and logf.has("conflicts") else [], P.filter(func(a): return a != "junction") + ["junction_speed", "junction_right", "junction_left", "junction_cut", "following", "awareness", "eta", "lights"])
 				break
-			c.v = 11.0; c.give = 0
-			while c.give < c.line.gives.size() and c.line.gives[c.give].s < c.s + c.hl: c.give += 1
-			w.traffic._pose(c)
-			if not go_out: await go(9.0, 0)
-			await go(7.0, 12)
-			tried += 1
-			print("     entry ", w.traffic.last_entry)
-			done("%s, %s" % [g.id, ["lets it pass first", "pulls out on a car", "creeps over the line, then pulls out on a car"][how]], ["junction_obs/conflict/" + _sev()] if go_out and logf.has("conflicts") else [], P.filter(func(a): return a != "junction") + ["junction_speed", "junction_right", "junction_left", "junction_cut", "following", "awareness", "eta", "lights"])
 
 
 ## What the traffic does by itself: nobody turns round in the road, nobody rolls over a give-way line uncleared.

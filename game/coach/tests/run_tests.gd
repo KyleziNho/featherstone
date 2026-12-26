@@ -121,11 +121,19 @@ func junctions() -> void:
 	j("too far left turning right", TURN_R, {"each": func(a, d, _k): a.x.lat = -1.6 if d < 22.0 and d > 0.0 else 0.0}, ["junction_right/position/driving"])
 	j("slightly left turning right", TURN_R, {"each": func(a, d, _k): a.x.lat = -0.9 if d < 22.0 and d > 0.0 else 0.0}, [])
 	j("too far right turning left", TURN_L, {"each": func(a, d, _k): a.x.lat = 1.6 if d < 22.0 and d > 0.0 else 0.0}, ["junction_left/position/driving"])
-	j("cuts corner", SIDE_R, {"each": func(a, d, _k): a.x.wrong_side = 1.2 if d < -9.0 and d > -19.0 else 0.0}, ["junction_cut/cut/driving"])
+	j("cuts corner", SIDE_R, {"each": func(a, d, _k): a.x.lat = 1.2 if d < -9.0 and d > -19.0 else 0.0; a.x.wrong_side = 1.2 if d < -9.0 and d > -19.0 else 0.0}, ["junction_cut/cut/driving"])
+	j("the route line itself is over the middle", SIDE_R, {"each": func(a, d, _k): a.x.wrong_side = 1.2 if d < -9.0 and d > -19.0 else 0.0}, [])
 	j("cuts corner at a car", SIDE_R, {"each": func(a, d, _k):
+		a.x.lat = 1.2 if d < -9.0 and d > -19.0 else 0.0
 		a.x.oncoming = 12.0
 		a.x.wrong_side = 1.2 if d < -9.0 and d > -19.0 else 0.0}, ["junction_cut/cut/serious"])
 	j("straight-lines roundabout", RB, {"each": func(a, d, _k): a.x.lat = 1.7 if d < -5.0 and d > -40.0 else 0.0}, ["position_normal/cutting/driving"])
+	j("middle lane wanted, map has two", with(RB, {"lane": "middle"}), {}, [], {"lane": "left", "lanes": 2})
+	j("middle lane wanted, three there, uses the left", with(RB, {"lane": "middle", "lanes": 3}), {}, ["position_lane/choice/driving"], {"lane": "left", "lanes": 3})
+	j("route line runs in another lane than the advice", with(RB, {"lane": "middle", "lanes": 3, "approach": {"mine": 0, "n": 3}}), {}, [], {"lane": "left", "lanes": 3})
+	j("clear roundabout at the speed of the bend", RB, {"slow_at": 34.0, "roll": 22.0}, [], {"gap": {"clear": true}, "sensible": 22.0})
+	j("same speed, someone coming", RB, {"slow_at": 34.0, "roll": 22.0}, ["junction_speed/fast/driving"], {"gap": {"clear": false}, "sensible": 22.0})
+	c("lights inside a roundabout, exit signal on", [], func(a): a.junction(RB), [RB, {"id": "in", "kind": "signals", "s": 341.0, "sLine": 341.0, "sExit": 345.0, "turn": "ahead", "control": "signals", "stop_id": "q"}])
 	j("wrong lane, arrows seen", RB, {}, ["position_lane/choice/driving"], {"lane": "right", "lanes": 2})
 	j("wrong lane, general rule only", with(RB, {"laneSource": "general rule"}), {}, [], {"lane": "right", "lanes": 2})
 	j("middle lane wanted where there are only two", with(RB, {"lane": "middle"}), {}, [], {"lane": "left", "lanes": 2})
@@ -145,6 +153,10 @@ func junctions() -> void:
 		check("second lights inside a left turn, %s signal" % q[0], b.done().filter(func(x): return x == "signals_correctly/wrong/driving").slice(0, 1), q[1])
 	check("lights on the ring, left on to leave", ringed.call("left"), [])
 	check("lights on the ring, right on", ringed.call("right"), ["signals_correctly/wrong/driving"])
+	var round_right := with(ring, {"signalOn": "right", "turn": "right", "exitNo": 3})
+	var a_right = Sim.new([round_right, lights])
+	a_right.junction(lights, {"signal": "right"})
+	check("lights on the ring, right on, turning right there", a_right.done().filter(func(x): return x == "signals_correctly/wrong/driving"), [])
 	j("ordinary lights, left on, going ahead", lights, {"signal": "left"}, ["signals_correctly/wrong/driving"])
 	var stop := with(TURN_L, {"control": "stop"})
 	j("stop sign obeyed", stop, {"stop": 2.0}, [])
@@ -753,6 +765,18 @@ func manual() -> void:
 		a.go(2, 0, g.call({"gear": 1, "clutch": 1.0, "handbrake": true}))
 		a.go(3, 6, g.call({"gear": 1, "handbrake": true}, {"throttle": 0.4}))
 		a.go(3, 15, g.call({"gear": 2})))
+	mc("drives against the handbrake until it stalls: one mistake", ["move_off_control/handbrake/driving"], func(a, g):
+		a.go(2, 0, g.call({"gear": 1, "clutch": 1.0, "handbrake": true}))
+		a.go(1.5, 5, g.call({"gear": 1, "handbrake": true}, {"throttle": 0.4}))
+		a.one(0, g.call({"gear": 1, "handbrake": true, "running": false, "stall": {"moving_off": true}}))
+		a.go(3, 0, g.call({"gear": 0, "handbrake": true})))
+	mc("stalls on the bite with the handbrake on: just a stall", ["move_off_control/stall/driving"], func(a, g):
+		a.go(2, 0, g.call({"gear": 1, "clutch": 1.0, "handbrake": true}))
+		stall.call(a, g, true, {"throttle": 0.2})
+		a.go(3, 0, g.call({"gear": 0, "handbrake": true})))
+	mc("uphill in fourth, gas down, losing speed", ["control_gears/high/driving"], func(a, g): a.go(5, 26, g.call({"gear": 4, "rpm": 1700.0}, {"throttle": 0.9, "slope": 0.08, "accel": -0.3})), 28.0, ["control_gears/high/driving"])
+	mc("uphill in third, gas down, holding speed", [], func(a, g): a.go(5, 26, g.call({"gear": 3, "rpm": 2300.0}, {"throttle": 0.9, "slope": 0.08, "accel": 0.0})), 28.0)
+	mc("still speeding up briskly in second", [], func(a, g): a.go(6, 28, g.call({"gear": 2, "rpm": 4700.0}, {"throttle": 0.7, "accel": 1.0})), 28.0)
 	mc("handbrake off a moment after the bite", [], func(a, g):
 		a.go(2, 0, g.call({"gear": 1, "clutch": 1.0, "handbrake": true}))
 		a.go(0.4, 6, g.call({"gear": 1, "handbrake": true}, {"throttle": 0.4}))
@@ -975,6 +999,16 @@ func asked_for() -> void:
 	c("moves off, head tracking not ready", [], off.call([], "", {"look_ok": false}), [], 0.0)
 	c("moves off into traffic", ["move_off_safely/conflict/serious"], off.call(["rear"], "", {"conflicts": [{"id": 1, "kind": "moveoff", "by": "player", "decel": 4.5}]}), [], 0.0)
 	c("moves off with left signal", ["signals_correctly/wrong/driving"], off.call(["shoulder_r"], "", {"ind": -1}), [], 0.0)
+	# "Retry this bit"
+	var sv = Sim.new([RB, with(TURN_L, {"id": "k", "s": 430.0, "sLine": 430.0, "sExit": 442.0})])
+	check("retry never starts in or just before a junction", [100.0, 240.0, 310.0, 400.0, 460.0, 5.0].map(func(z): return sv.det.safe_start(z)), [100.0, 220.0, 220.0, 220.0, 460.0, 5.0])
+	for from in [0.0, 500.0]:
+		var r0 = Sim.new([], from)
+		r0.det.setup(r0.led, [], from)
+		if from <= 0.0: r0.det.set_parked("left")
+		r0.go(3, 0, {"near": 2})
+		r0.go(6, 20, {"near": 2})
+		check("start at %d: moving off is judged only from the kerb" % from, [r0.led.faults.any(func(z): return z.heading == "move_off_safely")], [from <= 0.0])
 	# Only the signal for moving off is looked at here, so the drive ends before the turn.
 	for q in [[95.0, "left", 0], [95.0, "right", 1], [300.0, "left", 1]]:
 		var a = Sim.new([with(TURN_L, {"turn": q[1], "s": q[0], "sLine": q[0], "sExit": q[0] + 12.0})])

@@ -62,7 +62,8 @@ Signals used: stalled({moving_off}), restarted({in_gear, clutch_down}). The rest
 | rough clutch after a change | clutch | driving |
 | revving hard at a stand | accelerator | driving |
 
-A stall caused by starting in gear is one mistake, not two. Skipped at the "gears" help level: anything the clutch does.
+A stall caused by starting in gear is one mistake, not two. So is a stall from driving against the handbrake.
+Losing speed with the gas well down in 3rd or higher is "gear too high". A low gear at a steady speed is marked above 4200 rpm (about 21 mph in 1st, 36 in 2nd). Skipped at the "gears" help level: anything the clutch does.
 While `gearbox.checking()` is true (controls check) nothing about gears, clutch or handbrake is marked.
 Never a fault: skipping gears, a grind by itself, pulling away in second, clutch down while braking to a stop.
 
