@@ -174,6 +174,7 @@ func _adopt() -> void:
 	_screen = SubViewport.new()
 	_screen.size = Vector2i(768, 432)
 	_screen.disable_3d = true
+	_screen.msaa_2d = Viewport.MSAA_4X
 	_screen.render_target_update_mode = SubViewport.UPDATE_ONCE
 	add_child(_screen)
 	screen = DashScreen.new()
@@ -237,9 +238,6 @@ func _place_controls(car: PlayerCar) -> void:
 
 func set_status(text: String) -> void:
 	if status_label: status_label.text = text
-	if screen and screen.status != text:
-		screen.status = text
-		if screen.face == "status": redraw()
 
 
 func redraw() -> void:

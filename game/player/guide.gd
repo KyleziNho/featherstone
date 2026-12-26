@@ -1,16 +1,14 @@
 class_name Guide
 extends Node
-## "Perfect drive": a practice route with everything a good drive needs shown at the moment it is needed, and stars
+## Guided drive: a practice route with everything a good drive needs shown at the moment it is needed, and stars
 ## for what was really done. guide_plan.gd says what and where, guide_show.gd draws, this decides and counts.
 ##
 ##   What counts as done comes from the examiner's own record (coach.detectors.seen, .act, last_frame), never a second test.
-##   Showing is one thing, counting another: with Help off everything is still counted, so a clean drive with no help is the goal.
-##   Never says "go". People and traffic decide that, and the learner.
-##   In a marked mock test it stays off until the learner presses Help, and then the result says "with help".
+##   Showing is one thing, counting another: with Guidance off everything is still counted.
+##   Never says "go". People and traffic decide that, and the learner. In a mock test nothing is shown.
 
 signal cue_changed(cue: Dictionary)          ## for tests: {} = nothing shown
 
-const ROUTE := "rio-10"
 const MS := 0.44704
 enum { WAIT, OPEN, DONE, MISSED, SKIPPED }
 const GRACE := 3.0                ## a look this long before the cue still counts, so nobody is asked twice
@@ -26,7 +24,7 @@ var show: GuideShow
 var plan: GuidePlan
 var route := ""
 var on := false                   ## there is a plan for this drive
-var guided := false               ## this is a Perfect drive, not a mock test
+var guided := false               ## this is the guided drive, not a mock test
 var cue := {}                     ## the one thing being asked for now
 var state := PackedByteArray()
 var since := PackedFloat32Array() ## when each step opened
@@ -94,15 +92,19 @@ func setup(game: Node) -> void:
 
 
 ## What is kept between drives: {at, places: {id: {best, good}}, streak}
-func saved() -> Dictionary:
-	if not main.settings.get("guide") is Dictionary: main.settings.guide = {"at": 0.0, "places": {}, "streak": 0}
-	return main.settings.guide
+func saved() -> Dictionary: return main.settings.guide.merged({"at": 0.0, "places": {}, "streak": 0}) if not main.settings.guide.has("places") else main.settings.guide
+
+
+## The first of the test centre's routes with a plan that has been driven and looked at.
+static func own_route() -> String:
+	for id in Profile.of("routes"): if route_ok(id): return id
+	return GuidePlan.ROUTES[0]
 
 
 static func is_guide(level: Dictionary) -> bool: return level.get("mode") == "guide"
 
 
-## A Perfect drive for start_level: no questions, no show-me, no emergency stop.
+## The guided drive for start_level: no questions, no show-me, no emergency stop.
 static func how(from := 0.0, to := 0.0) -> Dictionary:
 	var d := {"mode": "guide", "controls": [], "emergency": false}
 	if from > 0.0: d.from_s = from
@@ -113,7 +115,7 @@ static func how(from := 0.0, to := 0.0) -> Dictionary:
 ## From the Practise page: straight in, where they left off.
 func start() -> void:
 	var at := float(saved().get("at", 0.0))
-	main.start_level(ROUTE, how(at if at > 300.0 else 0.0))
+	main.start_level(own_route(), how(at if at > 300.0 else 0.0))
 
 
 ## Every time a drive starts, whatever it is. Call after coach.start().
@@ -126,20 +128,8 @@ func begin(coach: Node) -> void:
 	if show:
 		show.hush()
 		_say("", "")
-	if main.cockpit.screen: main.cockpit.screen.game = {}
 	var test: bool = main.is_test() and coach != null and "detectors" in coach
-	var whole: bool = test and not guided and not main.level.has("from_s")
-	# A marked test starts with help off, and says so on the button. Everything else has the learner's own choice back.
-	if whole and not main.level.has("resume"):
-		if not main.settings.has("help_was"): main.settings.help_was = main.settings.help
-		main.set_help(false)
-	elif not whole and main.settings.has("help_was"):
-		var was: bool = main.settings.help_was
-		main.settings.erase("help_was")
-		main.set_help(was)
-	if guided: main.set_help(true)
 	_shown = main.help_on()
-	main.rewards.helped = main.rewards.helped or (whole and _shown)
 	if not test or not route_ok(str(main.level.id)): return
 	if plan == null or route != str(main.level.id) or plan.line != main.world.route_line:
 		route = str(main.level.id)
@@ -182,7 +172,6 @@ func begin(coach: Node) -> void:
 		# The cues say it when it is due. A tip on top would be two things to read at once.
 		for h in coach.hotspots.spots: coach.hotspots._said[h.id] = true
 	on = true
-	_dash()
 
 
 static func route_ok(id: String) -> bool: return GuidePlan.ROUTES.has(id)
@@ -195,7 +184,6 @@ func _before(id: String) -> bool:
 
 func _help(is_on: bool) -> void:
 	_shown = is_on
-	if is_on and main.state == main.State.DRIVE and main.is_test() and not guided and not main.level.has("from_s"): main.rewards.helped = true
 	if on and not is_on: _hide()
 
 
@@ -329,7 +317,6 @@ func _count(place: String, tag: String, ok: bool) -> void:
 		streak = 0
 		if not _miss.has(place): _miss[place] = []
 		_miss[place].append(tag)
-	_dash()
 
 
 ## A tick beside the mirror, and the soft chime of rewards.gd, at most one every two seconds.
@@ -573,7 +560,6 @@ func _give(id: String, done: int, all: int) -> void:
 		if n == 3 and main.rewards._wait <= 0.0:
 			main.rewards._wait = Rewards.QUIET
 			main.rewards._play(main.rewards._warm, "warm")
-	_dash()
 
 
 ## How many good goes in a row at this place.
@@ -584,22 +570,6 @@ func good(id: String) -> int: return int(saved().places.get(id, NONE).get("good"
 func fade(id: String) -> float:
 	var n := good(id)
 	return -1.0 if n >= GONE else LATE if n >= LATER else 0.0
-
-
-func _dash() -> void:
-	var sc: DashScreen = main.cockpit.screen
-	if sc == null or _coach.exam or not guided: return
-	var id: String = plan.places[_place].id if _place < plan.places.size() else ""
-	var all := 0
-	var done := 0
-	for i in range(_first, mini(_first + 24, state.size())):
-		if plan.steps[i].place != id or not plan.steps[i].scored: continue
-		all += 1
-		if state[i] == DONE: done += 1
-	var total := 0
-	for k in stars: total += stars[k]
-	sc.game = {"stars": total, "of": stars.size() * 3, "streak": streak, "meter": float(done) / maxi(all, 1)}
-	main.cockpit.redraw()
 
 
 # --- What is shown --------------------------------------------------------------------------
@@ -825,7 +795,7 @@ func advice(id: String) -> String:
 			if str(f.get("place", "")) != "" and _at_place(id, float(f.s)): return TestOver.advice(f)
 	for tag in _miss.get(id, []):
 		for k in [tag, str(tag).rstrip("0123456789")]: if DO.has(k): return DO[k]
-	return "Once more, all of it"
+	return "Do all of it again"
 
 
 func _at_place(id: String, s: float) -> bool:
@@ -833,7 +803,7 @@ func _at_place(id: String, s: float) -> bool:
 	return false
 
 
-## True when this drive was a Perfect drive, and its page is up in place of the report.
+## True when this was the guided drive, and its page is up in place of the report.
 func finish() -> bool:
 	if not guided or not on: return false
 	_hide()
@@ -853,44 +823,21 @@ func page() -> void:
 	var w := worst()
 	var c: Dictionary = _coach.ledger.counters()
 	var rows := [["Best streak", str(best)], ["Faults", "%d driving, %d serious" % [int(c.driving), int(c.serious) + int(c.dangerous)]]]
-	var list := []
-	if w.is_empty(): list.append({"id": "guide_all", "title": "Again", "icon": "again", "hero": true})
-	else:
-		rows.append(["Practise: " + advice(w.id), "", Rewards.GREEN])
-		list.append({"id": "guide_again", "title": "Try that junction again", "sub": w.name, "icon": "again", "hero": true})
-		list.append({"id": "guide_all", "title": "Whole route", "icon": "road"})
-	list.append({"id": "guide_stars:0", "title": "Every star", "icon": "report"})
-	list.append(Menus.small("menu", "Menu", "menu"))
+	var go := {}
+	if not w.is_empty():
+		rows.append(["Next time: " + advice(w.id), "", Rewards.GREEN])
+		go = {"id": "guide_again", "sub": w.name, "icon": "again"}
 	for p in plan.places: if plan.ask.has(p.id) and stars.has(p.id): rows.append([p.name + ": " + str(plan.ask[p.id]).to_lower(), "", CardPanel.DIM])
 	rows.append(["Gears, speeds and most lanes are about right, not checked.", "", CardPanel.DIM])
-	main.panel.open("%d of %d stars" % [total, stars.size() * 3], "Practice route, not an official one", list, 2, 0, rows, Rewards.GREEN)
-
-
-func star_page(n: int) -> void:
-	var ids := []
-	for id in stars: ids.append(id)
-	var rows := []
-	for id in ids.slice(n * 8, n * 8 + 8):
-		var title: String = {"moveoff": "Moving off", "pullup": "Pulling up"}.get(str(id).get_slice("@", 0), "")
-		for p in plan.places: if p.id == id: title = p.name
-		rows.append([title, "%d of 3" % stars[id], Rewards.GREEN if stars[id] == 3 else null])
-	var list := []
-	if ids.size() > n * 8 + 8: list.append({"id": "guide_stars:%d" % (n + 1), "title": "More"})
-	list.append({"id": "guide_page", "title": "Back"})
-	main.panel.open("Every star", "", list, 2, 0, rows)
+	main.menus.end("%d of %d stars" % [total, stars.size() * 3], "", go, [], rows, Rewards.GREEN)
 
 
 ## Cards of these pages. True when it was one of them.
 func chosen(id: String) -> bool:
-	if id.begins_with("guide_stars:"):
-		star_page(int(id.get_slice(":", 1)))
-		return true
 	match id:
 		"guide": start()
-		"guide_all": main.start_level(ROUTE, how())
-		"guide_page": page()
 		"guide_again":
 			var w := worst()
-			main.start_level(ROUTE, how(w.line - 230.0 if w.line > 300.0 else 0.0, float(w.to) + 60.0))
+			main.start_level(route, how(w.line - 230.0 if w.line > 300.0 else 0.0, float(w.to) + 60.0))
 		_: return false
 	return true

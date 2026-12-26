@@ -1,0 +1,8 @@
+{
+	"test_centre": "Featherstone",
+	"routes": ["rio-10", "rio-5", "rio-6", "rio-8", "rio-9"],
+	"car": "Celica",
+	"car_model": "celica",
+	"gears": "5r",
+	"reverse": "right and back"
+}

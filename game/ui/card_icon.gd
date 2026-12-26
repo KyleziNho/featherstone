@@ -6,10 +6,16 @@ extends RefCounted
 static var _mats := {}
 
 
-static func make(id: String, size: float, c := Color.WHITE, order := 4) -> MeshInstance3D:
+## The triangles of a picture, for the small flat screen in the dash.
+static func shape(id: String, c := Color.WHITE) -> Pen:
 	var b := Pen.new()
 	b.c = c
 	_draw(id, b)
+	return b
+
+
+static func make(id: String, size: float, c := Color.WHITE, order := 4) -> MeshInstance3D:
+	var b := shape(id, c)
 	var m := MeshInstance3D.new()
 	m.name = "Icon"
 	m.mesh = b.done()
@@ -153,9 +159,6 @@ static func _draw(id: String, b: Pen) -> void:
 			b.poly([Vector2(-0.44, 0.14), Vector2(-0.24, 0.14), Vector2(0.0, 0.36), Vector2(0.0, -0.36), Vector2(-0.24, -0.14), Vector2(-0.44, -0.14)])
 			b.ring(Vector2(0.02, 0), 0.24, 0.07, -0.9, 0.9); b.ring(Vector2(0.02, 0), 0.42, 0.07, -0.9, 0.9)
 		"shade": b.ring(Vector2.ZERO, 0.46, 0.20); b.disc(Vector2.ZERO, 0.06)
-		"sharp":
-			b.ring(Vector2.ZERO, 0.40, 0.06)
-			for a in 4: b.line(Vector2.from_angle(a * PI / 2) * 0.20, Vector2.from_angle(a * PI / 2) * 0.46, 0.07)
 		"arrow": b.line(Vector2(0, 0.40), Vector2(0, -0.05), 0.20); b.head(Vector2(0, -0.46), Vector2(0, -1), 0.44)
 		"road":
 			b.line(Vector2(-0.34, -0.44), Vector2(-0.14, 0.44), 0.07); b.line(Vector2(0.34, -0.44), Vector2(0.14, 0.44), 0.07)
@@ -221,6 +224,27 @@ static func _draw(id: String, b: Pen) -> void:
 			var way: Vector2 = pts[14] - pts[12]
 			b.head(pts[14] + way.normalized() * 0.24, way, 0.38)
 			b.c = Color.WHITE; b.ring(Vector2(0, -0.06), 0.22, 0.07); b.disc(Vector2(0, -0.06), 0.07)
+		"horn":
+			b.poly([Vector2(-0.40, 0.10), Vector2(-0.12, 0.10), Vector2(0.16, 0.34), Vector2(0.16, -0.34), Vector2(-0.12, -0.10), Vector2(-0.40, -0.10)])
+			for q in [0.0, 0.24, -0.24]: b.line(Vector2(0.27, q), Vector2(0.44, q * 1.4), 0.06)
+		"wash_front", "wash_rear":
+			# The windscreen is a curved one, the back window a square one, as on the real switches.
+			if id == "wash_front": b.path([Vector2(-0.44, 0.10), Vector2(-0.22, 0.24), Vector2(0.22, 0.24), Vector2(0.44, 0.10), Vector2(0.28, -0.34), Vector2(-0.28, -0.34), Vector2(-0.44, 0.10)], 0.06)
+			else: b.path([Vector2(-0.40, 0.24), Vector2(0.40, 0.24), Vector2(0.40, -0.34), Vector2(-0.40, -0.34), Vector2(-0.40, 0.24)], 0.06)
+			b.line(Vector2(0.0, -0.30), Vector2(-0.20, 0.10), 0.06)
+			for q in [-0.20, 0.0, 0.20]: b.disc(Vector2(q, 0.40 - absf(q) * 0.3), 0.045)
+		"lights":
+			b.poly([Vector2(0.02, 0.32), Vector2(0.28, 0.24), Vector2(0.42, 0.0), Vector2(0.28, -0.24), Vector2(0.02, -0.32)])
+			for q in [0.24, 0.08, -0.08, -0.24]: b.line(Vector2(-0.10, q), Vector2(-0.44, q - 0.08), 0.06)
+		"demist_front", "demist_rear":
+			if id == "demist_front": b.path([Vector2(-0.46, 0.16), Vector2(-0.22, 0.34), Vector2(0.22, 0.34), Vector2(0.46, 0.16), Vector2(0.30, -0.36), Vector2(-0.30, -0.36), Vector2(-0.46, 0.16)], 0.06)
+			else: b.path([Vector2(-0.44, 0.34), Vector2(0.44, 0.34), Vector2(0.44, -0.36), Vector2(-0.44, -0.36), Vector2(-0.44, 0.34)], 0.06)
+			for q in [-0.18, 0.0, 0.18]:
+				b.path([Vector2(q, -0.24), Vector2(q + 0.05, -0.12), Vector2(q - 0.05, 0.0), Vector2(q, 0.10)], 0.05)
+				b.head(Vector2(q, 0.24), Vector2(0, 1), 0.13)
+		"window":
+			b.path([Vector2(-0.44, -0.36), Vector2(-0.44, 0.02), Vector2(-0.16, 0.38), Vector2(0.44, 0.38), Vector2(0.44, -0.36), Vector2(-0.44, -0.36)], 0.06)
+			b.line(Vector2(0.06, 0.18), Vector2(0.06, -0.04), 0.09); b.head(Vector2(0.06, -0.26), Vector2(0, -1), 0.26)
 		"park": 
 			b.path([Vector2(-0.18, -0.42), Vector2(-0.18, 0.40), Vector2(0.08, 0.40)], 0.14)
 			b.ring(Vector2(0.06, 0.19), 0.28, 0.14, -PI / 2, PI / 2)
