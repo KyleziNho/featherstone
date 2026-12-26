@@ -342,6 +342,7 @@ func _hands(dt: float) -> void:
 	elif trigger(1) < 0.1 and sticks[1].y < 0.2: _wait_up = false
 	if menu_open: controls.let_go()
 	else:
+		controls.resting.stalk_gap = StalkTouch.gap_of(self)
 		controls.fallback(at, pos, grips, seen, dt, not stick_only and not drive.thumb_busy(sticks))
 		if car.gearbox: car.gearbox.vr_hands(self, grips, dt)        # left hand on the gear lever or the handbrake
 		controls.update(at, pos, grips, seen, dt, not stick_only)
@@ -349,7 +350,7 @@ func _hands(dt: float) -> void:
 	drive.update(pos, grips, [grip(0), grip(1)], [trigger(0), trigger(1)], sticks, seen, dt, car, menu_open, pulse, input.flat_steer(), controls.auto or controls.rest)
 	if _wait_up: input.vr_go = 0.0
 	if car.gearbox: car.gearbox.vr_pedals(self)
-	stalk_touch.update(self, grip(0), dt)
+	stalk_touch.update(self, 1.0 if controls.resting.on[0] else grip(0), dt)
 	spare.update(self, dt)
 	input.vr_brake = drive.foot.update(input.vr_brake, dt)
 	if drive.foot.buzz and car.speed_mph > 5.0: pulse(1 if drive.thumb.brake > 0.5 else 0, 70.0, 0.35, 0.08)

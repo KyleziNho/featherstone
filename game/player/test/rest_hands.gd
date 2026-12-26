@@ -219,8 +219,8 @@ func lost_hand() -> void:
 func prompt() -> void:
 	await on_wheel(); car.enabled = true; gb.lever.send(1); await wait(0.6); gb.handbrake = false; st.stick[1] = Vector2(0, 0.55); await wait(2.5); said.clear()
 	ok("two resting hands count as holding", car.speed_mph > 5.0 and main.hands_on_wheel() == 2 and car.hands == 2, [car.hands, car.speed_mph])
-	await wait(3.0); ok("nothing is asked", not took("Hold the wheel"), said)
-	await reach(0, OUT[0], 0.3); await reach(1, OUT[1], 0.3); await wait(1.0); ok("both off: Hold the wheel", took("Hold the wheel"), said)
+	await wait(3.0); ok("nothing is asked", not took("Hands on the wheel"), said)
+	await reach(0, OUT[0], 0.3); await reach(1, OUT[1], 0.3); await wait(1.0); ok("both off: Hold the wheel", took("Hands on the wheel"), said)
 	ok("not marked yet", car.hands == -1, car.hands); await wait(3.2); ok("marked only after three more seconds", car.hands == 0, car.hands)
 
 func thumb_clash() -> void:

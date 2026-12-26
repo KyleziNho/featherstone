@@ -47,6 +47,7 @@ func up() -> Vector3: return cockpit.stalk_up()
 func over(high: float, b: Basis) -> Vector3:
 	return cockpit.stalk_point(r(0.75, 1.05)) - b * StalkTouch.FINGER * r(0.6, 1.0) + up() * high
 func clear(ind := 0) -> void:
+	if rig.controls.rest and not arg.has("alone"): at[1] = rim(60, 0.03)       # as they drive: the right hand rests on the wheel
 	st.grip[0] = 0.0; at[0] = LAP + rig.low; turn[0] = FIST; car.input.indicator = ind; await wait(0.25)
 	log.clear()
 
@@ -151,11 +152,12 @@ func passes() -> void:
 	# turning the wheel past the stalk with the hand on it
 	var before := log.size()
 	for k in 60:
+		rig.grab.let_go(); rig.grab.reset(); rig.controls.resting.reset()
 		await clear(); at[0] = rim(r(-95, -60)); turn[0] = hand(); await wait(0.1); st.grip[0] = 1.0; await wait(0.15)
 		var a := rad_to_deg(atan2((cockpit.pivot.transform.affine_inverse() * at[0]).x, (cockpit.pivot.transform.affine_inverse() * at[0]).y)); var d: float = [-40.0, -15.0, -8.0, 8.0, 15.0, 40.0][k % 6]
 		var tilt := r(-0.21, 0.21)
 		for q in 25: at[0] = rim(a + d * (q + 1) / 25.0); turn[0] = Basis(Vector3.RIGHT, tilt / 25.0) * Basis(cockpit.pivot.basis.z, deg_to_rad(-d / 25.0)) * turn[0]; await frame()
-		await wait(0.3); if not log.is_empty(): before += 100
+		await wait(0.3); if not log.is_empty(): before += 100; print("   steering ", k, " d ", d, " ", log, " held ", rig.grab.held, " wheel ", rig.grab.angle)
 		st.grip[0] = 0.0; rig.grab.reset()
 	ok("steering with the hand by the stalk never signals", before < 100, before)
 
