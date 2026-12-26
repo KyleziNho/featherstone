@@ -263,7 +263,13 @@ func _meshes(base: String) -> void:
 		a.resize(Mesh.ARRAY_MAX)
 		a[Mesh.ARRAY_VERTEX] = bin.slice(int(p.p), int(p.p) + nv * 12).to_vector3_array()
 		a[Mesh.ARRAY_NORMAL] = bin.slice(int(p.n), int(p.n) + nv * 12).to_vector3_array()
-		a[Mesh.ARRAY_TEX_UV] = bin.slice(int(p.u), int(p.u) + nv * 8).to_vector2_array()
+		if p.u >= 0: a[Mesh.ARRAY_TEX_UV] = bin.slice(int(p.u), int(p.u) + nv * 8).to_vector2_array()
+		else: # flat ground: textured by map position
+			var at: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			var uv := PackedVector2Array()
+			uv.resize(nv)
+			for k in nv: uv[k] = Vector2(at[k].x, at[k].z)
+			a[Mesh.ARRAY_TEX_UV] = uv
 		if p.c >= 0: a[Mesh.ARRAY_COLOR] = bin.slice(int(p.c), int(p.c) + nv * 16).to_color_array()
 		a[Mesh.ARRAY_INDEX] = bin.slice(int(p.i), int(p.i) + int(p.ni) * 4).to_int32_array()
 		var m := ArrayMesh.new()

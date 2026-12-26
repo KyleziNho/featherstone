@@ -67,7 +67,7 @@ function smoothLine(P, before, after, reach = 90) {
 // lane offset for a one-way branch near a point where a two-way road splits: keeps opposite lanes apart
 const SPLIT = 3.3;
 export class RoadMap {
-  constructor(data, lat, lon, radius) {
+  constructor(data, lat, lon, radius, path = null) { this.routeLine = path;
     this.proj = new Projection(lat, lon); this.radius = radius; this.data = data;
     const nodeTags = new Map(); this.nodeTags = nodeTags;
     for (const e of data.roads) if (e.type === 'node') nodeTags.set(e.id, e.tags);
@@ -140,6 +140,17 @@ export class RoadMap {
       if (w.deck) { let L = 0; const S = [0]; for (let i = 1; i < w.pts.length; i++) S.push(L += Math.hypot(w.pts[i][0] - w.pts[i - 1][0], w.pts[i][1] - w.pts[i - 1][1])); w.pts.forEach((p, i) => { w.h[i] = Math.max(.03, w.ends[0] + (w.ends[1] - w.ends[0]) * S[i] / L - T.at(p[0], p[1])); }); w.high = true; }
       else if (seeds.size) { w.pts.forEach((p, i) => { w.h[i] = extra(w, p); }); if (Math.max(...w.h) < .3) w.h.fill(0); else w.high = true; }
     }
+    // Ease every raised stretch in and out at 6 % or less (or the slope of the ground, if steeper), across joins too.
+    const raised = this.ways.filter(w => !w.under && !w.ring && w.nodes.some(this.nearDeck));
+    for (const w of raised) w.g = w.pts.map(p => T.at(p[0], p[1]));
+    for (let round = 0; round < 5; round++) for (const w of raised) {
+      for (const i of w.idx) { const n = w.nodes[w.idx.indexOf(i)]; for (const [v, k] of use.get(n) || []) if (v.g && v.h && !flatRing.has(n)) w.h[i] = Math.max(w.h[i], v.h[v.idx[k]]); }
+      const ease = (i, j) => { const d = Math.hypot(w.pts[i][0] - w.pts[j][0], w.pts[i][1] - w.pts[j][1]); w.h[i] = Math.max(w.h[i], w.h[j] - .06 * d, Math.min(w.h[j] + w.g[j] - .06 * d - w.g[i], w.h[j])); };
+      if (w.deck) continue;
+      for (let i = 1; i < w.pts.length; i++) if (w.h[i - 1] > .02) ease(i, i - 1);
+      for (let i = w.pts.length - 2; i >= 0; i--) if (w.h[i + 1] > .02) ease(i, i + 1);
+      if (Math.max(...w.h) > .02) w.high = true;
+    }
     // Roads that meet must agree on the height of the join.
     for (const [n, l] of use) { let z = Math.max(0, ...l.map(([w, i]) => w.h[w.idx[i]])); if (flatRing.has(n)) z = 0; if (z < .02 && !l.some(([w]) => w.high)) continue; this.nodeH.set(n, z); for (const [w, i] of l) if (!w.under) { w.h[w.idx[i]] = z; if (z > .02) w.high = true; } }
   }
@@ -208,7 +219,7 @@ export class RoadMap {
       let best, bs = 1e9;
       for (const u of ev) {
         if (used.has(u) || u.out === v.out) continue;
-        if (u.e.way === v.e.way && !v.e.way.oneway) { best = u; break; }
+        if (u.e.way === v.e.way && !v.e.way.oneway && u.e.a === v.e.b && u.e.b === v.e.a && u.e.L === v.e.L) { best = u; break; }
         const gap = v.out ? (u.s - v.s + ring.L) % ring.L : (v.s - u.s + ring.L) % ring.L, dn = Math.abs(((u.b - v.b + 540) % 360) - 180);
         const same = (u.e.way.tags.name && u.e.way.tags.name === v.e.way.tags.name) || (u.e.way.tags.ref && u.e.way.tags.ref === v.e.way.tags.ref);
         if (gap < Math.max(45, ring.R * 1.1) && dn < (same ? 75 : 45) && gap - (same ? 40 : 0) < bs && u.e.way.oneway && v.e.way.oneway) { best = u; bs = gap - (same ? 40 : 0); }

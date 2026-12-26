@@ -1,12 +1,14 @@
 # WORLD
-**Now:** correcting trouble spots against the aerial photo, then exporting rio-5 (Brewood Road, M54 J1) and rio-8 (Cannock/Essington, low bridge).
+**Now:** three whole routes exported with real hills: rio-10, rio-5 (Brewood Road, M54 J1) and rio-8 (Cannock/Essington, low bridge).
 **Done**
-- FIXED, important: other cars never really stopped at red lights or give-way lines (only slowed). They do now.
-- Real hills from the Environment Agency survey (tools/terrain.mjs). `world.ground_at(x, y)`, `world.slope_at(x, y, dir)` (uphill positive).
-- Railway and M54 bridges at their real height; low bridges carry their signed height (from the map).
-- tools/fixes.json: corrections traced from the photo, with sources. Vine Island, Three Tuns, test centre exit, Primrose Avenue, Legs Lane.
-- Scene files are gzipped (.bin.gz). An old .bin still loads. `tools/check_bin.gd` proves they unpack the same.
-- Traffic goes round a learner stopped at the kerb when the other side is clear.
-- `tools/check_ground.gd` checks tarmac and steps under the wheels; `tools/photo.mjs` compares any spot with the photo.
-**Next:** push new scene data (hills) as one milestone. Until then the pushed rio-10 is the old flat one; the new code runs with it.
-**Not known:** sign wording and most lane arrows (nobody has seen them), yellow box outlines.
+- Stops, give-way points and events are measured from the painted line. Before, lights were about 6 m too far forward, and later events up to 3 m out.
+- Signal crossings have a stop line. Every light on the routes has a visible signal.
+- Robot drives with the pushed traffic code, all three routes: no contact. rio-10 stood still twice (see for-pc.md).
+- Real hills from the Environment Agency survey. `world.ground_at(x, y)`, `world.slope_at(x, y, dir)` (uphill positive).
+- Low bridges carry their signed height (from the map). tools/fixes.json: corrections traced from the photo, with sources.
+- Scene files are gzipped; `tools/check_bin.gd` proves they unpack the same. The old .bin files are gone.
+**Next**
+- Cannock/Essington roundabout: the real south approach is wider, with a small island.
+- Three Tuns Lane lights: the real approach is wider and its stop line looks further back.
+- rio-9: exported on this Mac, not driven.
+**Not known:** sign wording, most lane arrows, yellow boxes, bike boxes (none can be made out in the photo).
