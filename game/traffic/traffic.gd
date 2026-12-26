@@ -74,6 +74,7 @@ func setup(w: Node) -> void:
 		lines.append(l)
 	for i in lines.size():
 		var l := lines[i]
+		if _turns_back(l): continue
 		var s := 12.0
 		while s < l.L - 260.0:
 			var p := l.at(s)
@@ -84,6 +85,17 @@ func setup(w: Node) -> void:
 	_parked(d)
 	if not lines.is_empty():
 		for i in want + 2: _pool.append(_make(i))
+
+
+## A few exported lines swing round in the road just before a junction. Nobody drives those.
+func _turns_back(l: DriveLine) -> bool:
+	for u in range(14, int(l.L) - 14, 2):
+		var turn := 0.0
+		for k in 6: turn += angle_difference(l.dir(u - 6.0 + k * 2.0), l.dir(u - 4.0 + k * 2.0))
+		if absf(turn) < 2.2: continue
+		var p := l.at(u)
+		if not world.road_at(p.x, p.y, p.z).get("ring", false): return true
+	return false
 
 
 func _make(i: int) -> Dictionary:
@@ -330,6 +342,10 @@ func _think(c: Car) -> void:
 		if room < 0.8: a = minf(a, -3.0)
 	c.a = clampf(a, -8.0, 1.8)
 	if c.v > top: c.a = maxf(c.a, -2.2) if room > 60.0 else c.a
+	# Nobody rolls over a give-way line they have not been cleared to cross.
+	if c.give < c.line.gives.size() and not c.passed and c.fixed:
+		var left: float = float(c.line.gives[c.give].s) - nose
+		if left > -1.5 and left < 6.0: c.a = clampf(minf(c.a, -c.v * c.v / (2.0 * maxf(left - 0.2, 0.3))), -8.0, 1.8)
 	# What they really had to do because of the learner, not the cautious value the model uses.
 	var must := (maxf(0.0, c.v - lead) ** 2) / (2.0 * maxf(player_room - 1.0, 0.2)) if player_room <= room and player_room < 1e8 else 0.0
 	c.for_player = must if c.a < -0.4 else 0.0
