@@ -219,7 +219,7 @@ func whole() -> void:
 	st.trigger = [0.4, 0.0]; await passed(BRAKE, 6.0)
 	ok("stopped, parked in P", step() == LEFT and car.speed_mph < 0.3 and car.gear == "P" and words() == "Good. Parked in P.", words())
 	st.trigger[0] = 0.0; await at_step(LEFT); var p: Vector3 = car.global_position
-	ok("stalk down for left", words() == "Stalk down for left" and glove(0) == "LEFT L1" and await blinks("stalk"), words())
+	ok("stalk down for left", words() == "Stalk down for left" and glove(0) == "LEFT" and await blinks("stalk"), words())
 	await do_stalk(-1); await at_step(RIGHT); ok("then up for right, the left one is off", words() == "Stalk up for right" and car.indicator == 0, words())
 	await do_stalk(1); await at_step(SQ); ok("Square, left hand", words() == "Square button: left" and glove(0) == "LEFT Square" and car.indicator == 0, [words(), glove(0)])
 	rig._pressed("ax_button", 0); await wait(0.4); ok("Square signals left", step() == CR and car.indicator == -1)

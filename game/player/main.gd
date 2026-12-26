@@ -136,6 +136,7 @@ func _ready() -> void:
 		audio.play("bump", clampf(v / 6.0, 0.2, 1.0))
 		rig.pulse_both(50.0, 1.0, 0.2)
 		_pad_rumble(1.0, 0.25))
+	car.indicator_cancelled.connect(func(): audio.play("pick"))
 	car.gear_refused.connect(func():
 		say("Stop first, then change gear.")
 		if rig.controls and not rig.controls.holding("selector"): rig.pulse_both(45.0, 1.0, 0.18))
