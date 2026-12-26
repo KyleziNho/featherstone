@@ -268,7 +268,7 @@ func _title(id: String) -> String:
 ## extra: {} for a new test, {resume, pose} to carry on, {from_s} to try one bit again.
 func start_level(id: String, extra := {}) -> void:
 	if _starting: return
-	if not _testing() and extra.get("mode") != "first": FirstMinute.remember()      # seen the menu and picked something else: the controls are no longer suggested first
+	if not _testing(): FirstMinute.remember()      # seen the menu and picked something else: the controls are no longer suggested first
 	if rig.active and (not _seated or rig.seat_watch.away): _sit_quietly()
 	if setup.offer(id, extra, start_level.bind(id, extra)): return
 	_starting = true
@@ -456,16 +456,11 @@ func _make_coach() -> void:
 		coach.in_vr = rig.active or args.has("simvr")
 		coach.moved.connect(func(): _fade = 1.0; rig.grab.reset())
 		coach.lesson.connect(_lesson)
-	elif world is TestPad and level.get("mode") == "comfort": coach = setup.new_session()
-	elif world is TestPad and level.get("mode") == "first":
-		coach = FirstMinuteManual.new() if manual.on() else FirstMinute.new()
+	elif world is TestPad:            # the tutorial, or with mode "comfort" only its first part
+		coach = FirstMinute.new()
 		coach.game = self
 		coach.noted.connect(_note)
-	elif world is TestPad:
-		coach = LearnCoach.new()
-		coach.in_vr = rig.active or args.has("simvr")
-		coach.look = look
-		coach.noted.connect(_note)
+		coach.lesson.connect(_lesson)
 	else:
 		for path in ["res://coach/coach.tscn", "res://coach/coach.gd"]:
 			if coach == null and ResourceLoader.exists(path):
@@ -842,7 +837,7 @@ func _chosen(id: String) -> void:
 		"meet": start_level("meet-guide")
 		"first", "not_now":
 			if not _testing(): FirstMinute.remember()
-			if id == "first": start_level("learn", {"mode": "first"})
+			if id == "first": start_level("learn")
 			else: _menu()
 		"counts": WhatCounts.open(panel, car.gearbox.settings.help if manual.on() else "")
 		"buttons": manual.buttons()

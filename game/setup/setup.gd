@@ -43,7 +43,7 @@ var side := 0                    ## the switch: -1 left, 0 off, 1 right
 var pad := Vector2.ZERO
 var file := FILE
 var keep := true
-var session: Node                ## comfort.gd while it runs
+var session: Node                ## player/first_minute.gd while it runs: the tutorial, or Get comfortable
 
 var _seat := Vector3.INF
 var _start := {}                 ## glass as the car came, for a cockpit without set_mirror
@@ -707,13 +707,6 @@ func _carry_on() -> void:
 
 ## After the session: the drive that was about to start, if there was one.
 func waiting() -> bool: return _go_on.is_valid()
-
-
-func new_session() -> Node:
-	var s: Node = load("res://setup/comfort.gd").new()
-	s.setup = self
-	s.game = main
-	return s
 
 
 ## Keys and pad go to the session first. True when it used them.

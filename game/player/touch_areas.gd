@@ -106,7 +106,7 @@ func lit(id: String) -> bool: return _lit.has(id)
 
 ## An amber bead runs along these points, again and again: the way the hand goes. [] = none.
 func show_way(points: PackedVector3Array) -> void:
-	if points != _path: _t = 0.0
+	if points.is_empty() != _path.is_empty(): _t = 0.0
 	_path = points
 
 
@@ -171,9 +171,14 @@ func _process(dt: float) -> void:
 	_t += dt
 	_bead.visible = _path.size() > 1
 	if _bead.visible:
-		var way := Curve3D.new()
-		for p in _path: way.add_point(p)
-		_bead.position = way.sample_baked(way.get_baked_length() * smoothstep(0.0, 1.0, minf(fmod(_t, 1.6) / 1.1, 1.0)))
+		var go := _long(_path) * smoothstep(0.0, 1.0, minf(fmod(_t, 1.6) / 1.1, 1.0))
+		_bead.position = _path[-1]
+		for i in range(1, _path.size()):
+			var d := _path[i - 1].distance_to(_path[i])
+			if d > 0.0 and go <= d:
+				_bead.position = _path[i - 1].lerp(_path[i], go / d)
+				break
+			go -= d
 	var c := rig.cockpit
 	for id in SIZE:
 		if id == "screen": continue
@@ -186,6 +191,12 @@ func _process(dt: float) -> void:
 		_draw(id, want, DONE if _green.has(id) else asked.get(id, HOLD), 1.0 if by_hand else 0.0, dt)
 	_lit = _near.duplicate()
 	_near.clear()
+
+
+static func _long(p: PackedVector3Array) -> float:
+	var d := 0.0
+	for i in range(1, p.size()): d += p[i - 1].distance_to(p[i])
+	return d
 
 
 func _draw(id: String, want: float, tint: Color, close: float, dt: float) -> void:

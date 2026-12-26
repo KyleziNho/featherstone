@@ -28,6 +28,7 @@ const PARK := {
 
 static func now(game: Node) -> Array:
 	var c: Node = game.coach
+	if is_instance_valid(c) and c is FirstMinute and not c.done: return [c._told.main, c._told.icon] if not c._told.is_empty() else []
 	if not is_instance_valid(c) or game.is_test() or not game.car.enabled: return []
 	if c is MeetingCoach: return _meeting(c, game.help_on())
 	if not game.help_on(): return []

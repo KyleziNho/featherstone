@@ -57,7 +57,7 @@ func set_on(yes: bool) -> void:
 ## A drive starts. In a lesson the lesson does the talking; in exam conditions nobody does.
 func begin() -> void:
 	if not on(): return
-	box().taught = game.is_gears() or game.level.get("mode") == "first"
+	box().taught = game.is_gears() or str(game.level.get("id")) == "learn"
 	box().quiet = game.settings.exam and game.is_test()
 	box().tips = not game.is_test()
 	if not game.is_lesson(): box().want = 1
@@ -67,7 +67,7 @@ func begin() -> void:
 
 ## The very first start asks one thing: which car. Never again: Car is under More, and the menu suggests the controls.
 func welcome() -> void:
-	if game.args.has("first"): FirstMinute.offer(game.panel, game.rig.origin != null)
+	if game.args.has("first"): game.start_level("learn")
 	elif game.args.has("manual"): game.settings.car_asked = true
 	elif not game._testing() and not game.settings.car_asked:
 		game.panel.open("Which car?", "", [{"id": "car:manual", "title": "Manual", "sub": "Like your test"}, {"id": "car:automatic", "title": "Automatic", "sub": "Easier to start with"}], 2)
