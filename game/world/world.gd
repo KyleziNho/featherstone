@@ -45,8 +45,8 @@ func load_scene(want: String) -> void:
 		return
 	data = JSON.parse_string(FileAccess.get_file_as_string(base + ".json"))
 	if ResourceLoader.exists("res://art/art.gd"): _art = load("res://art/art.gd")
-	_meshes(base)
 	_index_tarmac()
+	_meshes(base)
 	_solid_things()
 	_lamps()
 	_trees()
@@ -266,6 +266,8 @@ func _meshes(base: String) -> void:
 		a[Mesh.ARRAY_TEX_UV] = bin.slice(int(p.u), int(p.u) + nv * 8).to_vector2_array()
 		if p.c >= 0: a[Mesh.ARRAY_COLOR] = bin.slice(int(p.c), int(p.c) + nv * 16).to_color_array()
 		a[Mesh.ARRAY_INDEX] = bin.slice(int(p.i), int(p.i) + int(p.ni) * 4).to_int32_array()
+		if p.mat in ["grass", "pavement"]: a[Mesh.ARRAY_INDEX] = _off_the_road(a[Mesh.ARRAY_VERTEX], a[Mesh.ARRAY_INDEX])
+		if a[Mesh.ARRAY_INDEX].is_empty(): continue
 		var m := ArrayMesh.new()
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 		var n: String = p.mat
@@ -285,6 +287,27 @@ func _meshes(base: String) -> void:
 			cs.shape = tri
 			cs.name = "c_" + str(mi.name)
 			(ground if n in GROUND else _solids).add_child(cs)
+
+
+## A few long stray triangles from the export lie across the road, 10 cm up (Bee Lane, 3024 to 3072 m on rio-10).
+## They look like grass on the tarmac and feel like a kerb. The proper ground is underneath, so leave them out.
+func _off_the_road(v: PackedVector3Array, tris: PackedInt32Array) -> PackedInt32Array:
+	var stray := {}
+	for i in range(0, tris.size(), 3):
+		var a := v[tris[i]]
+		var b := v[tris[i + 1]]
+		var c := v[tris[i + 2]]
+		if maxf(maxf(absf(a.x - b.x), absf(b.x - c.x)), absf(c.x - a.x)) < 40.0 and maxf(maxf(absf(a.z - b.z), absf(b.z - c.z)), absf(c.z - a.z)) < 40.0: continue
+		var on := 0
+		for j in range(1, 40):
+			for k in [0.25, 0.5, 0.75]:
+				var p := a.lerp(b, j / 40.0).lerp(a.lerp(c, j / 40.0), k) if a.distance_squared_to(b.lerp(c, 0.5)) > b.distance_squared_to(c) * 0.3 else b.lerp(c, j / 40.0).lerp(a, k * 0.9)
+				if absf(p.y - 0.1 - ground_at(p.x, -p.z)) < 0.25 and on_tarmac(p.x, -p.z): on += 1
+		if on >= 3: stray[i] = true
+	if stray.is_empty(): return tris
+	var out := PackedInt32Array()
+	for i in range(0, tris.size(), 3): if not stray.has(i): out.append_array([tris[i], tris[i + 1], tris[i + 2]])
+	return out
 
 
 func _index_tarmac() -> void:
