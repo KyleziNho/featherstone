@@ -880,6 +880,11 @@ func asked_for() -> void:
 	c("moves off, head tracking not ready", [], off.call([], "", {"look_ok": false}), [], 0.0)
 	c("moves off into traffic", ["move_off_safely/conflict/serious"], off.call(["rear"], "", {"conflicts": [{"id": 1, "kind": "moveoff", "by": "player", "decel": 4.5}]}), [], 0.0)
 	c("moves off with left signal", ["signals_correctly/wrong/driving"], off.call(["shoulder_r"], "", {"ind": -1}), [], 0.0)
+	# Only the signal for moving off is looked at here, so the drive ends before the turn.
+	for q in [[95.0, "left", 0], [95.0, "right", 1], [300.0, "left", 1]]:
+		var a = Sim.new([with(TURN_L, {"turn": q[1], "s": q[0], "sLine": q[0], "sExit": q[0] + 12.0})])
+		off.call(["shoulder_r"], "", {"ind": -1}).call(a)
+		check("moves off with left signal, %s turn %d m ahead" % [q[1], q[0]], [a.led.faults.filter(func(z): return z.heading == "signals_correctly").size()], [q[2]])
 	c("moves off, others near, no signal", ["signals_necessary/missing/driving"], off.call(["shoulder_r"], "", {"near": 2}), [], 0.0)
 	var em := func(react: float, br: float, turn := 0.0) -> Callable: return func(a):
 		a.x.dir = 0.0
