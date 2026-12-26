@@ -37,12 +37,15 @@ const FLICK := 0.021             ## the same with L1 holding: how far the finger
 const FLICK_STEEP := 0.5         ## a tilting finger goes round in a curve
 const FLICK_TIME := 0.5
 const FLICK_REACH := 0.075       ## and the fingers may be a little further off: they lie over the rim
+const TRAVELS := 0.12            ## m/s
 const WHEEL_STILL := 4.0         ## degrees
 const FINGER := Vector3(-0.009, -0.083, -0.034)      ## end of the first finger, from the controller
 
 var _v := Vector3.ZERO
 var _last := Vector3.ZERO
 var _known := false
+var _arriving := false           ## came here from the rim: the end of that movement is not a push
+
 var _free := 9.0                 ## seconds since the wheel, the lever or a squeezed stalk was let go
 var _was_held := false
 var _dir := 0                    ## stroke going on: 1 up, -1 down
@@ -75,6 +78,15 @@ var _wait_first := NONE          ## what the push before it would have been
 var _showing := false
 
 
+## From the left hand's fingers to the stalk, for the hands that hold by resting.
+static func gap_of(rig: VRRig) -> float:
+	var c: Cockpit = rig.cockpit
+	if c == null or c.stalk == null or not rig.tracked(0): return 9.0
+	var pose := rig.global_transform.affine_inverse() * rig.hands[0].global_transform
+	var on := Geometry3D.get_closest_points_between_segments(pose.origin, pose.origin + pose.basis.orthonormalized() * FINGER, c.stalk_point(0.45), c.stalk_point(1.15))
+	return on[0].distance_to(on[1])
+
+
 ## Once a frame, after the wheel and the lever have had their turn. squeeze: L1 as it really is.
 func update(rig: VRRig, squeeze: float, dt: float) -> void:
 	var c: Cockpit = rig.cockpit
@@ -93,6 +105,8 @@ func update(rig: VRRig, squeeze: float, dt: float) -> void:
 		_was_held = held
 		_known = false
 		_stop(c)
+		_arriving = not held and rig.controls.rest
+		if _arriving: _v = rig.global_transform.basis.inverse() * (rig.wheel_pivot.global_transform.basis.orthonormalized() * rig.controls.resting._v[0])
 		if held:
 			_pushed = 0
 	_free = 0.0 if held else _free + dt
@@ -104,7 +118,7 @@ func update(rig: VRRig, squeeze: float, dt: float) -> void:
 		_known = true
 		_last = p
 		_still_at = p
-		_v = Vector3.ZERO
+		if not _arriving: _v = Vector3.ZERO
 	_v = _v.lerp((p - _last) / maxf(dt, 0.001), 1.0 - exp(-dt / 0.025))
 	_last = p
 	var up := c.stalk_up()
@@ -124,6 +138,10 @@ func update(rig: VRRig, squeeze: float, dt: float) -> void:
 			if _wait <= 0.0: _click(rig, _wait_to, _wait_dir)
 			else: _show(c, _wait_to)
 		if _wait <= 0.0 and _dir == 0: _stop(c)
+	if held and rig.controls.resting.on[0] and not rig.controls.resting.firm0 and rig.controls.resting.pace(0) > TRAVELS:
+		_stop(c)                     # only resting on the rim, and on its way: turning the hand is not flicking a finger
+		_known = false
+		return
 	_half_t += dt
 	if _dir != 0 and (absf(vy) < START * 0.5 or signf(vy) != _dir):
 		var went := (p - _from).dot(up) * _dir
@@ -133,6 +151,13 @@ func update(rig: VRRig, squeeze: float, dt: float) -> void:
 		_stop(c)
 	_came = _came + dt if gap < HOME and not (_dir != 0 and _far_off) else 0.0
 	if absf(vy) < 0.02: _still_at = p
+	if _arriving:
+		if absf(vy) < START:
+			_arriving = false
+			if not rig.controls.resting.opened_there: _free = 9.0
+		else:
+			_stop(c)
+			return
 	if _dir != 0:
 		if absf(vy) >= _fast:
 			_fast = absf(vy)
@@ -159,6 +184,12 @@ func update(rig: VRRig, squeeze: float, dt: float) -> void:
 		return
 	if _close > (FLICK_REACH if held else REACH): return
 	var now := car.input.indicator
+	# Lying on a wheel that the other hand turns: carried along, not pushing.
+	if not held and far > 0.008 and deg_to_rad(rig.grab.angle - _wheel) * rig.grab.radius * _dir > 0.35 * far:
+		_stop(c)
+		_spent = true
+		_dir = int(signf(vy))
+		return
 	if far > 0.008:
 		_show(c, clampf(now + _dir * far / PUSH, -1.0, 1.0))
 	if far < (FLICK if held else PUSH if not _doubt else DOUBT_PUSH if _off_wheel else PLACING_PUSH) or absf(vy) > _fast * EASE: return

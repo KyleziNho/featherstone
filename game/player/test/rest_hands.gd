@@ -12,7 +12,7 @@ func go() -> void:
 	rig.controls.grabbed.connect(func(a, _b): takes += int(a == "wheel")); rig.controls.released.connect(func(_a, _b): drops += 1)
 	ok("resting is the way it starts", main.settings.rest and rig.controls.rest)
 	await level("learn")
-	for x in ["hold", "far_hand", "passing", "big_turn", "over", "replace", "trigger_twist", "gear", "quick_change", "touch_and_go", "gear_passing", "lost_hand", "prompt", "thumb_clash", "stalk"]:
+	for x in ["hold", "far_hand", "passing", "big_turn", "over", "leaving", "replace", "trigger_twist", "gear", "quick_change", "touch_and_go", "gear_passing", "lost_hand", "prompt", "thumb_clash", "stalk"]:
 		if arg.has("only") and not arg.only in x: continue
 		print("-- ", x); await call(x)
 	print("BAD ", bad, " of ", bad + n_ok); quit(mini(bad, 100))
@@ -107,6 +107,34 @@ func over() -> void:
 			await wait(0.05)
 		ok("hand over hand at %d cm: always a hand on it" % roundi(near * 100), empty < 0.05, empty)
 		ok("  the wheel only ever turns the way it is pulled, no jerk", back < 12.0 and rig.grab.angle > 150.0, [back, rig.grab.angle])
+
+## Off the rim in every direction a hand can go, from several places on it: at rest, as the only hand, and in a turn
+## that the other hand goes on with. It must be let go by the time it is there, and the wheel must not notice.
+func leaving() -> void:
+	var glass: Vector3 = cockpit.to_local(cockpit.glass.global_position)
+	var w: Transform3D = cockpit.pivot.transform
+	var to := {"horn": w * Vector3(0, 0, 0.05), "dash": w * Vector3(0.0, 0.10, -0.20), "screen": glass, "stalk": cockpit.stalk_point(0.9) + Vector3(0.0, 0.05, 0.06), "lever": gate(Vector3(0, 0.02, 0)), "lap": Vector3(0.30, 0.62, 0.0)}
+	for how in ["at rest", "only hand", "in a turn"]:
+		var stuck := []; var worst := 0.0; var where := ""; var n := 0
+		for place in to:
+			for i in 2:
+				if i == 1 and place in ["screen", "stalk", "lever"]: continue
+				for d in ([-95.0, -60.0, -30.0] if i == 0 else [30.0, 60.0, 95.0]):
+					for secs in [0.25, 0.5]:
+						await on_wheel(d if i == 0 else -60.0, d if i == 1 else 60.0, rng.randf_range(0.0, 0.05))
+						if how == "only hand": await reach(1 - i, OUT[1 - i], 0.4); await wait(0.3)
+						if not rig.grab.held[i]: continue                 # by the stalk with the other on: it never took hold
+						var a: float = rig.grab.angle; var from := at[i]; var m := roundi(secs * 90.0); var o: float = 60.0 if i == 0 else -60.0; var turned := 0.0; var jerk := 0.0
+						for k in m:
+							var x := (k + 1.0) / m
+							at[i] = from.lerp(to[place], x * x * (3.0 - 2.0 * x)) + shake(1.0)
+							if how == "in a turn": turned = 70.0 * x * secs; at[1 - i] = by_rim(o + turned, 0.02, 0.03)
+							await wait(0.01); jerk = maxf(jerk, absf(rig.grab.angle - a - turned))
+						await wait(0.1); n += 1
+						if rig.grab.held[i]: stuck.append([place, "LR"[i], d, secs])
+						if jerk > worst and how != "only hand": worst = jerk; where = "%s %s %d" % [place, "LR"[i], d]
+		ok("leaving, %s: let go %d of %d" % [how, n - stuck.size(), n], stuck.is_empty(), stuck.slice(0, 10))
+		if how != "only hand": ok("  the wheel is at most %.0f degrees off (%s)" % [worst, where], worst < 16.0)
 
 func replace() -> void:
 	await on_wheel()
@@ -219,8 +247,8 @@ func lost_hand() -> void:
 func prompt() -> void:
 	await on_wheel(); car.enabled = true; gb.lever.send(1); await wait(0.6); gb.handbrake = false; st.stick[1] = Vector2(0, 0.55); await wait(2.5); said.clear()
 	ok("two resting hands count as holding", car.speed_mph > 5.0 and main.hands_on_wheel() == 2 and car.hands == 2, [car.hands, car.speed_mph])
-	await wait(3.0); ok("nothing is asked", not took("Hold the wheel"), said)
-	await reach(0, OUT[0], 0.3); await reach(1, OUT[1], 0.3); await wait(1.0); ok("both off: Hold the wheel", took("Hold the wheel"), said)
+	await wait(3.0); ok("nothing is asked", not took("Hands on the wheel"), said)
+	await reach(0, OUT[0], 0.3); await reach(1, OUT[1], 0.3); await wait(1.0); ok("both off: Hold the wheel", took("Hands on the wheel"), said)
 	ok("not marked yet", car.hands == -1, car.hands); await wait(3.2); ok("marked only after three more seconds", car.hands == 0, car.hands)
 
 func thumb_clash() -> void:

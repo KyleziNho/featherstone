@@ -15,15 +15,51 @@ const LIFT := 0.07               ## towards the driver, with the other hand on
 const LIFT_ALONE := 0.115        ## and with the only hand
 const OUT := 0.11                ## outwards from the rim
 const OUT_ALONE := 0.15
+const FORWARD := 0.07            ## away from the driver, to the dash or the screen
+const FORWARD_ALONE := 0.10
+const IN := 0.09                 ## and inwards, to the horn. Hands in the air cut the circle by 5 or 6 cm when they steer
+const IN_ALONE := 0.125
 const FAR := 0.27                ## this far from the rim is not on it, however slowly it went
 const MOVING := 0.10             ## m/s away. Drifting is not lifting
 const SETTLE := 1.2              ## seconds in which "where it settled" follows a drifting hand
 const REST := 0.12               ## seconds after letting go before it can take hold again
 const AGAIN := 1.0               ## a hand back this soon is changing its place: it takes hold as soon as it lands
 const LANDED := 0.05
-const SLIDES := 0.7              ## m/s along the rim, against the rim
+const SLIDES := 0.7              ## the same while the wheel is turning
+const SETTLES := 0.35             ## m/s along the rim, against the rim
 const LANDS := 0.35              ## m/s towards or away from the rim. Along it, it may already be turning
 
+# The stalk is 5 cm behind the rim: a hand on it is as near the rim as a hand that holds the wheel. So, for the left one:
+const AT_STALK := 0.042          ## fingers this near the stalk belong to it while the other hand has the wheel
+const ALONE_THERE := 1.0         ## with no other hand on the wheel, lying still there this long takes the rim after all
+const TURNING := 25.0            ## degrees a second of wheel: in a big turn a hand that lands takes the rim, stalk or not
+const TURNED := 0.4
+const LIES := 0.05
+const CUT_IN := 0.012            ## metres inside the circle it steered on: the only hand has gone to the stalk
+const CAME_CLOSE := 0.062        ## or this near, and less than half as far as when it held the rim
+const FROM := 0.20               ## metres from the stalk at which going there can begin
+const TO_STALK := 0.08           ## m/s towards the stalk...
+
+const WHILE := 0.5               ## seconds its steering is kept back at most, until it is plain where it goes
+const STEADY := 0.10             ## seconds the other hand must have been still: not in the middle of a turn
+const STOPPED := 0.16            ## m/s
+
+var stalk_gap := 9.0             ## from the left hand's fingers to the stalk, metres
+var _gap_was := 9.0
+var _closing := 0.0
+var _home_gap := 0.0             ## how far from the stalk it was while it held the rim
+var _by_stalk := false
+var opened_there := false        ## by opening a squeezed hand: it may only be taking the rim somewhere else
+var firm0 := false               ## the left one squeezes
+var to_stalk := false            ## it let go for the stalk: until it holds again, coming back is not a quick change of place
+var _going := false              ## the left hand alone is on its way to the stalk, or only steering that way
+var _kept := 0.0                 ## degrees of steering kept back meanwhile
+var _kept_t := 0.0
+var _other_still := 0.0
+var _turned := 9.0               ## seconds since the right hand turned the wheel
+var _clock := 0.0
+var _wheel := 0.0                ## where the wheel was a moment ago
+var _slip := 0.0                 ## and how far it went with the hand before this was noticed
 var on: Array[bool] = [false, false]
 var ease: Array[float] = [1.0, 1.0]     ## how much this hand turns the wheel: less and less as it is lifted
 var _last: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
@@ -35,10 +71,18 @@ var _blind: Array[bool] = [true, true]
 
 
 func drop(i: int) -> void:
+	if i == 0: _going = false
 	on[i] = false
 	ease[i] = 1.0
 	_t[i] = 0.0
 	_rest[i] = 0.0
+
+
+## The other hand is turning the wheel, or was a moment ago: between two pulls it pauses.
+func _turning(_grab: WheelGrab) -> bool: return _turned < TURNED
+
+
+func pace(i: int) -> float: return _v[i].length()
 
 
 func reset() -> void:
@@ -61,6 +105,20 @@ func update(i: int, p: Vector3, seen: bool, squeeze: bool, free: bool, grab: Whe
 	var now := (p - _last[i]) / maxf(dt, 0.001)
 	_last[i] = p
 	_v[i] = _v[i].lerp(now, 1.0 - exp(-dt / 0.04)) if now.length() < 12.0 else _v[i]
+	if i == 0:
+		_closing = lerpf(_closing, (_gap_was - stalk_gap) / maxf(dt, 0.001), 1.0 - exp(-dt / 0.04)) if absf(_gap_was - stalk_gap) < 0.1 else 0.0
+		_gap_was = stalk_gap
+		_by_stalk = stalk_gap < AT_STALK + (0.010 if _by_stalk else 0.0) or (stalk_gap < CAME_CLOSE and stalk_gap < 0.5 * _home_gap and (on[0] or _rest[0] < 2.0))
+		if on[0] and not _going: _home_gap = lerpf(_home_gap, stalk_gap, 1.0 - exp(-dt / 0.5))
+	if i == 0:
+		_turned = 0.0 if absf(grab.speed) > TURNING and _v[1].length() > 0.06 else _turned + dt
+		var opened := firm0 and not squeeze
+		firm0 = squeeze
+		if opened and _by_stalk and grab.held[1] and not _turning(grab):       # opening the hand there is letting go for the stalk
+			to_stalk = true
+			opened_there = true
+			drop(0)
+			return false
 	if squeeze:                        # a firm hold: never lifted off by accident
 		ease[i] = 1.0
 		_base[i] = here
@@ -72,26 +130,81 @@ func update(i: int, p: Vector3, seen: bool, squeeze: bool, free: bool, grab: Whe
 	# Against the rim, which may be turning under the other hand.
 	var rim := Vector3(p.y, -p.x, 0.0).normalized() * grab.radius * deg_to_rad(grab.speed)
 	var still := (_v[i] - rim).length() < SLOW
-	var again := _rest[i] < AGAIN
+	var again := _rest[i] < AGAIN and not (i == 0 and to_stalk)
 	if again:
 		var flat := Vector3(p.x, p.y, 0.0).normalized()
-		still = Vector2(_v[i].z, _v[i].dot(flat)).length() < LANDS and (_v[i] - rim).length() < SLIDES
+		still = Vector2(_v[i].z, _v[i].dot(flat)).length() < LANDS and (_v[i] - rim).length() < (SLIDES if absf(grab.speed) > TURNING else SETTLES)
+	var there := i == 0 and _by_stalk and not _turning(grab)
+	if there and (grab.held[1] or _v[0].length() > LIES): free = false
 	_t[i] = _t[i] + dt if free and still and here.length() < NEAR and _rest[i] > REST else 0.0
-	if _t[i] <= (LANDED if again else DWELL): return false
+	if _t[i] <= (ALONE_THERE if there else LANDED if again else DWELL): return false
 	on[i] = true
+	if i == 0:
+		to_stalk = false
+		opened_there = false
+		_home_gap = stalk_gap
 	_t[i] = 0.0
 	ease[i] = 1.0
 	_base[i] = here
 	return true
 
 
+## One hand still on the wheel and the other sliding down to the stalk looks like steering until it stops there.
+## So its steering is kept back: forgotten if it does stop, given back smoothly if it goes on. True = it let go.
+func _to_stalk(p: Vector3, grab: WheelGrab, dt: float) -> bool:
+	var c := WheelGrab.clock(p)
+	var d := wrapf(c - _clock, -180.0, 180.0)
+	_clock = c
+	var pace := _v[0].length()
+	if not _going: _wheel = lerpf(_wheel, grab._raw, 1.0 - exp(-dt / 0.15)) if absf(_wheel - grab._raw) < 25.0 else grab._raw
+	if not grab.held[1]:
+		_going = false
+		var cut_in := grab.radius + _base[0].y - Vector2(p.x, p.y).length()
+		if _by_stalk and stalk_gap < 0.5 * _home_gap and pace < STOPPED and cut_in > CUT_IN:
+			to_stalk = true
+			drop(0)
+			return true
+		return false
+	var other_moves := _v[1].length() > maxf(0.05, 0.35 * pace)
+	_other_still = 0.0 if other_moves else _other_still + dt
+	if other_moves: _wheel = grab._raw
+	if not _going:
+		if _other_still < STEADY or stalk_gap > FROM or _by_stalk or _closing < TO_STALK or other_moves: return false
+		_going = true
+		_slip = grab._raw - _wheel
+		_kept = 0.0
+		_kept_t = 0.0
+		d = 0.0
+	_kept_t += dt
+	if other_moves or (_kept_t > WHILE and not (_by_stalk and pace < STOPPED)) or (_closing < -0.05 and not _by_stalk):
+		_going = false
+		for k in 2: grab._catch[k] += _kept       # the rim slides through the still hand
+		return false
+	if _by_stalk and pace < STOPPED:
+		grab._catch[1] -= _slip
+		to_stalk = true
+		drop(0)
+		return true
+	_kept += d * ease[0]               # a hand that is already half lifted steers less anyway
+	ease[0] = 0.0
+	return false
+
+
 func _hold(i: int, p: Vector3, here: Vector2, grab: WheelGrab, dt: float) -> void:
 	var alone := not grab.held[1 - i]
 	var lift := here - _base[i]
-	var share := maxf(lift.x / (LIFT_ALONE if alone else LIFT), lift.y / (OUT_ALONE if alone else OUT))
+	var outwards := _v[i].dot(Vector3(p.x, p.y, 0.0).normalized())
+	var share := -1.0
+	var going_ := 0.0                  # how fast the hand goes on the way it has gone furthest
+	for w in [[lift.x / (LIFT_ALONE if alone else LIFT), _v[i].z], [-lift.x / (FORWARD_ALONE if alone else FORWARD), -_v[i].z],
+			[lift.y / (OUT_ALONE if alone else OUT), outwards], [-lift.y / (IN_ALONE if alone else IN), -outwards]]:
+		if w[0] > share:
+			share = w[0]
+			going_ = w[1]
 	ease[i] = 1.0 - (smoothstep(0.45, 1.0, share) if alone else smoothstep(0.15, 0.55, share))
-	var away := maxf(_v[i].z, _v[i].dot(Vector3(p.x, p.y, 0.0).normalized())) > MOVING
+	var away := going_ > MOVING
 	if here.length() > FAR or (share > 1.0 and away):
 		drop(i)
 		return
+	if i == 0 and _to_stalk(p, grab, dt): return
 	if share < 0.45 or not away: _base[i] = _base[i].lerp(here, 1.0 - exp(-dt / SETTLE))
