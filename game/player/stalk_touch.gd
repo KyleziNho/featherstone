@@ -13,7 +13,7 @@ const REACH := 0.055             ## metres from that line to the stalk that coun
 const HOME := 0.12               ## the stroke begins and ends with the hand this near the stalk
 const PUSH := 0.020              ## up or down: enough for a click
 const THROUGH := 0.055           ## with the other signal on: this far goes past the middle to the other side
-const LONGEST := 0.13            ## longer than this is a hand going somewhere
+const LONGEST := 0.09            ## longer than this is a hand going somewhere
 const STEEP := 0.80              ## share of the way it went that must be up or down: going round the stalk is not pushing it
 const WRONG_SIDE := 0.03         ## a finger this far past the stalk already is not pushing it
 const START := 0.06              ## m/s up or down that begins a stroke, and below which the hand is at rest
@@ -28,6 +28,9 @@ const DOUBT_PUSH := 0.026
 const PLACING_PUSH := 0.032
 const CAME_BACK := 0.012
 const NONE := 9
+const HALF_STEEP := 0.6          ## straight off the wheel it must be as steep as a push: that hand may be going round the stalk
+const HALF_PUSH := 0.010         ## a stroke this long that did not count, then one the other way within...
+const UNSURE := 0.8              ## ...this time: which was the push? Then nothing happens. Better no signal than the wrong one
 const BACK := 0.07               ## after a push the way back does not count until the hand has been this far off...
 const SETTLED := 1.5             ## ...or has rested this long
 const FLICK := 0.021             ## the same with L1 holding: how far the fingertip tilts
@@ -63,6 +66,8 @@ var _wait_to := 0
 var _wait_dir := 0
 var _wait_open := false          ## it came straight off the wheel: a push the other way may replace it
 var _off_wheel := false
+var _half := 0                   ## way of the last stroke that nearly counted
+var _half_t := 9.0
 var _far_off := false            ## this movement began away from the stalk
 var _still_at := Vector3.ZERO    ## where the hand last rested
 var _wait_back := 0.0            ## how far the hand has come back since
@@ -119,7 +124,13 @@ func update(rig: VRRig, squeeze: float, dt: float) -> void:
 			if _wait <= 0.0: _click(rig, _wait_to, _wait_dir)
 			else: _show(c, _wait_to)
 		if _wait <= 0.0 and _dir == 0: _stop(c)
-	if _dir != 0 and (absf(vy) < START * 0.5 or signf(vy) != _dir): _stop(c)
+	_half_t += dt
+	if _dir != 0 and (absf(vy) < START * 0.5 or signf(vy) != _dir):
+		var went := (p - _from).dot(up) * _dir
+		if not _spent and _close < REACH and went > HALF_PUSH and went > (STEEP if _off_wheel else HALF_STEEP) * _path:
+			_half = _dir
+			_half_t = 0.0
+		_stop(c)
 	_came = _came + dt if gap < HOME and not (_dir != 0 and _far_off) else 0.0
 	if absf(vy) < 0.02: _still_at = p
 	if _dir != 0:
@@ -156,6 +167,11 @@ func update(rig: VRRig, squeeze: float, dt: float) -> void:
 	if now == 0 or (now == -_dir and far > THROUGH): to = _dir
 	elif now == -_dir: to = 0
 	var dir := _dir
+	if not held and _half == -dir and _half_t - _secs < UNSURE:
+		_stop(c)
+		_spent = true
+		_dir = dir
+		return
 	_stop(c)
 	_spent = true
 	_dir = int(signf(vy))

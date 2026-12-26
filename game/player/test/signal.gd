@@ -64,7 +64,7 @@ func go() -> void:
 	print("car: ", cockpit.kind)
 	car.hold = true
 	var only: String = arg.get("only", "push,pass,rim,cancel,both")
-	if "push" in only: await pushes()
+	if "push" in only: await pushes(arg.has("quick"))
 	if "pass" in only: await passes()
 	if "rim" in only: await flicks()
 	if "both" in only: await by_hand()
@@ -72,8 +72,8 @@ func go() -> void:
 	print("BAD ", bad); quit(bad)
 
 ## --- an open hand
-func pushes() -> void:
-	var good := 0; var n := 120; var lost := {}
+func pushes(quick := false) -> void:
+	var good := 0; var n := 120; var lost := {}; var wrong := 0
 	for k in n:
 		var way := 1 if k % 2 else -1
 		var kind: String = ["rim", "lap", "swipe", "slow"][(k / 2) % 4]
@@ -96,9 +96,12 @@ func pushes() -> void:
 			1: await go_to(LAP + rig.low + jog(0.05), r(0.35, 0.6))
 			2: pass
 		await wait(0.35)
+		if car.indicator == -way: wrong += 1
 		if car.indicator == way: good += 1
 		else: lost[kind] = lost.get(kind, []) + [[way, snappedf(secs, 0.01), log.duplicate()]]
 	ok("sloppy pushes that signal the right way: %d of %d" % [good, n], good >= n * 0.95, lost)
+	ok("of the rest, the wrong way: %d" % wrong, wrong <= 1)
+	if quick: return
 	# still on when the hand is gone, and once more the other way
 	await clear(); await push(-1); ok("down is left", car.indicator == -1 and log == [["stalk", -1]], log); await go_to(LAP + rig.low, 0.4); await wait(1.0); ok("stays on without the hand", car.indicator == -1)
 	log.clear(); await push(1); ok("a push back the other way: off", car.indicator == 0 and log == [["stalk", 0]], log)
