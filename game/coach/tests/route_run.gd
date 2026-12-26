@@ -16,6 +16,7 @@ class Learner extends Stand:
 var coach: Node
 var faults := []
 var lines := []
+var goods := []
 var old_v := 0.0
 var old_dir := 0.0
 var clock := 0.0
@@ -34,8 +35,9 @@ func _physics_process(dt: float) -> void:
 		coach.set_physics_process(false)
 		coach.say.connect(func(x): lines.append("%d %s" % [s, x]))
 		coach.fault.connect(func(q): faults.append("%d %s %s/%s %s %s" % [q.s, q.severity, q.heading, q.kind, q.place, q.why]))
+		coach.good.connect(func(k, id): goods.append("%d %s %s" % [s, k, id]))
 		coach.finished.connect(func(r): over = true; print("RESULT ", r.passed, " ", r.why, " chances ", JSON.stringify(r.headings.map(func(h): return [h.id, h.chances, h.missed, h.unsure] if h is Dictionary else h))))
-		var lv := {"seed": 3, "emergency": a.has("em"), "controls": []}
+		var lv := {"seed": 3, "emergency": a.has("em"), "controls": [], "exam": a.has("exam")}
 		if s > 50.0: lv.from_s = s
 		coach.start(lv, me, w)
 	clock += dt
@@ -68,6 +70,9 @@ func _physics_process(dt: float) -> void:
 		print("MARKED s=%d t=%d counters=%s" % [s, clock, coach.ledger.counters()])
 		for q in faults: print("  FAULT ", q)
 		for q in lines: print("  SAID ", q)
+		for q in goods: print("  GOOD ", q)
+		print("  SPOTS ", coach.hotspots.spots.map(func(h): return "%s@%d" % [h.id, h.s]))
+		for q in coach.ledger.faults: if q.has("fix"): print("  FIX ", q.show, " -> ", q.fix)
 		var un := {}
 		for q in coach.ledger.result().couldnt_tell: un[str(q)] = 1
 		print("  UNSURE ", un.keys().filter(func(k): return not k.contains("did not come up")))
@@ -93,3 +98,4 @@ func _act() -> void:
 		me.indicator = {"left": -1, "right": 1}.get(on, 0)
 		break
 	if bad == "nosignal": me.indicator = 0
+	if bad == "wrongsignal" and me.indicator == 1: me.indicator = -1

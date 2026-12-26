@@ -21,6 +21,8 @@ t('signal_ring_early',10.0,'m',E,'left signal this far before the previous exit 
 t('cancel_m',80.0,'m',E,'signal still on this far after the exit')
 t('approach_driving',4.5,'m/s2',E,'braking needed to stop at the line')
 t('approach_serious',6.5,'m/s2',E,'near the limit of the tyres')
+t('glance',0.15,'s',E,'a look this long in the right place counts; no need to hold still')
+t('roll_back',0.3,'m',E,'rolled back this far in a forward gear')
 t('look_deg',22.0,'deg',E,'smallest head turn that counts as looking')
 t('look_window',30.0,'m',E,'looks counted from this far before the line')
 t('stop_mph',0.6,'mph',E,'slower than this is stopped')
@@ -101,7 +103,8 @@ h('precautions','Precautions before starting','Precautions','no','The game start
 h('ancillary','Ancillary controls','Ancillary controls','no','Wipers, demisters and heater are not needed in the game.','-','none','Unsure of a control, no effect on safety.','Loses control finding one.',AD)
 h('move_off_safely','Move off: safely','Move off','partly','Shoulder checks need a clear head turn, so they are seen well. Eyes-only glances are not.','each move off from the roadside','look_target, head_yaw, look_ok, conflicts','Blind spot check at the wrong time, no risk to others.','Moves into the path of traffic, or no observation at all.',hit,
  {'none':("You moved off without looking.","Moved off without looking"),'blind':("Check the blind spot before moving.","No blind spot check"),'late':("Check the blind spot before moving.","Blind spot check too late"),'conflict':("You moved off in front of someone.","Moved off into traffic")})
-h('move_off_control','Move off: under control','Move off','no','No stalling or rolling back in the game car.','-','none','Stalls or rolls back slightly.','Rolls back towards others.',AD)
+h('move_off_control','Move off: under control','Move off','no','The game car has hill hold, so it cannot roll back, and an automatic cannot stall.','each time you move off','speed, reverse','Stalls or rolls back slightly.','Rolls back towards others.',AD,
+ {'rollback':("You rolled back. Brake sooner.","Rolled back")})
 for id,n,o,dr,se,k in [('mirrors_signal','Mirrors: before signalling','each signal you start','Checks after or as the signal goes on.','DVSA: a missing check can be serious. Here it stays a driving fault, because head direction is weak evidence.',("Check your mirrors before you signal.","No mirror before signalling")),
  ('mirrors_direction','Mirrors: changing direction','each turn, lane change, or roundabout exit','Late use of the door mirror.','DVSA: no door mirror before a significant change of direction. Here it stays a driving fault, because head direction is weak evidence.',("Check the mirror before you move across.","No mirror before moving across")),
  ('mirrors_speed','Mirrors: changing speed','each planned slowing','Checks late when slowing.','DVSA: a missing check can be serious. Here it stays a driving fault, because head direction is weak evidence.',("Check your mirror before you brake.","No mirror before braking"))]:

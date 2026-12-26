@@ -107,6 +107,18 @@
    "from": "estimate",
    "why": "near the limit of the tyres"
   },
+  "glance": {
+   "v": 0.15,
+   "unit": "s",
+   "from": "estimate",
+   "why": "a look this long in the right place counts; no need to hold still"
+  },
+  "roll_back": {
+   "v": 0.3,
+   "unit": "m",
+   "from": "estimate",
+   "why": "rolled back this far in a forward gear"
+  },
   "look_deg": {
    "v": 22.0,
    "unit": "deg",
@@ -829,13 +841,18 @@
    "name": "Move off: under control",
    "dt1": "Move off",
    "detect": "no",
-   "why": "No stalling or rolling back in the game car.",
-   "opportunity": "-",
-   "signals": "none",
+   "why": "The game car has hill hold, so it cannot roll back, and an automatic cannot stall.",
+   "opportunity": "each time you move off",
+   "signals": "speed, reverse",
    "driving": "Stalls or rolls back slightly.",
    "serious": "Rolls back towards others.",
    "dangerous": "Any of this that causes actual danger.",
-   "kinds": {}
+   "kinds": {
+    "rollback": {
+     "say": "You rolled back. Brake sooner.",
+     "show": "Rolled back"
+    }
+   }
   },
   {
    "id": "mirrors_signal",

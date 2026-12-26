@@ -7,10 +7,13 @@ signal ask(card: Dictionary)
 signal fault(f: Dictionary)
 signal counters(c: Dictionary)
 signal mode(m: String)
+## Practice only. Something needed was done well: see INPUTS.md. Never sent in exam conditions.
+signal good(kind: String, id: String)
 
 const Ledger := preload("res://coach/ledger.gd")
 const Detectors := preload("res://coach/detectors.gd")
 const Script_ := preload("res://coach/script.gd")
+const Hotspots := preload("res://coach/hotspots.gd")
 const Adapter := preload("res://coach/adapter.gd")
 
 var ledger: RefCounted
@@ -21,6 +24,9 @@ var car: Node3D
 var running := false
 var last_frame := {}
 var _end := -1.0
+var hotspots: RefCounted
+var exam := false                ## exam conditions: no tips and no praise until the report
+var goods := {}                  ## kind -> how many, for the report
 var _t0 := 0.0
 
 
@@ -45,6 +51,11 @@ func start(level: Dictionary, p_car: Node3D, world: Node) -> void:
 	examiner.ask = func(c: Dictionary): ask.emit(c)
 	examiner.mode_changed = func(m: String): mode.emit(m)
 	adapter.setup(car, world)
+	exam = bool(level.get("exam", _exam_setting()))
+	goods = {}
+	hotspots = Hotspots.new()
+	hotspots.setup(world, route)
+	detectors.good.connect(_good)
 	ledger.marked.connect(_marked)
 	_end = -1.0
 	running = true
@@ -73,7 +84,21 @@ func _guide(text: String) -> void:
 	if running: examiner.line(text)
 
 
+func _exam_setting() -> bool:
+	var q: Variant = get_parent().get("settings") if get_parent() else null
+	return q is Dictionary and q.get("exam", false)
+
+
+func _good(kind: String, id: String) -> void:
+	goods[kind] = int(goods.get(kind, 0)) + 1
+	if not exam: good.emit(kind, id)
+
+
 func _marked(f: Dictionary) -> void:
+	var h: Dictionary = hotspots.fix(f)
+	if not h.is_empty():
+		f.fix = h.do
+		f.spot = h.name
 	fault.emit(f)
 	counters.emit(ledger.counters())
 
@@ -87,6 +112,9 @@ func _physics_process(dt: float) -> void:
 
 func step(f: Dictionary) -> void:
 	if examiner.phase == "drive": detectors.step(f)
+	if not exam and examiner.phase == "drive" and f.has("s"):
+		var tip: String = hotspots.tip(f.s)
+		if tip != "": examiner.line(tip)
 	examiner.tick(f)
 	if examiner.phase == "done":
 		if _end < 0.0: _end = f.t
@@ -99,6 +127,8 @@ func step(f: Dictionary) -> void:
 func result() -> Dictionary:
 	var r: Dictionary = ledger.result()
 	r.seconds = detectors.t
+	r.goods = goods.duplicate()
+	r.exam = exam
 	return r
 
 
@@ -112,12 +142,14 @@ func manoeuvre_done() -> void: examiner.manoeuvre_done()
 
 
 func save_state() -> Dictionary:
-	return {"ledger": ledger.save_state(), "detectors": detectors.save_state(), "examiner": examiner.save_state(), "s": last_frame.get("s", 0.0), "t": detectors.t}
+	return {"ledger": ledger.save_state(), "detectors": detectors.save_state(), "examiner": examiner.save_state(), "s": last_frame.get("s", 0.0), "t": detectors.t, "goods": goods, "tips": hotspots._said}
 
 func load_state(d: Dictionary) -> void:
 	ledger.load_state(d.ledger)
 	detectors.load_state(d.detectors)
 	examiner.load_state(d.examiner)
+	goods = d.get("goods", {}).duplicate()
+	hotspots._said = d.get("tips", {}).duplicate()
 	detectors.set_parked("left")
 	adapter._t = float(d.t) + 10.0
 	examiner.line("Welcome back. Drive on when you are ready.")
