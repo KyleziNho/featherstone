@@ -77,7 +77,7 @@ const TOP_MPH := 80.0
 const CREEP_MPH := 4.2
 const CREEP_ACCEL := 0.75
 const CREEP_RISE := 0.55             ## seconds for creep to build once the brake is off
-const CREEP_BRAKE := 0.10            ## this much brake cancels creep; less only weakens it
+const CREEP_BRAKE := 0.20            ## this much brake stops the creep; less makes it creep slower
 
 # --- Slow down ---
 const COAST := 0.32                  ## m/s^2 engine drag with no pedal
