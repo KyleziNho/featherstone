@@ -39,6 +39,11 @@ class Car:
 	var back := false         ## reversing out of a standoff
 	var ask := -99.0          ## when the car in front last asked it to reverse
 	var held_pin := 0.0       ## how long it has waited at a narrow place
+	var breaking := ""        ## the rule it breaks right now, see _rules()
+	var broke := ""           ## the last one, and when: a conflict just after is still down to that
+	var broke_t := -99.0
+	var staged := false       ## waits at its line for the learner to come near, then pulls out
+	var cheek: Variant = null ## the light it means to jump
 	var kind := "car"         ## "cycle" and "motorbike" are the ones the examiner reads
 	var cruise := 99.0        ## fastest it ever goes, m/s
 	var passing := 0.0        ## metres right it wants to be to pass a cyclist, 0 = staying behind
@@ -62,6 +67,16 @@ var last_entry := {}          ## {t, safe, clear, kind} when the learner last cr
 var people: Node
 var still := 0.0             ## how long the learner has been stopped
 var clock := 0.0
+var rule_breakers := true     ## off: everybody keeps the rules
+var rule_every := Vector2(50.0, 110.0)   ## seconds between one rule-breaker and the next
+var only_rule := ""           ## tests: just this one
+var broken: Array = []        ## what happened: {t, id, rule, s, room, v}
+var _rule_t := 40.0
+var _breaker: Car
+var _rule := ""
+var _rule_s := 0.0
+var _rule_rng := RandomNumberGenerator.new()   ## its own dice, so switching them off changes nothing else
+var _alone := false
 var _cells := {}
 var _pool: Array = []         ## ready-made cars, so nothing is built while driving
 var _tick := 0
@@ -81,6 +96,7 @@ func setup(w: Node) -> void:
 	_rng.seed = 7
 	for q in OS.get_cmdline_user_args(): # tests only: --seed=3 gives different traffic
 		if q.begins_with("--seed="): _rng.seed = int(q.substr(7))
+	_rule_rng.seed = _rng.seed + 1000
 	var d: Dictionary = w.data
 	if d.get("lines", []).size():
 		var all: PackedFloat32Array = w.bin.slice(int(d.linesAt)).to_float32_array()
@@ -176,6 +192,8 @@ func clear_all() -> void:
 	conflicts.clear()
 	meeting = {}
 	meetings.clear()
+	broken.clear()
+	_breaker = null; _rule = ""
 	_pin_at.clear()
 	_told.clear()
 
@@ -290,20 +308,37 @@ func _physics_process(dt: float) -> void:
 	if lines.is_empty(): return
 	if cars.size() < want and (_tick < 60 or _tick % 20 == 0): _spawn(_tick < 60)
 	if _tick % 3 == 0: _learner_meeting(3.0 / Engine.physics_ticks_per_second)
+	if _tick % 6 == 3: _rules()
 	for i in range(cars.size() - 1, -1, -1):
 		var c := cars[i]
 		if (c.id + _tick) % 6 == 0: _think(c)
 		if c.back or c.v < 0.0: c.v = move_toward(c.v, -1.4 if c.back else 0.0, 1.2 * dt)
 		else: c.v = maxf(0.0, c.v + c.a * dt)
 		c.s = maxf(c.hl, c.s + c.v * dt)
-		c.off = move_toward(c.off, c.goal, c.v * (0.16 if c.kind != "cycle" else 0.1) * dt)
+		c.off = move_toward(c.off, c.goal, c.v * _steer_rate(c) * dt)
 		if (c.s > c.line.L - 6.0 and not _carry_on(c)) or (c.kind == "cycle" and _tick % 90 == 0 and _left_behind(c)) or Vector2(c.x - px, c.y - py).length() > 420.0 or (c.stuck > 25.0 and _unseen(c)):
 			_drop(c)
+			if c == _breaker: _breaker = null
 			cars.remove_at(i)
 			continue
 		_pose(c)
 		if absf(c.x - px) < 60.0 and absf(c.y - py) < 60.0: c.look.roll(c.v * dt, clampf(atan(2.6 * angle_difference(c.dir, c.line.dir(minf(c.line.L, c.s + 2.6))) / 2.6), -0.6, 0.6))
 		if (_tick + c.id) % 6 == 0: _lamps(c)
+
+
+## Somebody is alongside on our left, or their front is.
+func _beside(c: Car) -> bool:
+	var f := Vector2(sin(c.dir), cos(c.dir))
+	for o in cars:
+		if o == c or absf(o.x - c.x) > 12.0 or absf(o.y - c.y) > 12.0 or absf(o.h - c.h) > 2.5: continue
+		var r := Vector2(o.x - c.x, o.y - c.y)
+		var side := r.x * f.y - r.y * f.x
+		if side < 0.0 and side > -c.hw - o.hw - 0.8 and absf(r.dot(f)) < c.hl + o.hl + 0.8: return true
+	return false
+
+
+## Metres sideways per metre forward. Tighter at a crawl, to get back into lane when someone is coming.
+func _steer_rate(c: Car) -> float: return 0.1 if c.kind == "cycle" else 0.35 if c.v < 3.0 and c.goal < c.off else 0.16
 
 
 ## Far enough away, or behind, that nobody sees it vanish.
@@ -338,6 +373,8 @@ func _lamps(c: Car) -> void:
 	if c.kind == "cycle" and c.ind == 0:              # look over the shoulder, then signal, then move
 		for w in c.line.winks: if c.s < w[0] and c.s > w[0] - 9.0: c.look.glance(int(w[2]))
 		if c.goal > c.off + 0.25: c.look.glance(1)
+	if c.breaking == "no_signal": c.ind = 0
+	elif c.breaking == "wrong_signal": c.ind = -c.ind
 	c.look.set_indicator(c.ind)
 	c.look.set_brake((c.a < -0.7 or c.v < 0.1) and not c.back)
 	if c.look.has_method("set_reverse"): c.look.set_reverse(c.back)
@@ -351,6 +388,7 @@ func _think(c: Car) -> void:
 		top = minf(top, clampf(c.cruise * (1.0 - up * 7.0), 2.6, 8.5))
 		if (_tick / 6 + c.id) % 12 == 0: c.ride = _ride_side(c)
 	else: top = minf(top, c.cruise)
+	if c.breaking == "speeding": top *= SPEEDY
 	var room := 1e9        # clear road ahead, bumper to bumper
 	var lead := 0.0
 	c.fixed = false
@@ -362,7 +400,8 @@ func _think(c: Car) -> void:
 		var g: float = q.s - nose
 		if g < -1.0 or g > 70.0: continue
 		var st: String = world.signal_state(q.id)
-		if st == "green" or (st == "amber" and c.v * c.v / 5.0 > g): continue
+		if q.id == c.cheek and (st == "amber" or st == "red" and g < c.v * 1.2): continue
+		if st == "green" or (st == "amber" and c.v * c.v / 7.0 > g): continue     # amber means stop, unless it is too late to (3.5 m/s2)
 		stop_at.call(q.s)
 		c.fixed = g < 25.0
 	# zebras
@@ -381,7 +420,7 @@ func _think(c: Car) -> void:
 			var over := 6.5 if g.kind == "ring" else 3.6
 			top = minf(top, sqrt(over * over + 2.0 * 1.5 * maxf(0.0, d)))
 		if d < -1.5: pass
-		elif c.passed and d > 0.2 and c.v * c.v / 7.0 < d and not gap(c.line, g.s, c.v, c.id, c.s).safe:
+		elif c.passed and c.breaking != "pulls_out" and d > 0.2 and c.v * c.v / 7.0 < d and not gap(c.line, g.s, c.v, c.id, c.s).safe:
 			c.passed = false       # changed its mind while it still can
 			stop_at.call(g.s)
 			c.fixed = true
@@ -389,7 +428,8 @@ func _think(c: Car) -> void:
 			if d < (12.0 if g.kind == "ring" else 7.0):
 				var ok: Dictionary = gap(c.line, g.s, c.v, c.id, c.s)
 				c.waits = 0 if ok.clear else -1 if ok.id == 0 else ok.id
-				if ok.clear or (c.held > 9.0 and ok.safe): c.passed = true
+				if c.staged: pass
+				elif ok.clear or (c.held > 9.0 and ok.safe): c.passed = true
 				else: c.held += 6.0 / Engine.physics_ticks_per_second
 			if not c.passed:
 				stop_at.call(g.s)
@@ -399,8 +439,12 @@ func _think(c: Car) -> void:
 	c.goal = _round_learner(c)
 	if c.kind == "cycle": c.goal = _cycle_goal(c)
 	else:
-		c.passing = pass_rider(c.line, c.s, c.v, c.hl, c.hw, passing, c.id)
+		c.passing = 0.0 if c.hl > 4.0 else pass_rider(c.line, c.s, c.v, c.hl, c.hw, passing, c.id)
+		if c.breaking == "passes_close" and c.passing > 0.0: c.passing = maxf(0.05, c.passing - 0.9)
 		c.goal = maxf(c.goal, c.passing)
+		if c.breaking == "over_line": c.goal = maxf(c.goal, 1.0)
+		elif c.breaking == "cuts_in": c.goal = -0.9
+		if c.goal < c.off - 0.1 and c.off > 0.0 and _beside(c): c.goal = c.off      # look before going back in
 	var to_side := c.off if c.kind == "cycle" and c.goal <= 0.0 else maxf(c.goal, c.off)
 	# everyone in the way
 	var reach := 9.0 + c.v * 3.6
@@ -410,8 +454,8 @@ func _think(c: Car) -> void:
 		if o == c or absf(o.x - c.x) > reach or absf(o.y - c.y) > reach or absf(o.h - c.h) > 2.5 + reach * 0.13: continue   # room for hills
 		var r: float
 		# Behind a cyclist until there is 1.5 m of room beside them (rule 163), wherever they ride in the lane.
-		if o.kind == "cycle" and c.kind != "cycle" and cos(angle_difference(o.dir, c.dir)) > 0.6: r = _ahead(c, o.x, o.y, o.h, o.dir, reach, o.hl, o.hw + 1.45, 1.0, minf(c.off, c.goal))
-		else: r = _ahead(c, o.x, o.y, o.h, o.dir, reach, o.hl, o.hw + (0.35 if c.kind == "cycle" else 0.0), 1.0, to_side)
+		if o.kind == "cycle" and c.kind != "cycle" and cos(angle_difference(o.dir, c.dir)) > 0.6: r = _ahead(c, o.x, o.y, o.h, o.dir, reach, o.hl, o.hw + (1.45 if c.breaking != "passes_close" else 0.55), 1.0, minf(c.off, c.goal))
+		else: r = _ahead(c, o.x, o.y, o.h, o.dir, reach, o.hl, o.hw + (0.35 if c.kind == "cycle" or o.kind != "car" else 0.0), 1.0, to_side, _steer_rate(c) if c.goal <= 0.0 and c.off > 0.0 else 0.0)
 		if r < room:
 			room = r; lead = o.v * cos(angle_difference(o.dir, c.dir))
 			front = o.id if r < 9.0 and absf(o.v) < 0.3 and cos(angle_difference(o.dir, c.dir)) < -0.3 else 0
@@ -440,7 +484,7 @@ func _think(c: Car) -> void:
 		for o in cars: if o.id == c.waits and absf(o.v) < 0.3 and c.id in o.meet.get("by", []) and o.meet.hold < 9.0:
 			if _to_back(o) <= _to_back(c): o.ask = clock
 			else: front = o.id
-	var give_up := _cross_learner(c)
+	var give_up := _cross_learner(c) if c.breaking != "pulls_out" else 1e9
 	if give_up < room: room = give_up; lead = 0.0
 	c.facing = front
 	c.held_pin = c.held_pin + 6.0 / Engine.physics_ticks_per_second if c.meet.get("hold", 1e9) < 9.0 and c.v < 0.4 else 0.0
@@ -451,10 +495,12 @@ func _think(c: Car) -> void:
 	var pull := 0.8 if c.kind == "cycle" else 1.6
 	var a := pull * free
 	if room < 1e8:
-		var gap_want := 2.0 + maxf(0.0, c.v * 1.3 + c.v * (c.v - lead) / (2.0 * sqrt(1.6 * 2.0)))
+		var close := c.breaking == "tailgates" and room == player_room
+		var gap_want := (3.0 if close else 2.0) + maxf(0.0, c.v * (0.45 if close else 1.3) + c.v * (c.v - lead) / (2.0 * sqrt(1.6 * 2.0)))
 		a = pull * (free - pow(gap_want / maxf(room, 0.3), 2.0))
 		if room < 0.8: a = minf(a, -3.0)
 	c.a = clampf(a, -8.0, 1.8)
+	if c.breaking == "stops_suddenly": c.a = minf(c.a, -3.5)
 	if c.v > top: c.a = maxf(c.a, -2.2) if room > 60.0 else c.a
 	# What they really had to do because of the learner, not the cautious value the model uses.
 	var must := (maxf(0.0, c.v - maxf(0.0, lead)) ** 2) / (2.0 * maxf(player_room - 1.0, 0.2)) if player_room <= room and player_room < 1e8 else 0.0
@@ -494,6 +540,156 @@ func _round_learner(c: Car) -> float:
 		var ol := ox * cos(c.dir) - oy * sin(c.dir)
 		if oa > -4.0 and oa < far and ol > 0.8 and ol < 6.5 and cos(angle_difference(o.dir, c.dir)) < 0.5: return 0.0
 	return need
+
+
+# --- Drivers who break a rule ---
+# One at a time, rare, and only when the learner sees it, has 2.5 s, and can then stop gently (2 m/s2) whatever happens next.
+# Pulling out allows 3 m/s2, but only if the car then stopped dead in front of them: it drives on, so easing off is enough.
+# Never a fault for them: only how they respond counts (game/coach/INPUTS.md).
+
+const SPEEDY := 1.3
+const RULES := ["pulls_out", "runs_red", "over_line", "cuts_in", "speeding", "tailgates", "no_signal", "wrong_signal", "passes_close", "stops_suddenly"]
+
+
+## The learner can stop comfortably within this many metres, after 2.5 s to notice.
+func _time_enough(d: float) -> bool: return d > pv * 2.5 + pv * pv / 4.0 + 3.0
+
+
+func _rules() -> void:
+	if _breaker:
+		var c := _breaker
+		if c.breaking: c.broke = c.breaking; c.broke_t = clock
+		if not _rule_over(c): return
+		c.breaking = ""; c.cheek = null; _rule = ""
+		_breaker = null
+		_rule_t = clock + _rule_rng.randf_range(rule_every.x, rule_every.y)
+		return
+	if not rule_breakers or clock < _rule_t or route == null or ps < 0.0 or cars.is_empty(): return
+	# Pick a rule, then wait for a car in the right place for it. After 40 s without one, try another.
+	if _rule == "" or clock - _rule_t > 40.0:
+		_rule = only_rule if only_rule else RULES[_rule_rng.randi() % RULES.size()]; _rule_t = clock
+		for c in cars: c.staged = false
+	if _rule == "pulls_out":
+		if _tick % 30 == 3 and not cars.any(func(o): return o.staged): _stage()
+	for c in cars:
+		if c.staged and route.project(c.x, c.y, ps, 200).x < ps + 25.0: c.staged = false        # missed it: an ordinary driver again
+	for c in cars:
+		if absf(c.x - px) > 200.0 or absf(c.y - py) > 200.0 or c.back or c.meet.get("hold", 1e9) < 1e8: continue
+		if not _may_break(c, _rule) or _rule != "tailgates" and not _sees(c.id): continue
+		_breaker = c
+		_rule_t = clock
+		_rule_s = c.s
+		if _rule != "runs_red": _break(c, _rule)           # that one counts once it really crosses on red
+		return
+
+
+## Puts a car at a side road further on, out of sight, for the learner to meet there.
+func _stage() -> void:
+	var at := _pool.find_custom(func(q): return not ArtRider.INFO.has(q.kind) and q.kind != "bus")
+	if at < 0 or pv < 5.0: return
+	var p := route.at(minf(route.L, ps + 150.0))
+	var done := {}
+	for i in range(-1, 2):
+		for j in range(-1, 2):
+			for q in _cells.get(Vector2i(floori(p.x / 120.0) + i, floori(p.y / 120.0) + j), []):
+				if done.has(q[0]): continue
+				done[q[0]] = 1
+				var l: DriveLine = lines[q[0]]
+				for g in l.gives:
+					if g.kind != "giveway" or g.s < 20.0: continue
+					var on := l.at(g.s + 4.0)
+					if absf(on.x - p.x) > 60.0 or absf(on.y - p.y) > 60.0: continue
+					var z := route.project(on.x, on.y, ps + 150.0, 60)
+					if z.z > 6.0 or z.x < ps + 105.0 or absf(route.at(z.x).z - on.z) > 2.0: continue
+					if route.gives.any(func(e): return e.s > ps and e.s < z.x + 15.0) or route.stops.any(func(e): return e.s > ps and e.s < z.x + 15.0): continue
+					var s: float = g.s - 7.0
+					var b := l.at(s)
+					if cars.any(func(o): return absf(o.x - b.x) < 20.0 and absf(o.y - b.y) < 20.0): continue
+					var c := _put(_pool.pop_at(at), l, s, 2.0)
+					if _sees(c.id): _drop(c); cars.erase(c); return
+					c.staged = true
+					return
+
+
+func _break(c: Car, rule: String) -> void:
+	c.breaking = rule
+	if rule == "pulls_out": c.passed = true; c.staged = false
+	broken.append({"t": snappedf(clock, 0.1), "id": c.id, "rule": rule, "s": int(ps), "room": snappedf(Vector2(c.x - px, c.y - py).length(), 0.1), "v": snappedf(pv, 0.1)})
+
+
+func _may_break(c: Car, rule: String) -> bool:
+	var r := Vector2(c.x - px, c.y - py)
+	var al := r.x * sin(pdir) + r.y * cos(pdir)
+	var la := r.x * cos(pdir) - r.y * sin(pdir)
+	var same := cos(angle_difference(c.dir, pdir))
+	var car := c.kind == "car"
+	match rule:
+		"no_signal", "wrong_signal":
+			if not car or al < 0.0 or r.length() > 70.0: return false
+			return c.line.winks.any(func(w): return w[0] - c.s > 0.0 and w[0] - c.s < 15.0)
+		"speeding":
+			# Not while the learner is judging a gap or has just gone.
+			if c.kind == "cycle" or c.v < 8.0 or same > 0.5 and al < 0.0 or c.passing > 0.0 or _busy_road(c.line, c.s, c.s + 60.0): return false
+			return not route.gives.any(func(g): return absf(g.s - ps) < 50.0) and c.meet.is_empty()
+		"tailgates": return car and pv > 6.0 and same > 0.9 and al < -9.0 and al > -40.0 and absf(la) < 1.5 and not cars.any(func(o): return o != c and absf(o.x - (c.x + px) * 0.5) + absf(o.y - (c.y + py) * 0.5) < 6.0)
+		"stops_suddenly":
+			var room := al - c.hl - Feel.HALF_LENGTH
+			if not car or c.v < 6.0 or pv < 6.0 or same < 0.95 or absf(la) > 1.5 or room < pv * 2.5 or c.passing > 0.0: return false
+			return room + c.v * c.v / 7.0 > pv * 1.5 + pv * pv / 4.0 + 3.0 and room < 60.0 and not _busy_road(c.line, c.s, c.s + 45.0)
+		"over_line":
+			var d := r.length()
+			if not car or same > -0.9 or al < 0.0 or absf(la) > 8.0 or d < (pv + c.v) * 5.0 or d > 180.0 or c.v < 6.0: return false
+			if _busy_road(c.line, c.s, c.s + 60.0) or absf(angle_difference(c.line.dir(c.s), c.line.dir(c.s + 60.0))) > 0.25: return false
+			return not cars.any(func(o): return o != c and absf(o.x - c.x) < 80.0 and absf(o.y - c.y) < 80.0 and cos(angle_difference(o.dir, c.dir)) < 0.0)
+		"cuts_in":
+			if not car or c.give == 0 or c.line.gives[c.give - 1].kind != "ring" or r.length() < 12.0 or r.length() > 50.0: return false
+			var on: float = c.s - float(c.line.gives[c.give - 1].s)
+			if on < 4.0 or on > 14.0 or cars.any(func(o): return o != c and absf(o.x - c.x) < 11.0 and absf(o.y - c.y) < 11.0): return false
+			var road: Dictionary = world.road_at(c.x, c.y, c.h)
+			return road.get("ring", false) and int(road.lanes) >= 2 and float(road.over) < -c.hw - 1.0
+		"passes_close": return car and c.passing > 1.0 and c.off < 0.4 and al > 0.0 and r.length() < 90.0
+		"pulls_out":
+			if not car or not c.fixed or c.waits != -1 and not c.staged or c.give >= c.line.gives.size() or pv < 5.0: return false
+			var g: Dictionary = c.line.gives[c.give]
+			if g.kind != "giveway" or g.s - c.s - c.hl > 2.0: return false
+			var p := c.line.at(g.s + 4.0)
+			var z := route.project(p.x, p.y, ps + r.length(), 90)
+			if z.z > 7.0 or z.x - 4.5 - ps - NOSE < pv * 2.5 + pv * pv / 6.0 + 3.0 or z.x - ps > pv * 9.0: return false
+			_alone = true
+			var others: Dictionary = gap(c.line, g.s, c.v, c.id, c.s)
+			_alone = false
+			if not others.clear: return false
+			return gap(c.line, g.s, c.v, c.id, c.s).need > 0.8     # else it is a fair gap, not a mistake
+		"runs_red":
+			if c.v < 3.0 or not (pv < 0.5 or _time_enough(r.length() - 22.0)): return false
+			for q in c.line.stops:
+				var g: float = q.s - c.s - c.hl
+				if g > c.v * 0.8 and g < c.v * 3.5 and world.signal_state(q.id) == "amber" and c.v * c.v / 7.0 < g: c.cheek = q.id; return true
+	return false
+
+
+## The danger has passed.
+func _rule_over(c: Car) -> bool:
+	var t := clock - _rule_t
+	var d := Vector2(c.x - px, c.y - py).length()
+	if c.cheek != null and c.breaking == "":
+		for q in c.line.stops:
+			if q.id != c.cheek: continue
+			var g: float = q.s - c.s - c.hl
+			if g < 1.0 and g > -3.0 and world.signal_state(q.id) == "red": _break(c, "runs_red"); return false
+			return g < -3.0 or t > 9.0 or c.v < 1.0
+		return true
+	match c.breaking:
+		"no_signal", "wrong_signal": return t > 25.0 or not c.line.winks.any(func(w): return c.s < w[1] and w[0] - c.s < 16.0)
+		"speeding": return t > 12.0 or route.gives.any(func(g): return g.s > ps - 10.0 and g.s - ps < 35.0)
+		"tailgates": return t > 14.0 or pv < 2.0
+		"stops_suddenly": return t > 7.0
+		"over_line": return t > 9.0 or d < (pv + c.v) * 3.5
+		"cuts_in": return c.s - _rule_s > 28.0 or d < 10.0
+		"passes_close": return t > 2.0 and c.passing == 0.0 or t > 15.0
+		"pulls_out": return t > 9.0
+		"runs_red": return c.s - _rule_s > 60.0 or t > 9.0
+	return true
 
 
 # --- Cyclists and motorbikes ---
@@ -576,7 +772,7 @@ func pass_rider(l: DriveLine, s: float, v: float, hl: float, hw: float, goal: fl
 	if need <= 0.05: return 0.0                                   # room already
 	var along := at.x - s
 	# Beside them, or too close to drop back gently: carry on past.
-	if goal > 0.0 and along < hl + o.hl + 1.5 + maxf(0.0, v - o.v) ** 2 / 4.0: return maxf(goal, minf(need, 3.9))
+	if goal > 0.0 and along < hl + o.hl + 0.4 + maxf(0.0, v - o.v) ** 2 / 4.0: return maxf(goal, minf(need, 3.9))
 	if need > (3.2 if goal <= 0.0 else 3.9) or o.ind != 0 or o.goal > o.off + 0.15: return 0.0
 	var top := minf(l.speed(at.x + 15.0), maxf(v, o.v) + 5.0)
 	if top - o.v < 2.0: return 0.0
@@ -612,7 +808,7 @@ func pass_rider(l: DriveLine, s: float, v: float, hl: float, hw: float, goal: fl
 
 
 ## Distance to a car body lying across our path (1e9 = not in the way).
-func _ahead(c: Car, ox: float, oy: float, oh: float, od: float, reach: float, ohl: float, ohw: float, squeeze := 1.0, off := 0.0) -> float:
+func _ahead(c: Car, ox: float, oy: float, oh: float, od: float, reach: float, ohl: float, ohw: float, squeeze := 1.0, off := 0.0, back := 0.0) -> float:
 	var n := maxi(2, ceili(ohl / 0.7))
 	var near := ((c.hw + ohw + 0.06) * squeeze) ** 2
 	var step := (ohl - ohw * 0.8) * 2.0 / (n - 1)
@@ -627,7 +823,8 @@ func _ahead(c: Car, ox: float, oy: float, oh: float, od: float, reach: float, oh
 		var y := c.line.y[i] - oy
 		if off != 0.0:
 			var ld := c.line.dir(s)
-			x += cos(ld) * off; y -= sin(ld) * off
+			var o := maxf(0.0, off - back * (s - c.s - 1.6)) if back > 0.0 else off      # on its way back into its lane
+			x += cos(ld) * o; y -= sin(ld) * o
 		if absf(x) < far and absf(y) < far and absf(c.line.h[i] - oh) < 2.5:
 			for k in n:
 				var dx := x - sx * (k - mid)
@@ -1007,7 +1204,7 @@ func _learner_meeting(dt: float) -> void:
 	if meeting.is_empty() or meeting.pin != k:
 		meeting = {"id": "meet%d:%d" % [k, int(clock)], "pin": k, "s": pins[k].s if k >= 0 else ps, "side": "mine" if g.own else "theirs", "priority": "other" if g.own else "player",
 			"dist": 0.0, "in": false, "entered": false, "clear": true, "clear_in": true, "seen": false, "seen_s": 0.0, "could_wait": false, "invited": false,
-			"held": false, "held_s": 0.0, "held_id": 0, "by": "", "why": "", "stopped_s": 0.0, "blocked": false, "oncoming": {}, "back_up": false}
+			"held": false, "held_s": 0.0, "held_id": 0, "by": "", "why": "", "stopped_s": 0.0, "blocked": false, "faced": false, "oncoming": {}, "back_up": false}
 	var m := meeting
 	m.dist = g.d
 	m.clear = g.clear
@@ -1040,6 +1237,13 @@ func _learner_meeting(dt: float) -> void:
 		var r := Vector2(c.x - px, c.y - py)
 		var al := r.x * sin(pdir) + r.y * cos(pdir)
 		if al > 0.0 and al < 10.0 and absf(r.x * cos(pdir) - r.y * sin(pdir)) < 1.6 and cos(angle_difference(c.dir, pdir)) > 0.5: m.blocked = true
+	if absf(pv) > 0.3:                                         # they stop because somebody is already coming at them in there
+		m.faced = false
+		for c in cars:
+			var r := Vector2(c.x - px, c.y - py)
+			var al := r.x * sin(pdir) + r.y * cos(pdir)
+			if al > 0.0 and al < 16.0 and absf(r.x * cos(pdir) - r.y * sin(pdir)) < 1.9 and cos(angle_difference(c.dir, pdir)) < -0.5: m.faced = true
+	elif m.faced: m.blocked = true
 	m.stopped_s = m.stopped_s + dt if m.in and absf(pv) < 0.3 and not m.blocked else 0.0 if absf(pv) > 1.5 else m.stopped_s
 	m.back_up = false                                           # going back is quicker for them than for the driver facing them
 	for c in cars:
@@ -1098,7 +1302,9 @@ func _blame(c: Car, room: float) -> void:
 	elif world.track and world.track.sideways > 1.4:
 		by = "player"
 	if c.kind != "car" and kind == "lane": kind = "cyclist"
-	conflicts.append({"id": c.id, "kind": kind, "by": by, "decel": snappedf(c.for_player, 0.1), "swerve": false, "hit": room <= 0.05, "v": snappedf(c.v, 0.1), "room": snappedf(room, 0.1), "turn": roundi(rad_to_deg(angle_difference(pdir, c.dir))), "mine": snappedf(pv, 0.1)})
+	var rule := c.breaking if c.breaking else c.broke if clock - c.broke_t < 5.0 else ""
+	if rule: by = "other"
+	conflicts.append({"id": c.id, "kind": kind, "by": by, "rule": rule, "decel": snappedf(c.for_player, 0.1), "swerve": false, "hit": room <= 0.05, "v": snappedf(c.v, 0.1), "room": snappedf(room, 0.1), "turn": roundi(rad_to_deg(angle_difference(pdir, c.dir))), "mine": snappedf(pv, 0.1)})
 
 
 ## Is it safe to go now?  line/s_line: the path and the line on it.  v0: speed now.  me: car id, 0 = the learner.
@@ -1122,15 +1328,15 @@ func gap(line: DriveLine, s_line: float, v0: float, me := 0, start_from := -1.0)
 			else: g_s = o.s + 40.0 if o.give >= o.line.gives.size() else float(o.line.gives[o.give].s) - o.hl
 		elif (o.meet.get("hold", 1e9) < 9.0 or o.back) and o.v < 0.5: g_s = o.s + 0.3        # waiting at a narrow place
 		elif o.give < o.line.gives.size() and not o.passed: g_s = float(o.line.gives[o.give].s) - o.hl
-		list.append([o.line, o.s, o.v, g_s, o.id, o.hl, o.hw])
-	if me != 0 and player and route and ps >= 0.0 and absf(px - here.x) < 95.0 and absf(py - here.y) < 95.0:
+		list.append([o.line, o.s, o.v, g_s, o.id, o.hl, o.hw, SPEEDY if o.breaking == "speeding" else 1.0])
+	if me != 0 and not _alone and player and route and ps >= 0.0 and absf(px - here.x) < 95.0 and absf(py - here.y) < 95.0:
 		# A learner still behind their own line will wait for us, unless they are already rolling over it.
 		var hold := 1e9
 		for g in route.gives:
 			if g.s > ps + NOSE - 0.5: hold = g.s - NOSE; break
 		# If they are rolling up to it, assume they may go: the learner gets the benefit of the doubt.
 		if pv > 1.2 and hold - ps < 16.0: hold = 1e9
-		list.append([route, ps, pv, hold, 0, Feel.HALF_LENGTH, Feel.HALF_WIDTH])
+		list.append([route, ps, pv, hold, 0, Feel.HALF_LENGTH, Feel.HALF_WIDTH, 1.0])
 	if list.is_empty(): return out
 	var s := s0
 	var v := v0
@@ -1148,7 +1354,7 @@ func gap(line: DriveLine, s_line: float, v0: float, me := 0, start_from := -1.0)
 			var rel := Vector2(c.x - p.x, c.y - p.y)
 			if rel.length_squared() > 900.0 or absf(c.z - p.z) > 4.2: continue   # up to 4.2 m is a hill, more is a bridge
 			var od := ol.dir(minf(os[i], ol.L))
-			var ov: float = minf(q[2], ol.speed(os[i]) + 1.0) if os[i] < q[3] else 0.0
+			var ov: float = minf(q[2], ol.speed(os[i]) * float(q[7]) + 1.0) if os[i] < q[3] else 0.0
 			var same := cos(angle_difference(od, d))
 			var spare: bool = q[2] > 0.3 or (q[4] == 0 and still < 3.0)      # a learner who has stopped is not about to hit us
 			out.near += 1
@@ -1179,7 +1385,7 @@ func gap(line: DriveLine, s_line: float, v0: float, me := 0, start_from := -1.0)
 		s += v * DT
 		for i in list.size():
 			var q: Array = list[i]
-			if os[i] < q[3]: os[i] = minf(q[3], os[i] + minf(q[2] if q[2] > 0.5 or q[3] < 1e8 else 0.0, q[0].speed(os[i]) + 1.0) * DT)
+			if os[i] < q[3]: os[i] = minf(q[3], os[i] + minf(q[2] if q[2] > 0.5 or q[3] < 1e8 else 0.0, q[0].speed(os[i]) * float(q[7]) + 1.0) * DT)
 	return out
 
 func _worst(out: Dictionary, need: float, id: int) -> void:
