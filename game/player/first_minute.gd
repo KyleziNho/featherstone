@@ -109,7 +109,6 @@ func start(_level: Dictionary, p_car: PlayerCar, p_world: Node) -> void:
 	if _arrow == null: _make_marks()
 	if game.cockpit.screen:
 		game.cockpit.screen.face = "first"
-		game.cockpit.screen.strip = true
 	_quiet()
 	_park()
 	_go_to(WHEEL_L)
@@ -125,9 +124,9 @@ func repeat_last() -> void:
 	if not done and words != "": say.emit(words)
 
 
-## The Skip button is the right-hand end of the centre screen.
+## The Skip button is the bottom right corner of the centre screen.
 func control_used(id: String) -> void:
-	if id in ["demist_front", "demist_rear", "window"]: skip()
+	if id == "skip": skip()
 
 
 func _end(good: String, fix: String) -> void:
@@ -155,7 +154,6 @@ func _clean() -> void:
 	if not is_instance_valid(game) or not is_instance_valid(game.cockpit) or game.cockpit.screen == null: return
 	if game.cockpit.screen.face == "first":
 		game.cockpit.screen.face = "status"
-		game.cockpit.screen.strip = false
 		game.cockpit.redraw()
 
 

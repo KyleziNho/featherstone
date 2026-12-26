@@ -18,5 +18,6 @@ static func open(panel: CardPanel) -> void:
 static func choose(panel: CardPanel) -> void:
 	panel.open("How it works", "", [
 		{"id": "first", "title": "The controls", "sub": "Two minutes"},
+		{"id": "tell:both", "title": "Show me, tell me", "sub": "Find the car's controls"},
 		{"id": "counts", "title": "What counts", "sub": "What the game sees"},
 		{"id": "menu", "title": "Back"}], 2)

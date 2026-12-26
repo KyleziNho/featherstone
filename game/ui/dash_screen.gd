@@ -1,25 +1,23 @@
 class_name DashScreen
 extends Control
 ## The centre screen, drawn at 768 x 432. Three faces: headset status, live fault counter,
-## and a sat-nav strip in independent driving. The bottom row is a touch strip of car controls.
+## and a sat-nav strip in independent driving. The car's own controls are real ones (player/car_controls.gd);
+## the only button here is Skip, in the first minute.
 
-const CONTROLS := [["horn", "Horn"], ["wash_front", "Wash"], ["wash_rear", "Rear wash"], ["lights", "Lights"], ["demist_front", "Demist"], ["demist_rear", "Rear demist"], ["window", "Window"]]
 const BACK := Color(0.03, 0.05, 0.075)
 const INK := Color(0.92, 0.96, 1.0)
 const DIM := Color(0.58, 0.67, 0.75)
 const TILE := Color(0.10, 0.15, 0.20)
 const RED := Color(1.0, 0.42, 0.36)
 const AMBER := Color(1.0, 0.76, 0.25)
-const STRIP := 82.0
+const SKIP := Rect2(443, 354, 317, 72)
 
 var face := "status"           ## status or test
 var status := ""
 var counts := {"driving": 0, "serious": 0, "dangerous": 0, "last": ""}
 var hide_counts := false       ## exam conditions
 var nav := {}                  ## {turn, exit, metres, name}
-var strip := false
-var lit := {}                  ## controls that are on
-var near := ""                 ## control a fingertip is about to press
+var near := ""                 ## "skip" when a fingertip is about to press it
 var praise := ""               ## up to three words, for a moment
 var streak := 0                ## clean junctions
 var streak_paused := false
@@ -58,30 +56,28 @@ func _draw() -> void:
 		_nav(Rect2(16, 14, 736, 124))
 		y = 136.0
 	if hide_counts:
-		_text(Vector2(34, y + 78), "Exam conditions", 52)
-		_text(Vector2(34, y + 126), "Faults are shown at the end.", 34, DIM)
-	elif nav.is_empty():
+		_text(Vector2(34, y + 104), "Exam conditions", 60)
+		_text(Vector2(34, y + 162), "Faults are shown at the end.", 40, DIM)
+		return
+	if nav.is_empty():
 		for i in 3:
-			var r := Rect2(16 + i * 248, 14, 240, 176)
+			var r := Rect2(16 + i * 248, 14, 240, 218)
 			_plate(r, TILE)
 			var n := int([counts.driving, counts.serious, counts.dangerous][i])
 			var c := INK
 			if i == 0: c = RED if n > 15 else AMBER if n > 10 else INK
 			elif n > 0: c = RED
-			_text(r.position + Vector2(0, 100), ("%d/15" % n) if i == 0 else str(n), 88, c, 240, HORIZONTAL_ALIGNMENT_CENTER)
-			_text(r.position + Vector2(0, 152), ["Driving", "Serious", "Dangerous"][i], 36, DIM, 240, HORIZONTAL_ALIGNMENT_CENTER)
+			_text(r.position + Vector2(0, 126), ("%d/15" % n) if i == 0 else str(n), 100, c, 240, HORIZONTAL_ALIGNMENT_CENTER)
+			_text(r.position + Vector2(0, 188), ["Driving", "Serious", "Dangerous"][i], 42, DIM, 240, HORIZONTAL_ALIGNMENT_CENTER)
 	else:
 		var s := "Driving %d/15    Serious %d    Dangerous %d" % [counts.driving, counts.serious, counts.dangerous]
-		_text(Vector2(28, y + 60), s, _fit(s, 40, 710), RED if counts.serious + counts.dangerous > 0 or counts.driving > 15 else INK)
-	if not hide_counts:
-		var l := str(counts.last)
-		var ly := 256.0 if nav.is_empty() else y + 124.0
-		_text(Vector2(28, ly), "Latest" if l != "" and praise == "" else "", 26, DIM)
-		if praise != "": _text(Vector2(28, ly + 48), praise, 44, Color(0.50, 0.95, 0.65))
-		else: _text(Vector2(28, ly + 48), l if l != "" else "No faults so far", _fit(l, 44, 712), INK if l != "" else DIM)
-		if streak > 0: _text(Vector2(340, ly), "Clean junctions: %d%s" % [streak, " (paused)" if streak_paused else ""], 26, DIM if streak_paused else Color(0.50, 0.95, 0.65), 400, HORIZONTAL_ALIGNMENT_RIGHT)
-	if strip: _strip()
-
+		_text(Vector2(28, y + 70), s, _fit(s, 42, 712), RED if counts.serious + counts.dangerous > 0 or counts.driving > 15 else INK)
+	var l := str(counts.last)
+	var ly := 286.0 if nav.is_empty() else y + 142.0
+	_text(Vector2(28, ly), "Latest" if l != "" and praise == "" else "", 30, DIM)
+	if praise != "": _text(Vector2(28, ly + 60), praise, 54, Color(0.50, 0.95, 0.65))
+	else: _text(Vector2(28, ly + 60), l if l != "" else "No faults so far", _fit(l, 54, 712), INK if l != "" else DIM)
+	if streak > 0: _text(Vector2(28, 412), "Clean junctions: %d%s" % [streak, " (paused)" if streak_paused else ""], 32, DIM if streak_paused else Color(0.50, 0.95, 0.65), 712)
 
 ## The step in words, with a bar showing where the wheel is and where it should be.
 func _lesson() -> void:
@@ -103,7 +99,7 @@ func _lesson() -> void:
 	_text(Vector2(0, 418), "Your wheel", 24, DIM, 768, HORIZONTAL_ALIGNMENT_CENTER)
 
 
-## The first minute: how far along, the gear, and Skip under the last three places of the strip.
+## The first minute: how far along, the gear, and Skip in the corner.
 func _first() -> void:
 	var n := int(lesson.get("of", 1))
 	for i in n:
@@ -116,9 +112,8 @@ func _first() -> void:
 		var now: bool = g == lesson.get("gear")
 		if now: _plate(Rect2(66 + i * 164, 128, 144, 168), Color(0.13, 0.46, 0.72))
 		_text(Vector2(66 + i * 164, 254), g, 120, INK if now else DIM, 144, HORIZONTAL_ALIGNMENT_CENTER)
-	var w := size.x / CONTROLS.size()
-	var r := Rect2(4 * w + 4, size.y - STRIP + 4, 3 * w - 8, STRIP - 10)
-	if near in ["demist_front", "demist_rear", "window"]: _plate(r.grow(4), Color(0.30, 0.78, 1.0))
+	var r := SKIP
+	if near == "skip": _plate(r.grow(4), Color(0.30, 0.78, 1.0))
 	_plate(r, TILE)
 	_text(r.position + Vector2(0, 50), str(lesson.get("skip", "Skip")), 38, INK, r.size.x, HORIZONTAL_ALIGNMENT_CENTER)
 
@@ -130,23 +125,9 @@ func _plate(r: Rect2, c: Color) -> void:
 	draw_style_box(s, r)
 
 
-func _strip() -> void:
-	var w := size.x / CONTROLS.size()
-	for i in CONTROLS.size():
-		var r := Rect2(i * w + 4, size.y - STRIP + 4, w - 8, STRIP - 10)
-		var on: bool = lit.get(CONTROLS[i][0], false)
-		if near == CONTROLS[i][0]: _plate(r.grow(4), Color(0.30, 0.78, 1.0))
-		_plate(r, Color(0.13, 0.46, 0.72) if on else TILE)
-		var words: PackedStringArray = str(CONTROLS[i][1]).split(" ")
-		for k in words.size():
-			_text(r.position + Vector2(0, 45 + (k - (words.size() - 1) * 0.5) * 27), words[k], 24, INK, r.size.x, HORIZONTAL_ALIGNMENT_CENTER)
-
-
-## Which control is under a point on the screen (0..1 across, 0..1 down). "" for none.
-static func control_at(u: float, v: float) -> String:
-	if u < 0.0 or u >= 1.0 or v < 1.0 - STRIP / 432.0 or v > 1.15: return ""
-	return CONTROLS[int(u * CONTROLS.size())][0]
-
+## The button under a point on the screen (0..1 across, 0..1 down). "" for none.
+static func button_at(u: float, v: float) -> String:
+	return "skip" if SKIP.grow(6).has_point(Vector2(u * 768.0, v * 432.0)) else ""
 
 func _nav(r: Rect2) -> void:
 	_plate(r, Color(0.05, 0.25, 0.42))

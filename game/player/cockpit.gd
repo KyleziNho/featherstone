@@ -27,12 +27,18 @@ const PLACE := 0.016                                     ## between gear places
 const KNOB := 0.125                                      ## its height
 var selector: Node3D
 var stalk: Node3D
+var wiper: Node3D             ## right-hand stalk: washers
+var wiper_at := 0.0           ## -1 pushed away .. 1 pulled towards you, while held
+var controls: CarControls     ## buttons, dial, window switch and what they do
+var face: Node3D              ## the plain cockpit's dials
 var lever_at := -1.0          ## 0 = P .. 3 = D while held, below 0 = follow the gear
 var stalk_free := true
 var stalk_at := 0.0           ## -1 left (down) .. 1 right (up) while held
 var _gear := "D"
 var _ind := 0
+var _wiper_shown := 0.0
 var _stalk_home := Transform3D.IDENTITY
+var _wiper_home := Transform3D.IDENTITY
 var _parts := {}              ## item: its meshes
 var _glowing := {}
 var _glow: StandardMaterial3D
@@ -107,6 +113,9 @@ func setup() -> void:
 		_dials()
 		_plain_controls()
 	_find_controls()
+	controls = CarControls.new()
+	add_child(controls)
+	controls.setup(self)
 
 
 ## The art cockpit, only if it loads completely; anything less and the plain one is used.
@@ -131,6 +140,7 @@ func _adopt() -> void:
 	art.set_indicator(0)
 	selector = art.model.get_node_or_null("Selector")
 	stalk = art.model.get_node_or_null("IndicatorStalk")
+	wiper = art.model.get_node_or_null("WiperStalk")
 	# The centre screen becomes the status readout.
 	_screen = SubViewport.new()
 	_screen.size = Vector2i(768, 432)
@@ -152,12 +162,17 @@ func _plain_controls() -> void:
 	add_child(stalk)
 	stalk.transform = Transform3D(pivot.basis, Vector3(0.33, 0.822, -0.405))
 	box(Vector3(0.14, 0.014, 0.014), Vector3(-0.07, 0.012, 0.010), mat(Color(0.34, 0.36, 0.39), 0.4), Vector3(0, 8, -10), stalk)
+	wiper = Node3D.new()
+	add_child(wiper)
+	wiper.transform = Transform3D(pivot.basis, Vector3(0.39, 0.822, -0.405))
+	box(Vector3(0.14, 0.014, 0.014), Vector3(0.07, 0.012, 0.010), mat(Color(0.34, 0.36, 0.39), 0.4), Vector3(0, -8, 10), wiper)
 
 
 func _find_controls() -> void:
 	if stalk: _stalk_home = stalk.transform
+	if wiper: _wiper_home = wiper.transform
 	var wheel_node: Node3D = art.model.get_node("SteeringWheel") if art else spin
-	for d in [["wheel", wheel_node], ["selector", selector], ["stalk", stalk]]:
+	for d in [["wheel", wheel_node], ["selector", selector], ["stalk", stalk], ["wiper", wiper]]:
 		var l: Array = []
 		if d[1] is MeshInstance3D: l.append(d[1])
 		if d[1]: l.append_array(d[1].find_children("*", "MeshInstance3D", true, false))
@@ -178,7 +193,7 @@ func _find_controls() -> void:
 	_rim_glow.visible = false
 
 
-## Light an item up: "wheel", "selector" or "stalk".
+## Light an item up: "wheel", "selector", "stalk" or "wiper".
 func glow(item: String, on: bool) -> void:
 	if _glowing.get(item, on) == on: return
 	_glowing[item] = on
@@ -209,11 +224,19 @@ func stalk_point(k: float) -> Vector3:
 func stalk_up() -> Vector3: return _stalk_home.basis.y
 
 
+## The same for the right-hand stalk, at rest.
+func wiper_point(k: float) -> Vector3: return _wiper_home * (Vector3(0.137, 0.0235, 0.020) * k)
+func wiper_pull() -> Vector3: return _wiper_home.basis.z
+
+
 func _place_controls(car: PlayerCar) -> void:
 	_gear = car.gear
 	_ind = car.indicator
 	if selector and (lever_at >= 0.0 or art == null): selector.position = knob() - Vector3(0, KNOB, 0)
 	if stalk and (not stalk_free or art == null): stalk.transform = _stalk_now()
+	if wiper and wiper_at != _wiper_shown:
+		_wiper_shown = wiper_at
+		wiper.transform = _wiper_home * Transform3D(Basis(Vector3.UP, deg_to_rad(-8.0 * wiper_at)), Vector3.ZERO)
 
 
 func set_status(text: String) -> void:
@@ -327,7 +350,7 @@ func label(text: String, size_m: float, c := Color.WHITE) -> Label3D:
 
 func _dials() -> void:
 	# Seen through the gap between the rim and the hub.
-	var face := Node3D.new()
+	face = Node3D.new()
 	add_child(face)
 	face.transform = Transform3D(Basis(Vector3.RIGHT, deg_to_rad(-20)), Vector3(0.36, 0.918, -0.47))
 	box(Vector3(0.30, 0.115, 0.012), Vector3(0, 0, -0.01), mat(Color(0.02, 0.025, 0.03), 0.6), Vector3.ZERO, face)

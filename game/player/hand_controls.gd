@@ -1,12 +1,14 @@
 class_name HandControls
 extends RefCounted
-## Reach, it glows, squeeze, it moves: the gear selector and the indicator stalk.
-## The steering wheel is in wheel_grab.gd; this only decides which of the three a hand is near.
-## Items are "wheel", "selector" and "stalk". Positions are in the car's space.
+## Reach, it glows, squeeze, it moves: the gear selector, the indicator stalk and the washer stalk.
+## Buttons, the light dial and the window switch are pressed with a fingertip: dash_hands.gd.
+## The steering wheel is in wheel_grab.gd; this only decides which a hand is near.
+## Items are "wheel", "selector", "stalk" and "wiper". Positions are in the car's space.
 
 signal grabbed(item: String, hand: int)
 signal released(item: String, hand: int)
 signal moved(item: String, value: Variant)       ## selector: "P" "R" "N" "D". stalk: -1, 0, 1
+                                                 ## wiper: 1 pulled towards you, -1 pushed away
 signal noted(text: String)                       ## for the log
 signal refused(item: String)                     ## R, P or D asked for while rolling
 
@@ -42,6 +44,7 @@ var _start_at: Array[float] = [0.0, 0.0]
 var _seen_value: Array[int] = [0, 0]
 var _before := "D"               ## gear when the selector was taken
 var _refused := 0                ## direction being refused, so it buzzes once
+var _done: Array[int] = [0, 0]               ## which way the washer stalk has already been worked in this pull
 var _was_wheel: Array[bool] = [false, false]
 var _t := 0.0
 var auto := false                ## no grip button in this session: a hand on a control holds it
@@ -76,7 +79,7 @@ func update(at: Array[Vector3], on_rim: Array[Vector3], grips: Array[float], see
 			grips[i] = 0.0
 			continue
 		near[i] = _pick(i, at[i], on_rim[i], use_wheel) if seen[i] and not grab.held[i] and not _busy[i] else ""
-		if near[i] in ["selector", "stalk"] and squeeze and _since[i] < LATE and held[1 - i] != near[i]:
+		if near[i] != "" and near[i] != "wheel" and squeeze and _since[i] < LATE and held[1 - i] != near[i]:
 			_take(i, at[i])
 			grips[i] = 0.0
 		elif _busy[i]: grips[i] = 0.0
@@ -91,7 +94,7 @@ func finish() -> void:
 			if grab.held[i]: grabbed.emit("wheel", i)
 			else: released.emit("wheel", i)
 	var blink := fmod(_t, 0.9) < 0.55
-	for item in ["wheel", "selector", "stalk"]:
+	for item in ["wheel", "selector", "stalk", "wiper"]:
 		var on: bool = not holding(item) and (not hint_only or hint == item) and (near[0] == item and not grab.held[0] or near[1] == item and not grab.held[1] or (hint == item and blink))
 		cockpit.glow(item, on)
 
@@ -119,7 +122,7 @@ func fallback(at: Array[Vector3], on_rim: Array[Vector3], grips: Array[float], s
 			grips[i] = 1.0 if _auto_on[i] else 0.0
 			continue
 		var item := held[i] if held[i] != "" else "wheel" if grab.held[i] else _pick(i, at[i], on_rim[i], use_wheel)
-		var far := grab.rim_distance(on_rim[i]) if item == "wheel" else at[i].distance_to(cockpit.knob()) if item == "selector" else at[i].distance_to(cockpit.stalk_point(0.8)) if item == "stalk" else 9.0
+		var far := grab.rim_distance(on_rim[i]) if item == "wheel" else at[i].distance_to(cockpit.knob()) if item == "selector" else at[i].distance_to(_place_of(item)) if item in ["stalk", "wiper"] else 9.0
 		if item == "wheel" and not use_wheel: far = 9.0          # the thumbstick is steering: it wins over a hand that is only near
 		if _auto_on[i]: _auto_on[i] = far < AUTO_BREAK
 		else:
@@ -141,16 +144,25 @@ func _pick(i: int, p: Vector3, w: Vector3, use_wheel: bool) -> String:
 	if cockpit.stalk:
 		var d := p.distance_to(Geometry3D.get_closest_point_to_segment(p, cockpit.stalk_point(0.45), cockpit.stalk_point(1.2)))
 		if d < STALK_REACH and d + (STALK_BIAS if near[i] != "stalk" else STALK_BIAS * 0.6) < rim: return "stalk"
+	if cockpit.wiper:
+		var d := p.distance_to(Geometry3D.get_closest_point_to_segment(p, cockpit.wiper_point(0.45), cockpit.wiper_point(1.4)))
+		if d < STALK_REACH and d + (STALK_BIAS if near[i] != "wiper" else STALK_BIAS * 0.6) < rim: return "wiper"
 	return "wheel" if use_wheel and rim < Feel.GRAB_REACH else ""
 
 
+## Where a held control is, to tell when the hand has gone.
+func _place_of(item: String) -> Vector3:
+	return cockpit.knob() if item == "selector" else cockpit.wiper_point(1.0) if item == "wiper" else cockpit.stalk_point(0.8)
+
+
 func _value(item: String) -> int:
+	if item == "wiper": return 0
 	return GEARS.find(car.gear) if item == "selector" else car.input.indicator
 
 
 ## Hand position along the way the control moves.
 func _along(item: String, p: Vector3) -> float:
-	return p.z / PLACE if item == "selector" else p.dot(cockpit.stalk_up()) / FLICK
+	return p.z / PLACE if item == "selector" else p.dot(cockpit.wiper_pull() if item == "wiper" else cockpit.stalk_up()) / FLICK
 
 
 func _take(i: int, p: Vector3) -> void:
@@ -158,6 +170,7 @@ func _take(i: int, p: Vector3) -> void:
 	near[i] = ""
 	_lost[i] = 0.0
 	_refused = 0
+	_done[i] = 0
 	if held[i] == "selector": _before = car.gear
 	_rebase(i, p, _value(held[i]))
 	pulse.call(i, 160.0, 0.5, 0.04)
@@ -178,7 +191,8 @@ func _release(i: int) -> void:
 		cockpit.lever_at = -1.0
 		# Pushed at R or P on the move: spring back, so nobody is left rolling in neutral.
 		if _refused != 0 and car.gear == "N" and _before != "P" and car.set_gear(_before): moved.emit(item, car.gear)
-	else: cockpit.stalk_free = true
+	elif item == "stalk": cockpit.stalk_free = true
+	elif item == "wiper": cockpit.wiper_at = 0.0
 	released.emit(item, i)
 
 
@@ -194,13 +208,14 @@ func _hold(i: int, p: Vector3, squeeze: bool, seen: bool, dt: float) -> void:
 	if _lost[i] > 0.0:               # back again, maybe somewhere else: carry on from here
 		_lost[i] = 0.0
 		_rebase(i, p, cockpit.lever_at if item == "selector" and cockpit.lever_at >= 0.0 else float(_value(item)))
-	if p.distance_to(cockpit.knob() if item == "selector" else cockpit.stalk_point(0.8)) > BREAK:
+	if p.distance_to(_place_of(item)) > BREAK:
 		_release(i)
 		return
 	if _value(item) != _seen_value[i]:       # changed by a button, or cancelled itself
 		_rebase(i, p, _value(item))
 	var at := _start_at[i] + _along(item, p) - _start[i]
 	if item == "selector": _slide(i, clampf(at, 0.0, 3.0))
+	elif item == "wiper": _tug(i, clampf(at, -1.0, 1.0))
 	else: _flick(i, clampf(at, -1.0, 1.0))
 
 
@@ -225,6 +240,16 @@ func _slide(i: int, at: float) -> void:
 	_seen_value[i] = now
 	# It hangs back a little before each click, like a real detent.
 	cockpit.lever_at = now + clampf(at - now, -CLICK, CLICK) * 0.65
+
+
+## The washer stalk is sprung: once each time it is pulled or pushed, and it must come back before the next.
+func _tug(i: int, at: float) -> void:
+	cockpit.wiper_at = at
+	if absf(at) < 0.3: _done[i] = 0
+	elif absf(at) > 0.7 and _done[i] != signi(roundi(at)):
+		_done[i] = signi(roundi(at))
+		pulse.call(i, 190.0, 0.7, 0.03)
+		moved.emit("wiper", _done[i])
 
 
 func _flick(i: int, at: float) -> void:

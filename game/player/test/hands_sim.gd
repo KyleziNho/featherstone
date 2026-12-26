@@ -187,31 +187,12 @@ func press_tests() -> void:
 	ok("menu hint gone once used", rig.hints.text(1) == "", rig.hints.text(1))
 	main.settings.merge(JSON.parse_string("{\"stick\": false, \"sticky\": false}"), true); rig.stick_only = false; rig.drive.sticky = false
 	main.panel.chosen.disconnect(on); await menu()
-func dash(id: String, off: float) -> Vector3:
-	var n: int = DashScreen.CONTROLS.find_custom(func(c): return c[0] == id)
-	var u := (n + 0.5) / DashScreen.CONTROLS.size(); var v := 1.0 - 41.0 / 432.0
-	cockpit.on_screen(Vector3.ZERO)
-	return car.body.global_transform.affine_inverse() * (cockpit.glass.global_transform * (cockpit._face * Vector3(u, v, off)))
 func dash_tests() -> void:
-	if cockpit.screen == null: print("no centre screen here"); return
-	await reset(true); cockpit.screen.face = "test"; cockpit.screen.strip = true; cockpit.redraw()
+	await reset(true)
 	ok("hints: what the buttons do", rig.hints.used.has("hold0") and rig.hints.used.has("go"), rig.hints.used.keys())
 	rig.hints.used.clear(); at = [Vector3(0.18, 0.92, -0.22), Vector3(0.56, 0.92, -0.22)]; await wait(0.1)
 	ok("hints: by both hands when driving", rig.hints.text(0) == "L1  Hold\nL2  Brake" and rig.hints.text(1) == "R1  Hold\nR2  Go"); aim(Vector3(0.36, 0.95, -0.4), 70.0); await snap("hints")
-	var got := []; var on := func(id): got.append(id)
-	main.dash_hands.pressed.connect(on)
-	await tip_to(0, dash("lights", 0.05)); await wait(0.15)
-	ok("dash: near lights the button", cockpit.screen.near == "lights" and got.is_empty(), cockpit.screen.near)
-	ok("dash: first finger out", rig.gloves[0].pointing and rig.gloves[0]._curl.x > 0.5)
-	aim(Vector3(0.05, 0.92, -0.45), 40.0); await snap("dash-near")
-	await tip_to(0, dash("lights", -0.02), 0.15); await wait(0.4)
-	ok("dash: touch presses once", got == ["lights"] and cockpit.screen.lit.get("lights", false), got); await snap("dash-pressed")
-	await tip_to(0, dash("demist_front", -0.02), 0.2); ok("dash: sliding across presses no more", got.size() == 1, got)
-	await tip_to(0, dash("horn", 0.05), 0.2); await tip_to(0, dash("horn", -0.02), 0.1); await wait(0.1); ok("dash: out and in presses the next", got == ["lights", "horn"], got)
-	await move(0, OUT[0]); got.clear()
-	var hub: Vector3 = cockpit.pivot.transform * Vector3(0, 0, 0.08)
-	await tip_to(1, hub); await tip_to(1, cockpit.pivot.transform * Vector3(0, 0, 0.015), 0.15); await wait(0.1); ok("horn: push the middle of the wheel", got == ["horn"], got)
-	main.dash_hands.pressed.disconnect(on); await move(1, OUT[1])
+	at = [OUT[0], OUT[1]]; await wait(0.1)       # the car's buttons, stalk, dial and horn: controls.gd
 	# L1 and R1 never arrive
 	await reset(); var said := []; rig.controls.noted.connect(func(x): said.append(x))
 	rig.controls._grip_seen.fill(false); rig.controls.auto = false; rig.controls._at_wheel = 0.0

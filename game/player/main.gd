@@ -48,7 +48,6 @@ var _card_age := 0.0
 var _last_event := -1
 var menu_hands: MenuHands
 var dash_hands: DashHands
-var _toast := 0.0
 var look_yaw := 0.0
 var look_pitch := 0.0
 var clock := 0.0
@@ -113,6 +112,8 @@ func _ready() -> void:
 	rig.action.connect(_act)
 	rig.status_changed.connect(_show_status)
 	rig.pose_ready.connect(func(): _fade = 1.0; mirrors.adjust(rig.eye()); _seat_found())
+	add_child(ControlKeys.new(_control))
+	cockpit.controls.hazard_tick.connect(func(on: bool): audio.play("tick" if on else "tock"))
 	cockpit.tick.connect(func(on: bool):
 		audio.play("tick" if on else "tock")
 		if on: rig.pulse(0 if car.indicator < 0 else 1, 220.0, 0.12, 0.012))
@@ -141,8 +142,7 @@ func _ready() -> void:
 		menu_hands = MenuHands.new()
 		menu_hands.setup(rig, panel, _dot, _beam)
 		dash_hands = DashHands.new()
-		dash_hands.rig = rig
-		dash_hands.cockpit = cockpit
+		dash_hands.setup(rig, cockpit)
 		dash_hands.pressed.connect(_control)
 		rig.presence.fell_asleep.connect(func(words: String): if state == State.DRIVE: say(words + "."))
 	if args.has("scale"): get_viewport().scaling_3d_scale = float(args.scale)      # load tests
@@ -255,7 +255,7 @@ func start_level(id: String, extra := {}) -> void:
 		return
 	_starting = true
 	panel.clear()
-	level = {"id": id, "seed": Time.get_ticks_usec() % 100000, "controls": DashScreen.CONTROLS.map(func(c): return c[0])}
+	level = {"id": id, "seed": Time.get_ticks_usec() % 100000, "controls": CarControls.SHOW}
 	level.merge(extra, true)
 	_note("level %s %s" % [id, extra.keys()])
 	if world_name != id:
@@ -297,15 +297,14 @@ func retry() -> void:
 	car.hold = is_test()
 	rig.lever_wanted = is_test()
 	rig.grab.reset()
+	cockpit.controls.reset()
 	car.enabled = true
 	_script_t = 0.0
 	_save_wait = 0.0
 	if cockpit.screen:
 		cockpit.screen.face = "test" if is_test() else "lesson" if is_lesson() else "status"
-		cockpit.screen.strip = is_test()
 		cockpit.screen.hide_counts = settings.exam
 		cockpit.screen.nav = {}
-		cockpit.screen.lit = {}
 		cockpit.screen.counts = {"driving": 0, "serious": 0, "dangerous": 0, "last": ""}
 		cockpit.redraw()
 	if coach: coach.start(level, car, world)
@@ -385,6 +384,9 @@ func _make_coach() -> void:
 		coach = FirstMinute.new()
 		coach.game = self
 		coach.noted.connect(_note)
+	elif world is TestPad and level.get("mode") == "find":
+		coach = FindControls.new()
+		coach.game = self
 	elif world is TestPad:
 		coach = LearnCoach.new()
 		coach.in_vr = rig.active or args.has("simvr")
@@ -766,6 +768,7 @@ func _chosen(id: String) -> void:
 	match bits[0]:
 		"go": start_level(bits[1])
 		"answer": _answer(int(bits[1]))
+		"tell": TellMe.open(panel, bits[1])
 		"page": _report_page(int(bits[1]))
 		"fault": _fault_card(bits[1])
 		"headings": _headings(int(bits[1]))
@@ -783,6 +786,7 @@ func _chosen(id: String) -> void:
 			else: _menu()
 		"how": WhatCounts.choose(panel)
 		"counts": WhatCounts.open(panel)
+		"find": start_level("learn", {"mode": "find"})
 		"skip":
 			_resume()
 			coach.skip()
@@ -872,19 +876,14 @@ func _act(what: String) -> void:
 		"back": if panel.visible: _back()
 
 
-## Car controls: touched on the centre screen, or keys 4 to 9 and H.
+## Car controls: by hand (dash_hands.gd), keys H, 4 to 9 and 0, or the pad (control_keys.gd).
 func _control(id: String) -> void:
 	if id == "" or state != State.DRIVE: return
 	_note("control " + id)
 	audio.play({"horn": "horn", "wash_front": "wash", "wash_rear": "wash", "window": "window"}.get(id, "pick"))
-	if cockpit.screen:
-		var lit: Dictionary = cockpit.screen.lit
-		if id in ["lights", "demist_front", "demist_rear"]: lit[id] = not lit.get(id, false)
-		else:
-			lit[id] = true
-			_toast = 0.6
-		cockpit.redraw()
-	if coach and coach.has_method("control_used"): coach.control_used(id)
+	var counts := cockpit.controls.use(id) or id == "skip" or car.input.has_robot()      # the test driver presses once
+	if coach and coach.has_method("control_used") and counts: coach.control_used(id)
+	elif coach is FindControls: coach.half_done(id)
 
 
 ## A fingertip on the screen, or a palm on the middle of the wheel for the horn.
@@ -968,11 +967,6 @@ func _process(dt: float) -> void:
 		_cap_left -= dt
 		if _cap_left <= 0.0: _hide_caption()
 	_touch()
-	if _toast > 0.0:
-		_toast -= dt
-		if _toast <= 0.0 and cockpit.screen:
-			for k in ["horn", "wash_front", "wash_rear", "window"]: cockpit.screen.lit.erase(k)
-			cockpit.redraw()
 	if not card_open.is_empty() and state == State.DRIVE:
 		_card_age += dt
 		if car.input.has_robot() and _card_age > 1.0: _answer(0)      # the test driver has no hands
