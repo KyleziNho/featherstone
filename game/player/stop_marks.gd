@@ -82,7 +82,7 @@ func confirmed(s: float) -> Array:
 
 ## Does the examiner want a stop there now? f = its own view of this moment.
 func _wanted(e: Dictionary, d: float, f: Dictionary) -> bool:
-	if e.has("stop_id"):
+	if e.get("stop_id") != null:       # a give way has the name too, with nothing in it
 		var st: String = f.get("signals", {}).get(str(e.stop_id), "")
 		if st in ["red", "redamber"]: return true
 		if st != "amber": return false

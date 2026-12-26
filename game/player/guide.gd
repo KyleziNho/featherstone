@@ -753,7 +753,7 @@ func _draw_all(f: Dictionary, dt: float) -> void:
 		var at := float(e.get("sLine", -1.0))
 		if at < _nose - 0.5: continue
 		if at > _nose + 90.0: break
-		if e.kind == "roundabout" or str(e.get("control", "")) in ["giveway", "stop"] or e.has("stop_id") and f.get("signals", NONE).get(str(e.stop_id), "green") != "green" or e.kind == "crossing" and f.get("peds", NONE).get(e.id, "none") in ["waiting", "crossing"]:
+		if e.kind == "roundabout" or str(e.get("control", "")) in ["giveway", "stop"] or e.get("stop_id") != null and f.get("signals", NONE).get(str(e.stop_id), "green") != "green" or e.kind == "crossing" and f.get("peds", NONE).get(e.id, "none") in ["waiting", "crossing"]:
 			line = at
 			break
 	var a := 0.0
