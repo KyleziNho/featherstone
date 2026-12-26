@@ -18,7 +18,7 @@ const NEARLY := 0.028                  ## let go past here and it drops in
 const OUT_AT := 0.022                   ## back past this, it comes out
 const REACH := 0.13
 const LOSE := 0.28
-const LIFT := 0.022
+const LIFT := 0.07                      ## PC stopgap: 0.022 let a small hand rise pick R when 1st was wanted (headset, 26 December)
 
 var pos := Vector2.ZERO                 ## knob x, z: draw this
 var gear := 0

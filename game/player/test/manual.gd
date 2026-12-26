@@ -215,7 +215,7 @@ func handbrake() -> void:
 func reverse() -> void:
 	await begin()
 	await change(-1); ok("reverse needs the lift", gb.gear != -1, gb.gear)
-	gb.lever.reset(0); await wait(0.1); await change(-1, 0.04); ok("lifted: reverse", gb.gear == -1 and car.reverse, gb.gear)
+	gb.lever.reset(0); await wait(0.1); await change(-1, 0.09); ok("lifted: reverse", gb.gear == -1 and car.reverse, gb.gear)
 	rig._pressed("by_button", 1); st.trigger[1] = 0.3; await wait(1.5); ok("R2 goes backwards", car.speed < -0.5, car.speed)
 	st.trigger = [0.8, 0.0]; await wait(1.5); ok("L2 stops it", car.speed == 0.0)
 	# rolling forwards: reverse is refused

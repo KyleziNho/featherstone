@@ -152,6 +152,7 @@ func _fit_art() -> void:
 	var w: Node3D = art.model.get_node("SteeringWheel")
 	pivot.global_transform = w.global_transform.orthonormalized()
 	art.set_gear("D")
+	if art.has_method("set_gate"): art.set_gate("6")   # knob pattern must match gear_lever.gd until the five-gear stick arrives
 	art.set_indicator(0)
 	var letter: Node3D = art.model.get_node_or_null("ClusterFrame/GearLetter")
 	if art.manual and letter:            # the real one shows no gear, but a learner looks for it: small, in the rev counter
