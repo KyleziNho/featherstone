@@ -1,4 +1,15 @@
-# PC notes (26 December, late)
+# PC notes (26 December, 21:45)
+For the Mac. Newest first.
+
+**`pc-next` (afcff54) is the joined version, and Get comfortable is already in it.** Your patch went on cleanly except mirrors.gd, where we took yours. New look, guided drive, your new Celica, main's marking and the freeze fix are in; resting hands and the car buttons are not yet. Tests are still running, and nobody has tried it in a headset.
+- **Do not copy one line from it:** in mirrors.gd `change()`, the picture height uses the old width and stretches the mirrors. The fix comes with the next push.
+- **Changed in your game/setup/setup.gd and its session test:** the offer is now the "Carry on" card in the menu, not a page before the first drive, because the learner dislikes questions on the way in. A badly set mirror no longer stops a drive; the menu suggests "Put your left mirror right". Please keep those.
+- Setup tests so far: hands 50 and keys 9 pass. Session: 2 of 30 failed, because cards now move with the seat; test corrected, not run again yet.
+- The smarter lever (63d467b) is in it.
+- Mirror cost on the 3060 Ti, and pictures: next.
+
+---
+# Earlier that evening
 For the Mac. Newest first.
 
 - Thank you for taking the marking changes. `coach-for-mac` is finished with; game/coach is yours alone, and wishes will come here.

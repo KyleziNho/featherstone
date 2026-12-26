@@ -25,6 +25,9 @@ const LOSE := 0.36                      ## the real hand may wander this far bef
 const LIFT := 0.022
 const GRACE := 0.18                     ## s a half-loose grip still holds; an open hand only 0.06
 const FLICKER := 0.06
+const FLICK := 0.12                     ## m/s: let go faster than this and the lever carries on
+const CARRY := 0.052                    ## s it would carry on for: must take it well into a slot
+const FLICK_SURE := 0.004               ## between two lanes it stays in neutral
 const LEAN_MAX := 0.60
 const TRUST := 0.5                      ## how much one pull may straighten itself
 const LEARN := 0.06
@@ -53,6 +56,7 @@ var _from := 0                          ## lane it last left
 var _was := 0                           ## gear it last left
 var _plane := 0
 var _let_go := false
+var _flicking := false
 var _rest := false                      ## this move began in neutral
 var _r_shut := false                    ## came out of 5th: reverse stays shut until it has rested in the middle
 var _middle := 0.0
@@ -69,6 +73,12 @@ var _reading := false                   ## coming out of a slot
 var _bend := 0.0
 var _across := false                    ## this pull began by cutting sideways to the next lane
 var _new_lean := NAN
+var _seen := false
+var _speed := Vector2.ZERO              ## of the hand, m/s
+var _rise := 0.0                        ## m/s upwards
+var _y_was := 0.0
+var _left_at := Vector2.ZERO            ## where the hand was then
+var _thrown := Vector2.ZERO             ## the same when the fingers began to open. Zero = no flick
 var _pulls := 0
 
 
@@ -96,7 +106,12 @@ func reset(g := 0) -> void:
 ## hand: position in lever space, with y measured from the knob. grip 0..1.
 func update(dt: float, hand: Vector3, grip: float, seen: bool, lift_button := false) -> void:
 	_grind_t -= dt
+	var was_at := _raw
 	_raw = Vector2(hand.x, hand.z)
+	if held and seen and _seen: _speed = _speed.lerp((_raw - was_at) / maxf(dt, 0.001), 1.0 - exp(-dt / 0.025))
+	if held and seen and _seen: _rise = lerpf(_rise, (hand.y - _y_was) / maxf(dt, 0.001), 1.0 - exp(-dt / 0.025))
+	_y_was = hand.y
+	_seen = seen
 	var here := Vector2(hand.x - lean * hand.z, hand.z) * Vector2(1.0, GAIN)
 	# Reaching from above or from the wheel is normal, so height counts for less.
 	var near := Vector3(hand.x - pos.x, hand.y * 0.7, hand.z - pos.y).length()
@@ -105,6 +120,13 @@ func update(dt: float, hand: Vector3, grip: float, seen: bool, lift_button := fa
 	if seen or not squeeze: _press = squeeze
 	glow = seen and not held and near < REACH
 	if held:
+		# From here the hand is leaving: it moves the lever no more, or it would drag it out again on its way to
+		# the wheel. Still moving well at this moment is a flick. Closing the hand again carries on as before.
+		if squeeze and not (toggle and pressed): _thrown = Vector2.ZERO
+		elif _loose == 0.0:
+			# A hand going up is leaving the knob, not throwing it.
+			_thrown = _speed if gear == 0 and _rise < absf(_speed.y) * 0.6 else Vector2.ZERO
+			_left_at = _raw
 		_loose = 0.0 if squeeze or toggle else _loose + dt
 		var drop := _loose > (GRACE if grip > 0.1 else FLICKER) or (toggle and pressed) or (seen and here.distance_to(pos - _off) > LOSE)
 		if drop:
@@ -112,6 +134,7 @@ func update(dt: float, hand: Vector3, grip: float, seen: bool, lift_button := fa
 				_let_go = true
 				_follow(pos, dt)
 				_let_go = false
+			elif seen and gear == 0 and _thrown != Vector2.ZERO: _carry_on(dt)
 			held = false
 			_loose = 0.0
 			_reading = false
@@ -126,9 +149,13 @@ func update(dt: float, hand: Vector3, grip: float, seen: bool, lift_button := fa
 		_y0 = hand.y
 		_rest = gear == 0
 		_raw_out = _raw
+		_speed = Vector2.ZERO
+		_rise = 0.0
+		_thrown = Vector2.ZERO
 		click.emit(0.4)
 	if held:
 		if not seen: return             # lost sight of the hand: the lever waits
+		if _loose > 0.0: return
 		lifted = lift_button or hand.y - _y0 > LIFT
 		_follow(here + _off, dt)
 	elif not _path.is_empty():
@@ -140,6 +167,28 @@ func update(dt: float, hand: Vector3, grip: float, seen: bool, lift_button := fa
 	else:
 		lifted = false
 		_settle(dt)
+
+
+## Let go in the middle of a quick move: the lever finishes it, the way a thrown lever does. Only when the
+## hand was clearly on its way into a slot. Never into reverse, never into a gear that over-revs the engine.
+func _carry_on(dt: float) -> void:
+	if absf(_thrown.y) < FLICK: return
+	var side := signf(_thrown.y)
+	var way := Vector2(clampf(_thrown.x / absf(_thrown.y), -1.2, 1.2), side)
+	if pos.y * side + absf(_thrown.y) * CARRY * GAIN < NEARLY: return
+	var raw := _raw
+	var off := _off
+	_raw = _left_at
+	_flicking = true
+	_let_go = true
+	for i in 40:
+		_raw += way * 0.004
+		_follow(Vector2(_raw.x - lean * _raw.y, _raw.y) * Vector2(1.0, GAIN) + _off, dt)
+		if gear != 0: break
+	_let_go = false
+	_flicking = false
+	_raw = raw
+	_off = off
 
 
 ## No hand on it: springs to the middle of neutral, or stays in gear.
@@ -285,6 +334,7 @@ func _follow(at: Vector2, dt: float, exact := false) -> void:
 	if exact: pos = t
 	var take := NEARLY if _let_go else IN_SURE if _sure > SURE and not exact else IN_AT
 	if g == 0 or deep < take: return
+	if _flicking and (g == -1 or _sure < FLICK_SURE or revs.get(g, 0.0) > TOO_FAST): return
 	if g == -1 and not _reverse_open():
 		_shut("moving")
 		if exact: _path.clear()
