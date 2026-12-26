@@ -1,6 +1,6 @@
 extends SceneTree
 ## See the lever, handbrake and glove move in the cockpit. Needs the CONNECT.md lines.
-## godot --resolution 1280x800 -s res://gearbox/test/watch.gd -- [--pics=folder]   (keeps looping without --pics)
+## godot --resolution 1280x800 -s res://gearbox/test/watch.gd -- [--pics=folder]   (three rounds of all the gears, about a minute, then it closes)
 var car; var gb; var rig; var cockpit; var cam; var label
 var pics := ""
 
@@ -35,7 +35,7 @@ func run() -> void:
 	for t in range(12): pos = pos.lerp(Vector3(0.0, 0.25, 0.0), 0.35); rig.hands[0].position = home * pos; await process_frame
 	await _shot("1-near-glows")
 	st.grip[0] = 1.0
-	while true:
+	for round_ in 3:
 		for n in [1, 2, 3, 4, 5, 6, 0, -1, 0]:
 			var a: Vector2 = gb.lever.slot(gb.gear); var b: Vector2 = gb.lever.slot(n)
 			var way := [a, Vector2(a.x, 0), Vector2(b.x, 0), b]
@@ -51,6 +51,7 @@ func run() -> void:
 			gb.handbrake = false; st.grip[0] = 0.0; await _wait(0.4); await _shot("handbrake-off")
 			cam.transform = Transform3D(Basis.IDENTITY, rig.eye); cam.fov = 80; await _wait(0.1); await _shot("driver-view")
 			quit(); return
+	quit()
 
 func _process(dt: float) -> bool:
 	if gb and cockpit: cockpit.update(car, 0.0, dt)
