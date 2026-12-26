@@ -13,7 +13,7 @@ void fragment() {
 	t = mix(vec3(dot(t, vec3(0.3, 0.59, 0.11))), t, 0.8);
 	float big = noise(UV * 0.045);
 	float mid = noise(UV * 0.31 + 5.0);
-	vec3 lawn = t * vec3(0.43, 0.66, 0.40) * (0.75 + 0.35 * big + 0.25 * mid);
+	vec3 lawn = t * vec3(0.42, 0.57, 0.35) * (0.75 + 0.35 * big + 0.25 * mid);
 	lawn = mix(lawn, t * vec3(0.52, 0.50, 0.36), 0.55 * smoothstep(0.78, 1.0, mid * 0.6 + big * 0.5));
 	float open = smoothstep(0.35, 0.65, texture(land, UV / land_size + 0.5).r);
 	if (open > 0.0) {
@@ -25,7 +25,7 @@ void fragment() {
 		float line = 0.5 + 0.5 * sin(q.y * 8.4);
 		line = mix(line, 0.5, clamp(far * 2.2, 0.0, 1.0));
 		float tram = smoothstep(0.90, 0.96, abs(fract(q.y / 12.0) * 2.0 - 1.0)) * clamp(1.0 - far * 1.2, 0.0, 1.0);
-		vec3 f = t * vec3(0.42, 0.66, 0.36) * (0.8 + 0.4 * big);                                               // pasture
+		vec3 f = t * vec3(0.41, 0.58, 0.33) * (0.8 + 0.4 * big);                                               // pasture
 		if (kind < 0.22) f = vec3(0.115, 0.082, 0.056) * (0.65 + 0.45 * line + 0.35 * mid);                   // ploughed
 		else if (kind < 0.48) f = mix(vec3(0.105, 0.085, 0.055), vec3(0.085, 0.150, 0.045), 0.45 + 0.35 * line + 0.2 * big) * (0.85 + 0.3 * mid) * (1.0 - 0.35 * tram); // young wheat
 		else if (kind < 0.60) f = vec3(0.26, 0.205, 0.115) * (0.65 + 0.3 * line + 0.35 * mid);                // stubble

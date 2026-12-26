@@ -29,6 +29,14 @@ class Region {
   edge(x, y, max = 9) { let d = max; const k = Math.ceil(max / 10), X = Math.floor(x / 10), Y = Math.floor(y / 10); for (let i = -k; i <= k; i++) for (let j = -k; j <= k; j++) for (const [a, b] of this.g.get((X + i) + ',' + (Y + j)) || []) d = Math.min(d, segNear(x, y, a, b)[0]); return d; }
   clear(x, y, r) { return !this.has(x, y) && this.edge(x, y, r + .01) >= r; }
 }
+// The kerb must follow the tarmac edge exactly, or the background shows through the gap on every curve. Keeps each real
+// corner (to 3 cm), and adds points so that no piece is longer than 3 m.
+export function edgeLine(R) {
+  const n = R.length; if (n < 3) return R; let far = 0, fd = -1; R.forEach((p, i) => { const d = Math.hypot(p[0] - R[0][0], p[1] - R[0][1]); if (d > fd) { fd = d; far = i; } });
+  const L = [...R, R[0]], keep = new Uint8Array(n + 1), todo = [[0, far], [far, n]]; keep[0] = keep[far] = keep[n] = 1;
+  while (todo.length) { const [a, b] = todo.pop(); let m = 0, k = 0; for (let i = a + 1; i < b; i++) { const d = segNear(L[i][0], L[i][1], L[a], L[b])[0]; if (d > m) { m = d; k = i; } } if (m > .03) { keep[k] = 1; todo.push([a, k], [k, b]); } }
+  const K = L.filter((_, i) => keep[i]), out = []; for (let i = 1; i < K.length; i++) { const a = K[i - 1], b = K[i], q = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 3)); for (let j = 0; j < q; j++) out.push([a[0] + (b[0] - a[0]) * j / q, a[1] + (b[1] - a[1]) * j / q]); } return out;
+}
 // ---------- mesh layers ----------
 export class Layers {
   constructor() { this.m = new Map(); this.lift = null; } // lift: a fixed ground level for one object, instead of following the ground
@@ -119,9 +127,10 @@ export class Build {
     const ramps = union(fp), pw = union(this.ground.filter(w => this.urban(w) && !w.service && !w.high && !/motorway/.test(w.tags.highway)).flatMap(w => ribbon(w.pts, w.half + 7))), paveSet = clean(diff(inter(clean(offset(R, 1.9)), pw), union([...R, ...ramps])));
     lg('sets ' + paveSet.reduce((s, p) => s + p.length, 0)); this.paveReg = new Region(paveSet); L.area('road', R, 0); lg('road'); L.area('pavement', paveSet, PAVE); lg('pave'); L.area('grass', this.bounds, LAND, [...R, ...ramps, ...paveSet]); lg('grass');
     // boundary of the tarmac: kerb face, or a low earth edge on country lanes
-    this.outline = []; for (const c of R) { let P = dn(c); P = resample([...P, P[0]], 3); P.pop(); const n = P.length; if (n < 3) continue; const cl = [...P, P[0]], O = offsetLine(cl, -.13), own = P.map((a, i) => { const b = cl[i + 1], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2; let best = null, bd = 9; for (const s of map.near(mx, my)) { if (s.w.under || s.w.high) continue; const d = Math.abs(segNear(mx, my, s.a, s.b)[0] - s.w.half); if (d < bd) { bd = d; best = s.w; } } return best && this.kerbed(best) || map.rings.some(r => r.mini && Math.hypot(mx - r.c[0], my - r.c[1]) < 18); });
+    this.outline = []; for (const c of R) { let P = edgeLine(dn(c)); const n = P.length; if (n < 3) continue; const cl = [...P, P[0]], O = offsetLine(cl, -.13), own = P.map((a, i) => { const b = cl[i + 1], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2; let best = null, bd = 9; for (const s of map.near(mx, my)) { if (s.w.under || s.w.high) continue; const d = Math.abs(segNear(mx, my, s.a, s.b)[0] - s.w.half); if (d < bd) { bd = d; best = s.w; } } return best && this.kerbed(best) || map.rings.some(r => r.mini && Math.hypot(mx - r.c[0], my - r.c[1]) < 18); });
       // Clipper outers run counter-clockwise, holes clockwise, so tarmac is always on the left and land on the right
-      for (let i = 0; i < n; i++) { const a = cl[i], b = cl[i + 1], k = own[i], h = k ? KERB : LAND; L.poly(k ? 'kerb' : 'grass', [[...b, 0], [...a, 0], [...a, h], [...b, h]]); if (k) L.poly('kerb', [[...a, h], [...O[i], h], [...O[i + 1], h], [...b, h]], { up: true }); } this.outline.push({ kerb: own.filter(Boolean).length > n / 2, P }); }
+      // Kerb UV: metres along the kerb, then up the face and over the top, so the shader can draw the joints between stones.
+      let s0 = 0; for (let i = 0; i < n; i++) { const a = cl[i], b = cl[i + 1], k = own[i], h = k ? KERB : LAND, s1 = s0 + Math.hypot(b[0] - a[0], b[1] - a[1]); L.poly(k ? 'kerb' : 'grass', [[...b, 0], [...a, 0], [...a, h], [...b, h]], k ? { uv: [[s1, 0], [s0, 0], [s0, h], [s1, h]] } : {}); if (k) L.poly('kerb', [[...a, h], [...O[i], h], [...O[i + 1], h], [...b, h]], { up: true, uv: [[s0, h], [s0, h + .13], [s1, h + .13], [s1, h]] }); s0 = s1; } this.outline.push({ kerb: own.filter(Boolean).length > n / 2, P }); }
   }
   high() { // bridges and ramps
     const { map, L } = this; for (const w of this.ground) { if (!w.high) continue; L.lift = 0; const g = w.pts.map(p => map.terrain.at(p[0], p[1])), P = w.pts.map((p, i) => [...p, w.h[i] + g[i]]);
@@ -207,7 +216,7 @@ s.dirs = dirs; this.sig.push(s); }
       if (m.kind === 'hatch') { // white hatched area: outline and slanted bars
         this.L.strip('paint', [...m.P, m.P[0]].map(p => [...p, .009]), .06, -.06); const c = m.P.reduce((a, p) => [a[0] + p[0] / m.P.length, a[1] + p[1] / m.P.length], [0, 0]), far = m.P.reduce((a, p) => Math.hypot(p[0] - c[0], p[1] - c[1]) > Math.hypot(a[0] - c[0], a[1] - c[1]) ? p : a), d = Math.atan2(far[0] - c[0], far[1] - c[1]) + Math.PI / 4;
         for (let o = -40; o < 40; o += 2.2) { let run = []; const fl = () => { if (run.length > 1) this.L.strip('paint', [run[0], run.at(-1)], .08, -.08); run = []; }; for (let t = -40; t < 40; t += .1) { const x = c[0] + Math.sin(d) * t + Math.cos(d) * o, y = c[1] + Math.cos(d) * t - Math.sin(d) * o; if (inPoly(x, y, m.P) && this.road.has(x, y)) run.push([x, y, .008]); else fl(); } fl(); } }
-      if (m.kind === 'strip') { const M = [...this.L.m.values()].filter(q => q.mat === 'metal'), had = new Map(M.map(q => [q, q.p.length / 3])); this.L.area('metal', [up(flat2(m.P))], .006); for (const q of this.L.m.values()) if (q.mat === 'metal') { const n = q.p.length / 3, k = had.get(q) || 0; if (n === k) continue; q.c ||= Array(k * 4).fill(1); q.c.length = k * 4; for (let i = k; i < n; i++) q.c.push(...brown, 1); } this.L.strip('paint', [...m.P, m.P[0]].map(p => [...p, .009]), .06, -.06); }
+      if (m.kind === 'strip') { this.L.area('strip', [up(flat2(m.P))], .006); this.L.strip('paint', [...m.P, m.P[0]].map(p => [...p, .009]), .06, -.06); } // brown surfacing
     }
     for (const b of this.boxes) { const P = [...b.P, b.P[0]].map(p => [...p, .009]); this.L.strip('metal', P, .1, -.1, 0, { up: true, col: yellow }); const X = b.P.map(p => p[0]), Y = b.P.map(p => p[1]), R = Math.hypot(Math.max(...X) - Math.min(...X), Math.max(...Y) - Math.min(...Y)), cx = (Math.max(...X) + Math.min(...X)) / 2, cy = (Math.max(...Y) + Math.min(...Y)) / 2, a0 = Math.atan2(b.P[1][1] - b.P[0][1], b.P[1][0] - b.P[0][0]) + Math.PI / 4; for (const a of [a0, a0 + Math.PI / 2]) for (let o = -R; o < R; o += 1.6) { let run = []; const fl = () => { if (run.length > 1) this.L.strip('metal', [run[0], run.at(-1)], .08, -.08, 0, { up: true, col: yellow }); run = []; }; for (let t = -R; t < R; t += .2) { const x = cx + Math.cos(a) * t - Math.sin(a) * o, y = cy + Math.sin(a) * t + Math.cos(a) * o; if (inPoly(x, y, b.P)) run.push([x, y, .008]); else fl(); } fl(); } }
     for (const P of this.solidLines) this.L.strip('paint', P.map(p => [...p, .008]), .05, -.05);

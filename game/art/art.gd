@@ -81,7 +81,7 @@ static func special(n: String) -> ShaderMaterial:
 static func _prop_material(n: String) -> Material:
 	match n:
 		"bare", "conifer", "evergreen":
-			var s := ShaderMaterial.new(); s.shader = res("shaders/foliage.gdshader"); s.set_shader_parameter("atlas", tex(n)); s.set_shader_parameter("thick", 1.6 if n == "bare" else 3.2); s.set_shader_parameter("saturation", {"bare": 0.55, "conifer": 0.75, "evergreen": 0.6}[n]); s.set_shader_parameter("tint", {"bare": Color(1.38, 1.36, 1.34), "conifer": Color(0.85, 0.9, 0.85), "evergreen": Color(0.8, 0.85, 0.75)}[n]); return s
+			var s := ShaderMaterial.new(); s.shader = res("shaders/foliage.gdshader"); s.set_shader_parameter("atlas", tex(n)); s.set_shader_parameter("thick", 1.6 if n == "bare" else 3.2); s.set_shader_parameter("saturation", {"bare": 0.55, "conifer": 0.75, "evergreen": 0.6}[n]); s.set_shader_parameter("tint", {"bare": Color(1.02, 0.95, 0.87), "conifer": Color(0.72, 0.76, 0.66), "evergreen": Color(0.74, 0.68, 0.50)}[n]); return s
 		"hedgeleaf", "hedgesolid":
 			var s := ShaderMaterial.new(); s.shader = res("shaders/foliage.gdshader"); s.set_shader_parameter("atlas", tex("evergreen" if n == "hedgeleaf" else "hedge")); s.set_shader_parameter("saturation", 0.45); s.set_shader_parameter("tint", Color(0.56, 0.53, 0.40) if n == "hedgeleaf" else Color(0.75, 0.68, 0.5)); s.set_shader_parameter("bark_edge", 0.2445 if n == "hedgeleaf" else 2.0); s.set_shader_parameter("bark_tint", Color(0.75, 0.68, 0.5)); return s
 		"treeline":
@@ -114,6 +114,8 @@ static func material(n: String) -> Material:
 		if n in ["road", "pavement"]: g.shader = res("shaders/road.gdshader"); g.set_shader_parameter("tint", Color(1.12, 1.12, 1.13) if n == "road" else Color(1.42, 1.39, 1.33))
 		if n != "paint": var b := "grass" if n == "grass" else "road"; g.set_shader_parameter("albedo_tex", tex(b)); g.set_shader_parameter("normal_tex", tex(b + "_n"))
 		_mats[n] = g; return g
+	if n == "kerb" and res("shaders/route_kerb.gdshader") and tex("concrete"): var k := special("route_kerb"); k.set_shader_parameter("albedo_tex", tex("concrete")); _mats[n] = k; return k
+	if n == "strip" and tex("road"): var b := ShaderMaterial.new(); b.shader = res("shaders/road.gdshader"); b.set_shader_parameter("tint", Color(1.30, 0.98, 0.74)); b.set_shader_parameter("albedo_tex", tex("road")); b.set_shader_parameter("normal_tex", tex("road_n")); _mats[n] = b; return b
 	if n == "wall_industrial" and res("shaders/shed.gdshader"): _mats[n] = special("shed"); return _mats[n]
 	if LOOK.has(n) and sh and tex(LOOK[n][0]):
 		var l: Array = LOOK[n]; var s := ShaderMaterial.new(); s.shader = sh; s.set_shader_parameter("albedo_tex", tex(l[0]))
