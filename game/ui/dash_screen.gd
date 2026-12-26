@@ -135,7 +135,7 @@ func _face_now() -> void:
 		_text(Vector2(28, ly), "Latest" if l != "" and praise == "" and nav.is_empty() else "", 26, DIM)
 		if praise != "": _text(Vector2(28, ly + 45), praise, 42, Color(0.50, 0.95, 0.65))
 		else: _text(Vector2(28, ly + 45), l if l != "" else "No faults so far", _fit(l, 44, 712), INK if l != "" else DIM)
-		if streak > 0: _text(Vector2(340, ly), "Clean junctions: %d%s" % [streak, " (paused)" if streak_paused else ""], 26, DIM if streak_paused else Color(0.50, 0.95, 0.65), 400, HORIZONTAL_ALIGNMENT_RIGHT)
+		if streak > 0 and game.is_empty(): _text(Vector2(340, ly), "Clean junctions: %d%s" % [streak, " (paused)" if streak_paused else ""], 26, DIM if streak_paused else Color(0.50, 0.95, 0.65), 400, HORIZONTAL_ALIGNMENT_RIGHT)
 	if strip: _strip()
 
 

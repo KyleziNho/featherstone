@@ -6,7 +6,7 @@ extends Node3D
 
 const WIDE := 1.25               ## ribbon, metres: well inside the lane, so the painted lines stay in sight
 const PIECE := 100               ## metres of ribbon in one mesh
-const CHIP_AT := Vector3(0.36, 0.955, -1.02)
+const CHIP_AT := Vector3(0.36, 1.0, -1.02)
 const BLUE := Color(0.45, 0.83, 1.0)
 const YELLOW := Color(1.0, 0.83, 0.0)
 const PLATE := Color(0.03, 0.045, 0.06, 0.86)
@@ -238,6 +238,9 @@ func place() -> void:
 			lo = lo.min(Vector2(p.x, p.y))
 			hi = hi.max(Vector2(p.x, p.y))
 		var q: MeshInstance3D = rings[side]
+		var near := 1.0 - 0.045 / (eye - mid).length()        # it stands nearer than the glass, so it is made smaller
+		lo *= near
+		hi *= near
 		var size := hi - lo + Vector2(0.026, 0.026)
 		(q.mesh as QuadMesh).size = size
 		(q.material_override as ShaderMaterial).set_shader_parameter("size", size)
@@ -318,7 +321,7 @@ func stalk_to(side: int) -> void:
 		stalk[k].visible = k == side
 		if k == side and main.cockpit.stalk:
 			var eye: Vector3 = main.rig.eye()
-			var at: Vector3 = main.cockpit.stalk_point(1.0) + main.cockpit.stalk_up() * 0.052 * k
+			var at: Vector3 = main.cockpit.stalk_point(1.0) + main.cockpit.stalk_up() * 0.045 * k + Vector3(-0.035, 0.0, 0.03)
 			stalk[k].transform = Transform3D(Basis.looking_at(at - eye, Vector3.UP), at)
 
 
@@ -329,7 +332,7 @@ func speed_mark(mph: float) -> void:
 	if absf(mph - _pip_mph) < 0.6: return
 	_pip_mph = mph
 	var top := 140.0 if main.cockpit.art.manual else 120.0
-	pip.transform = _pip_base * Transform3D(Basis(Vector3.BACK, deg_to_rad(130.0 - mph * 260.0 / top)), Vector3.ZERO) * Transform3D(Basis.from_scale(Vector3.ONE * 0.011), Vector3(0, 0.046, 0.004))
+	pip.transform = _pip_base * Transform3D(Basis(Vector3.BACK, deg_to_rad(130.0 - mph * 260.0 / top)), Vector3.ZERO) * Transform3D(Basis.from_scale(Vector3.ONE * 0.015), Vector3(0, 0.046, 0.004))
 
 
 ## A ring round the gear to be in, on the gate picture that shows while the hand is on the lever.

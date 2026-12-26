@@ -117,6 +117,7 @@ func _tick() -> void:
 	if ready and c.get("act") == "off": ind_now = 0
 	if c.is_empty() and coach.detectors.parked == false and g._dyn_kind == "" and ind_now == 1 and g._next_signal() == 0 and coach.detectors._junction().is_empty() and not a.has("keep"): ind_now = 0      # after moving off
 	r.indicator = ind_now
+	if a.has("shifts") and coach.detectors.gears._shift.get("live", false): print("SHIFT s=%.1f %d>%d v=%.2f accel %.2f brake %.2f gas %.2f slope %.3f grip %.2f rpm %.0f peak %.2f" % [s, coach.detectors.gears._shift.from, coach.detectors.gears._shift.to, v_(), coach.last_frame.get("accel", 0.0), car.brake, car.throttle, g._up, car.gearbox.drive.grip, car.gearbox.rpm, coach.detectors.gears._shift.peak])
 	car.set_robot(r)
 	var look := ""
 	var yaw := 0.0
@@ -294,3 +295,6 @@ func _rules() -> void:
 	ok("Try that junction again starts before it", g.on and absf(g._nose - (1925.0 - 230.0)) < 40.0 and g._to > 1970.0, g._nose)
 	print("BAD ", bad)
 	quit(1 if bad else 0)
+
+
+func v_() -> float: return absf(car.speed)
