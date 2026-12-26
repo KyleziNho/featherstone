@@ -24,25 +24,25 @@ const STEPS := {
 	"reverse-bay": {"mirror": "left", "steps": [
 		{"do": "Drive past your bay, a metre from the lines.", "look": "Stop when the bay is just behind your shoulder.", "aims": [[Vector2(1.25, 0), "your bay starts here"]], "out": "Look over your left shoulder for this one"},
 		{"do": "Full lock right. Creep forward to 45 degrees.", "look": "The near corner of your bay comes into the left mirror. Then a little more, to 45 degrees.", "aims": [[Vector2(-1.25, 0), "near corner"]]},
-		{"do": "Wheels straight. Look all round, then reverse.", "look": "Aim the car at the bay. The corner comes closer in the mirror.", "aims": [[Vector2(-1.25, 0), "near corner"]]},
-		{"do": "Full lock left. Reverse slowly.", "look": "Your back swings round that corner. Stop when you are parallel with the lines.", "aims": [[Vector2(-1.25, 0), "keep a gap here"], [[Vector2(-1.25, -4.9), Vector2(-1.25, -1.5)], "now parallel with this line"]]},
-		{"do": "Wheels straight. Reverse in.", "look": "Keep the same gap to the line in both mirrors.", "aims": [[[Vector2(-1.25, -4.9), Vector2(-1.25, 0)], "even gap to this line"]]}]},
+		{"do": "Wheels straight. Look all round, then reverse.", "look": "Aim the car at the bay. The corner comes closer in the mirror. Keep looking all round.", "aims": [[Vector2(-1.25, 0), "near corner"]]},
+		{"do": "Full lock left. Reverse slowly.", "look": "Your back swings round that corner. Keep looking all round. Stop when you are parallel with the lines.", "aims": [[Vector2(-1.25, 0), "keep a gap here"], [[Vector2(-1.25, -4.9), Vector2(-1.25, -1.5)], "now parallel with this line"]]},
+		{"do": "Wheels straight. Reverse in.", "look": "Keep the same gap to the line in both mirrors. Keep looking all round.", "aims": [[[Vector2(-1.25, -4.9), Vector2(-1.25, 0)], "even gap to this line"]]}]},
 	"parallel": {"mirror": "left", "steps": [
 		{"do": "Pull up level with the parked car, a metre away.", "look": "Stop when the two cars are side by side.", "aims": [[Vector2(2.04, 2.01), "its back corner", 0.7]], "out": "Look over your left shoulder for this one"},
-		{"do": "Look all round. Full lock left, reverse to 45 degrees.", "look": "Your front swings out to the right, so check for traffic.", "aims": [[0.0, "kerb"]]},
+		{"do": "Look all round. Full lock left, reverse to 45 degrees.", "look": "Your front swings out to the right, so check for traffic. Keep looking all round.", "aims": [[0.0, "kerb"]]},
 		{"do": "Wheels straight. Reverse a little.", "look": "Stop once your front is clear of the parked car.", "aims": [[0.0, "kerb"]]},
-		{"do": "Full lock right. Reverse until parallel.", "look": "Your front swings in behind the parked car. Watch its back corner.", "aims": [[0.0, "kerb runs level with you"]]}]},
+		{"do": "Full lock right. Reverse until parallel.", "look": "Your front swings in behind the parked car. Watch its back corner. Keep looking all round.", "aims": [[0.0, "kerb runs level with you"]]}]},
 	"forward-bay": {"mirror": "left", "steps": [
 		{"do": "Stay wide and drive towards the bay.", "look": "Pick a bay with space either side.", "aims": [[Vector2(1.25, 0), "near corner"]], "out": "Look ahead for this one"},
 		{"do": "Full lock left. Creep round.", "look": "Watch the near corner. Your back wheels cut in closer than the front.", "aims": [[Vector2(1.25, 0), "back wheels must clear this"]], "out": "Look left for it, out of the window"},
 		{"do": "Wheels straight. Roll in.", "look": "Even gaps in both mirrors. Stop inside the lines.", "aims": [[[Vector2(1.25, -4.9), Vector2(1.25, 0)], "even gap to this line"]], "out": "Look out of the side windows for the lines"}]},
 	"pull-up-right": {"mirror": "right", "steps": [
-		{"do": "Mirrors, then your right blind spot.", "look": "Only cross when nobody has to slow down.", "aims": [[Vector2(20, 3.65), "anyone behind?"]]},
+		{"do": "Mirrors, signal, then your right blind spot.", "look": "Only cross when nobody has to slow down.", "aims": [[Vector2(20, 3.65), "anyone behind?"]]},
 		{"do": "Steer gently right.", "look": "Look well ahead for oncoming cars.", "aims": [[7.3, "right kerb"]], "out": "Look ahead now, not in the mirror"},
-		{"do": "Straight across.", "look": "Aim for a spot well up the kerb.", "aims": [[7.3, "right kerb"]], "out": "Look ahead now, not in the mirror"},
+		{"do": "Straight across.", "look": "Aim far ahead, along the kerb.", "aims": [[7.3, "right kerb"]], "out": "Look ahead now, not in the mirror"},
 		{"do": "Gently left to straighten up.", "look": "Finish close to the kerb without touching it.", "aims": [[7.3, "right kerb"]]},
-		{"do": "Roll forward and stop.", "look": "The kerb should run level with the side of the car.", "aims": [[7.3, "even gap to the kerb"]]},
-		{"do": "Look all round. Reverse two car lengths.", "look": "Mainly look out of the back window. Glance in the mirror to keep the gap even.", "aims": [[7.3, "keep this gap even"]]}]}}
+		{"do": "Roll forward and stop.", "look": "Stop straight, close to the kerb.", "aims": [[7.3, "even gap to the kerb"]]},
+		{"do": "Look all round. Reverse two car lengths.", "look": "Look mostly out of the back window. Keep glancing all round, and in the mirror for an even gap.", "aims": [[7.3, "keep this gap even"]]}]}}
 
 var car: PlayerCar
 var mirrors: Mirrors
@@ -52,7 +52,7 @@ var mode := "show"
 var k := 0
 var geo := {}
 var steps := []
-var phase := "idle"                   ## ask, move, stop, free, done, idle
+var phase := "idle"                   ## ask, move, stop, free, leave, done, idle
 var right := 0                        ## quiz answers right first time
 var stops := 0                        ## quiz stops in the right place
 var touches := 0
@@ -70,6 +70,8 @@ var _touched := ""
 var _out: Array[String] = []
 var _wait := 0.0
 var _reversed := 0.0
+var _parked: Array = []               ## the verdict, kept while they move off again
+var _leave_from := Vector3.ZERO
 var _arrow: MeshInstance3D
 var _arrow_m: MeshInstance3D
 var _label: Label3D
@@ -183,6 +185,7 @@ func answer(i: int) -> void:
 
 func repeat_last() -> void:
 	if phase == "move": _line(steps[k].do)
+	elif phase == "leave": _line("Look all round. Signal if needed. Move off.")
 
 
 ## The step runs to its proper finish from wherever it really began, so small errors do not add up.
@@ -243,6 +246,7 @@ func _physics_process(dt: float) -> void:
 	match phase:
 		"move": _moving()
 		"free": _free()
+		"leave": _leaving()
 
 
 func _moving() -> void:
@@ -290,11 +294,50 @@ func _next() -> void:
 	if k + 1 < steps.size():
 		_begin(k + 1)
 		return
+	_parked = verdict()
+	if id == "pull-up-right": _leave()
+	else: _end()
+
+
+## After stopping on the right comes moving off again. No marks and no steering help: the looking is the lesson.
+func _leave() -> void:
+	if mode == "show": marks.done()
+	phase = "leave"
+	looked = {}
+	_told_look = false
+	_touched = ""
+	_leave_from = ParkingGeo.pose_of(car.global_transform)
+	if car.gearbox: car.gearbox.want = 1
+	_line("Now move off, back to the left when it is clear.")
+	_line("Look all round. Signal if needed.")
+	var w := _gear_words(false)
+	if w != "": _line(w)
+
+
+func left_m() -> float:
+	var p := ParkingGeo.pose_of(car.global_transform)
+	return Vector2(p.x - _leave_from.x, p.y - _leave_from.y).length()
+
+
+func _leaving() -> void:
+	if _touched != "":
+		touches += 1
+		_line(_touched)
+		_touched = ""
+	if not _told_look and car.speed > 0.3 and left_m() > 0.15:
+		_told_look = true
+		_parked.append(looked.has("shoulder_l") or looked.has("shoulder_r"))
+		if not _parked[2]: _line("Look all round before you move off.")
+	var p := ParkingGeo.pose_of(car.global_transform)
+	if left_m() > 4.0 and p.y < 2.9 and absf(angle_difference(p.z, _leave_from.z)) < deg_to_rad(7.0) or left_m() > 60.0: _end()
+
+
+func _end() -> void:
 	phase = "done"
 	car.enabled = false
-	var v := verdict()
+	var v := _parked
 	var fix := "Not straight on the day? Pull out a little and correct it."
-	if id == "pull-up-right": fix = "Then check all round and move back over when clear."
+	if id == "pull-up-right": fix = "You looked before moving off." if v.size() > 2 and v[2] else "Look all round before you move off."
 	finished.emit({"good": "Parked" if v[0] else "Nearly", "fix": str(v[1]) + " " + (("Steering %d of %d. Stops %d of %d." % [right, steps.size(), stops, steps.size()]) if mode == "quiz" else fix), "mode": mode, "touches": touches, "redo": redo})
 
 
@@ -473,6 +516,10 @@ func _screen() -> Dictionary:
 	if phase == "free":
 		d.do = "On your own"
 		d.look = "Pause and choose 'I have parked' for a verdict." if _reversed > 1.0 else "No arrows this time."
+	elif phase == "leave":
+		d.do = "Look all round. Signal if needed. Move off."
+		d.look = "Back to the left when it is clear."
+		d.note = _gear_words(false)
 	elif phase in ["move", "ask"]:
 		d.title += "   %d of %d" % [k + 1, steps.size()]
 		var back: bool = geo.segs[k].x < 0.0

@@ -21,6 +21,7 @@ func go() -> void:
 				await physics_frame
 				t += 1.0 / 90
 				if c.phase == "ask": await create_timer(0.2).timeout; main._chosen("answer:%d" % (ParkingCoach.wheel_of(c.geo.segs[c.k]) + 1)); continue
+				if c.phase == "leave": main.car.set_robot(leave_robot(c, main.car)); vis["left"] = true
 				if c.phase != "move": continue
 				var seg: Vector2 = c.geo.segs[c.k]
 				if c.k != last:
@@ -48,7 +49,18 @@ func go() -> void:
 			var w: Vector3 = c.geo.poses[-1]
 			var vv: Array = c.verdict()
 			print(ParkingCoach.STEPS.has(id), " %-14s %-5s %s  redo %d touch %d  end off %.2f m %.1f deg  right %d stops %d  [%s]  verdict %s" % [id, mode, "DONE" if c.phase == "done" else "STUCK at %d %s" % [c.k, c.measure()], c.redo, c.touches, Vector2(e.x - w.x, e.y - w.y).length(), rad_to_deg(angle_difference(e.z, w.z)), c.right, c.stops, "%.0fs" % t, vv])
+			print("     moved off again: ", vis.has("left"), "  ", c._parked); vis.erase("left")
 			for k in vis: print("     step %d  arrow in mirror %3d%% of the time, at the stop: %s" % [int(k) + 1, 100 * vis[k][0] / vis[k][1], vis[k][2]])
 			main.car.set_robot(null)
 			await create_timer(0.3).timeout
 	quit()
+
+## A robot that moves off from the right: looks, then drives calmly back to the left.
+static func leave_robot(c: ParkingCoach, car: PlayerCar) -> Dictionary:
+	c.looked["shoulder_l"] = true
+	var p := ParkingGeo.pose_of(car.global_transform)
+	var want := PI + clampf((p.y - 1.8) * 0.12, -0.3, 0.35)
+	var ctl := {"steer": -clampf(angle_difference(p.z, want) * 2.0, -1.0, 1.0), "reverse": false}
+	if car.gearbox: ctl.merge({"gear": 1, "handbrake": false})
+	ctl["throttle" if car.speed < 3.0 else "brake"] = 0.12
+	return ctl

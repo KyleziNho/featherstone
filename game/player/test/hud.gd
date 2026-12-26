@@ -445,19 +445,26 @@ func the_steps(car: String) -> void:
 					hud.drop("turn"); hud.drop("say"); hud.drop("guide")
 					var words := {}
 					var over := 0
-					for f in 110:
+					for f in 125:
 						c._still = 0.0; c._told_stop = false
 						hud.drop("turn"); hud.drop("say")
 						await process_frame
-						if f < 30: continue
+						if f < 45: continue              # the car has just been put somewhere else
 						words[hud.words] = true
 						if c.marks.stop.visible and hud._plate.visible: over += int(covers(c))
 					var want := Hud.split(row[part])
 					if hud.kind == "step": ok("%s %s %d at %d%%: stays up, all of it" % [car, id, n + 1, roundi(a * 100)], Array(want).all(func(w): return words.has(w)) or want.size() > 1 and words.size() > 0, [words.keys(), want])
 					elif hud.kind != "guide": ok("%s %s %d at %d%%: something is shown" % [car, id, n + 1, roundi(a * 100)], false, hud.kind)
-					ok("%s %s %d at %d%%: the stop arrow and its spot are free (words %.2f m aside)" % [car, id, n + 1, roundi(a * 100), hud._shift], over == 0, over)
-					if hud._shift > 0.0:
+					ok("%s %s %d at %d%%: the stop arrow and its spot are free (words %.2f m up)" % [car, id, n + 1, roundi(a * 100), hud._rise], over == 0, over)
+					if true:
 						var b := box_of(hud._plate)
+						var eye: Vector3 = main.rig.eye()
+						var side := 0.0
+						for x in [-1, 1]:
+							var q: Vector3 = b[0] * (b[1] * Vector3(x, 0, 0)) - eye
+							side = maxf(side, absf(rad_to_deg(atan2(q.x, -q.z))))
+						var up := rad_to_deg(atan2(b[0].origin.y - eye.y, eye.z - b[0].origin.z))
+						ok("   the middle is straight ahead, the ends %.0f degrees out, %.1f up" % [side, up], absf(b[0].origin.x - eye.x) < 0.03 and side <= 16.0 and up < 9.0, [side, up])
 						var h: Variant = hits(b[0], b[1])
 						ok("   and clear of the car", h == null, h)
 						ok("   and not behind it", not hidden(main.rig.eye(), b[0].origin, gather(false)))
@@ -494,8 +501,9 @@ func covers(c: ParkingCoach) -> bool:
 	var inv: Transform3D = b[0].affine_inverse()
 	var to_car: Transform3D = main.car.body.global_transform.affine_inverse()
 	var eye: Vector3 = inv * main.rig.eye()
-	for f in 9:
-		var w: Vector3 = (hud.keep[0][0] as Vector3).lerp(hud.keep[0][1], f / 8.0) if not hud.keep.is_empty() else c.marks.stop.at
+	for f in 13:
+		var w: Vector3 = c.marks.stop.at
+		if not hud.keep.is_empty(): w = (hud.keep[0][0] as Vector3).lerp(hud.keep[0][1], f / 8.0) if f < 9 else hud.keep[1][f - 9]
 		var p: Vector3 = inv * (to_car * w)
 		if p.z > 0.0: continue
 		var q := eye + (p - eye) * (eye.z / (eye.z - p.z))
