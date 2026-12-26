@@ -1,0 +1,198 @@
+class_name HandControls
+extends RefCounted
+## Reach, it glows, squeeze, it moves: the gear selector and the indicator stalk.
+## The steering wheel is in wheel_grab.gd; this only decides which of the three a hand is near.
+## Items are "wheel", "selector" and "stalk". Positions are in the car's space.
+
+signal grabbed(item: String, hand: int)
+signal released(item: String, hand: int)
+signal moved(item: String, value: Variant)       ## selector: "P" "R" "N" "D". stalk: -1, 0, 1
+signal refused(item: String)                     ## R, P or D asked for while rolling
+
+const GEARS := ["P", "R", "N", "D"]
+const SELECTOR_REACH := 0.12
+const STALK_REACH := 0.075
+const STALK_BIAS := 0.030        ## the rim is right in front of the stalk, so a doubtful hand gets the wheel
+const BREAK := 0.25              ## a hand this far away has let go
+const PLACE := 0.022             ## metres of hand for each gear place
+const CLICK := 0.6               ## share of the way to the next place where it clicks over
+const FLICK := 0.025             ## metres up or down for a full push of the stalk
+const LATE := 0.3                ## a squeeze this long before arriving still counts
+const LOST := 0.6                ## seconds without tracking before a held control is let go
+
+var car: PlayerCar
+var cockpit: Cockpit
+var grab: WheelGrab
+var pulse := func(_hand: int, _freq: float, _amp: float, _secs: float): pass
+var held: Array[String] = ["", ""]
+var near: Array[String] = ["", ""]
+var hint := ""                   ## item that blinks until this is cleared, for prompts and lessons
+
+var _squeezed: Array[bool] = [false, false]
+var _since: Array[float] = [9.0, 9.0]
+var _busy: Array[bool] = [false, false]      ## just lost a control: open the hand before the wheel
+var _lost: Array[float] = [0.0, 0.0]
+var _start: Array[float] = [0.0, 0.0]
+var _start_at: Array[float] = [0.0, 0.0]
+var _seen_value: Array[int] = [0, 0]
+var _before := "D"               ## gear when the selector was taken
+var _refused := 0                ## direction being refused, so it buzzes once
+var _was_wheel: Array[bool] = [false, false]
+var _t := 0.0
+
+
+func _init(p_car: PlayerCar, p_grab: WheelGrab) -> void:
+	car = p_car
+	grab = p_grab
+
+
+func holding(item: String) -> bool:
+	if item == "wheel": return grab.any_held()
+	return held[0] == item or held[1] == item
+
+
+## at: hands in the car's space. on_rim: the same in the wheel's space. grips is changed: a hand
+## that is on another control has none left for the wheel.
+func update(at: Array[Vector3], on_rim: Array[Vector3], grips: Array[float], seen: Array[bool], dt: float, use_wheel := true) -> void:
+	_t += dt
+	if cockpit == null: return
+	for i in 2:
+		var squeeze := grips[i] > (Feel.GRAB_OFF if _squeezed[i] else Feel.GRAB_ON)
+		_since[i] = 0.0 if squeeze and not _squeezed[i] else _since[i] + dt
+		_squeezed[i] = squeeze
+		if not squeeze: _busy[i] = false
+		if held[i] != "":
+			_hold(i, at[i], squeeze, seen[i], dt)
+			grips[i] = 0.0
+			continue
+		near[i] = _pick(i, at[i], on_rim[i], use_wheel) if seen[i] and not grab.held[i] and not _busy[i] else ""
+		if near[i] in ["selector", "stalk"] and squeeze and _since[i] < LATE and held[1 - i] != near[i]:
+			_take(i, at[i])
+			grips[i] = 0.0
+		elif _busy[i]: grips[i] = 0.0
+
+
+## Call after the wheel has been updated: tells listeners about the wheel, and sets the glow.
+func finish() -> void:
+	if cockpit == null: return
+	for i in 2:
+		if grab.held[i] != _was_wheel[i]:
+			_was_wheel[i] = grab.held[i]
+			if grab.held[i]: grabbed.emit("wheel", i)
+			else: released.emit("wheel", i)
+	var blink := fmod(_t, 0.9) < 0.55
+	for item in ["wheel", "selector", "stalk"]:
+		var on: bool = not holding(item) and (near[0] == item and not grab.held[0] or near[1] == item and not grab.held[1] or (hint == item and blink))
+		cockpit.glow(item, on)
+
+
+func let_go() -> void:
+	for i in 2: if held[i] != "": _release(i)
+	near = ["", ""]
+
+
+func _pick(i: int, p: Vector3, w: Vector3, use_wheel: bool) -> String:
+	if cockpit.selector and p.distance_to(cockpit.knob()) < SELECTOR_REACH + (0.01 if near[i] == "selector" else 0.0): return "selector"
+	var rim := grab.rim_distance(w)
+	if cockpit.stalk:
+		var d := p.distance_to(Geometry3D.get_closest_point_to_segment(p, cockpit.stalk_point(0.45), cockpit.stalk_point(1.2)))
+		if d < STALK_REACH and d + (STALK_BIAS if near[i] != "stalk" else STALK_BIAS * 0.6) < rim: return "stalk"
+	return "wheel" if use_wheel and rim < Feel.GRAB_REACH else ""
+
+
+func _value(item: String) -> int:
+	return GEARS.find(car.gear) if item == "selector" else car.input.indicator
+
+
+## Hand position along the way the control moves.
+func _along(item: String, p: Vector3) -> float:
+	return p.z / PLACE if item == "selector" else p.dot(cockpit.stalk_up()) / FLICK
+
+
+func _take(i: int, p: Vector3) -> void:
+	held[i] = near[i]
+	near[i] = ""
+	_lost[i] = 0.0
+	_refused = 0
+	if held[i] == "selector": _before = car.gear
+	_rebase(i, p, _value(held[i]))
+	pulse.call(i, 160.0, 0.5, 0.04)
+	grabbed.emit(held[i], i)
+
+
+func _rebase(i: int, p: Vector3, at: float) -> void:
+	_start[i] = _along(held[i], p)
+	_start_at[i] = at
+	_seen_value[i] = _value(held[i])
+
+
+func _release(i: int) -> void:
+	var item := held[i]
+	held[i] = ""
+	_busy[i] = _squeezed[i]
+	if item == "selector":
+		cockpit.lever_at = -1.0
+		# Pushed at R or P on the move: spring back, so nobody is left rolling in neutral.
+		if _refused != 0 and car.gear == "N" and _before != "P" and car.set_gear(_before): moved.emit(item, car.gear)
+	else: cockpit.stalk_free = true
+	released.emit(item, i)
+
+
+func _hold(i: int, p: Vector3, squeeze: bool, seen: bool, dt: float) -> void:
+	var item := held[i]
+	if not squeeze:
+		_release(i)
+		return
+	if not seen:
+		_lost[i] += dt
+		if _lost[i] > LOST: _release(i)
+		return
+	if _lost[i] > 0.0:               # back again, maybe somewhere else: carry on from here
+		_lost[i] = 0.0
+		_rebase(i, p, cockpit.lever_at if item == "selector" and cockpit.lever_at >= 0.0 else float(_value(item)))
+	if p.distance_to(cockpit.knob() if item == "selector" else cockpit.stalk_point(0.8)) > BREAK:
+		_release(i)
+		return
+	if _value(item) != _seen_value[i]:       # changed by a button, or cancelled itself
+		_rebase(i, p, _value(item))
+	var at := _start_at[i] + _along(item, p) - _start[i]
+	if item == "selector": _slide(i, clampf(at, 0.0, 3.0))
+	else: _flick(i, clampf(at, -1.0, 1.0))
+
+
+func _slide(i: int, at: float) -> void:
+	var now := _value("selector")
+	var want := now
+	while at > want + CLICK: want += 1
+	while at < want - CLICK: want -= 1
+	var dir := signi(want - now)
+	if dir == 0 and absf(at - now) < 0.3: _refused = 0
+	while now != want:
+		if not car.set_gear(GEARS[now + dir]):
+			if _refused != dir:
+				_refused = dir
+				pulse.call(i, 45.0, 1.0, 0.18)
+				refused.emit("selector")
+			break
+		now += dir
+		_refused = 0
+		pulse.call(i, 190.0, 0.7, 0.025)
+		moved.emit("selector", GEARS[now])
+	_seen_value[i] = now
+	# It hangs back a little before each click, like a real detent.
+	cockpit.lever_at = now + clampf(at - now, -CLICK, CLICK) * 0.65
+
+
+func _flick(i: int, at: float) -> void:
+	var now := car.input.indicator
+	var want := now
+	if at > 0.6: want = 1            # a stalk on the left of the wheel: up is right, down is left
+	elif at < -0.6: want = -1
+	elif absf(at) < 0.3: want = 0
+	if want != now:
+		car.input.indicator = want
+		pulse.call(i, 190.0, 0.6, 0.025)
+		moved.emit("stalk", want)
+	_seen_value[i] = want
+	cockpit.stalk_free = false
+	cockpit.stalk_at = at

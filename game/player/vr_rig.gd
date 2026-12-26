@@ -14,6 +14,8 @@ signal pose_ready
 signal status_changed
 
 const EYE := Vector3(0.36, 1.20, 0.10)
+const LOST_STICK := 0.5            ## seconds a holding hand may be lost before the thumbstick may steer
+const LOST_WHEEL := 3.0            ## and before it has let go
 
 var active := false
 var input: DriveInput
@@ -29,7 +31,17 @@ var origin: XROrigin3D
 var camera: Camera3D
 var hands: Array[XRController3D] = []
 var aims: Array[XRController3D] = []
-var gloves: Array[Node3D] = []
+var gloves: Array[HandModel] = []
+var presence: HandPresence         ## draws the hands, fades lost ones, says which controller to wake
+var controls: HandControls         ## gear selector and indicator stalk; signals for all three items
+var cockpit: Cockpit:
+	set(c):
+		cockpit = c
+		wheel_pivot = c.pivot
+		if controls: controls.cockpit = c
+var lever_wanted := false          ## mock test: choose D with the lever before the trigger drives
+var seat_watch := SeatWatch.new()  ## when to put the eyes back in the seat by itself
+var _rim_flip: Array[float] = [1.0, 1.0]
 
 var why_flat := ""
 var runtime := "none"
@@ -41,8 +53,6 @@ var refresh := 0.0
 var _xr: OpenXRInterface
 var _sim := false                  ## poses and buttons come from code (tests)
 var sim_state := {}
-var _centred := false
-var _settle := 0.0
 var _menu_down := 0.0
 var _menu_was := false
 var _on_stick := false              ## thumbstick steered last, no hand on the wheel since
@@ -109,6 +119,11 @@ func _read_refresh() -> void:
 
 
 func _build_xr() -> void:
+	presence = HandPresence.new()
+	add_child(presence)
+	gloves = presence.models
+	controls = HandControls.new(car, grab)
+	controls.pulse = pulse
 	origin = XROrigin3D.new()
 	add_child(origin)
 	origin.current = active
@@ -133,8 +148,6 @@ func _build_xr() -> void:
 				c.profile_changed.connect(func(_r): _read_profiles())
 			else:
 				aims.append(c)
-		gloves.append(_glove(i))
-		add_child(gloves[i])
 
 
 func _read_profiles() -> void:
@@ -146,9 +159,14 @@ func _read_profiles() -> void:
 	status_changed.emit()
 
 
-## True when neither controller has ever sent a position or a button in this session.
+## True when both controllers have been gone for a while. Short drop-outs do not count.
 func no_controllers() -> bool:
-	return active and not tracked(0) and not tracked(1)
+	return presence != null and presence.asleep[0] and presence.asleep[1]
+
+
+## The end of the first finger you see, in the world.
+func fingertip(i: int) -> Vector3:
+	return gloves[i].tip.global_position
 
 
 ## Up to four short lines for the dash screen.
@@ -171,7 +189,7 @@ func status_lines() -> PackedStringArray:
 func recentre() -> void:
 	if origin == null: return
 	origin.transform = recentre_transform(camera.transform, EYE + seat)
-	_centred = true
+	seat_watch.done()
 
 
 static func recentre_transform(head: Transform3D, eye: Vector3) -> Transform3D:
@@ -226,14 +244,14 @@ func _process(dt: float) -> void:
 			focused = true          # the signal came before we were listening
 			_read_refresh()
 			status_changed.emit()
-		if not _centred and focused:
-			# The head can start at exactly zero in seated space, so ask for tracking, not position.
-			var head := XRServer.get_tracker("head") as XRPositionalTracker
-			var pose := head.get_pose("default") if head else null
-			_settle += dt * (1.0 if pose and pose.has_tracking_data else 0.25)
-			if _settle > 0.7:
-				recentre()
-				pose_ready.emit()
+		# The head can start at exactly zero in seated space, so ask for tracking, not position.
+		var head := XRServer.get_tracker("head") as XRPositionalTracker
+		var pose := head.get_pose("default") if head else null
+		var here := _xr.get_session_state() == OpenXRInterface.SESSION_STATE_FOCUSED
+		if seat_watch.update(camera.transform, pose != null and pose.has_tracking_data, here, menu_open, (origin.transform * camera.position).distance_to(EYE + seat), dt):
+			recentre()
+			print("VR recentred by itself, head at ", camera.position.snapped(Vector3.ONE * 0.01))
+			pose_ready.emit()
 		_menu_hold(dt)
 	_hands(dt)
 
@@ -262,18 +280,33 @@ func _menu_hold(dt: float) -> void:
 
 
 func _hands(dt: float) -> void:
-	var pos: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+	var pos: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]     # in the wheel's space
+	var at: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]      # in the car's space
 	var grips: Array[float] = [0.0, 0.0]
 	var seen: Array[bool] = [false, false]
-	var to_wheel := wheel_pivot.global_transform.affine_inverse() if wheel_pivot else Transform3D.IDENTITY
+	var to_car := global_transform.affine_inverse()
+	var wheel := to_car * wheel_pivot.global_transform if wheel_pivot else Transform3D.IDENTITY
+	var to_wheel := wheel.affine_inverse()
 	for i in 2:
 		seen[i] = tracked(i)
-		pos[i] = to_wheel * hands[i].global_position
-		grips[i] = 0.0 if stick_only or menu_open else grip(i)
+		at[i] = to_car * hands[i].global_position
+		pos[i] = to_wheel * at[i]
+		grips[i] = 0.0 if menu_open else grip(i)
+	presence.watch(seen, dt, focused or _sim, menu_open)
+	if menu_open: controls.let_go()
+	else: controls.update(at, pos, grips, seen, dt, not stick_only)
+	for i in 2:
+		if stick_only or presence.lost_for[i] > LOST_WHEEL: grips[i] = 0.0     # gone for good: let the wheel centre
 	grab.update(pos, grips, seen, dt, absf(car.speed))
+	controls.finish()
+	car.lever_first = lever_wanted and not stick_only and cockpit != null and cockpit.selector != null and (seen[0] or seen[1])
 	var stick_x := stick(0).x if absf(stick(0).x) > absf(stick(1).x) else stick(1).x
-	if grab.any_held(): _on_stick = false
-	elif absf(stick_x) > Feel.STICK_DEADZONE and not menu_open: _on_stick = true
+	var firm := false                               # a hand on the wheel that can really be seen
+	for i in 2: firm = firm or (grab.held[i] and presence.lost_for[i] < LOST_STICK)
+	if firm: _on_stick = false
+	elif not menu_open and (absf(stick_x) > Feel.STICK_DEADZONE or input.flat_steer()):
+		_on_stick = true
+		grab.held = [false, false]
 	if stick_only or _on_stick:            # the wheel turns by itself
 		input.vr_wheel_live = false
 		grab.angle = car.steer * Feel.WHEEL_LOCK_DEG
@@ -285,54 +318,31 @@ func _hands(dt: float) -> void:
 	input.vr_brake = 0.0 if menu_open else _pedal(trigger(0))
 	for i in 2:
 		if grab.just_grabbed[i]: pulse(i, 160.0, 0.5, 0.04)
-		_place_glove(i, pos[i], seen[i])
-
+		_place_hand(i, to_car * hands[i].global_transform, wheel, pos[i], seen[i], dt)
 
 static func _pedal(x: float) -> float:
 	return clampf((x - 0.04) / 0.92, 0.0, 1.0)
 
 
-func _place_glove(i: int, p: Vector3, seen: bool) -> void:
-	var g := gloves[i]
-	g.visible = seen or grab.held[i]
-	if grab.held[i] and wheel_pivot:
-		# Hold the hand on the rim so it looks like a real grip.
-		var flat := Vector2(p.x, p.y)
-		if flat.length() < 0.01: flat = Vector2.UP
-		flat = flat.normalized() * grab.radius
-		var out := Vector3(flat.x, flat.y, 0.0).normalized()
-		var b := Basis(out.cross(Vector3.BACK) * -1.0, Vector3.BACK, Vector3.ZERO)
-		b.z = b.x.cross(b.y)
-		g.global_transform = wheel_pivot.global_transform * Transform3D(b.orthonormalized(), Vector3(flat.x, flat.y, 0.012))
-	else:
-		g.global_transform = hands[i].global_transform
-
-
-## Simple driving glove: palm, curled fingers, thumb. Fist centre is the origin.
-func _glove(i: int) -> Node3D:
-	var n := Node3D.new()
-	n.name = "Glove%d" % i
-	var mat := StandardMaterial3D.new()
-	# Bright on purpose: the first PSVR2 player could not find dark gloves against a dark dash.
-	mat.albedo_color = Color(1.0, 0.52, 0.10)
-	mat.emission_enabled = true
-	mat.emission = Color(1.0, 0.45, 0.05)
-	mat.emission_energy_multiplier = 0.45
-	mat.roughness = 0.85
-	var side := 1.0 if i == 0 else -1.0
-	for d in [[Vector3(0, 0.012, 0), Vector3(0.036, 0.022, 0.085)], [Vector3(side * 0.02, -0.018, 0), Vector3(0.024, 0.03, 0.08)], [Vector3(side * -0.022, 0.008, -0.045), Vector3(0.02, 0.02, 0.045)]]:
-		var m := MeshInstance3D.new()
-		var s := CapsuleMesh.new()
-		s.radius = 0.5; s.height = 2.0
-		s.radial_segments = 12; s.rings = 4
-		m.mesh = s
-		m.material_override = mat
-		m.layers = 1 << 18
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		m.transform = Transform3D(Basis.from_scale(Vector3(d[1].x, d[1].y, d[1].z * 0.62)) * Basis(Vector3.RIGHT, PI / 2.0), d[0])
-		n.add_child(m)
-	return n
-
+## On the controller, or snapped on to whatever the hand is holding.
+func _place_hand(i: int, free: Transform3D, wheel: Transform3D, p: Vector3, seen: bool, dt: float) -> void:
+	var on := "wheel" if grab.held[i] else controls.held[i]
+	var side := -1.0 if i == 0 else 1.0           # where the back of the hand is
+	var t := free
+	match on:
+		"wheel":
+			var out := Vector3(p.x, p.y, 0.0)
+			out = out.normalized() if out.length() > 0.01 else Vector3.UP
+			var along := out.cross(Vector3.BACK)
+			# Thumb the way the real one points; chosen once, so the hand never flips over.
+			if grab.just_grabbed[i]: _rim_flip[i] = 1.0 if (wheel.basis.inverse() * free.basis.z).dot(along) >= 0.0 else -1.0
+			var z := along * _rim_flip[i]
+			t = wheel * Transform3D(Basis(Vector3.BACK.cross(z), Vector3.BACK, z), out * grab.radius + Vector3(0, 0, 0.004))
+		"selector":      # palm down over the top
+			t = Transform3D(Basis(Vector3.UP * side, Vector3.BACK, Vector3(side, 0, 0)), cockpit.knob() + Vector3(0, 0.012, 0.012))
+		"stalk":
+			t = Transform3D(free.basis.orthonormalized(), cockpit.stalk_point(0.85))
+	presence.place(i, t, on, seen, grip(i), trigger(i) * 0.6, dt)
 
 ## Pointer for menus: [origin, direction] in world space.
 func pointer(i: int) -> Array:

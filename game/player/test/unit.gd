@@ -71,4 +71,93 @@ func _init() -> void:
 	var lk := Look.new(); lk.angles = Look.TYPICAL.duplicate()
 	for c in [[0, 0, ""], [0, -30, ""], [-46, -6, "left"], [-34, -5, "left"], [-20, 6, "rear"], [-14, 4, "rear"], [-6, 2, ""], [32, -9, "right"], [22, -6, "right"], [10, -3, ""], [85, 0, "shoulder_r"], [130, 0, "shoulder_r"], [-92, 0, "shoulder_l"], [-25, -40, ""]]:
 		ok("look %s" % [c], lk.target(c[0], c[1]) == c[2], lk.target(c[0], c[1]))
+	_seat(dt)
+	_presence(dt)
+	_gears()
 	print("BAD ", bad); quit(bad)
+
+
+## When the view is put back in the seat by itself.
+func _seat(dt: float) -> void:
+	var seat := Transform3D(Basis.IDENTITY, Vector3(0.1, 1.2, 0))
+	var run := func(w: SeatWatch, secs: float, head: Callable, tracked: bool, focus: bool, menu: bool, off: float) -> float:
+		var t := 0.0
+		while t < secs:
+			t += dt
+			if w.update(head.call(t), tracked, focus, menu, off, dt): return t
+		return -1.0
+	var still := func(_t: float) -> Transform3D: return seat
+	var moving := func(t: float) -> Transform3D: return Transform3D(Basis(Vector3.RIGHT, 0.5 * sin(t * 5.0)), Vector3(sin(t * 3.0) * 0.4, 1.2, 0))
+	var tipped := func(_t: float) -> Transform3D: return Transform3D(Basis(Vector3.RIGHT, 1.2), Vector3(0, 0.8, 0))
+	var w := SeatWatch.new()
+	ok("seat: waits while the headset is being put on", run.call(w, 5.0, moving, true, true, true, 0.9) < 0.0)
+	var t: float = run.call(w, 5.0, still, true, true, true, 0.9)
+	ok("seat: centres after a second of still head", t > 0.9 and t < 1.3, t)
+	w = SeatWatch.new()
+	ok("seat: a headset lying tipped over does not count", run.call(w, 5.0, tipped, true, true, true, 0.9) < 0.0)
+	w = SeatWatch.new()
+	ok("seat: no tracking does not count", run.call(w, 5.0, still, false, true, true, 0.9) < 0.0)
+	ok("seat: a restless player is centred in the end", run.call(w, 12.0, moving, true, true, true, 0.9) > 0.0)
+	w.done()
+	ok("seat: left alone when near enough", run.call(w, 10.0, still, true, true, true, 0.2) < 0.0)
+	ok("seat: far off in a menu is put right", run.call(w, 3.0, still, true, true, true, 0.8) > 0.0); w.done()
+	ok("seat: never while driving, however far", run.call(w, 20.0, still, true, true, false, 0.9) < 0.0)
+	run.call(w, 1.0, still, true, false, false, 0.0)
+	ok("seat: never while driving, headset off and on", run.call(w, 20.0, still, true, true, false, 0.1) < 0.0)
+	ok("seat: but at the next menu it is", run.call(w, 3.0, still, true, true, true, 0.1) > 0.0); w.done()
+	run.call(w, 1.0, still, true, false, true, 0.0)
+	ok("seat: headset off and on in a menu", run.call(w, 3.0, still, true, true, true, 0.1) > 0.0)
+
+
+## Lost controllers.
+func _presence(dt: float) -> void:
+	var p := HandPresence.new()
+	var said := []
+	p.fell_asleep.connect(func(x): said.append(x))
+	var go := func(l: bool, r: bool, secs: float, count := true):
+		for k in roundi(secs / dt):
+			var s: Array[bool] = [l, r]
+			p.watch(s, dt, count, true)
+			for i in 2: p.place(i, Transform3D(Basis.IDENTITY, Vector3(i, 1, 0)), "", s[i], 0.0, 0.0, dt)
+	go.call(false, false, 0.1)
+	ok("hands: both drawn before any controller is seen", p.models[0].visible and p.models[1].visible and p.models[0].faded and p.models[0].position.is_equal_approx(HandPresence.REST[0]))
+	go.call(false, false, 20.0, false)
+	ok("hands: no prompt before the headset shows the game", said.is_empty())
+	go.call(false, true, 3.0)
+	ok("hands: a left controller that is off is named", said == ["Press PS on the left controller"] and p._sign.visible, said)
+	go.call(true, true, 1.0)
+	ok("hands: prompt goes when it wakes", p.prompt == "" and not p._sign.visible and not p.models[0].faded)
+	for k in 5: go.call(true, false, 3.0); go.call(true, true, 0.6)
+	ok("hands: three second drop-outs do not nag", said.size() == 1, said)
+	go.call(true, false, 1.0)
+	ok("hands: a lost hand fades where it was", p.models[1].faded and p.models[1].visible and p.models[1].position.is_equal_approx(Vector3(1, 1, 0)))
+	go.call(true, false, 5.0); go.call(false, false, 6.0)
+	ok("hands: then both", said.slice(1) == ["Press PS on the right controller", "Press PS on both controllers"], said)
+	ok("hands: six words at most", said.all(func(x): return x.split(" ").size() <= 6))
+	p.free()
+
+
+## The gear rules, without a road.
+func _gears() -> void:
+	var c := PlayerCar.new()
+	var no := [0]
+	c.gear_refused.connect(func(): no[0] += 1)
+	c.speed = 5.0
+	ok("gear: no R or P on the move", not c.set_gear("R") and not c.set_gear("P") and c.gear == "D" and no[0] == 2)
+	c.toggle_reverse()
+	ok("gear: Circle refused on the move", c.gear == "D" and no[0] == 3)
+	ok("gear: N on the move and back to D", c.set_gear("N") and c.set_gear("D"))
+	c.speed = -2.0; c.reverse = true
+	ok("gear: no D while rolling back", c.gear == "R" and not c.set_gear("D") and c.reverse)
+	c.speed = 0.0
+	ok("gear: P when stopped", c.set_gear("P") and c.hold and not c.reverse)
+	c.hold = false
+	ok("gear: hold off gives D", c.gear == "D")
+	c.reverse = true; c.hold = true
+	ok("gear: parked by a lesson, reverse is remembered", c.gear == "P" and c.reverse)
+	c.hold = false
+	ok("gear: and comes back", c.gear == "R")
+	c.set_gear("N"); ok("gear: N when stopped forgets reverse", not c.reverse)
+	c.hold = true; c.toggle_reverse(); ok("gear: Circle from P shows R", c.gear == "R")
+	c.toggle_reverse(); ok("gear: Circle again shows D", c.gear == "D")
+	c.free()

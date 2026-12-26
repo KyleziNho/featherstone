@@ -89,7 +89,7 @@ func _ready() -> void:
 	cockpit.name = "Cockpit"
 	car.body.add_child(cockpit)
 	cockpit.setup()
-	rig.wheel_pivot = cockpit.pivot
+	rig.cockpit = cockpit
 	mirrors = Mirrors.new()
 	car.body.add_child(mirrors)
 	mirrors.setup(rig.camera, cockpit.art)
@@ -104,7 +104,7 @@ func _ready() -> void:
 	_ui()
 	rig.action.connect(_act)
 	rig.status_changed.connect(_show_status)
-	rig.pose_ready.connect(func(): mirrors.adjust(VRRig.EYE + rig.seat))
+	rig.pose_ready.connect(func(): _fade = 1.0; mirrors.adjust(VRRig.EYE + rig.seat))
 	cockpit.tick.connect(func(on: bool):
 		audio.play("tick" if on else "tock")
 		if on: rig.pulse(0 if car.indicator < 0 else 1, 220.0, 0.12, 0.012))
@@ -116,7 +116,16 @@ func _ready() -> void:
 		audio.play("bump", clampf(v / 6.0, 0.2, 1.0))
 		rig.pulse_both(50.0, 1.0, 0.2)
 		_pad_rumble(1.0, 0.25))
-	car.gear_refused.connect(func(): say("Stop first, then change to reverse."))
+	car.gear_refused.connect(func():
+		say("Stop first, then change gear.")
+		if rig.controls and not rig.controls.holding("selector"): rig.pulse_both(45.0, 1.0, 0.18))
+	car.gear_needed.connect(func(g: String):
+		say("Slide the lever to %s." % g)
+		rig.controls.hint = "selector")
+	car.gear_changed.connect(func(_g): if rig.controls and rig.controls.hint == "selector": rig.controls.hint = "")
+	if rig.controls:
+		rig.controls.moved.connect(func(_i, _v): audio.play("pick"))
+		rig.presence.fell_asleep.connect(func(words: String): if state == State.DRIVE: say(words + "."))
 	if args.has("scale"): get_viewport().scaling_3d_scale = float(args.scale)      # load tests
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	if args.has("robot"): _script = _read_script(args.robot)
@@ -259,6 +268,7 @@ func retry() -> void:
 		if level.has("resume"): at = float(level.resume.get("s", -1.0))
 		world.car_moved(at)
 	car.hold = is_test()
+	rig.lever_wanted = is_test()
 	rig.grab.reset()
 	car.enabled = true
 	_script_t = 0.0
@@ -554,7 +564,7 @@ func _menu() -> void:
 		{"id": "report", "title": "Last report", "sub": "" if not report.is_empty() else "None yet", "off": report.is_empty()},
 		{"id": "options", "title": "Options"},
 		{"id": "quit", "title": "Quit"}]
-	panel.open("Featherstone Drive", ("No controllers found. Press the PS button on both, or use the keyboard: arrows and Enter" if rig.no_controllers() else "Point and pull the trigger") if rig.active else "Arrows and Enter, or the mouse", list, 2, 3 if first or routes.is_empty() else 1 if not saved.is_empty() else 0)
+	panel.open("Featherstone Drive", ("No controllers. Press PS on both, or use arrows and Enter. C recentres" if rig.no_controllers() else "Point and pull the trigger") if rig.active else "Arrows and Enter, or the mouse", list, 2, 3 if first or routes.is_empty() else 1 if not saved.is_empty() else 0)
 
 
 func _pick_route() -> void:
@@ -763,7 +773,7 @@ func _touch() -> void:
 	for i in 2:
 		var hit := ""
 		if rig.tracked(i) and not rig.grab.held[i]:
-			var tip: Vector3 = rig.hands[i].global_position - rig.aims[i].global_basis.z * 0.07
+			var tip: Vector3 = rig.fingertip(i)
 			var at := cockpit.on_screen(tip)
 			if at.z < 0.02 and at.z > -0.08: hit = DashScreen.control_at(at.x, at.y)
 			var w: Vector3 = cockpit.pivot.global_transform.affine_inverse() * rig.hands[i].global_position
@@ -946,6 +956,9 @@ func _point() -> void:
 				rig.pulse(i, 180.0, 0.4, 0.02)
 				panel.press()
 				return
+	if not rig.tracked(_aim_hand):      # a lost controller points nowhere
+		if not rig.tracked(1 - _aim_hand): return
+		_aim_hand = 1 - _aim_hand
 	var r := rig.pointer(_aim_hand)
 	var end: Vector3 = r[0] + r[1] * 1.5
 	var spot: Variant = panel.point_at(r[0], r[1])
@@ -1015,7 +1028,6 @@ func _check_controllers() -> void:
 		_menu()
 		panel.index = at
 		panel._paint()
-	elif none: say("Controllers lost. Press the PS button on both.")
 
 
 func _show_status() -> void:

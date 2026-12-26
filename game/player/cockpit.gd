@@ -21,6 +21,21 @@ var _face := Transform3D.IDENTITY
 var blink_on := false
 var _blink := 0.0
 var _mats := {}
+# Gear selector and indicator stalk. hand_controls.gd moves them while a hand is on them.
+const SELECTOR_AT := Vector3(-0.01, 0.505, -0.225)      ## middle of its travel
+const PLACE := 0.016                                     ## between gear places
+const KNOB := 0.125                                      ## its height
+var selector: Node3D
+var stalk: Node3D
+var lever_at := -1.0          ## 0 = P .. 3 = D while held, below 0 = follow the gear
+var stalk_free := true
+var stalk_at := 0.0           ## -1 left (down) .. 1 right (up) while held
+var _gear := "D"
+var _ind := 0
+var _stalk_home := Transform3D.IDENTITY
+var _parts := {}              ## item: its meshes
+var _glowing := {}
+var _glow: StandardMaterial3D
 
 signal tick(on: bool)
 
@@ -85,10 +100,12 @@ func setup() -> void:
 	art = _find_art()
 	if art:
 		_adopt()
-		return
-	_plain()
-	_wheel()
-	_dials()
+	else:
+		_plain()
+		_wheel()
+		_dials()
+		_plain_controls()
+	_find_controls()
 
 
 ## The art cockpit, only if it loads completely; anything less and the plain one is used.
@@ -110,6 +127,9 @@ func _adopt() -> void:
 	var w: Node3D = art.model.get_node("SteeringWheel")
 	pivot.global_transform = w.global_transform.orthonormalized()
 	art.set_gear("D")
+	art.set_indicator(0)
+	selector = art.model.get_node_or_null("Selector")
+	stalk = art.model.get_node_or_null("IndicatorStalk")
 	# The centre screen becomes the status readout.
 	_screen = SubViewport.new()
 	_screen.size = Vector2i(768, 432)
@@ -120,6 +140,67 @@ func _adopt() -> void:
 	_screen.add_child(screen)
 	art.set_screen_texture(_screen.get_texture())
 	glass = art.model.get_node_or_null("Screen")
+
+
+func _plain_controls() -> void:
+	selector = Node3D.new()
+	add_child(selector)
+	box(Vector3(0.012, 0.08, 0.012), Vector3(0, 0.09, 0), mat(Color(0.30, 0.31, 0.33), 0.4), Vector3.ZERO, selector)
+	box(Vector3(0.045, 0.05, 0.05), Vector3(0, KNOB, 0), mat(Color(0.34, 0.36, 0.39), 0.4), Vector3.ZERO, selector)
+	stalk = Node3D.new()
+	add_child(stalk)
+	stalk.transform = Transform3D(pivot.basis, Vector3(0.33, 0.822, -0.405))
+	box(Vector3(0.14, 0.014, 0.014), Vector3(-0.07, 0.012, 0.010), mat(Color(0.34, 0.36, 0.39), 0.4), Vector3(0, 8, -10), stalk)
+
+
+func _find_controls() -> void:
+	if stalk: _stalk_home = stalk.transform
+	var wheel_node: Node3D = art.model.get_node("SteeringWheel") if art else spin
+	for d in [["wheel", wheel_node], ["selector", selector], ["stalk", stalk]]:
+		var l: Array = []
+		if d[1] is MeshInstance3D: l.append(d[1])
+		if d[1]: l.append_array(d[1].find_children("*", "MeshInstance3D", true, false))
+		_parts[d[0]] = l
+		_glowing[d[0]] = false
+	_glow = StandardMaterial3D.new()
+	_glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_glow.albedo_color = Color(0.25, 0.85, 1.0, 0.45)
+
+
+## Light an item up: "wheel", "selector" or "stalk".
+func glow(item: String, on: bool) -> void:
+	if _glowing.get(item, on) == on: return
+	_glowing[item] = on
+	for m: MeshInstance3D in _parts[item]: m.material_overlay = _glow if on else null
+
+
+func is_glowing(item: String) -> bool: return _glowing.get(item, false)
+
+
+## Top of the gear lever, in the car's space.
+func knob() -> Vector3:
+	var at := lever_at if lever_at >= 0.0 else float(HandControls.GEARS.find(_gear))
+	return SELECTOR_AT + Vector3(0, KNOB, (at - 1.5) * PLACE)
+
+
+func _stalk_now() -> Transform3D:
+	return _stalk_home * Transform3D(Basis(Vector3.BACK, deg_to_rad(-7.0 * (float(_ind) if stalk_free else stalk_at))), Vector3.ZERO)
+
+
+## A point along the stalk, 0 at the column and 1 at its tip, in the car's space.
+func stalk_point(k: float) -> Vector3:
+	return _stalk_now() * (Vector3(-0.137, 0.0235, 0.020) * k)
+
+
+func stalk_up() -> Vector3: return _stalk_home.basis.y
+
+
+func _place_controls(car: PlayerCar) -> void:
+	_gear = car.gear
+	_ind = car.indicator
+	if selector and (lever_at >= 0.0 or art == null): selector.position = knob() - Vector3(0, KNOB, 0)
+	if stalk and (not stalk_free or art == null): stalk.transform = _stalk_now()
 
 
 func set_status(text: String) -> void:
@@ -269,15 +350,17 @@ func update(car: PlayerCar, wheel_deg: float, dt: float) -> void:
 	if art:
 		art.set_wheel_angle(wheel_deg)
 		art.set_speed(car.speed_mph)
-		art.set_gear("P" if car.hold else "R" if car.reverse else "D")
+		art.set_gear(car.gear)
 		art.set_indicator(car.indicator)
+		_place_controls(car)
 		var lit: bool = art.is_indicator_lit()
 		if lit != blink_on: tick.emit(lit)
 		blink_on = lit
 		return
 	spin.basis = Basis(Vector3.BACK, deg_to_rad(-wheel_deg))
 	speed_label.text = str(roundi(car.speed_mph))
-	gear_label.text = "P" if car.hold else "R" if car.reverse else "D"
+	gear_label.text = car.gear
+	_place_controls(car)
 	if car.indicator != 0:
 		_blink += dt
 		var on := fmod(_blink, 0.72) < 0.36
