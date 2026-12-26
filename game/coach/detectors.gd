@@ -568,9 +568,10 @@ func _meeting() -> void:
 		_meets.erase(str(q.id))
 	if m.is_empty(): return
 	var k := str(m.id)
-	if not _meets.has(k): _meets[k] = {"v0": -1.0, "low": 99.0, "peak": 0.0, "decel": 0.0, "swerve": false, "hit": false, "in": false, "at": _at()}
+	if not _meets.has(k): _meets[k] = {"v0": -1.0, "low": 99.0, "peak": 0.0, "decel": 0.0, "swerve": false, "hit": false, "in": false, "waited": 0.0, "at": _at()}
 	var w: Dictionary = _meets[k]
 	if not m.entered:
+		if v < 0.5 and m.priority == "other" and not m.oncoming.is_empty(): w.waited += f.dt
 		w.at = _at()
 		# Someone we can see comes first: did we ease off and leave them room?
 		if m.priority == "other" and not m.clear and m.seen:
@@ -603,7 +604,10 @@ func _judge_meeting(m: Dictionary) -> void:
 		why = "An oncoming driver had to brake hard or swerve."
 	elif m.why == "went": why = "The parked car was on your side, so they go first."
 	elif m.why == "stopped": why = "You stopped where they could not get past."
-	led.report("judge_meeting", "conflict", sev, str(m.id), "with:meeting", w.at, why)
+	# They had waited first, or the way was clear when they went: too close to call.
+	var doubt := ""
+	if sev == "serious" and m.why == "went" and (w.waited > 3.0 or m.get("clear_in", false)): doubt = "You had waited, so it is not clear who should have gone."
+	led.report("judge_meeting", "conflict", sev, str(m.id), "with:meeting", w.at, why, doubt)
 
 
 # --- Cyclists and motorbikes ---------------------------------------------------------
@@ -803,7 +807,7 @@ func _spotted(k: String) -> void:
 func _bumps() -> void:
 	var b: Dictionary = f.get("bump", {})
 	if not b.is_empty(): _hit_t = t
-	if not b.is_empty(): _bump = {"t": t, "kind": b.kind, "id": b.get("id", ""), "v": b.speed, "at": _at(), "blame": mph > 1.0 or b.speed > 1.0, "stood": _stood, "cut": _cut_up()}
+	if not b.is_empty(): _bump = {"t": t, "kind": b.kind, "id": b.get("id", ""), "v": b.speed, "at": _at(), "blame": mph > 1.0 or b.speed > 1.0, "stood": _stood, "cut": _cut_up(), "behind": float(f.get("lead", {}).get("gap", 99.0)) < 4.0}
 	_stood = _stood + f.dt if v < 0.3 else 0.0
 	if _bump.is_empty() or t - _bump.t < 0.4: return
 	var m := _bump
@@ -836,7 +840,7 @@ func _bumps() -> void:
 			if c.get("hit", false): return            # that entry already says who was to blame
 		for c in _conf.values():
 			if c.hit: return
-		if m.blame: led.report("eta", "collision", "dangerous", "hit:%d" % int(m.t), "emerge", m.at)
+		if m.blame: led.report("eta", "collision", "dangerous", "hit:%d" % int(m.t), "emerge", m.at, "", "" if m.behind else "You touched, but we did not see who caused it.")
 	elif m.v > 1.5: led.report("eta", "collision", "dangerous", "hit:%d" % int(m.t), "impact", m.at)
 
 
