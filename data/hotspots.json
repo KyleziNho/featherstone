@@ -419,7 +419,9 @@
    ],
    "conflicts": [
     "The learner did not name the turn. This is the best fit: Rio calls a Legs Lane roundabout's markings \"reversed\". It could be the mini-roundabout at Underhill Lane instead."
-   ]
+   ],
+   "resolved": true,
+   "resolvedWhy": "Only which junction the learner meant is unsure. The advice is sound for this one."
   },
   {
    "id": "northycote-hidden-roundabout",
@@ -849,7 +851,9 @@
    ],
    "conflicts": [
     "Possible meaning of the learner's Primrose Lane tip. Not confirmed."
-   ]
+   ],
+   "resolved": true,
+   "resolvedWhy": "Only the learner's wording is unsure. The advice is Rio's for this turn."
   },
   {
    "id": "three-tuns-from-three-tuns-lane",
@@ -977,7 +981,9 @@
    ],
    "conflicts": [
     "Changed from the learner's note: \"Three Tons Lane\" is Three Tuns Lane."
-   ]
+   ],
+   "resolved": true,
+   "resolvedWhy": "Only the spelling of the name changed. Lane arrows were read in the photo."
   },
   {
    "id": "three-tuns-from-marsh-lane",
