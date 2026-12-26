@@ -18,6 +18,13 @@ const ROLL := 4.6                 ## m/s, about 10 mph: slow enough at a give-wa
 const EASED := 9.0                ## m/s, about 20 mph: ready to stop at a zebra. The game's own estimate
 const FIRST := 4.0                ## mph: 1st only once nearly stopped, or the change down jerks
 
+## What the map maker calls a guess (game/tools/fixes.json): the third lane at Hilton Cross, the extra lanes at M54 J2, and the
+## stop line at the Wood Lane lights coming from Elston Hall Lane (way 857316430).
+const GUESSED_LANES := ["a460-hilton-cross", "m54-j2-fordhouses"]
+const GUESSED_LINE := "857316430"
+const ASK_LANE := "Check the lane with your instructor"
+const ASK_LINE := "Check the line with your instructor"
+
 const SOURCES := {
 	"mirror": "Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping",
 	"signal": "Highway Code 103: in plenty of time, not misleading, cancel after use",
@@ -26,6 +33,7 @@ const SOURCES := {
 	"gear": "Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule",
 	"look": "Highway Code 170, 172, 185",
 	"moveoff": "Highway Code 159: all mirrors, blind spot, signal if necessary",
+	"lane": "Lane arrows seen in the aerial photo (game/data, laneSource)",
 	"stop": "Highway Code 239, 243",
 	"parked": "Highway Code 163: give way to oncoming before passing something parked on your side",
 	"zigzag": "Highway Code 191: do not overtake the vehicle nearest a crossing",
@@ -37,6 +45,7 @@ var steps: Array = []             ## in order of where they are due
 var slows: Array = []             ## [{s, v, why, place}] where to be down to a speed
 var unsure: Array = []            ## [[from, to]] stretches where the lane is only the general rule
 var limits: Array = []
+var ask := {}                    ## place id -> what to check with the instructor, said once after it
 var line: DriveLine
 var _rounds := 0
 
@@ -213,9 +222,20 @@ func _junction(world: Node, e: Dictionary, id: String, at: float, end: float, ro
 		_step(id, "mirror", "mirror_out", prev, end - 6.0, {"zones": ["left"], "lead": 0.0, "lo": 13.0, "floor": at + 0.5, "words": "Left mirror", "src": "round", "scored": not mini})
 		_step(id, "signal", "signal_out", prev, end - 3.5, {"side": -1, "lead": 0.0, "lo": 1.0, "floor": at + 1.0, "after": "mirror_out", "words": "Signal left", "src": "round", "scored": not mini})
 	if side != 0 or round: _step(id, "off", "off", end + 12.0, end + 70.0, {"lead": 0.0, "words": "Signal off", "src": "signal", "scored": false})
-	if round and int(e.get("lanes", (e.get("approach", {}) as Dictionary).get("n", 1))) > 1 and str(e.get("laneSource", "general rule")) == "general rule":
-		unsure.append([at - 90.0, end + 5.0])
-		_step(id, "note", "lane", at - 45.0, at - 28.0, {"lead": LANE_NOTE, "lo": 40.0, "words": "Lane: read the signs", "src": "round", "scored": false})
+	_lane(e, id, at, end)
+
+
+## A lane is only ever named where its arrows were seen in the photo. Everywhere else with more than one: the signs decide.
+func _lane(e: Dictionary, id: String, at: float, end: float) -> void:
+	if str(e.get("stop_id", "")).contains(GUESSED_LINE): ask[id] = ASK_LINE
+	var a: Dictionary = e.get("approach", {})
+	var many: bool = int(e.get("lanes", a.get("n", 1))) > 1
+	var lane := str(e.get("lane", "single"))
+	if not e.has("lane") and not many or lane == "single" and not many: return
+	var seen: bool = lane in ["left", "middle", "right"] and str(e.get("laneSource", "")) == "markings seen in imagery"
+	if not seen: unsure.append([at - 90.0, end + 5.0])
+	if not seen and lane != "" or GUESSED_LANES.has(str(e.get("rb", ""))): ask[id] = ASK_LANE
+	_step(id, "note", "lane", at - 45.0, at - 28.0, {"lead": LANE_NOTE, "lo": 40.0, "words": {"left": "Left-hand lane", "middle": "Middle lane", "right": "Right-hand lane"}[lane] if seen else "Follow the signs", "src": "lane" if seen else "round", "scored": false})
 
 
 ## The last side road before s on the side we are going to turn: how far along it is. A signal before it would mislead.
@@ -291,6 +311,8 @@ func text(route: String) -> String:
 			t += "    %6d > %6d  %-7s %-24s %s\n" % [int(o), int(st.due), st.act, what, SOURCES.get(st.src, "")]
 	t += "\nLane not checked, shown as unsure:"
 	for u in unsure: t += " %d-%d" % [int(u[0]), int(u[1])]
+	t += "\nTo check with your instructor:"
+	for k in ask: t += " %s (%s)" % [k, ask[k]]
 	return t + "\n"
 
 

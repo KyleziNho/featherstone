@@ -27,7 +27,8 @@ class Cued extends RefCounted:
 		if meet_s > 0.0:
 			var v := guide._v
 			var to := minf(guide.speed_to_be, sqrt(3.0 * maxf(0.0, meet_s - 2.1 - s)))
-			return maxf(to, v - 0.45) if v * v / (2.0 * maxf(meet_s + 5.0 - guide._nose, 0.5)) < 1.9 else to        # gently, while there is room
+			var need := v * v / (2.0 * maxf(meet_s + 6.5 - guide._nose, 0.5))
+			return maxf(to, v - maxf(0.45, need * 0.28))        # as gently as the room allows
 		var slow := guide._slowing()
 		if slow.is_empty(): return guide.speed_to_be
 		return sqrt(slow.v * slow.v + 2.0 * 1.5 * maxf(0.0, slow.at - 2.1 - s))

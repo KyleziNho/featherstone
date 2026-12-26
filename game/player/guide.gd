@@ -62,6 +62,8 @@ var _people_last := -99.0
 var _asked := PackedByteArray()  ## 1 = its cue has been on show
 var _last_gear := 1
 var _mirror_t := -99.0
+var _tell := ""                 ## said once when it is quiet
+var _tell_for := 0.0
 var _meet_t := -99.0
 var _said := ""
 var _said_icon := ""
@@ -510,6 +512,11 @@ func _places() -> void:
 			if state[i] == DONE: done += 1
 			if state[i] in [DONE, MISSED]: all += 1
 		if all > 0: _give(p.id, done, all)
+		if plan.ask.has(p.id) and _shown and not saved().get("asked", {}).has(p.id):
+			if not saved().has("asked"): saved().asked = {}
+			saved().asked[p.id] = 1            # once, ever
+			_tell = plan.ask[p.id]
+			_tell_for = 5.0
 		if str(p.id).begins_with("turn") or str(p.id).begins_with("round"): _out_t = _t
 		# Where to carry on another day: never close to the next place.
 		if _place >= plan.places.size() or plan.places[_place].line - p.to > 130.0: saved().at = p.to
@@ -593,7 +600,7 @@ func _choose(f: Dictionary, dt: float) -> Dictionary:
 	var m: Dictionary = f.get("meet", NONE)
 	var waits: bool = not m.is_empty() and m.priority == "other" and not m.entered and m.dist < 45.0
 	if waits and not m.clear and not m.oncoming.is_empty() and not _line_before(m.dist): _meet_t = _t
-	if waits and _t - _meet_t < 1.2: return _look_cue if _mirror_first() else _meet        # it stays a moment, so it does not blink
+	if waits and _t - _meet_t < 1.2: return _look_cue if m.dist > _v * 3.5 and _mirror_first() else _meet        # it stays a moment, so it does not blink
 	var lim := plan.limit_at(_nose)
 	_over_for = _over_for + dt if _v / MS > lim + 1.5 and lim > 0 else 0.0
 	if _over_for > 0.8:
@@ -612,6 +619,7 @@ func _choose(f: Dictionary, dt: float) -> Dictionary:
 		if st.act == "slow": left = 1.6 if _need(st) < 2.2 else 0.0
 		elif st.act == "look" and st.at - _nose < 22.0: left = minf(left, 1.5)      # while there is still time to act on it, and to read it
 		elif st.act == "signal" and left < 2.0: left = -1.0       # soon too late for it, and it takes no time
+		elif st.tag == "lane": left += 2.0
 		elif st.act == "note" or st.act == "off": left += 50.0
 		if left < least:
 			least = left
@@ -691,6 +699,9 @@ func _draw_all(f: Dictionary, dt: float) -> void:
 		_say(_with_gear(cue) if cue.act == "slow" and cue.has("i") else cue.words, cue.icon if cue.has("icon") else _icon_of(cue))
 		_pop = 0.0
 	elif _pop > 0.0: _say(STARS_[_last_stars], "star")
+	elif _tell_for > 0.0:
+		_say(_tell, "how")
+		_tell_for -= dt
 	else: _say("", "")
 	show.fade_tick(dt)
 	var from: float = cue.get("t", since[cue.i] if cue.has("i") else _t) - GRACE if not cue.is_empty() else 0.0
@@ -736,6 +747,7 @@ static func _icon_of(st: Dictionary) -> String:
 		"signal": return "turn-left" if st.side < 0 else "turn-right"
 		"slow": return "slow"
 		"off": return "tick"
+		"note" when st.get("tag") == "lane": return "road"
 	return "warn"
 
 
@@ -813,6 +825,7 @@ func page() -> void:
 		list.append({"id": "guide_all", "title": "Whole route", "icon": "road"})
 	list.append({"id": "guide_stars:0", "title": "Every star", "icon": "report"})
 	list.append(Menus.small("menu", "Menu", "menu"))
+	for p in plan.places: if plan.ask.has(p.id) and stars.has(p.id): rows.append([p.name + ": " + str(plan.ask[p.id]).to_lower(), "", CardPanel.DIM])
 	rows.append(["Gears, speeds and most lanes are about right, not checked.", "", CardPanel.DIM])
 	main.panel.open("%d of %d stars" % [total, stars.size() * 3], "Practice route, not an official one", list, 2, 0, rows, Rewards.GREEN)
 
