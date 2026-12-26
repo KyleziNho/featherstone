@@ -120,7 +120,7 @@ func done(name: String, want: Array, ignore := []) -> void:
 
 func cases() -> void:
 	var P := ["position_normal", "mirrors", "signals", "junction", "move_off", "progress", "control_footbrake"]     # not what these cases are about
-	for q in [["hazard", _hazard], ["wrongway", _wrong_way], ["stop", _stop], ["view", _look_ahead], ["lane", _lane], ["parallel", _par], ["pullout", _pull_out], ["overtake", _over], ["keepleft", _keep], ["pretend", _pretend], ["basics", _basics], ["emerge", _emerge], ["meet", _meet], ["traffic", _traffic], ["strays", _strays]]:
+	for q in [["hazard", _hazard], ["wrongway", _wrong_way], ["stop", _stop], ["view", _look_ahead], ["lane", _lane], ["parallel", _par], ["pullout", _pull_out], ["overtake", _over], ["keepleft", _keep], ["pretend", _pretend], ["basics", _basics], ["emerge", _emerge], ["meet", _meet], ["signals", _signals], ["traffic", _traffic], ["strays", _strays]]:
 		if only == "" or q[0].contains(only): await q[1].call(P)
 
 func _hazard(P: Array) -> void:
@@ -522,3 +522,32 @@ func done_praise(kind: String) -> void:
 	total += 1
 	if not goods.has(kind): bad += 1
 	print("%s praise for %s: %s" % ["ok  " if goods.has(kind) else "FAIL", kind, goods])
+
+
+## Every set of lights on the route: stop behind the painted line, stop over it, drive through red, drive through green.
+func _signals(P: Array) -> void:
+	for q in line.stops:
+		for how in ["stops just behind", "stops over", "red, drives through", "green"]:
+			await begin(float(q.s) - 60.0, 18.0)
+			w.clock = 0.0
+			var n := 0
+			var want := "green" if how == "green" else "red"
+			while w.signal_state(q.id) == want and n < 600: w.clock += 0.25; n += 1
+			while w.signal_state(q.id) != want and n < 1200: w.clock += 0.25; n += 1
+			w.clock += 0.5
+			var at: float = float(q.s) - 2.1 + (0.8 if how == "stops over" else -0.3)     # car centre when the nose is there
+			if how.begins_with("stops"):
+				var red: float = w.clock
+				for i in 80:           # hold it at red until we have stopped
+					w.clock = red
+					if s < at - 6.0: await go(0.25, 12, 0.0, 2.0, at - 6.0)
+					elif s < at - 0.15: await go(0.25, 3, 0.0, 2.5, at - 0.15)
+					else: break
+				await go(2.0, 0, 0.0, 6.0)
+				var nose: float = s + 2.1 - float(q.s)
+				n = 0
+				while w.signal_state(q.id) != "green" and n < 200: n += 1; await go(0.5, 0)
+				await go(6.0, 18)
+				print("     nose %.2f m past the line, waited %.1f s" % [nose, n * 0.5])
+			else: await go(9.0, 18)
+			done("lights at %.0f, %s" % [q.s, how], ["lights/over/driving"] if how == "stops over" else ["lights/red/serious"] if how.begins_with("red") else [], P)
