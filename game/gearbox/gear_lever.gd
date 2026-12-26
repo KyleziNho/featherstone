@@ -15,7 +15,9 @@ signal let_go
 const PLANE := 0.042
 const THROW := 0.050
 const IN_AT := 0.042                    ## this far in, the slot pulls the knob home
-const NEARLY := 0.026                   ## let go past here and it drops in
+const IN_SURE := 0.033                  ## sooner when there is no doubt which slot is meant
+const SURE := 0.020
+const NEARLY := 0.024                   ## let go past here and it drops in
 const OUT_AT := 0.020                   ## back past this, it comes out
 const GAIN := 1.1                       ## a short throw: 45 mm of hand is the whole 50 mm of lever
 const REACH := 0.17
@@ -24,6 +26,8 @@ const LIFT := 0.022
 const GRACE := 0.18                     ## s a half-loose grip still holds; an open hand only 0.06
 const FLICKER := 0.06
 const LEAN_MAX := 0.60
+const TRUST := 0.5                      ## how much one pull may straighten itself
+const LEARN := 0.06
 
 var pos := Vector2.ZERO                 ## knob x, z: draw this
 var gear := 0
@@ -35,13 +39,13 @@ var need_lift := true                   ## six-speed gate only: lift the hand fo
 var toggle := false                     ## squeeze once to hold, again to let go
 var allow := Callable()                 ## (gear) -> bool. false = it grinds and stays out
 var may_reverse := Callable()           ## () -> bool. false = the reverse slot is shut (moving)
-var likely := 0                         ## gear that suits the speed; only settles close calls
+var revs := {}                          ## gear -> engine rpm at this road speed. Empty = not known
+var chose := {}                         ## why the last gear went in, for the recording
 var top_gear: int:
 	get: return 6 if six else 5
 ## A pull along the forearm drifts right as it comes back, and left as it goes forward. This much of
-## it is taken out: sideways metres for each metre back. A guess, until a drill or lesson has seen this arm.
+## it is taken out: sideways metres for each metre back. A guess at first; every change teaches it.
 var lean := 0.10
-var expect := 99                        ## the gear a lesson or drill just asked for: only then does it learn
 
 var _off := Vector2.ZERO
 var _y0 := 0.0
@@ -58,8 +62,14 @@ var _loose := 0.0
 var _grind_t := 0.0
 var _path: Array[Vector2] = []          ## for buttons: places to visit
 var _want := 0
+var _sure := 0.0                        ## how clear the lane is, metres
 var _raw := Vector2.ZERO
 var _raw_out := Vector2.ZERO
+var _reading := false                   ## coming out of a slot
+var _bend := 0.0
+var _across := false                    ## this pull began by cutting sideways to the next lane
+var _new_lean := NAN
+var _pulls := 0
 
 
 func slot(g: int) -> Vector2:
@@ -104,6 +114,8 @@ func update(dt: float, hand: Vector3, grip: float, seen: bool, lift_button := fa
 				_let_go = false
 			held = false
 			_loose = 0.0
+			_reading = false
+			_keep_lean()
 			click.emit(0.15)
 			let_go.emit()
 	# Also takes hold when an already closed hand arrives, but only close to the knob.
@@ -157,33 +169,70 @@ func _reverse_open() -> bool:
 	return not _r_shut and (not may_reverse.is_valid() or may_reverse.call())
 
 
-## Which lane the hand means. Close calls go to the next gear up or down, then to the gear that
-## suits the speed. A lane two away needs a clear push, as the real spring makes it.
+## How easy each gear is to reach from the one just left, in millimetres of sideways slack.
+## Neighbours are easy, jumps need a clear move. HARD_LIMIT keeps every gear reachable: a hand near the
+## middle of a lane always gets that lane.
+const EASY := {
+	1: {2: 10, 3: 2, 4: -3, 5: -8},
+	2: {3: 10, 1: 2, 4: 2, 5: -5},
+	3: {4: 10, 2: 4, 5: -2, 1: -8},
+	4: {3: 10, 5: 6, 2: 2, 6: 4, 1: -7},
+	5: {4: 10, 6: 10, 3: 6, 2: -6, 1: -10},
+	6: {5: 10, 4: 4, 3: 0, 2: -8, 1: -10}}
+const HARD_LIMIT := 14.0
+const TOO_FAST := 6500.0                ## rpm: this gear would badly over-rev the engine
+
+
+## Slack for one gear, millimetres: the gear left, then road speed and revs. Never more than HARD_LIMIT.
+func slack(g: int) -> float:
+	var stopped := may_reverse.is_valid() and bool(may_reverse.call())
+	if g == -1:
+		if six: return 0.0
+		if may_reverse.is_valid() and not stopped: return -20.0
+		return -22.0 if _was >= 3 else 0.0      # nobody goes from 3rd or 4th into reverse
+	var e := 0.0
+	if _was > 0: e = EASY[_was].get(g, 0.0)
+	if stopped:
+		if g == 1: e += 8.0
+		elif g > 2 and _was < 3: e -= 8.0             # nobody wants 3rd, 4th or 5th standing still
+	elif revs.has(g):
+		var r: float = revs[g]
+		if r > TOO_FAST: return -26.0
+		if r > 4500.0 and _was > 0 and g < _was: return -20.0      # a harsh jump down, such as 5th to 1st
+		if r < 900.0: e -= 6.0                        # it would labour
+		if _was > 0 and g != _was:
+			var now: float = revs[_was]
+			if now > 2300.0: e += 4.0 if g > _was else -4.0
+			elif now < 1500.0: e += 4.0 if g < _was else -4.0
+		elif _was == 0 and r > 1300.0 and r < 3200.0: e += 6.0
+	return clampf(e, -HARD_LIMIT, HARD_LIMIT)
+
+
+## Which lane the hand means: the nearest, unless it is a close call.
 func _choose(x: float, forward: bool, exact: bool) -> int:
 	var lo := -2 if six and (lifted or not need_lift) and forward else -1
 	if exact: return clampi(roundi(x / PLANE), lo, 1)
-	var stopped := may_reverse.is_valid() and bool(may_reverse.call())
 	var best := 0
 	var least := INF
+	var second := INF
 	for p in range(lo, 2):
 		var g := gear_at(p, forward)
+		# Straight back out of 5th slides across into 4th, as the lock in a real box makes it.
+		if g == -1 and not six and _r_shut: continue
 		var d := absf(x - p * PLANE)
-		var far := absi(p - _from)
-		if far >= 2 and g != -1 and _was >= 0: d += 0.006 * (far - 1)
-		if stopped and g > 2: d += 0.008     # nobody wants 3rd, 4th or 5th standing still
-		if p == 0 and _rest: d += 0.009      # from rest, any clear sideways push means the outer lanes
-		if g > 0 and _was > 0 and absi(g - _was) == 1: d -= 0.009
-		if g == likely: d -= 0.009
-		if g == -1 and not six:
-			if may_reverse.is_valid() and not stopped: d += 0.020
-			# Straight back out of 5th slides across into 4th, as the lock in a real box makes it.
-			if _r_shut: continue
-			d += 0.006
-		if d < least: least = d; best = p
+		if (p == 1 and x > PLANE) or (p == lo and x < p * PLANE): d = 0.0      # against the end wall
+		if p == 0 and _rest: d += 0.011      # from rest, any clear sideways push means the outer lanes
+		d -= slack(g) * 0.001
+		if _across and p == _from: d += 0.008
+		if d < least: second = least; least = d; best = p
+		elif d < second: second = d
+	_sure = second - least
 	return best
 
 
-func _follow(t: Vector2, dt: float, exact := false) -> void:
+func _follow(at: Vector2, dt: float, exact := false) -> void:
+	var t := at
+	if _bend != 0.0 and gear == 0 and not exact: t.x -= _bend * (_raw.y - _raw_out.y)
 	if gear != 0:
 		var s := slot(gear)
 		var inward := t.y * signf(s.y)
@@ -192,6 +241,7 @@ func _follow(t: Vector2, dt: float, exact := false) -> void:
 			_plane = _from
 			_was = gear
 			_edge = Vector2(t.x, 0.0)
+			_reading = not exact
 			_rest = false
 			_r_shut = gear == 5 and not six
 			_middle = 0.0
@@ -202,12 +252,14 @@ func _follow(t: Vector2, dt: float, exact := false) -> void:
 			if not exact:
 				# Pushing past the end, or drifting sideways in gear, does not build up.
 				if inward > THROW: _off.y += s.y - t.y
-				if inward > THROW - 0.012:
-					_off.x += (s.x - t.x) * (1.0 - exp(-dt / 0.12))
-					_raw_out = _raw
+				if inward > THROW - 0.012: _off.x += (s.x - t.x) * (1.0 - exp(-dt / 0.12))
+				if inward > THROW - 0.004: _raw_out = _raw
 			var home := THROW if inward > IN_AT - 0.004 else lerpf(OUT_AT, THROW, (inward - OUT_AT) / (IN_AT - 0.004 - OUT_AT))
 			pos = t if exact else Vector2(s.x, signf(s.y) * home)       # the slot holds the knob until it gives
 			return
+	if _reading and (t.y * signf(slot(_was).y)) < 0.014:
+		_read_pull()
+		t.x -= _bend * (_raw.y - _raw_out.y)
 	var wall := -2.0 * PLANE if six and (lifted or not need_lift) else -PLANE
 	if six and need_lift and not lifted and t.x < wall - 0.025 and t.y < -0.01: _shut("lift")
 	if absf(t.y) < 0.012:
@@ -229,9 +281,10 @@ func _follow(t: Vector2, dt: float, exact := false) -> void:
 		click.emit(0.12)
 	var g := gear_at(p, forward)
 	var deep := absf(t.y)
-	pos = Vector2(lerpf(clampf(t.x, wall, PLANE), p * PLANE, smoothstep(0.010, 0.022, deep)), signf(t.y) * minf(deep, IN_AT - 0.004))
+	pos = Vector2(lerpf(clampf(t.x, wall, PLANE), p * PLANE, smoothstep(0.010, 0.022, deep)), signf(t.y) * minf(deep, IN_SURE - 0.002))
 	if exact: pos = t
-	if g == 0 or deep < (NEARLY if _let_go else IN_AT): return
+	var take := NEARLY if _let_go else IN_SURE if _sure > SURE and not exact else IN_AT
+	if g == 0 or deep < take: return
 	if g == -1 and not _reverse_open():
 		_shut("moving")
 		if exact: _path.clear()
@@ -245,12 +298,13 @@ func _follow(t: Vector2, dt: float, exact := false) -> void:
 		elif deep > IN_AT + 0.012: _off.y -= signf(t.y) * (deep - IN_AT - 0.012)
 		return
 	gear = g
-	_learn(p)
+	chose = {"got": g, "near": gear_at(clampi(roundi(aim / PLANE), -1, 1), forward), "x": roundi(aim * 1000.0), "sure": roundi(minf(_sure, 1.0) * 1000.0), "slack": roundi(slack(g))}
 	_from = p
 	_r_shut = false
 	pos = slot(g)
 	if not exact:                            # the slot has pulled it home; the hand carries on from there
-		_off = Vector2(_off.x + p * PLANE - t.x, _off.y + signf(t.y) * (THROW - deep))
+		_off = Vector2(_off.x + p * PLANE - at.x, _off.y + signf(t.y) * (THROW - deep))
+	_keep_lean()
 	click.emit(1.0)
 	moved_to.emit(g)
 
@@ -261,12 +315,28 @@ func _shut(why: String) -> void:
 	locked.emit(why)
 
 
-## A change within one lane (1 to 2, 3 to 4) shows which way this arm really pulls.
-func _learn(p: int) -> void:
-	# Learning from gears nobody asked for would teach it its own mistakes.
-	if not held or gear != expect or _rest or p != _from or _was < 1 or gear < 1: return
+## The first part of every pull, still inside its slot, shows which way this arm really pulls: nobody has
+## gone sideways yet. It straightens this change at once, and slowly teaches the lever this arm.
+func _read_pull() -> void:
+	_reading = false
 	var d := _raw - _raw_out
-	if absf(d.y) < 0.05: return
-	var was := lean
-	lean = clampf(lerpf(lean, d.x / d.y, 0.12), -0.15, LEAN_MAX)
-	_off.x += (lean - was) * _raw.y          # the knob itself must not jump
+	if not held or absf(d.y) < 0.018: return
+	var slope := d.x / d.y
+	# An arm drifts right as it comes back: 0 to about 0.5. The other way, or far more, is no arm: it is
+	# someone cutting straight across to the next lane (2 to 3, 3 to 2, 4 to 5, 5 to 4), so leave it alone.
+	_across = slope < -0.15
+	var arm := smoothstep(-0.25, 0.0, slope) * (1.0 - smoothstep(0.55, 0.85, slope))
+	if arm < 0.05: return
+	_bend = (slope - lean) * TRUST * arm
+	if arm < 0.95: return
+	_pulls += 1
+	_new_lean = clampf(lerpf(lean, slope, maxf(1.0 / (_pulls + 2.0), LEARN)), -0.15, LEAN_MAX)
+
+
+func _keep_lean() -> void:
+	_bend = 0.0
+	_across = false
+	if is_nan(_new_lean): return
+	_off.x += (_new_lean - lean) * _raw.y          # the knob itself must not jump
+	lean = _new_lean
+	_new_lean = NAN

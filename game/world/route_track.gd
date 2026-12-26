@@ -28,6 +28,8 @@ var _route_of := {}          ## graph edge -> [route s at its end]
 var _ray := PhysicsRayQueryParameters3D.new()
 var _haz := {}               ## hazard id -> {id, kind, on, event}
 var _view := -1.0
+var _stood := false
+var _faced := false           ## we stopped because a car was coming at us
 var _slope := 0.0             ## uphill positive, the way the car points
 var _pass_t := -99.0
 var _over_line := {}
@@ -269,6 +271,12 @@ func coach_frame(car: Node3D) -> Dictionary:
 	f.wet = false
 	if _tick % 6 == 0: _slope = world.slope_at(t.px, t.py, t.pdir)
 	f.slope = _slope
+	# Why we stopped: was somebody already coming at us in our path? Decided once, as the car comes to a stand.
+	if absf(t.pv) > 1.0: _stood = false
+	elif absf(t.pv) < 0.3 and not _stood:
+		_stood = true
+		_faced = _someone_facing(t)
+	f.stopped_for = _stood and _faced
 	var fw := Vector2(sin(t.pdir), cos(t.pdir))
 	var near := 0
 	var onc := 1e9
@@ -513,6 +521,15 @@ func _bad_place(t: DriveTraffic) -> String:
 				if left and al < Feel.HALF_LENGTH - 0.3: drive = "driveway"
 			elif al - Feel.HALF_LENGTH < 10.0: return "junction"           # Highway Code rule 243: 10 m
 	return drive
+
+
+func _someone_facing(t: DriveTraffic) -> bool:
+	for c in t.cars:
+		var r := Vector2(c.x - t.px, c.y - t.py)
+		var al := r.x * sin(t.pdir) + r.y * cos(t.pdir)
+		var right := r.x * cos(t.pdir) - r.y * sin(t.pdir)
+		if al > 0.0 and al < c.hl + Feel.HALF_LENGTH + 14.0 and absf(right) < c.hw + Feel.HALF_WIDTH + 0.2 and cos(angle_difference(c.dir, t.pdir)) < -0.7: return true
+	return false
 
 
 ## Signs and lines you must obey, said once each time.

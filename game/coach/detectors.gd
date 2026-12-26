@@ -588,7 +588,9 @@ func _meeting() -> void:
 func _judge_meeting(m: Dictionary) -> void:
 	var w: Dictionary = _meets.get(str(m.id), {})
 	if w.is_empty() or m.by != "player" or t - _broke.get(str(m.held_id), -99.0) < 4.0: return
-	if placed and _odo < 12.0 and m.why == "stopped": return      # the game put us there
+	# The game put us there, or somebody was already in our path when we stopped.
+	if (placed and _odo < 12.0) or f.get("stopped_for", false): w.excused = true
+	if m.why == "stopped" and w.get("excused", false): return
 	var sev := "serious"
 	var why := "They had to wait for you."
 	if w.hit or w.swerve or w.decel >= th.conflict_serious:
@@ -914,7 +916,8 @@ func _speeding() -> void:
 func _too_slow() -> void:
 	var good := float(f.get("sensible", 0.0))
 	var l: Dictionary = f.get("lead", {})
-	var free: bool = good >= 20.0 and s >= 0.0 and not parked and stopping.is_empty() and estop.is_empty() and t - _haz_t > 5.0 and t - maxf(maxf(_parked_t, _ride_t), _meet_t) > 5.0 \
+	# After a retry the car sets off from standing in the lane: give it room to get going.
+	var free: bool = not (placed and _odo < 80.0) and good >= 20.0 and s >= 0.0 and not parked and stopping.is_empty() and estop.is_empty() and t - _haz_t > 5.0 and t - maxf(maxf(_parked_t, _ride_t), _meet_t) > 5.0 \
 		and f.has("blocked") and not f.blocked and (l.is_empty() or l.gap > maxf(v, 5.0) * 4.0) and _next_event(150.0, 80.0).is_empty()
 	if free: led.chance("progress_speed", _slot())
 	var h := _held("crawl", free and mph < good * th.slow_share and good - mph > 8.0)

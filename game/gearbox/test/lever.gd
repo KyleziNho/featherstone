@@ -1,5 +1,6 @@
 extends SceneTree
 ## Every gear change with a shaky, imprecise hand. godot --headless -s res://gearbox/test/lever.gd [-- --six]
+const S := preload("res://gearbox/spec.gd")
 const L := preload("res://gearbox/gear_lever.gd")
 var bad := 0
 var rng := RandomNumberGenerator.new()
@@ -40,6 +41,13 @@ func change(l: L, a: int, b: int, style: int, fps: int, lift := false) -> Array:
 	l.moved_to.disconnect(rec)
 	return [l.gear, seen]
 
+## The road speed that goes with this change: up from about 2800 rpm, down from about 1400.
+func tell(l: L, a: int, b: int) -> void:
+	l.revs = {}
+	if a < 1 or b < 1: return
+	var v := (2800.0 if b > a else 1400.0) / S.rpm_at(a, 1.0) if b != 1 else 2.0
+	for g in range(1, 7): l.revs[g] = S.rpm_at(g, v)
+
 func _initialize() -> void:
 	rng.seed = 11
 	var l := L.new()
@@ -47,34 +55,41 @@ func _initialize() -> void:
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--lean="): l.lean = float(a.get_slice("=", 1))
 	l.six = OS.get_cmdline_user_args().has("--six")
 	print("gate ", "six" if l.six else "five, reverse right and back")
+	var lean0 := l.lean
+	var odd := [0, 0]
 	for fps in [90, 30]:
-		var jump := 100.0; var worst := 100.0; var worst_s := ""; var skips := 0; var total := 0; var right := 0
-		l.expect = 99
+		var worst := 100.0; var worst_s := ""; var skips := 0; var total := 0; var right := 0
 		for a in range(0, l.top_gear + 1):
 			for b in range(0, l.top_gear + 1):
 				if a == b or b == 0: continue
 				# Two gears on the same side need a real H; a straight line would go through the metal.
 				var same := a > 0 and a % 2 == b % 2
 				var far := a > 0 and absi((a - 1) / 2 - (b - 1) / 2) == 2
+				# One slanting pull from 1 to 4 looks just like an arm that drifts right going from 1 to 2.
+				# Nobody does it on the road, so 1 to 2 wins. A proper H from 1 to 4 must still work.
+				var twin := (a > 0 and absi(a - b) == 3 and (a % 2 == 1) == (b > a))
 				for style in (1 if same or far else 3):
 					var ok := 0
 					for k in 150:
-						l.likely = b if absi(a - b) == 1 else 0
+						tell(l, a, b)
+						l.lean = lean0          # each one starts from a lever set up for this hand
 						var r := change(l, a, b, style, fps)
+						if twin and style > 0:
+							odd[1] += 1
+							if r[0] == b: odd[0] += 1
+							continue
 						total += 1
 						if r[0] == b and r[1] == [b]: ok += 1; right += 1
 						elif not r[1].is_empty(): skips += 1
+					if twin and style > 0: continue
 					var pc := ok / 1.5
 					if pc < 95: print("  %d to %d style %d: %.0f%%" % [a, b, style, pc])
-					if far:
-						jump = minf(jump, pc)
-						continue
 					if style != 1 and pc < worst: worst = pc; worst_s = "%d to %d style %d" % [a, b, style]
 		print("%d fps: %d changes, %.2f%% right, %.2f%% wrong gear touched; worst H or rounded %.0f%% (%s)" % [fps, total, 100.0 * right / total, 100.0 * skips / total, worst, worst_s])
-		var least := 90.0 if l.six else 94.0
-		check(worst >= least, "%d fps: every change to the same or next lane works at least %.0f%% of the time" % [fps, least])
-		check(jump >= 80.0, "%d fps: jumps across two lanes, such as 5th to 2nd, at least 80%%: worst %.0f%%" % [fps, jump])
-		check(right > total * 0.965, "%d fps: all together over 96.5%%" % fps)
+		check(worst >= 94.0, "%d fps: every H and rounded change works at least 94%% of the time" % fps)
+		check(right > total * 0.98, "%d fps: all together over 98%%" % fps)
+	l.revs = {}
+	print("  not marked: 1 to 4 and 4 to 1 in one slanting pull, %d of %d right, the rest gave the next gear" % odd)
 	# Reverse
 	var hit := 0; var slip := 0; var round_hit := 0; var wrong_way := 0
 	for k in 200:

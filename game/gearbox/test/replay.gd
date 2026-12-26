@@ -2,6 +2,7 @@ extends SceneTree
 ## Plays the learner's own recorded gear changes through the lever as it is now, and says what goes wrong.
 ## godot --headless -s res://gearbox/test/replay.gd -- [--file=path of gear-shifts.jsonl]
 ## Then change numbers in gear_lever.gd and run it again: more right is better, on THEIR hand.
+const S := preload("res://gearbox/spec.gd")
 const L := preload("res://gearbox/gear_lever.gd")
 
 func _initialize() -> void:
@@ -22,6 +23,9 @@ func _initialize() -> void:
 	slants.sort()
 	if slants.size() > 0: print("sideways drift of a straight pull: middle %.2f, from %.2f to %.2f (%d pulls)" % [slants[slants.size() / 2], slants[slants.size() / 10], slants[slants.size() * 9 / 10], slants.size()])
 	print("as recorded: ", score(grabs, -9.0, false))
+	var bias := {"nearest slot": 0, "bias changed it": 0}
+	for d in grabs: for e in d.events: if e[1] == "chose": bias["nearest slot" if int(e[2].got) == int(e[2].near) else "bias changed it"] += 1
+	print("what decided: ", bias)
 	print("lever now:   ", score(grabs, -9.0, true))
 	for lean in [0.0, 0.1, 0.2, 0.3, 0.4]: print("  lean %.1f:  " % lean, score(grabs, lean, true).get_slice("|", 0))
 	quit()
@@ -66,6 +70,11 @@ func score(grabs: Array, lean: float, again: bool) -> String:
 				wrong[k] = int(wrong.get(k, 0)) + 1
 	return "%d of %d right | %s" % [right, n, wrong]
 
+func revs(v: float) -> Dictionary:
+	var out := {}
+	for g in range(1, 7): out[g] = S.rpm_at(g, v)
+	return out
+
 func name_(g: int) -> String: return "R" if g < 0 else str(g)
 
 func run(d: Dictionary, lean: float) -> Array:
@@ -84,7 +93,7 @@ func run(d: Dictionary, lean: float) -> Array:
 	for p in d.path:
 		while k < d.events.size() and d.events[k][0] <= p[0] - 30:
 			var e: Array = d.events[k]
-			if e[1] == "guess": l.likely = int(e[2])
+			if e[1] == "speed": l.revs = {} if float(e[2]) < 0.0 else revs(float(e[2]))
 			elif e[1] == "r_open": open[0] = int(e[2]) == 1
 			elif e[1] == "lean" and lean < -1.0: l.lean = float(e[2])
 			k += 1

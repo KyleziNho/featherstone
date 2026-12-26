@@ -10,6 +10,7 @@
 - If the map contradicts itself (middle lane wanted but only two drawn, route line on the wrong side), nothing is marked.
 - Lights inside a roundabout do not judge signals. The roundabout does.
 - Driving against the handbrake until it stalls is one mistake.
+- Stopping in a narrow part because a car is already coming at you is never blamed. Stopping there for nothing is serious.
 
 ## Headings: which car
 | car | can be marked | never |
