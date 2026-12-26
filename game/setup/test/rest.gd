@@ -22,7 +22,7 @@ func go() -> void:
 
 	await both_on(); ok("both hands rest on the wheel", on.call(0) and on.call(1) and s.held == ["", ""], [rig.grab.held, s.held])
 	# To the middle mirror, with the button only there.
-	await move(0, mirror_at(), 0.5); await wait(0.1); ok("left hand has let go by the mirror", not on.call(0) and on.call(1)); ok("it glows", s._glowing)
+	await move(0, mirror_at(), 0.5); await wait(0.1); ok("left hand has let go by the mirror", not on.call(0) and on.call(1)); ok("it glows", rig.areas.lit("rear"))
 	ok("nothing is held without a button", s.held[0] == "")
 	st.grip[0] = 1.0; await wait(0.1); ok("L1 takes the mirror", s.held[0] == "rear")
 	var a: Vector2 = s.angles("rear"); await twist(0, Vector3(0, deg_to_rad(10), 0)); await wait(0.3); ok("it turns", s.angles("rear").distance_to(a) > 3.0)

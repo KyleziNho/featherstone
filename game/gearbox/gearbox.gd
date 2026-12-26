@@ -403,7 +403,6 @@ func vr_hands(p_rig: Node3D, grips: Array[float], dt: float) -> void:
 	if lever.glow and not _near_was: rig.pulse(0, 120.0, 0.18, 0.02)
 	_near_was = lever.glow
 	_write(dt, hand, grips[0])
-	if model: model.glow(lever.glow and free)
 	if holds(0) or (lever.glow and free): grips[0] = 0.0          # this hand is not for the wheel
 	# The bite: a fine tremble in the left hand, the only feel a trigger can give.
 	_buzz -= dt
@@ -418,7 +417,7 @@ func _hand_on_brake(grip: float, seen: bool, from_knob: Vector3) -> void:
 	var p: Vector3 = _root.global_transform.affine_inverse() * rig.hands[0].global_position
 	var d := p.distance_to(_root.global_transform.affine_inverse() * g.global_position)
 	var squeeze := grip > (0.35 if _hb_press else 0.55)
-	if squeeze and not _hb_press and seen and d < 0.12 and (d < 0.06 or d < lever.far(from_knob)):
+	if squeeze and not _hb_press and seen and d < 0.12 and d - 0.045 < lever.far(from_knob) - 0.055:
 		_hb_hold = true
 		_hb_y = p.y
 	_hb_press = squeeze

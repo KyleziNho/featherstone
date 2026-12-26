@@ -42,6 +42,7 @@ var camera: Camera3D
 var hands: Array[XRController3D] = []
 var aims: Array[XRController3D] = []
 var gloves: Array[HandModel] = []
+var areas: TouchAreas              ## what can be touched, how big it is, and its glow
 var presence: HandPresence         ## draws the hands, fades lost ones, says which controller to wake
 var controls: HandControls         ## gear selector and indicator stalk; signals for all three items
 var cockpit: Cockpit:
@@ -97,6 +98,9 @@ func setup(p_car: PlayerCar, simulate := false, force_flat := false) -> void:
 	camera.far = 1500.0
 	camera.current = true
 	input.vr_on = active or _sim
+	areas = TouchAreas.new(self)
+	add_child(areas)
+	if controls: controls.areas = areas
 
 
 func _start_xr() -> void:
