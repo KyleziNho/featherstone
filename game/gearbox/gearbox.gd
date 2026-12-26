@@ -84,7 +84,7 @@ var _axes := {}
 var _ticks: Array = []           ## buzzes to come: [wait, freq, amp, secs]
 var _near_was := false
 var _held_was := false
-var _told: Array = [99, -1, 99.0]
+var _told: Array = [-9.0, -1, 99.0]
 var _flick_was := 0
 var _flick_t := 0.0
 
@@ -118,6 +118,7 @@ func attach(p_car: Node3D, p_rig: Node3D = null, p_cockpit: Node3D = null, use_s
 	sounds = Sounds.new()
 	add_child(sounds)
 	car.add_child(self)
+	lever.lean = clampf(float(settings.lean), -0.15, lever.LEAN_MAX)
 	lever.allow = _allow
 	lever.may_reverse = reverse_open
 	lever.moved_to.connect(_moved)
@@ -129,6 +130,11 @@ func attach(p_car: Node3D, p_rig: Node3D = null, p_cockpit: Node3D = null, use_s
 	if cockpit: _dress()
 	apply()
 	reset()
+
+
+## What the lever learnt about this arm in ordinary driving is kept too.
+func _exit_tree() -> void:
+	if rig and not rig.get("_sim") and _rig_ran >= 0 and absf(lever.lean - float(settings.lean)) > 0.01: save()
 
 
 ## Back to the automatic.
@@ -149,7 +155,6 @@ func apply() -> void:
 	drive.help = maxi(HELP.find(settings.help), 0) as Drive.Help
 	lever.need_lift = settings.lift_for_reverse
 	lever.toggle = settings.hold == "press"
-	lever.lean = clampf(float(settings.lean), -0.15, lever.LEAN_MAX)
 	rec.on = settings.record
 	_put()
 	var six: bool = str(settings.gate) == "6"
@@ -384,7 +389,7 @@ func vr_hands(p_rig: Node3D, grips: Array[float], dt: float) -> void:
 		if rim < (hand - Vector3(lever.pos.x, 0, lever.pos.y)).length() * 0.8: free = false
 	var use: bool = free and not _hb_hold and not placing and settings.stick == "hand"
 	if not lever.held and free: _hand_on_brake(grips[0], rig.tracked(0), hand)
-	lever.likely = _guess()
+	lever.revs = _revs()
 	lever.update(dt, hand, grips[0] if use or lever.held else 0.0, rig.tracked(0))
 	if not use and not lever.held: lever.glow = false
 	if lever.glow and not _near_was: rig.pulse(0, 120.0, 0.18, 0.02)
@@ -450,12 +455,12 @@ func _write(dt: float, hand: Vector3, grip: float) -> void:
 		_held_was = false
 	if lever.held and not _held_was and not car.input.has_robot() and (not rig.get("_sim") or rec.file != ShiftLog.FILE):
 		rec.begin({"kind": "drill" if drill else "drive", "from": gear, "want": asked if asked != 99 else null, "gate": settings.gate, "lean": snappedf(lever.lean, 0.001), "help": settings.help, "place": settings.place, "hold": settings.hold, "mph": roundi(car.speed_mph), "knob": [snappedf(lever.pos.x, 0.0001), snappedf(lever.pos.y, 0.0001)]})
-		_told = [99, -1, 99.0]
+		_told = [-9.0, -1, 99.0]
 	if lever.held:
 		var b: Basis = _root.global_basis.orthonormalized().inverse() * (rig.hands[0] as Node3D).global_basis.orthonormalized()
 		# What the lever knew, so a replay decides with the same facts.
-		var now := [lever.likely, int(reverse_open()), snappedf(lever.lean, 0.001)]
-		for i in 3: if now[i] != _told[i]: rec.event(["guess", "r_open", "lean"][i], now[i])
+		var now := [-1.0 if drill else snappedf(absf(car.speed), 0.5), int(reverse_open()), snappedf(lever.lean, 0.001)]
+		for i in 3: if now[i] != _told[i]: rec.event(["speed", "r_open", "lean"][i], now[i])
 		_told = now
 		rec.sample(dt, hand, lever.pos, grip, Vector2(rad_to_deg(atan2(-b.z.x, -b.z.z)), rad_to_deg(atan2(b.x.y, b.x.x))))
 	elif _held_was: rec.end(gear)
@@ -464,7 +469,6 @@ func _write(dt: float, hand: Vector3, grip: float) -> void:
 
 func _set_asked(g: int) -> void:
 	asked = g
-	lever.expect = g
 	if g != 99: rec.event("ask", g)
 
 
@@ -540,15 +544,13 @@ func glove_transform() -> Transform3D:
 
 # --- what happens -------------------------------------------------------------------------------
 
-## The gear most likely wanted next, from the engine: high means up, low means down. The lever only
-## uses it to settle a close call, because a hand in the air cannot feel the gate.
-func _guess() -> int:
-	if drill: return 0
-	if absf(car.speed) < 0.45: return 1
-	var g: int = lever.gear if lever.gear > 0 else _last_gear
-	if g < 1: return 0
-	var r: float = Drive.S.rpm_at(g, car.speed)
-	return mini(g + 1, lever.top_gear) if r > 1800.0 else maxi(g - 1, 1) if r < 1500.0 else 0
+## Engine revs each gear would give at this road speed. The lever uses them only to settle a close call,
+## because a hand in the air cannot feel the gate.
+func _revs() -> Dictionary:
+	var out := {}
+	if drill or car == null: return out
+	for g in range(1, lever.top_gear + 1): out[g] = Drive.S.rpm_at(g, car.speed)
+	return out
 
 
 ## Reverse is shut unless the car has all but stopped: about 1 mph.
@@ -592,6 +594,7 @@ func _moved(g: int) -> void:
 	drive.set_gear(g)
 	sounds.play("in" if g != 0 else "out")
 	rec.event("in" if g != 0 else "out", g)
+	if g != 0 and lever.held: rec.event("chose", lever.chose.duplicate())      # what the hand was nearest to, and what the bias did
 	# Each row feels different: one sharp tick forward, two dull ones back, three long ones for reverse.
 	if g == -1: _ticks = [[0.0, 60.0, 0.9, 0.05], [0.10, 60.0, 0.9, 0.05], [0.10, 60.0, 0.9, 0.05]]
 	elif g != 0: _ticks = [[0.0, 200.0, 0.9, 0.03]] if g % 2 == 1 else [[0.0, 90.0, 0.9, 0.03], [0.07, 90.0, 0.7, 0.03]]
