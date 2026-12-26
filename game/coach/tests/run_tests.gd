@@ -200,18 +200,28 @@ func praise() -> void:
 		a.go(5, 20)
 	# Put back on the road after "Resume" or "Retry this bit": that is not pulling out from the kerb.
 	var back := func(parked: bool) -> Callable: return func(a):
-		a.det.load_state({"done": {}, "parked": parked, "side": "left", "drive_t": 60.0, "n": 3})
+		var k = load("res://coach/coach.gd").new()
+		k.ledger = a.led
+		k.detectors = a.det
+		k.examiner = load("res://coach/script.gd").new()
+		k.examiner.setup(a.det, {"events": [], "length": 4000.0}, {})
+		k.adapter = load("res://coach/adapter.gd").new()
+		k.hotspots = load("res://coach/hotspots.gd").new()
+		var saved: Dictionary = k.save_state()
+		saved.detectors.merge({"parked": parked, "side": "left"}, true)
+		k.load_state(saved)
+		k.free()
 		a.go(2, 0)
 		a.go(8, 20, {"sensible": 20.0})
 	check("resumed out on the road", goods.call([], back.call(false), 0.0), [])
 	check("resumed while pulled up at the kerb, no look", goods.call([], back.call(true), 0.0), ["move_off_safely/none/serious"])
-	# Put down 12 m from the turn: there was no time for a long signal. Driving up to it and signalling there is late.
+	# Put down 5 m from the turn: there was no time for a long signal. Driving up to it and signalling there is late.
 	var short := func(from: float) -> Array:
 		var a = Sim.new([TURN_L], from, 0.0)
 		a.go(1, 0)
-		while a.s < 330.0: a.one(12, {"ind": -1 if a.s >= 288.0 and a.s < 312.0 else 0})
+		while a.s < 330.0: a.one(12, {"ind": -1 if a.s >= 295.0 and a.s < 312.0 else 0})
 		return a.done().filter(func(x): return x.begins_with("signals"))
-	check("put down close to a turn, signals at once", short.call(288.0), [])
+	check("put down close to a turn, signals at once", short.call(295.0), [])
 	check("drives up to the turn, signals just as late", short.call(150.0), ["signals_timed/late/driving"])
 	# A mirror check that was praised is not marked missing a moment later. One that never happened still is.
 	var twice := func(praised: bool) -> Array:
