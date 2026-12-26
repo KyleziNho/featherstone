@@ -915,6 +915,71 @@
    ]
   },
   {
+   "id": "three-tuns-from-a449-north",
+   "name": "Three Tuns Island, from Vine Island",
+   "learnerTip": 11,
+   "lat": 52.621248,
+   "lon": -2.129184,
+   "heading": 186,
+   "routes": [
+    "rio-9",
+    "rio-10",
+    "rio-11",
+    "ds-east",
+    "ds-southeast"
+   ],
+   "what": "Confusing layout. Wrong lane for Marsh Lane or Three Tuns Lane.",
+   "do": [
+    "Read the arrows painted in each lane",
+    "Pick your lane before the line",
+    "Look right, go when safe"
+   ],
+   "say": "Three Tuns Island next. Read the arrows on the road, then pick your lane.",
+   "sayAt": 200,
+   "layout": {
+    "lanes": [
+     "left and ahead",
+     "ahead and right"
+    ],
+    "giveWay": "Give way to the right on entry.",
+    "slope": "unknown",
+    "limit": "40 mph",
+    "notes": "Arrows seen in the photo about 40 m before the line. Exits in order: Three Tuns Lane, A449 south, Marsh Lane. Zebra crossing on the Three Tuns Lane exit."
+   },
+   "fault": "position_lane",
+   "confidence": "two-sources",
+   "sources": [
+    {
+     "title": "Rio Driving School, Featherstone route 1 (description)",
+     "url": "https://www.youtube.com/watch?v=v7jNPV13Trk",
+     "date": "2020-04-08"
+    },
+    {
+     "title": "Rio Driving School, Featherstone route 12 (description)",
+     "url": "https://www.youtube.com/watch?v=7MAyTQ96Rdw",
+     "date": "2025-11-25"
+    },
+    {
+     "title": "Rio Driving School, Featherstone route 11 (description)",
+     "url": "https://www.youtube.com/watch?v=erR7H54Tdj4",
+     "date": "2025-08-02"
+    },
+    {
+     "title": "Learner's own list, mostly heard second hand (data/learner-tips.md)",
+     "url": null,
+     "date": "2026-12-26"
+    },
+    {
+     "title": "Esri World Imagery, viewed at zoom 19",
+     "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer",
+     "date": "2025-05-13"
+    }
+   ],
+   "conflicts": [
+    "Changed from the learner's note: \"Three Tons Lane\" is Three Tuns Lane."
+   ]
+  },
+  {
    "id": "three-tuns-from-marsh-lane",
    "name": "Three Tuns Island, right from Marsh Lane",
    "learnerTip": 11,
