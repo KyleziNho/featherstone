@@ -19,6 +19,12 @@
 - No grip value after 3 s at the wheel: hands hold by themselves. The log says "grip button works" or "no grip button".
 - seat_watch.gd: first recentre waits for a still, upright head; later ones only in a menu.
 - Tests that pass --nosave or --simvr write user://test-run.log, so the player's headset-test.log is kept.
+- Rewards (rewards.gd shows, reward_rules.gd decides, glance.gd counts looks of 0.15 s). Not tried in a headset.
+  - It reads the examiner's own detectors after each tick. A look is praised only when it can no longer be marked as missed. Blind spot: told as the car moves.
+  - Not praised: speed, extra looks, looking round while parking, a lane the examiner did not judge.
+  - Options > Mode: Practice, or Exam (silent until the report, still counted).
+  - "glance" lines in headset-test.log show how long real looks last. Tune Glance.LONG with them.
+- look.gd refuses angles no head can have. Files without "version": 2 are ignored: the first look.json was written by a test, not by the learner. Until the headset check is done again, looks are neither marked nor praised.
 
 ## Half done
 - "On my own" parking has only been checked for its verdict maths, not driven from start to finish.
@@ -42,4 +48,7 @@
 - godot --headless --fixed-fps 90 -s res://player/test/hands_sim.gd -- --simvr --mute --nosave   (--mock: real route, heavy. --pics: pictures, not headless)
 - godot --headless --fixed-fps 90 -s res://player/test/parking.gd -- --mute --nosave --flat
 - godot --resolution 1600x900 -s res://player/test/mock_flow.gd -- --mute --nosave --flat
+- godot --headless --xr-mode off -s res://player/test/rewards.gd -- --mute --nosave   (reward and marking agree; --runs= --seed=)
+- godot --headless --xr-mode off -s res://player/test/rewards_game.gd -- --mute --nosave --flat   (add --pics=<folder>, not headless)
+- godot --headless --xr-mode off --fixed-fps 90 res://player/test/rewards_route.tscn -- --scene=rio-10 --from=6500 --to=8250
 - Pictures go to user://. Start flags are listed at the top of main.gd, for example --level=park-parallel --mode=show.

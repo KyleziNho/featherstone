@@ -43,6 +43,9 @@ var _steady := 0.0
 var _ref := Vector2.ZERO
 var _ahead := Vector2.ZERO
 var _pause := 0.0
+var _intro := false
+var _asked_again := false
+var _found := {}                  ## angles from this run, kept only if they make sense together
 
 
 func start(_level: Dictionary, p_car: PlayerCar, p_world: Node) -> void:
@@ -50,6 +53,7 @@ func start(_level: Dictionary, p_car: PlayerCar, p_world: Node) -> void:
 	world = p_world
 	stage = -1; t = 0.0; total = 0.0; kerbs = 0; wide_time = 0.0; hard_brakes = 0
 	stop_error = -1.0; overshot = false; done = false; _still = 0.0
+	_intro = false; _asked_again = false; _found = {}
 	_last_s = world.locate(car.global_position).x
 	progress = _last_s
 	if not car.kerb.is_connected(_on_kerb): car.kerb.connect(_on_kerb)
@@ -67,8 +71,9 @@ func _next(n: int) -> void:
 	_steady = 0.0
 	car.enabled = n < LOOK_STAGE        # never freeze the car without saying so
 	if n >= LOOK_STAGE:
-		say.emit(GLANCES[n - LOOK_STAGE][1])
-		_pause = 0.8
+		_intro = n == LOOK_STAGE
+		say.emit("I see head turns, not eyes." if _intro else GLANCES[n - LOOK_STAGE][1])      # said once, here only
+		_pause = 3.8 if _intro else 0.8
 		return
 	match n:
 		0: say.emit("Hold the wheel with L1 and R1. Pull R2 to go.")
@@ -129,6 +134,12 @@ func _physics_process(dt: float) -> void:
 func _glance(dt: float) -> void:
 	_pause -= dt
 	if _pause > 0.0: return
+	if _intro:
+		_intro = false
+		say.emit(GLANCES[0][1])
+		_pause = 0.8
+		t = 0.0
+		return
 	var id: String = GLANCES[stage - LOOK_STAGE][0]
 	var now := Vector2(car.head_yaw, car.head_pitch)
 	if now.distance_to(_ref) > 4.0:
@@ -143,14 +154,20 @@ func _glance(dt: float) -> void:
 		"right": right_way = from.x > 8.0 and from.x < 65.0
 		"shoulder_l": right_way = from.x < -45.0
 		"shoulder_r": right_way = from.x > 45.0
-	if right_way and _steady > STEADY:
+	# Wrong way, or an angle no head has for that mirror: keep waiting, never keep the number.
+	if right_way and Look.plausible(id, now.x, now.y) and _steady > STEADY:
 		if id == "": _ahead = now
-		elif look: look.learn(id, now.x, now.y)
+		else: _found[id] = now
 		noted.emit("look %s yaw %.1f pitch %.1f" % ["ahead" if id == "" else id, now.x, now.y])
 		_glance_next()
 	elif t > GIVE_UP:
 		noted.emit("look %s not seen, head at yaw %.1f pitch %.1f" % ["ahead" if id == "" else id, now.x, now.y])
-		_glance_next()
+		if id != "": _glance_next()
+		elif not _asked_again:
+			_asked_again = true
+			t = 0.0
+			say.emit("Look ahead, then press Triangle.")
+		else: _finish()            # every other angle is measured from this one
 
 
 ## The glances come last, with the car parked, so driving is the first thing that works.
@@ -163,7 +180,11 @@ func _glance_next() -> void:
 	if stage - LOOK_STAGE < GLANCES.size() - 1:
 		_next(stage + 1)
 		return
-	if look: look.save()
+	if look:
+		var bad := Look.odd(_found)
+		if not bad.is_empty(): noted.emit("looks not kept: " + ", ".join(bad))
+		look.learn_all(_found)
+		look.save()
 	_finish()
 
 
@@ -183,6 +204,7 @@ func _finish() -> void:
 	elif wide_time > 2.0: fix = "Keep the centre line on your right."
 	elif hard_brakes > 0: fix = "Squeeze the brake, do not stab it."
 	elif stop_error > 0.3: fix = "Stop with the whole car between the cones."
+	if in_vr and look and not look.complete(): fix = "Some looks were missed. Try again."
 	var good := "You steered, stopped and reversed." if not overshot else "You drove a full lap."
 	if faults.is_empty(): good = "Smooth driving, whole lap."
 	finished.emit({"score": roundi(score), "stars": 3 if score >= 85 else 2 if score >= 65 else 1 if score >= 35 else 0, "good": good, "fix": fix, "faults": faults})

@@ -36,6 +36,7 @@ var _stalk_home := Transform3D.IDENTITY
 var _parts := {}              ## item: its meshes
 var _glowing := {}
 var _glow: StandardMaterial3D
+var _rim_glow: MeshInstance3D
 
 signal tick(on: bool)
 
@@ -167,12 +168,23 @@ func _find_controls() -> void:
 	_glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_glow.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	_glow.albedo_color = Color(0.10, 0.50, 0.65, 0.55)
+	# The wheel gets a soft ring round its rim only: lighting all of it hid the dials.
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.166; ring.outer_radius = 0.204
+	ring.rings = 48; ring.ring_segments = 10
+	var soft: StandardMaterial3D = _glow.duplicate()
+	soft.albedo_color.a = 0.28
+	_rim_glow = _add(ring, Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3.ZERO), soft, pivot)
+	_rim_glow.visible = false
 
 
 ## Light an item up: "wheel", "selector" or "stalk".
 func glow(item: String, on: bool) -> void:
 	if _glowing.get(item, on) == on: return
 	_glowing[item] = on
+	if item == "wheel":
+		_rim_glow.visible = on
+		return
 	for m: MeshInstance3D in _parts[item]: m.material_overlay = _glow if on else null
 
 
