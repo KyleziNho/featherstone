@@ -142,6 +142,18 @@ func passed() -> bool:
 	return count("driving") <= int(th.pass_max) and count("serious") == 0 and count("dangerous") == 0
 
 
+## Anything written down, or about to be, for this event or since this time?
+func trouble(event: String, since: float) -> bool:
+	for g in faults + _wait:
+		if not g.estimate and (g.event == event or g.event == event + ":out" or g.t >= since): return true
+	return false
+
+
+func missed(event: String, root: String) -> bool:
+	for g in faults + _wait: if g.event == event and g.root == root: return true
+	return false
+
+
 ## Everything the results page needs.
 func result() -> Dictionary:
 	var c := counters()

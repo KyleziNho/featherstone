@@ -54,3 +54,5 @@ Checked on the source pages on 26 December 2026. All CC0 1.0.
 Also reused from the lists above: Clean Asphalt, Leafy Grass, Red Brick, Brick Wall 10, White Stucco 02, Grey Roof Tiles 02, Clay Roof Tiles, Fir Tree 01, Free Hedges and the bark from the free vegetation asset pack. Files were resized, tinted and compressed.
 
 Made for this project in Blender 5.3 (scripts in `game/art/src/`): the cockpit, all six vehicles, trees, lamp column, signal head, bollard and walker. No Kenney, Quaternius or rgsdev models are used in the Godot game. The dial faces, icons, centre screen and bare twigs were drawn for this project.
+
+The street scenery (`models/street.glb`, `tex/treeline.webp`, the twigs in `tex/bare.webp`, hedge leaves, fields, road wear, brick, sheds and wires) was also made for this project: `game/art/src/street.py`, `src/props.py`, `src/web/` and `game/art/shaders/`. No new outside assets.

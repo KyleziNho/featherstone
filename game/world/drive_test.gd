@@ -10,7 +10,8 @@ var a := {}
 var s := 0.0
 var v := 0.0
 var line: DriveLine
-var stat := {"t": 0.0, "hits": [], "conflicts": [], "waits": [], "worst_ms": 0.0, "reds": 0, "clear_then_blame": 0, "peds": 0, "left": 0, "back": 0, "said": [], "frame_us": 0.0}
+var stat := {"t": 0.0, "hits": [], "conflicts": [], "waits": [], "worst_ms": 0.0, "reds": 0, "clear_then_blame": 0, "peds": 0, "left": 0, "back": 0, "said": [], "frame_us": 0.0, "others": {"red": 0, "ran": [], "gave": 0, "stopped": 0}}
+var seen := {}
 var held := 0.0
 var give := 0
 var last_hit := -9.0
@@ -96,6 +97,17 @@ func _physics_process(dt: float) -> void:
 				if not was_clear and (g > 0.6 or v < 0.5):
 					room = minf(room, g - 0.3)
 					if v < 0.3: held += dt
+	for c in t.cars: # do the other cars keep to the lights and give-way lines?
+		var was: Dictionary = seen.get(c.id, {"s": c.s, "line": c.line})
+		if was.line == c.line and c.s > was.s:
+			for q in c.line.stops:
+				if q.s > was.s + c.hl and q.s <= c.s + c.hl:
+					var st: String = w.signal_state(q.id)
+					if st == "red": stat.others.red += 1; stat.others.ran.append([int(s), c.id, snappedf(c.v, 0.1)])
+			for q in c.line.gives:
+				if q.s > was.s + c.hl and q.s <= c.s + c.hl: stat.others.gave += 1
+		if c.v < 0.2 and was.get("v", 1.0) >= 0.2: stat.others.stopped += 1
+		seen[c.id] = {"s": c.s, "line": c.line, "v": c.v}
 	for c in t.cars: # follow anything in our way
 		for k in range(2, 14):
 			var p := way.at(s + 1.5 + k * 1.6)

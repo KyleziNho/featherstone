@@ -21,6 +21,8 @@ const FACES = {
   keepleft: () => ['kl', 128, 128, (g, w) => { disc(g, w, BLUE); g.strokeStyle = g.fillStyle = '#fff'; g.lineWidth = 16; g.beginPath(); g.moveTo(w * .7, w * .3); g.lineTo(w * .42, w * .58); g.stroke(); arrowHead(g, w * .34, w * .66, Math.PI * .75, 24); }],
   turnleft: () => ['tl', 128, 128, (g, w) => { disc(g, w, BLUE); g.strokeStyle = g.fillStyle = '#fff'; g.lineWidth = 16; g.beginPath(); g.moveTo(w * .8, w * .5); g.lineTo(w * .4, w * .5); g.stroke(); arrowHead(g, w * .3, w * .5, Math.PI, 24); }],
   chevron: left => ['cv' + left, 320, 96, (g, w, h) => { g.fillStyle = INK; g.fillRect(0, 0, w, h); g.save(); if (!left) { g.translate(w, 0); g.scale(-1, 1); } g.fillStyle = '#fff'; for (let i = 0; i < 4; i++) { const x = 8 + i * 78; g.beginPath(); g.moveTo(x, h / 2); g.lineTo(x + 34, 6); g.lineTo(x + 66, 6); g.lineTo(x + 32, h / 2); g.lineTo(x + 66, h - 6); g.lineTo(x + 34, h - 6); g.fill(); } g.restore(); }],
+  // Height limit at a low bridge: metres over feet and inches, as on the UK sign
+  height: (m, ft) => ['ht' + m, 160, 160, (g, w) => { disc(g, w, '#fff', RED); g.fillStyle = INK; for (const u of [1, -1]) { g.beginPath(); g.moveTo(w / 2, w / 2 - u * w * .22); g.lineTo(w / 2 - 13, w / 2 - u * w * .34); g.lineTo(w / 2 + 13, w / 2 - u * w * .34); g.fill(); } text(g, m + 'm', w / 2, w * .41, 38, INK, 112); text(g, ft, w / 2, w * .62, 34, INK, 104); }],
   street: name => ['st' + name, 384, 64, (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.strokeStyle = INK; g.lineWidth = 5; g.strokeRect(4, 4, w - 8, h - 8); text(g, name.toUpperCase(), w / 2, h * .54, 36, INK, w - 30); }],
   // Map-type direction sign. arms: [{rel: radians clockwise from straight on, label, isRef, kind:'mway'|'trunk'|'other'}]
   ads: (key, primary, arms, mini) => ['ads' + key, 480, 400, (g, w, h) => {
@@ -33,11 +35,11 @@ const FACES = {
     g.lineWidth = T; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.stroke(); g.fillStyle = bg; g.beginPath(); g.arc(cx, cy, R - T / 2, 0, 7); g.fill();
     const used = [];
     for (const p of pts) {
-      if (!p.a.label) continue; const size = p.a.isRef ? 42 : 27; g.font = `700 ${size}px ${FONT}`; const tw = Math.min(g.measureText(p.a.label).width, 165), bw = tw + 18, bh = size + 12;
+      if (!p.a.label) continue; const size = p.a.isRef ? (p.a.dest ? 34 : 42) : 27, two = p.a.dest ? 30 : 0; g.font = `700 27px ${FONT}`; const dw = two ? g.measureText(p.a.dest).width : 0; g.font = `700 ${size}px ${FONT}`; const tw = Math.min(Math.max(dw, g.measureText(p.a.label).width), 165), bw = tw + 18, bh = size + 12 + two;
       let x = p.s > .35 ? p.x + 20 : p.s < -.35 ? p.x - 20 - bw : p.x - bw / 2, y = Math.abs(p.s) > .35 ? p.y - bh / 2 : p.c < 0 ? p.y - bh - 18 : p.y; x = Math.max(12, Math.min(w - 12 - bw, x)); y = Math.max(14, Math.min(h - 14 - bh, y));
       for (let k = 0; k < 8 && used.some(u => x < u[0] + u[2] && x + bw > u[0] && y < u[1] + u[3] && y + bh > u[1]); k++) y += p.c < 0 && y > 60 ? -bh * .5 : bh * .5; used.push([x, y, bw, bh]);
       const box = p.a.kind === 'mway' ? BLUE : primary && p.a.kind === 'other' ? '#fff' : !primary && p.a.kind === 'trunk' ? GREEN : null; if (box) { g.fillStyle = box; rr(g, x, y, bw, bh, 7); g.fill(); }
-      text(g, p.a.label, x + bw / 2, y + bh / 2 + 2, size, p.a.kind === 'mway' ? '#fff' : p.a.kind === 'trunk' ? (p.a.isRef ? YEL : '#fff') : INK, 165);
+      if (two) text(g, p.a.dest, x + bw / 2, y + 21, 27, p.a.kind === 'mway' || p.a.kind === 'trunk' ? '#fff' : INK, 165); text(g, p.a.label, x + bw / 2, y + (two ? two + (bh - two) / 2 : bh / 2 + 2), size, p.a.kind === 'mway' ? '#fff' : p.a.kind === 'trunk' ? (p.a.isRef ? YEL : '#fff') : INK, 165);
     }
   }],
 };

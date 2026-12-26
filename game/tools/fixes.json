@@ -1,0 +1,452 @@
+{
+ "about": "Corrections to the map, used by every route. Points are lat,lon traced from the aerial photo with photo.mjs and trace_photo.py, good to about 1 m. certain: seen = clear in the photo, guess = partly hidden or inferred.",
+ "ways": {},
+ "through": [
+  {
+   "way": 150788219,
+   "name": "A449 south to Three Tuns",
+   "note": "The two lanes run up to 3 m east of the mapped line for the last 60 m.",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "points": [
+    [
+     52.6222934,
+     -2.1288422
+    ],
+    [
+     52.6220164,
+     -2.1289474
+    ],
+    [
+     52.6218144,
+     -2.1290208
+    ],
+    [
+     52.6216972,
+     -2.129071
+    ],
+    [
+     52.6215729,
+     -2.1291225
+    ],
+    [
+     52.621509,
+     -2.1291435
+    ],
+    [
+     52.621406,
+     -2.1291715
+    ]
+   ]
+  }
+ ],
+ "islands": [
+  {
+   "name": "Vine Island, north arm splitter",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "points": [
+    [
+     52.6286299,
+     -2.1265191
+    ],
+    [
+     52.6286299,
+     -2.1264572
+    ],
+    [
+     52.6285625,
+     -2.1264957
+    ],
+    [
+     52.6284843,
+     -2.1265507
+    ],
+    [
+     52.628392,
+     -2.1266325
+    ],
+    [
+     52.6283174,
+     -2.126664
+    ],
+    [
+     52.6282463,
+     -2.1266909
+    ],
+    [
+     52.6282357,
+     -2.1267435
+    ],
+    [
+     52.6283231,
+     -2.1267844
+    ],
+    [
+     52.6284168,
+     -2.1266827
+    ],
+    [
+     52.628495,
+     -2.1266033
+    ]
+   ]
+  },
+  {
+   "name": "Vine Island, Wobaston Road splitter",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "points": [
+    [
+     52.6282124,
+     -2.1277423
+    ],
+    [
+     52.6282016,
+     -2.1276284
+    ],
+    [
+     52.6281585,
+     -2.1275144
+    ],
+    [
+     52.6281431,
+     -2.1274131
+    ],
+    [
+     52.6281247,
+     -2.1273448
+    ],
+    [
+     52.628097,
+     -2.1273296
+    ],
+    [
+     52.6280539,
+     -2.1273701
+    ],
+    [
+     52.6280631,
+     -2.1274258
+    ],
+    [
+     52.6281154,
+     -2.1275524
+    ],
+    [
+     52.6281739,
+     -2.1276917
+    ]
+   ]
+  },
+  {
+   "name": "Vine Island, Fordhouse Road island",
+   "certain": "seen",
+   "note": "Paved and lined in the photo.",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "points": [
+    [
+     52.6276691,
+     -2.1267624
+    ],
+    [
+     52.6276198,
+     -2.1267725
+    ],
+    [
+     52.6275659,
+     -2.1267801
+    ],
+    [
+     52.6275459,
+     -2.1266915
+    ],
+    [
+     52.6275967,
+     -2.1267066
+    ]
+   ]
+  }
+ ],
+ "tarmac": [
+  {
+   "name": "Vine Island, south exit",
+   "certain": "seen",
+   "note": "No island in the middle of the exit.",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "points": [
+    [
+     52.6277045,
+     -2.1267775
+    ],
+    [
+     52.6277045,
+     -2.1267117
+    ],
+    [
+     52.6275352,
+     -2.1267066
+    ],
+    [
+     52.6275352,
+     -2.1267927
+    ]
+   ]
+  },
+  {
+   "name": "Test centre exit, wide mouth",
+   "certain": "seen",
+   "note": "The mouth is about 17 m wide where it meets the lane. Trees hide the exit road itself.",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "points": [
+    [
+     52.6399142,
+     -2.1144282
+    ],
+    [
+     52.6398595,
+     -2.1143854
+    ],
+    [
+     52.6398439,
+     -2.1142633
+    ],
+    [
+     52.6398231,
+     -2.1141454
+    ],
+    [
+     52.639758,
+     -2.1141454
+    ],
+    [
+     52.6397527,
+     -2.1142525
+    ],
+    [
+     52.6397345,
+     -2.1143211
+    ],
+    [
+     52.6396928,
+     -2.1143468
+    ],
+    [
+     52.6396642,
+     -2.1143768
+    ],
+    [
+     52.6398231,
+     -2.1144668
+    ]
+   ]
+  },
+  {
+   "name": "Primrose Avenue and Wood Lane, west carriageway",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "points": [
+    [
+     52.6246973,
+     -2.1207532
+    ],
+    [
+     52.6246973,
+     -2.1206539
+    ],
+    [
+     52.6245979,
+     -2.1206679
+    ],
+    [
+     52.6245055,
+     -2.1206866
+    ],
+    [
+     52.6244558,
+     -2.1206772
+    ],
+    [
+     52.6244274,
+     -2.1206188
+    ],
+    [
+     52.6243705,
+     -2.1206656
+    ],
+    [
+     52.6243137,
+     -2.1207474
+    ],
+    [
+     52.6244345,
+     -2.1207883
+    ],
+    [
+     52.6245268,
+     -2.1207707
+    ]
+   ]
+  }
+ ],
+ "paint": [
+  {
+   "kind": "arrow",
+   "dirs": [
+    "left",
+    "ahead"
+   ],
+   "name": "Three Tuns, A449 south, left lane",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26; arrows also read by TIPS",
+   "at": [
+    52.6215693,
+    -2.1290909
+   ],
+   "to": [
+    52.621509,
+    -2.1291154
+   ]
+  },
+  {
+   "kind": "arrow",
+   "dirs": [
+    "ahead",
+    "right"
+   ],
+   "name": "Three Tuns, A449 south, right lane",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26; arrows also read by TIPS",
+   "at": [
+    52.6215729,
+    -2.1291435
+   ],
+   "to": [
+    52.6215125,
+    -2.129168
+   ]
+  },
+  {
+   "kind": "strip",
+   "name": "Legs Lane roundabout, west arm hatched strip",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "points": [
+    [
+     52.6288173,
+     -2.1093331
+    ],
+    [
+     52.6288173,
+     -2.1091578
+    ],
+    [
+     52.6287821,
+     -2.1091578
+    ],
+    [
+     52.6287821,
+     -2.1093068
+    ]
+   ]
+  },
+  {
+   "kind": "strip",
+   "name": "Legs Lane roundabout, north arm hatched strip",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "points": [
+    [
+     52.6288993,
+     -2.1089088
+    ],
+    [
+     52.6288887,
+     -2.1088633
+    ],
+    [
+     52.6290251,
+     -2.1088212
+    ],
+    [
+     52.6290272,
+     -2.1088422
+    ]
+   ]
+  },
+  {
+   "kind": "strip",
+   "name": "Legs Lane roundabout, south arm hatched strip",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "points": [
+    [
+     52.6286969,
+     -2.1089562
+    ],
+    [
+     52.6287033,
+     -2.1089159
+    ],
+    [
+     52.6286042,
+     -2.1088352
+    ],
+    [
+     52.6285967,
+     -2.1088562
+    ]
+   ]
+  }
+ ],
+ "boxes": [],
+ "boxes_note": "Yellow boxes are reported at Wood Lane / Three Tuns Lane lights and New Road / A460 (Rio captions), but none can be made out in the photo. Add the outline here once someone has seen it.",
+ "destinations": {
+  "note": "Sign wording has not been seen. Names come from the learner's list or from where the numbered road goes.",
+  "certain": "guess",
+  "vine-island": {
+   "n-a449": "Stafford",
+   "s-a449": "Wolverhampton"
+  },
+  "three-tuns-island": {
+   "n-a449": "Stafford",
+   "s-a449": "Wolverhampton"
+  },
+  "m54-j2-fordhouses": {
+   "n-a449": "Stafford",
+   "s-a449": "Wolverhampton"
+  },
+  "m54-j1-featherstone": {
+   "n-a460": "Cannock",
+   "s-a460": "Wolverhampton"
+  },
+  "a460-hilton-cross": {
+   "n-a460": "Cannock",
+   "s-a460": "Wolverhampton"
+  },
+  "a460-moseley-bognop": {
+   "n-a460": "Cannock",
+   "s-a460": "Wolverhampton",
+   "e-bognop": "Essington"
+  },
+  "a460-blackhalve": {
+   "n-a460": "Cannock",
+   "s-a460": "Wolverhampton",
+   "e-blackhalve": "Essington"
+  },
+  "a449-brewood-road-south": {
+   "n-a449": "Stafford",
+   "s-a449": "Wolverhampton",
+   "e-brewood": "Coven"
+  },
+  "a449-brewood-road-north": {
+   "n-a449": "Stafford",
+   "s-a449": "Wolverhampton",
+   "w-brewood": "Brewood"
+  },
+  "a449-mercury-drive": {
+   "n-a449": "Stafford",
+   "s-a449": "Wolverhampton"
+  }
+ }
+}

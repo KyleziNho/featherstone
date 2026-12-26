@@ -9,7 +9,11 @@ func setup(w: Node) -> void:
 	world = w
 	_rng.seed = 21
 	for e in w.data.get("route", {}).get("events", []):
-		if e.kind == "crossing" and e.type in ["zebra", "signal"]: list.append({"e": e, "state": "none", "t": 0.0, "node": null, "chance": 0.55 if e.type == "zebra" else 0.7, "rolled": false, "side": 1})
+		if e.kind == "crossing" and e.type in ["zebra", "signal"]: list.append({"e": e, "state": "none", "t": 0.0, "node": null, "chance": 0.55 if e.type == "zebra" else 0.7, "rolled": false, "side": 1, "line": e.sLine, "at": Vector2.ZERO, "dir": e.get("dir", w.route_line.dir(e.s + 3.0)), "half": float(e.get("half", 3.4))})
+		# Now and then someone is crossing the road the learner turns into.
+		elif e.kind == "turn" and e.get("side"): list.append({"e": e, "state": "none", "t": 0.0, "node": null, "chance": 0.22, "rolled": false, "side": 1, "line": float(e.side.s) - 2.5, "at": Vector2(e.side.x, e.side.y), "dir": e.side.dir, "half": float(e.side.half)})
+	for q in list:
+		if q.e.kind == "crossing": q.at = _mid(q.e)
 
 func state(id: String) -> String:
 	for q in list:
@@ -19,7 +23,7 @@ func state(id: String) -> String:
 ## Someone is on, or waiting at, the zebra on this map node.
 func wants(node: float) -> bool:
 	for q in list:
-		if q.e.type == "zebra" and q.e.get("node", -1) == node and q.state != "none": return true
+		if q.e.get("type", "") == "zebra" and q.e.get("node", -1) == node and q.state != "none": return true
 	return false
 
 func reset() -> void:
@@ -60,7 +64,7 @@ func _physics_process(dt: float) -> void:
 	var s: float = world.track.s
 	for q in list:
 		var e: Dictionary = q.e
-		var d: float = e.sLine - s - DriveTraffic.NOSE     # nose to the stop line
+		var d: float = q.line - s - DriveTraffic.NOSE     # nose to the stop line
 		if q.state == "none":
 			if s >= 0.0 and d < 120.0 and d > 60.0 and not q.rolled:
 				q.rolled = true
@@ -76,24 +80,24 @@ func _physics_process(dt: float) -> void:
 			q.t += dt
 			var v: float = tr.pv
 			var go := false
-			if e.type == "signal": go = world.signal_state(e.stop_id) == "red" and q.t > 1.0
+			if e.get("type", "") == "signal": go = world.signal_state(e.stop_id) == "red" and q.t > 1.0
 			else:
 				# Step out only if the learner is stopped, or far enough to stop gently (2 m/s2 after 1.2 s).
 				var near := d > -8.0 and d < 90.0
 				go = q.t > 1.5 and (not near or v < 0.6 or (d > 0.0 and v < 4.5 and v * 1.2 + v * v / 4.0 < d - 1.0))
 				if d < -3.0 and d > -12.0: go = false
 				for c in tr.cars:
-					if absf(c.x - _mid(e).x) < 26.0 and absf(c.y - _mid(e).y) < 26.0 and c.v > 1.5: go = false
+					if absf(c.x - q.at.x) < 26.0 and absf(c.y - q.at.y) < 26.0 and c.v > 1.5: go = false
 			if go: q.state = "crossing"; q.t = 0.0
 			elif d < -70.0 or d > 220.0: _gone(q)
 		elif q.state == "crossing":
 			q.t += dt
-			var w: float = _half(e) * 2.0 + 1.6
+			var w: float = q.half * 2.0 + 1.6
 			_place(q, q.t * 1.35)
 			if q.t * 1.35 > w: q.state = "done"; q.t = 0.0
 		else:
 			q.t += dt
-			_place(q, _half(e) * 2.0 + 1.6 + q.t * 1.2)
+			_place(q, q.half * 2.0 + 1.6 + q.t * 1.2)
 			if q.t > 2.5: _gone(q)
 
 func _gone(q: Dictionary) -> void:
@@ -101,17 +105,15 @@ func _gone(q: Dictionary) -> void:
 	q.node = null
 	q.state = "none"
 
-func _half(e: Dictionary) -> float: return float(e.get("half", 3.4))
 func _mid(e: Dictionary) -> Vector2:
 	if e.has("x"): return Vector2(e.x, e.y)
 	var p: Vector3 = world.route_line.at(e.s + 3.0)
 	return Vector2(p.x, p.y)
 
 func _place(q: Dictionary, along: float) -> void:
-	var e: Dictionary = q.e
-	var m := _mid(e)
-	var d: float = e.get("dir", world.route_line.dir(e.s + 3.0))
+	var m: Vector2 = q.at
+	var d: float = q.dir
 	var r := Vector2(cos(d), -sin(d)) * float(q.side)
-	var o := -(_half(e) + 0.8) + along
+	var o: float = -(q.half + 0.8) + along
 	var p := m + r * o
-	q.node.global_transform = Transform3D(Basis(Vector3.UP, -atan2(r.x, r.y)), Vector3(p.x, 0.11 if absf(o) > _half(e) else 0.0, -p.y))
+	q.node.global_transform = Transform3D(Basis(Vector3.UP, -atan2(r.x, r.y)), Vector3(p.x, world.ground_at(p.x, p.y) + (0.11 if absf(o) > q.half else 0.0), -p.y))

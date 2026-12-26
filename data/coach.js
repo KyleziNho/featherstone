@@ -1185,5 +1185,21 @@ window.FS_COACH = {
    "q": "When it's safe to do so, can you show me how you'd open and close the side window?",
    "a": "Use the window switch or winder to open it, then close it. Find it before test day. Eyes on the road."
   }
- ]
+ ],
+ "failReasons": {
+  "note": "DVSA top 10 reasons for failing, Great Britain, April 2024 to March 2025. In our words. The tips are ours.",
+  "sourceUrl": "https://www.gov.uk/government/publications/top-10-reasons-for-failing-the-driving-test/top-10-reasons-for-failing-the-driving-test-in-great-britain",
+  "items": [
+   {"rank": 1, "reason": "Not looking properly at junctions", "fix": "Look early. Look again. Only go when you know it is clear.", "fault": "junction_obs"},
+   {"rank": 2, "reason": "Mirrors not used well when changing direction", "fix": "Mirrors first, then signal, then move.", "fault": "mirrors_direction"},
+   {"rank": 3, "reason": "Not moving off safely", "fix": "Mirrors, then blind spot, every single time.", "fault": "move_off_safely"},
+   {"rank": 4, "reason": "Bad position for right turns", "fix": "Mirrors, signal, then move just left of the middle.", "fault": "junction_right"},
+   {"rank": 5, "reason": "Wrong response to traffic lights", "fix": "Ease off as you get near. Be ready to stop.", "fault": "lights"},
+   {"rank": 6, "reason": "Steering not under control", "fix": "Slow down first, then steer smoothly.", "fault": "control_steering"},
+   {"rank": 7, "reason": "Wrong response to road markings", "fix": "Read arrows and lines early. They decide your lane.", "fault": "markings"},
+   {"rank": 8, "reason": "Wrong response to traffic signs", "fix": "Say each sign to yourself as you see it.", "fault": "signs"},
+   {"rank": 9, "reason": "Poor position in normal driving", "fix": "Middle of your lane, unless you are passing something.", "fault": "position_normal"},
+   {"rank": 10, "reason": "Not driving at a safe, reasonable speed", "fix": "Drive to what you can see, never over the limit.", "fault": "speed"}
+  ]
+ }
 };

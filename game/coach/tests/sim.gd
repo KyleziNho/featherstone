@@ -10,10 +10,12 @@ var s := 0.0
 var v := 0.0            ## m/s, signed
 var x := {}             ## extra frame keys that stay until changed
 var brake := 2.0
+var goods: Array = []
 var pull := 1.8
 
 func _init(events := [], start := 0.0, mph := 0.0) -> void:
 	det.setup(led, events)
+	det.good.connect(func(k, id): goods.append([k, id]))
 	s = start
 	v = mph * 0.44704
 	x = {"look_ok": true, "look": "", "yaw": 0.0, "ind": 0, "limit": 30, "sensible": 28.0, "lat": 0.0, "blocked": false, "gap": {"clear": true}, "wrong_side": 0.0, "kerb_gap": 0.9, "near": 0, "lanes": 1}
@@ -44,6 +46,12 @@ func done() -> Array:
 	led.finish()
 	var o := []
 	for f in led.faults: if not f.estimate: o.append("%s/%s/%s" % [f.heading, f.kind, f.severity])
+	# Whatever happens, nothing may be praised and then marked as missed.
+	var clash := {"mirror": ["none"], "junction": ["nolook"], "blind_spot": ["none", "late", "blind"], "look_round": ["none", "late"]}
+	for g in goods:
+		for q in led.faults:
+			if q.event != g[1]: continue
+			if g[0].begins_with("clean_") or g[0] == "gave_way" or (q.kind in clash.get(g[0], []) and (g[0] != "mirror" or q.heading.begins_with("mirrors"))): o.append("CONTRADICTION %s then %s/%s" % [g, q.heading, q.kind])
 	o.sort()
 	return o
 

@@ -25,7 +25,7 @@ Rule: leave a key OUT if you do not know it. Missing = "couldn't tell", never a 
 | signals | {stop_id: "red"/"redamber"/"green"/"amber"} for stops within 120 m |
 | peds | {event_id: "none"/"waiting"/"crossing"} for crossings and side roads. Go back to "none" once they are clear of our half |
 | box | true while the car is inside a yellow box |
-| breach | {id, type:"no_entry"/"keep_left"/"solid_line"/"no_turn"} on the tick it happens |
+| breach | {id, type:"no_entry"/"keep_left"/"solid_line"/"no_turn"/"wrong_way_round"} on the tick it happens |
 | stop_bad | "" or "driveway"/"junction"/"bus_stop"/"zigzag"/"opposite" for the place we stand |
 | bay | {wheels_on_line, wheels_outside, angle} in a marked bay |
 | car_lengths | parallel park: car lengths behind the parked car's rear |
@@ -37,6 +37,26 @@ Events in data.route.events, by s: {id, kind, s, sLine, sExit, ...}
 - normal_stop: s = start of a safe stretch, sEnd
 - manoeuvre: type "forward_bay"/"reverse_bay"/"parallel"/"reverse_right"
 - emergency: s = start of a straight quiet stretch, sEnd
+
+Also sent: sideways (m moved across in 3 s), passing (bool), gap.safe.
+hazards may carry `event`: the crossing it belongs to, so it is marked once with that crossing.
+Optional map data, read if present: route event `approach` {from, n, width, mine, source}; data.boxes, data.solid, data.bays; people.list entries whose e is a `turn` event. Without them: "couldn't tell".
+
+## Praise: coach signal `good(kind: String, id: String)`
+Use this for the chime, buzz, tick and streak. **Do not work out good looks yourself**: this comes from the same test as the marking, so a praised look is never marked as missed.
+| kind | when it is sent | draw |
+|---|---|---|
+| mirror | a needed mirror check was in time (before signalling, slowing, turning or changing lane) | chime + tick by the mirror |
+| blind_spot | looked over the shoulder, then moved off. Sent as the car starts to move | chime |
+| junction | looked both ways (right only at roundabouts) before the line. Sent as soon as the look is complete | chime |
+| look_round | looked round before reversing | chime |
+| gave_way | stopped for someone at a zebra and let them cross | warm sound |
+| clean_junction, clean_roundabout | nothing marked from approach to exit. Sent about 2.5 s after | warm sound, streak + 1 |
+- A look counts after 0.15 s in the zone (`look_target`, or more than 22 degrees for left and right), moving or still. Change it with `glance` in tests/make_marking.py.
+- Extra or badly timed looks send nothing. Each look is praised once per junction.
+- Nothing is sent in exam conditions. The coach reads main.gd `settings.exam`, or `level.exam`. Totals are always in `result().goods` {kind: count} for the report.
+- A streak should pause on the `fault` signal, not reset.
+- A fault at a known tricky place also has `fix` (up to 3 short steps) and `spot` (its name).
 
 ## PLAYER: read from the car
 speed_mph, speed, accel, lateral_accel, steer, throttle, brake, reverse, indicator, look_target; signals kerb(strength), bumped(other, speed).

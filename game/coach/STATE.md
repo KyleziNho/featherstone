@@ -1,38 +1,28 @@
 # Marking and examiner: state, 26 Dec 2026
 
 ## Done
-- `marking.json`: 50 headings of the test report. 16 yes, 24 partly, 10 no. Made by `tests/make_marking.py`: edit that, not the JSON.
-- `ledger.gd`: counts, merges, 15/16 rule, serious, dangerous, repeat estimate, save and resume, result.
-- `detectors.gd`: every fault kind. `adapter.gd`: builds each tick from car + `world.coach_frame`.
-- `script.gd`: directions, tell-me, show-me, normal stop, sat-nav, manoeuvre, emergency stop, end. `coach.gd`: the node the game loads.
+- `ledger.gd` counts and merges. `detectors.gd` marks and praises. `script.gd` speaks. `hotspots.gd` gives tips. `coach.gd` is the node the game loads.
+- `world/route_track.gd` measures everything the examiner reads. Names and praise: INPUTS.md.
+- `marking.json` is made by `tests/make_marking.py`. Edit that, not the JSON.
 
-## Tested
-- Made-up drives: 247 cases, 0 failed; every fault kind is caught at least once.
-- Real rio-10 route with real traffic, in sections, by a careful stand-in: only "too far from kerb" (true: it never pulls in).
-  After the last fixes 3150-4130 and 9100-end were not driven again.
-- NOT tested: a person driving, the headset, real head tracking, parking with the real car.
+## Headings in the game on rio-10
+- **Work (13):** footbrake, signals (3), junction speed, crossing traffic, pedestrian crossings, normal stops, clearance, following, progress (2), traffic lights.
+- **Partly (21):** looks (head only), show me (no controls built), speed (no blind bends here), lane choice (only where lanes are known), positions, steering, planning, signs, parallel park, emergency stop, and other judgement headings.
+- **Cannot happen on this route yet (6):** pull up on the right (2), forward park (2), road markings, buses pulling out.
+- **Never (10):** eyesight, accelerator, clutch, gears, parking brake, precautions, ancillary controls, moving off under control, traffic controllers, eco.
 
-## Half done: the detector works, but the world does not send the signal yet, so these cannot fire in the game
-- `breach` (no entry, solid line), `box`, `stop_bad` (driveway, zigzag), `hazards` (late reactions, bus signals), `view`.
-- `bay` (on the line, outside the bay) and `car_lengths`: finishing position in parking.
-- Conflict kinds `overtake`, `moveoff`, `manoeuvre`, and `swerve`. People at side roads (`peds` by junction id).
-- Lane choice at roundabouts: `lane` is only sent on one-way roads.
+## Waiting for map data (the reader is built and tested with pretend data)
+Yellow boxes, solid lines, bays, real lane counts on approaches, people crossing side roads.
 
-## Next
-1. Send those signals from `world/route_track.gd` (names in INPUTS.md).
-2. Put built show-me controls in `levels.json` "controls". It is [] now, so show-me is skipped. Names: SHOW in script.gd.
-3. Drive the whole route in the headset and check every fault feels fair.
-
-## Known faults
-- Ground map says "pavement" mid-lane on Bee Lane, about 3030-3065 m. Hidden by `map_error`; the map needs fixing.
-- One "did not give way" near 7969 m (Hammond Avenue) in a careful run. Not seen again, not explained.
-- Mirrors and junction looks use head direction, not eyes. They stay driving faults unless there was no look at all when moving off.
-
-## Thresholds
-- From a source: `pass_max` 15, `gap_time` 2 s, `park_lengths` 2. The other 63 are game estimates, marked "estimate" in marking.json.
-- The repeat rule (warn at 2; serious at 4 or more and half of chances) is an estimate. DVSA gives no number.
+## Known limits
+- Rolling back cannot happen: `player_car.gd` has hill hold. The check is ready. If the car changes, set `move_off_control` to "partly" in make_marking.py.
+- Stopping place only knows roads, entrances and crossings on the map, not house driveways or bus stops.
+- View ahead counts walls, buildings and hills, not hedges.
+- Thresholds: 3 from a source, 65 game estimates. The repeat rule is an estimate: DVSA gives no number.
+- Staying in the wrong lane safely is one driving fault at most. A wrong turn is not a fault.
+- NOT tested: a person driving, the headset, real head tracking, the real car's parking.
 
 ## How to test (from `game/`; on Windows use the Godot console exe)
-- All: `godot --headless --xr-mode off --path . --script res://coach/tests/run_tests.gd` (Mac: `coach/tests/run.sh`), about 6 s.
-- Real route: `godot --headless --xr-mode off --fixed-fps 90 --path . res://coach/tests/route_run.tscn -- --scene=rio-10 --from=4850 --to=7000`
-  Add `--do=nolook`, `--do=nosignal` or `--em` (emergency stop).
+- Made-up drives: `godot --headless --xr-mode off --path . --script res://coach/tests/run_tests.gd`
+- Good and bad drives on the real map: `godot --headless --xr-mode off --fixed-fps 90 --path . res://coach/tests/world_run.tscn` (`-- --only=stop`)
+- Whole route: `godot --headless --xr-mode off --fixed-fps 90 --path . res://coach/tests/route_run.tscn -- --scene=rio-10 --from=0 --to=2000` (`--do=nolook`, `--do=nosignal`, `--em`, `--exam`)

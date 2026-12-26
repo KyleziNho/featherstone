@@ -1,0 +1,1568 @@
+{
+ "version": 1,
+ "checked": "2026-12-26",
+ "note": "Unofficial. Signs and road markings on the day always win. Video captions were not read, only descriptions. Limits are from OpenStreetMap at the approach road. Slopes are from sources, not measured. \"unknown\" and \"not readable\" mean do not build or teach it as fact.",
+ "spots": [
+  {
+   "id": "test-centre-exit",
+   "name": "Leaving the test centre",
+   "learnerTip": 1,
+   "lat": 52.639779,
+   "lon": -2.114416,
+   "heading": 267,
+   "routes": [
+    "rio-8",
+    "rio-9",
+    "rio-10",
+    "rio-11",
+    "rio-12",
+    "rio-7",
+    "rio-2",
+    "rio-5",
+    "rio-6",
+    "ds-east",
+    "ds-southeast",
+    "ds-south"
+   ],
+   "what": "Exit markings are hard to read, so right-turners end up badly placed.",
+   "do": [
+    "Stop at the mouth of the exit",
+    "Turning right? Sit just left of centre",
+    "Look both ways, then go"
+   ],
+   "say": "Exit ahead. Turning right, sit just left of the middle. Look both ways.",
+   "sayAt": 30,
+   "layout": {
+    "lanes": [
+     "one lane out, turns left or right"
+    ],
+    "giveWay": "You join Cat and Kittens Lane. No give-way line could be made out in the photo.",
+    "slope": "unknown",
+    "limit": "60 mph",
+    "notes": "Wide mouth. No centre line visible in the photo; trees shade most of the exit road."
+   },
+   "fault": "junction_right",
+   "confidence": "learner-only",
+   "sources": [
+    {
+     "title": "Learner's own list, mostly heard second hand (data/learner-tips.md)",
+     "url": null,
+     "date": "2026-12-26"
+    },
+    {
+     "title": "Esri World Imagery, viewed at zoom 19",
+     "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer",
+     "date": "2025-05-13"
+    }
+   ],
+   "conflicts": [
+    "The tip says \"middle lane\". The photo shows no middle lane, only an exit with no visible centre line."
+   ]
+  },
+  {
+   "id": "vine-island-southbound",
+   "name": "Vine Island, from the M54 side",
+   "learnerTip": 2,
+   "lat": 52.628096,
+   "lon": -2.126644,
+   "heading": 190,
+   "routes": [
+    "rio-8",
+    "rio-9",
+    "rio-7",
+    "ds-east",
+    "ds-south"
+   ],
+   "what": "Hesitating, pulling out unsafely, drifting between lanes, speeding on the exit.",
+   "do": [
+    "Read signs and arrows, choose lane early",
+    "Go when the gap is safe",
+    "Hold your lane, then check your speed"
+   ],
+   "say": "Vine Island next. Read the arrows, pick your lane, then hold it.",
+   "sayAt": 200,
+   "layout": {
+    "lanes": [
+     "not readable",
+     "not readable",
+     "not readable"
+    ],
+    "giveWay": "Give way to the right on entry. No traffic lights mapped.",
+    "slope": "unknown",
+    "limit": "30 mph",
+    "notes": "Three lanes at the line. Lane arrows are painted but cannot be read in the photo. Stafford Road south is the 1st exit, Wobaston Road the 2nd."
+   },
+   "fault": "position_lane",
+   "confidence": "two-sources",
+   "sources": [
+    {
+     "title": "The Undercover Instructor, guide to the Vine Island (description)",
+     "url": "https://www.youtube.com/watch?v=TDshS5kB4zw",
+     "date": "2024-10-29"
+    },
+    {
+     "title": "Rio Driving School, Featherstone route 12 (description)",
+     "url": "https://www.youtube.com/watch?v=7MAyTQ96Rdw",
+     "date": "2025-11-25"
+    },
+    {
+     "title": "Rio Driving School, Featherstone route 2 (description)",
+     "url": "https://www.youtube.com/watch?v=vD5ucqchH9U",
+     "date": "2020-04-08"
+    },
+    {
+     "title": "Learner's own list, mostly heard second hand (data/learner-tips.md)",
+     "url": null,
+     "date": "2026-12-26"
+    },
+    {
+     "title": "Esri World Imagery, viewed at zoom 19",
+     "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer",
+     "date": "2025-05-13"
+    }
+   ],
+   "conflicts": []
+  },
+  {
+   "id": "vine-island-to-stafford",
+   "name": "Vine Island, following Stafford",
+   "learnerTip": 6,
+   "lat": 52.627806,
+   "lon": -2.126989,
+   "heading": 352,
+   "routes": [
+    "rio-12",
+    "rio-2",
+    "rio-5",
+    "ds-southeast"
+   ],
+   "what": "Drifting into the right lane while going round.",
+   "do": [
+    "Read signs and arrows for Stafford",
+    "Middle lane, if the markings agree",
+    "Stay in it all the way round"
+   ],
+   "say": "Following Stafford. Check the arrows. Middle lane if they agree, then hold it.",
+   "sayAt": 200,
+   "layout": {
+    "lanes": [
+     "not readable (Rio: left only at some roundabouts here)",
+     "ahead, by Rio route 2 and the learner",
+     "not readable"
+    ],
+    "giveWay": "Give way to the right on entry.",
+    "slope": "unknown",
+    "limit": "30 mph",
+    "notes": "Three lanes at the line. Stafford is the 2nd exit, after Wobaston Road."
+   },
+   "fault": "position_lane",
+   "confidence": "two-sources",
+   "sources": [
+    {
+     "title": "Rio Driving School, Featherstone route 2 (description)",
+     "url": "https://www.youtube.com/watch?v=vD5ucqchH9U",
+     "date": "2020-04-08"
+    },
+    {
+     "title": "The Undercover Instructor, guide to the Vine Island (description)",
+     "url": "https://www.youtube.com/watch?v=TDshS5kB4zw",
+     "date": "2024-10-29"
+    },
+    {
+     "title": "Learner's own list, mostly heard second hand (data/learner-tips.md)",
+     "url": null,
+     "date": "2026-12-26"
+    },
+    {
+     "title": "Esri World Imagery, viewed at zoom 19",
+     "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer",
+     "date": "2025-05-13"
+    }
+   ],
+   "conflicts": [
+    "The learner did not name the roundabout. Vine Island fits best because Rio also says middle lane there. Fordhouses, the next one north, is also signed Stafford."
+   ]
+  },
+  {
+   "id": "vine-island-from-wobaston",
+   "name": "Vine Island, right from Wobaston Road",
+   "lat": 52.628197,
+   "lon": -2.127158,
+   "heading": 103,
+   "routes": [
+    "rio-10",
+    "rio-11"
+   ],
+   "what": "Wrong lane on approach, or unsafe pull-out into fast traffic.",
+   "do": [
+    "Read signs and arrows early",
+    "Right-hand lane, if the markings agree",
+    "Wait for a safe gap"
+   ],
+   "say": "Turning right at Vine Island. Check the arrows, then use the right-hand lane.",
+   "sayAt": 150,
+   "layout": {
+    "lanes": [
+     "not readable",
+     "not readable",
+     "right, by Rio route 11"
+    ],
+    "giveWay": "Give way to the right on entry.",
+    "slope": "unknown",
+    "limit": "30 mph",
+    "notes": "Two to three queues of cars at the line in the photo. Large markings are painted before the line but cannot be read."
+   },
+   "fault": "junction_obs",
+   "confidence": "one-source",
+   "sources": [
+    {
+     "title": "Rio Driving School, Featherstone route 11 (description)",
+     "url": "https://www.youtube.com/watch?v=erR7H54Tdj4",
+     "date": "2025-08-02"
+    },
+    {
+     "title": "Rio Driving School, Featherstone route 10 (description)",
+     "url": "https://www.youtube.com/watch?v=MHEShCt-hm0",
+     "date": "2025-07-21"
+    },
+    {
+     "title": "The Undercover Instructor, guide to the Vine Island (description)",
+     "url": "https://www.youtube.com/watch?v=TDshS5kB4zw",
+     "date": "2024-10-29"
+    },
+    {
+     "title": "Esri World Imagery, viewed at zoom 19",
+     "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer",
+     "date": "2025-05-13"
+    }
+   ],
+   "conflicts": []
+  },
+  {
+   "id": "brewood-road-right-after-bridge",
+   "name": "Right into Brewood Road, straight after the bridge",
+   "learnerTip": 5,
+   "lat": 52.651597,
+   "lon": -2.126736,
+   "heading": 219,
+   "routes": [
+    "rio-9"
+   ],
+   "what": "The turn comes straight after the bridge, so people signal late.",
+   "do": [
+    "Mirrors and right signal before the bridge",
+    "Slow down over the bridge",
+    "Give way to oncoming, then turn"
+   ],
+   "say": "Bridge ahead. Your right turn is straight after it. Mirrors and signal now.",
+   "sayAt": 120,
+   "layout": {
+    "lanes": [
+     "one lane each way"
+    ],
+    "giveWay": "You are on the through road, but must give way to oncoming traffic before turning right.",
+    "slope": "unknown from this side",
+    "limit": "40 mph",
+    "notes": "Cross Green Bridge (canal bridge 71). Brewood Road joins at its far end. Side roads also join close to the near end."
+   },
+   "fault": "signals_timed",
+   "confidence": "two-sources",
+   "sources": [
+    {
+     "title": "Rio Driving School, Featherstone route 9 (description)",
+     "url": "https://www.youtube.com/watch?v=zO1KuiR7QxE",
+     "date": "2025-07-19"
+    },
+    {
+     "title": "Rio Driving School, Featherstone route 2 (description)",
+     "url": "https://www.youtube.com/watch?v=vD5ucqchH9U",
+     "date": "2020-04-08"
+    },
+    {
+     "title": "Learner's own list, mostly heard second hand (data/learner-tips.md)",
+     "url": null,
+     "date": "2026-12-26"
+    },
+    {
+     "title": "OpenStreetMap (data/osm-roads.json)",
+     "url": "https://www.openstreetmap.org",
+     "date": "2026-12-26"
+    },
+    {
+     "title": "Esri World Imagery, viewed at zoom 19",
+     "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer",
+     "date": "2025-05-13"
+    }
+   ],
+   "conflicts": [
+    "No source gives the exact moment to signal. Ask your instructor."
+   ]
+  },
+  {
+   "id": "brewood-road-uphill-left",
+   "name": "Brewood Road, uphill left onto the bridge",
+   "learnerTip": 3,
+   "lat": 52.651597,
+   "lon": -2.126736,
+   "heading": 143,
+   "routes": [
+    "rio-2",
+    "rio-5"
+   ],
+   "what": "Narrow road, then a tight uphill left. Cars roll back.",
+   "do": [
+    "Slow early for the narrow road",
+    "Hold the car on the brake",
+    "Look right, left, then turn tight left"
+   ],
+   "say": "Tight left onto the bridge, going up. Hold it on the brake.",
+   "sayAt": 100,
+   "layout": {
+    "lanes": [
+     "one lane each way"
+    ],
+    "giveWay": "You give way at the end of Brewood Road. The line and triangle can be seen in the photo.",
+    "slope": "up at the line, by Rio route 4",
+    "limit": "30 mph",
+    "notes": "Limit is 30 on Brewood Road. Bridge walls limit the view."
+   },
+   "fault": "move_off_control",
+   "confidence": "two-sources",
+   "sources": [
+    {
+     "title": "Rio Driving School, Featherstone route 4 (description)",
+     "url": "https://www.youtube.com/watch?v=DWzoLR4xJIo",
+     "date": "2020-05-24"
+    },
+    {
+     "title": "Rio Driving School, Featherstone route 2 (description)",
+     "url": "https://www.youtube.com/watch?v=vD5ucqchH9U",
+     "date": "2020-04-08"
+    },
+    {
+     "title": "Rio Driving School, Featherstone route 5 (description)",
+     "url": "https://www.youtube.com/watch?v=NTthSt6wEAE",
+     "date": "2020-05-25"
+    },
+    {
+     "title": "Learner's own list, mostly heard second hand (data/learner-tips.md)",
+     "url": null,
+     "date": "2026-12-26"
+    },
+    {
+     "title": "OpenStreetMap (data/osm-roads.json)",
+     "url": "https://www.openstreetmap.org",
+     "date": "2026-12-26"
+    },
+    {
+     "title": "Esri World Imagery, viewed at zoom 19",
+     "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer",
+     "date": "2025-05-13"
+    }
+   ],
+   "conflicts": [
+    "The game car cannot roll back, so this fault cannot fire in the game."
+   ]
+  },
+  {
+   "id": "legs-lane-right-northycote",
+   "name": "Legs Lane, right onto Northycote Lane",
+   "learnerTip": 4,
+   "lat": 52.628721,
+   "lon": -2.109054,
+   "heading": 326,
+   "routes": [
+    "rio-9",
+    "rio-10",
+    "rio-6"
+   ],
+   "what": "Tiny roundabout with odd markings. People go the wrong side.",
+   "do": [
+    "Slow down and find the give-way line",
+    "Keep the centre island on your right",
+    "Leave on the left side of Northycote"
+   ],
+   "say": "Small roundabout. Go round the island, then keep to the left side.",
+   "sayAt": 80,
+   "layout": {
+    "lanes": [
+     "one lane in"
+    ],
+    "giveWay": "Give way to the right. Lines are very worn in the photo.",
+    "slope": "unknown",
+    "limit": "30 mph",
+    "notes": "Three arms, tiny island, brown hatched strips instead of kerbed islands. Northycote Lane is the 2nd exit from the Bushbury side."
+   },
+   "fault": "markings",
+   "confidence": "one-source",
+   "sources": [
+    {
+     "title": "Rio Driving School, Featherstone route 2 (description)",
+     "url": "https://www.youtube.com/watch?v=vD5ucqchH9U",
+     "date": "2020-04-08"
+    },
+    {
+     "title": "Rio Driving School, Featherstone route 4 (description)",
+     "url": "https://www.youtube.com/watch?v=DWzoLR4xJIo",
+     "date": "2020-05-24"
+    },
+    {
+     "title": "Learner's own list, mostly heard second hand (data/learner-tips.md)",
+     "url": null,
+     "date": "2026-12-26"
+    },
+    {
+     "title": "Esri World Imagery, viewed at zoom 19",
+     "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer",
+     "date": "2025-05-13"
+    }
+   ],
+   "conflicts": [
+    "The learner did not name the turn. This is the best fit: Rio calls a Legs Lane roundabout's markings \"reversed\". It could be the mini-roundabout at Underhill Lane instead."
+   ],
+   "resolved": true,
+   "resolvedWhy": "Only which junction the learner meant is unsure. The advice is sound for this one."
+  },
+  {
+   "id": "northycote-hidden-roundabout",
+   "name": "Northycote Lane, the hidden roundabout",
+   "lat": 52.628782,
+   "lon": -2.108888,
+   "heading": 188,
+   "routes": [
+    "rio-10",
+    "rio-11",
+    "rio-12",
+    "rio-2",
+    "ds-southeast",
+    "ds-south"
+   ],
+   "what": "People do not notice this small roundabout in time.",
+   "do": [
+    "Ease off after the bend",
+    "Find the give-way line",
+    "Look right early"
+   ],
+   "say": "Small roundabout ahead, easy to miss. Ease off and look right.",
+   "sayAt": 120,
+   "layout": {
+    "lanes": [
+     "one lane in"
+    ],
+    "giveWay": "Give way to the right.",
+    "slope": "unknown",
+    "limit": "30 mph",
+    "notes": "Trees and a hedge close to the road. Tiny island."
+   },
+   "fault": "junction_speed",
+   "confidence": "one-source",
+   "sources": [
+    {
+     "title": "Rio Driving School, Featherstone route 2 (description)",
+     "url": "https://www.youtube.com/watch?v=vD5ucqchH9U",
+     "date": "2020-04-08"
+    },
+    {
+     "title": "Esri World Imagery, viewed at zoom 19",
+     "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer",
+     "date": "2025-05-13"
+    }
+   ],
+   "conflicts": []
+  },
+  {
+   "id": "greenfield-bridge-west",
+   "name": "Greenfield Lane railway bridge",
+   "learnerTip": 7,
+   "lat": 52.6344165,
+   "lon": -2.11863,
+   "heading": 279,
+   "routes": [
+    "rio-8",
+    "rio-7"
+   ],
+   "what": "Too fast into a narrow bridge with no priority signs.",
+   "do": [
+    "Slow down early",
+    "Look through for oncoming traffic",
+    "Not clear? Wait before the bridge"
+   ],
+   "say": "Narrow bridge, no priority signs. Slow down and be ready to wait.",
+   "sayAt": 120,
+   "layout": {
+    "lanes": [
+     "mapped as one lane each way, but tight"
+    ],
+    "giveWay": "No priority signs, by the learner. None mapped.",
+    "slope": "unknown",
+    "limit": "30 mph",
+    "notes": "Height limit 2.9 m on the map. Trees hide the road in the photo, so width cannot be measured."
+   },
+   "fault": "judge_meeting",
+   "confidence": "two-sources",
+   "sources": [
+    {
+     "title": "Rio Driving School, Featherstone route 3 (description)",
+     "url": "https://www.youtube.com/watch?v=WOg5Z3zJes0",
+     "date": "2020-04-11"
+    },
+    {
+     "title": "Learner's own list, mostly heard second hand (data/learner-tips.md)",
+     "url": null,
+     "date": "2026-12-26"
+    },
+    {
+     "title": "OpenStreetMap (data/osm-roads.json)",
+     "url": "https://www.openstreetmap.org",
+     "date": "2026-12-26"
+    },
+    {
+     "title": "Esri World Imagery, viewed at zoom 19",
+     "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer",
+     "date": "2025-05-13"
+    }
+   ],
+   "conflicts": [
+    "The learner did not name the bridge. Rio asks who has priority at this one. Bee Lane and Primrose Avenue also go under low railway bridges."
+   ]
+  },
+  {
+   "id": "greenfield-bridge-east",
+   "name": "Greenfield Lane railway bridge, heading back",
+   "learnerTip": 7,
+   "lat": 52.6344165,
+   "lon": -2.11863,
+   "heading": 105,
+   "routes": [
+    "rio-12",
+    "ds-southeast",
+    "ds-south"
+   ],
+   "what": "Too fast into a narrow bridge with no priority signs.",
+   "do": [
+    "Slow down early",
+    "Look through for oncoming traffic",
+    "Not clear? Wait before the bridge"
+   ],
+   "say": "Narrow bridge, no priority signs. Slow down and be ready to wait.",
+   "sayAt": 120,
+   "layout": {
+    "lanes": [
+     "mapped as one lane each way, but tight"
+    ],
+    "giveWay": "No priority signs, by the learner. None mapped.",
+    "slope": "unknown",
+    "limit": "30 mph",
+    "notes": "Same bridge as greenfield-bridge-west, other direction."
+   },
+   "fault": "judge_meeting",
+   "confidence": "two-sources",
+   "sources": [
+    {
+     "title": "Rio Driving School, Featherstone route 3 (description)",
+     "url": "https://www.youtube.com/watch?v=WOg5Z3zJes0",
+     "date": "2020-04-11"
+    },
+    {
+     "title": "Learner's own list, mostly heard second hand (data/learner-tips.md)",
+     "url": null,
+     "date": "2026-12-26"
+    },
+    {
+     "title": "OpenStreetMap (data/osm-roads.json)",
+     "url": "https://www.openstreetmap.org",
+     "date": "2026-12-26"
+    },
+    {
+     "title": "Esri World Imagery, viewed at zoom 19",
+     "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer",
+     "date": "2025-05-13"
+    }
+   ],
+   "conflicts": []
+  },
+  {
+   "id": "a460-cannock-m54-j1",
+   "name": "A460 to Cannock, before M54 Junction 1",
+   "learnerTip": 8,
+   "lat": 52.639343,
+   "lon": -2.088373,
+   "heading": 337,
+   "routes": [
+    "rio-8",
+    "ds-east"
+   ],
+   "what": "Wrong lane: one lane can take you to the motorway.",
+   "do": [
+    "Read the big sign and road paint",
+    "Follow the lane marked Cannock",
+    "Wrong lane? Do not swerve"
+   ],
+   "say": "Following Cannock. Read the sign and the road. Do not follow M54.",
+   "sayAt": 250,
+   "layout": {
+    "lanes": [
+     "painted panel and arrow, not readable",
+     "painted panel and arrow, not readable"
+    ],
+    "giveWay": "Give way to the right on entry. No lights mapped.",
+    "slope": "unknown",
+    "limit": "40 mph",
+    "notes": "Two lanes. Each has painted road-number panels about 90 m before the line. Learners must not take the M54 exits."
+   },
+   "fault": "position_lane",
+   "confidence": "one-source",
+   "sources": [
+    {
+     "title": "Rio Driving School, Featherstone route 3 (description)",
+     "url": "https://www.youtube.com/watch?v=WOg5Z3zJes0",
+     "date": "2020-04-11"
+    },
+    {
+     "title": "Learner's own list, mostly heard second hand (data/learner-tips.md)",
+     "url": null,
+     "date": "2026-12-26"
+    },
+    {
+     "title": "Esri World Imagery, viewed at zoom 19",
+     "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer",
+     "date": "2025-05-13"
+    }
+   ],
+   "conflicts": [
+    "Sources clash. The learner was told keep left. Rio route 3 says be in the right lane here, because staying left leads to the M54. Do not teach a fixed lane.",
+    "The learner did not say where this was; it may be another part of the A460."
+   ]
+  },
+  {
+   "id": "a460-dual-keep-left",
+   "name": "A460 dual carriageway to Cannock",
+   "learnerTip": 8,
+   "lat": 52.6349514,
+   "lon": -2.0912618,
+   "heading": 7,
+   "routes": [
+    "rio-8",
+    "ds-east"
+   ],
+   "what": "Sitting in the right lane, or moving back without checking.",
+   "do": [
+    "Left lane unless overtaking or signs differ",
+    "Mirrors, signal, blind spot",
+    "Then move back when safe"
+   ],
+   "say": "Keep left unless you are overtaking, or signs tell you to move.",
+   "sayAt": 100,
+   "layout": {
+    "lanes": [
+     "normal driving",
+     "overtaking"
+    ],
+    "giveWay": "none",
+    "slope": "unknown",
+    "limit": "40 mph",
+    "notes": "Rule holds until the lane signs before the M54, then follow those."
+   },
+   "fault": "position_normal",
+   "confidence": "learner-only",
+   "sources": [
+    {
+     "title": "Learner's own list, mostly heard second hand (data/learner-tips.md)",
+     "url": null,
+     "date": "2026-12-26"
+    },
+    {
+     "title": "Rio Driving School, Featherstone route 3 (description)",
+     "url": "https://www.youtube.com/watch?v=WOg5Z3zJes0",
+     "date": "2020-04-11"
+    },
+    {
+     "title": "Esri World Imagery, viewed at zoom 19",
+     "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer",
+     "date": "2025-05-13"
+    }
+   ],
+   "conflicts": [
+    "Keep left stops being right near the M54 junction. See a460-cannock-m54-j1."
+   ]
+  },
+  {
+   "id": "cannock-essington-roundabout",
+   "name": "A460 and Blackhalve Lane roundabout",
+   "learnerTip": 9,
+   "lat": 52.613071,
+   "lon": -2.099302,
+   "heading": 2,
+   "routes": [
+    "rio-8",
+    "rio-7"
+   ],
+   "what": "Six exits and no clear lanes. People miscount or drift.",
+   "do": [
+    "Read the sign, count the exits",
+    "Cannock is the 3rd exit",
+    "Signal left after the 2nd exit"
+   ],
+   "say": "Following Cannock, 3rd exit. Read the sign and count them off.",
+   "sayAt": 150,
+   "layout": {
+    "lanes": [
+     "one wide entry, no lane lines visible at the line"
+    ],
+    "giveWay": "Give way to the right on entry.",
+    "slope": "unknown",
+    "limit": "30 mph",
+    "notes": "Oval island. Exits in order: Primrose Lane, Chesterton Road, Cannock Road, Blackhalve Lane, Willow Avenue."
+   },
+   "fault": "signals_timed",
+   "confidence": "two-sources",
+   "sources": [
+    {
+     "title": "Rio Driving School, Featherstone route 7 (description)",
+     "url": "https://www.youtube.com/watch?v=RO-0WPX_S74",
+     "date": "2021-09-05"
+    },
+    {
+     "title": "Rio Driving School, Featherstone route 8 (description)",
+     "url": "https://www.youtube.com/watch?v=x4gphP2whmw",
+     "date": "2023-11-24"
+    },
+    {
+     "title": "Rio Driving School, Featherstone route 3 (description)",
+     "url": "https://www.youtube.com/watch?v=WOg5Z3zJes0",
+     "date": "2020-04-11"
+    },
+    {
+     "title": "Learner's own list, mostly heard second hand (data/learner-tips.md)",
+     "url": null,
+     "date": "2026-12-26"
+    },
+    {
+     "title": "Esri World Imagery, viewed at zoom 19",
+     "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer",
+     "date": "2025-05-13"
+    }
+   ],
+   "conflicts": [
+    "The learner says left lane for Cannock. No source or photo confirms a lane here. If there is no marking, Highway Code rule 186 says pick the suitable lane.",
+    "The learner says Essington is right. The sign was not seen."
+   ]
+  },
+  {
+   "id": "primrose-lane-end",
+   "name": "End of Primrose Lane",
+   "learnerTip": 10,
+   "lat": 52.613159,
+   "lon": -2.099351,
+   "heading": 77,
+   "routes": [
+    "ds-east"
+   ],
+   "what": "Lining up on the wrong side for left or right.",
+   "do": [
+    "Look for arrows on the road",
+    "Right turn: keep to the right side",
+    "Left turn: keep left"
+   ],
+   "say": "End of Primrose Lane. Check for arrows, then line up for your exit.",
+   "sayAt": 80,
+   "layout": {
+    "lanes": [
+     "one lane in the photo"
+    ],
+    "giveWay": "Give way to the right on entry. Line visible.",
+    "slope": "unknown",
+    "limit": "20 mph",
+    "notes": "A 20 circle is painted on the way into Primrose Lane."
+   },
+   "fault": "position_lane",
+   "confidence": "learner-only",
+   "sources": [
+    {
+     "title": "Learner's own list, mostly heard second hand (data/learner-tips.md)",
+     "url": null,
+     "date": "2026-12-26"
+    },
+    {
+     "title": "Highway Code rule 186",
+     "url": "https://www.gov.uk/guidance/the-highway-code/using-the-road-159-to-203#rule186",
+     "date": "2026-12-26"
+    },
+    {
+     "title": "Esri World Imagery, viewed at zoom 19",
+     "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer",
+     "date": "2025-05-13"
+    }
+   ],
+   "conflicts": [
+    "The tip says two lanes, left and right. The photo shows only one lane here. It may mean Primrose Avenue instead (see primrose-avenue-right-bee-lane)."
+   ]
+  },
+  {
+   "id": "primrose-avenue-right-bee-lane",
+   "name": "Primrose Avenue, right into Bee Lane",
+   "learnerTip": 10,
+   "lat": 52.624746,
+   "lon": -2.120467,
+   "heading": 184,
+   "routes": [
+    "rio-10"
+   ],
+   "what": "Bad position for a right turn across a dual carriageway.",
+   "do": [
+    "Mirrors, signal, move right early",
+    "Wait in the gap if needed",
+    "Give way, look into Bee Lane, turn"
+   ],
+   "say": "Right turn across the dual carriageway. Mirrors, signal, then move over early.",
+   "sayAt": 120,
+   "layout": {
+    "lanes": [
+     "one lane, widening by the gap; lines not readable"
+    ],
+    "giveWay": "Give way to oncoming traffic on the far side.",
+    "slope": "unknown",
+    "limit": "30 mph",
+    "notes": "Grass strip with a gap opposite Bee Lane. Low railway bridge soon after you turn in."
+   },
+   "fault": "junction_right",
+   "confidence": "one-source",
+   "sources": [
+    {
+     "title": "Rio Driving School, Featherstone route 11 (description)",
+     "url": "https://www.youtube.com/watch?v=erR7H54Tdj4",
+     "date": "2025-08-02"
+    },
+    {
+     "title": "Rio Driving School, Featherstone route 10 (description)",
+     "url": "https://www.youtube.com/watch?v=MHEShCt-hm0",
+     "date": "2025-07-21"
+    },
+    {
+     "title": "Learner's own list, mostly heard second hand (data/learner-tips.md)",
+     "url": null,
+     "date": "2026-12-26"
+    },
+    {
+     "title": "Esri World Imagery, viewed at zoom 19",
+     "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer",
+     "date": "2025-05-13"
+    }
+   ],
+   "conflicts": [
+    "Possible meaning of the learner's Primrose Lane tip. Not confirmed."
+   ],
+   "resolved": true,
+   "resolvedWhy": "Only the learner's wording is unsure. The advice is Rio's for this turn."
+  },
+  {
+   "id": "three-tuns-from-three-tuns-lane",
+   "name": "Three Tuns Island, from Three Tuns Lane",
+   "learnerTip": 11,
+   "lat": 52.621063,
+   "lon": -2.129236,
+   "heading": 300,
+   "routes": [
+    "rio-11",
+    "rio-12",
+    "rio-5"
+   ],
+   "what": "Confusing layout. People misread the give-way line and lanes.",
+   "do": [
+    "Look at the layout before you arrive",
+    "Check the zebra, then the give-way line",
+    "Look right, go when safe"
+   ],
+   "say": "Three Tuns Island. Zebra first, then the give-way line. Look right.",
+   "sayAt": 150,
+   "layout": {
+    "lanes": [
+     "not readable",
+     "not readable"
+    ],
+    "giveWay": "Give way on entry. The line runs at a slant across the end of Three Tuns Lane.",
+    "slope": "unknown",
+    "limit": "30 mph",
+    "notes": "Two queues fit at the line. Zebra crossing just before it. Exits in order: A449 south, Marsh Lane, A449 north."
+   },
+   "fault": "junction_obs",
+   "confidence": "two-sources",
+   "sources": [
+    {
+     "title": "Rio Driving School, Featherstone route 12 (description)",
+     "url": "https://www.youtube.com/watch?v=7MAyTQ96Rdw",
+     "date": "2025-11-25"
+    },
+    {
+     "title": "Rio Driving School, Featherstone route 7 (description)",
+     "url": "https://www.youtube.com/watch?v=RO-0WPX_S74",
+     "date": "2021-09-05"
+    },
+    {
+     "title": "Rio Driving School, Featherstone route 1 (description)",
+     "url": "https://www.youtube.com/watch?v=v7jNPV13Trk",
+     "date": "2020-04-08"
+    },
+    {
+     "title": "Learner's own list, mostly heard second hand (data/learner-tips.md)",
+     "url": null,
+     "date": "2026-12-26"
+    },
+    {
+     "title": "Esri World Imagery, viewed at zoom 19",
+     "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer",
+     "date": "2025-05-13"
+    }
+   ],
+   "conflicts": [
+    "Changed from the learner's note: \"Three Tons Lane\" is Three Tuns Lane."
+   ]
+  },
+  {
+   "id": "three-tuns-from-a449-north",
+   "name": "Three Tuns Island, from Vine Island",
+   "learnerTip": 11,
+   "lat": 52.621248,
+   "lon": -2.129184,
+   "heading": 186,
+   "routes": [
+    "rio-9",
+    "rio-10",
+    "rio-11",
+    "ds-east",
+    "ds-southeast"
+   ],
+   "what": "Confusing layout. Wrong lane for Marsh Lane or Three Tuns Lane.",
+   "do": [
+    "Read the arrows painted in each lane",
+    "Pick your lane before the line",
+    "Look right, go when safe"
+   ],
+   "say": "Three Tuns Island next. Read the arrows on the road, then pick your lane.",
+   "sayAt": 200,
+   "layout": {
+    "lanes": [
+     "left and ahead",
+     "ahead and right"
+    ],
+    "giveWay": "Give way to the right on entry.",
+    "slope": "unknown",
+    "limit": "40 mph",
+    "notes": "Arrows seen in the photo about 40 m before the line. Exits in order: Three Tuns Lane, A449 south, Marsh Lane. Zebra crossing on the Three Tuns Lane exit."
+   },
+   "fault": "position_lane",
+   "confidence": "two-sources",
+   "sources": [
+    {
+     "title": "Rio Driving School, Featherstone route 1 (description)",
+     "url": "https://www.youtube.com/watch?v=v7jNPV13Trk",
+     "date": "2020-04-08"
+    },
+    {
+     "title": "Rio Driving School, Featherstone route 12 (description)",
+     "url": "https://www.youtube.com/watch?v=7MAyTQ96Rdw",
+     "date": "2025-11-25"
+    },
+    {
+     "title": "Rio Driving School, Featherstone route 11 (description)",
+     "url": "https://www.youtube.com/watch?v=erR7H54Tdj4",
+     "date": "2025-08-02"
+    },
+    {
+     "title": "Learner's own list, mostly heard second hand (data/learner-tips.md)",
+     "url": null,
+     "date": "2026-12-26"
+    },
+    {
+     "title": "Esri World Imagery, viewed at zoom 19",
+     "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer",
+     "date": "2025-05-13"
+    }
+   ],
+   "conflicts": [
+    "Changed from the learner's note: \"Three Tons Lane\" is Three Tuns Lane."
+   ],
+   "resolved": true,
+   "resolvedWhy": "Only the spelling of the name changed. Lane arrows were read in the photo."
+  },
+  {
+   "id": "three-tuns-from-marsh-lane",
+   "name": "Three Tuns Island, right from Marsh Lane",
+   "learnerTip": 11,
+   "lat": 52.621201,
+   "lon": -2.129541,
+   "heading": 103,
+   "routes": [
+    "rio-7"
+   ],
+   "what": "A local instructor calls it the hardest roundabout on the test.",
+   "do": [
+    "Read the sign and markings early",
+    "Watch traffic from the right",
+    "Go only when the gap is safe"
+   ],
+   "say": "Three Tuns Island, a hard one. Slow down, look right, take your time.",
+   "sayAt": 120,
+   "layout": {
+    "lanes": [
+     "one lane in, by the map"
+    ],
+    "giveWay": "Give way to the right on entry.",
+    "slope": "unknown",
+    "limit": "30 mph",
+    "notes": "Marsh Lane is much narrower than the A449 it joins."
+   },
+   "fault": "junction_obs",
+   "confidence": "one-source",
+   "sources": [
+    {
+     "title": "Rio Driving School, Featherstone route 7 (description)",
+     "url": "https://www.youtube.com/watch?v=RO-0WPX_S74",
+     "date": "2021-09-05"
+    },
+    {
+     "title": "Rio Driving School, Featherstone route 1 (description)",
+     "url": "https://www.youtube.com/watch?v=v7jNPV13Trk",
+     "date": "2020-04-08"
+    },
+    {
+     "title": "Esri World Imagery, viewed at zoom 19",
+     "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer",
+     "date": "2025-05-13"
+    }
+   ],
+   "conflicts": []
+  },
+  {
+   "id": "wood-lane-lights-right",
+   "name": "Elston Hall Lane lights, right into Wood Lane",
+   "learnerTip": 12,
+   "lat": 52.619203,
+   "lon": -2.123416,
+   "heading": 295,
+   "routes": [
+    "rio-6"
+   ],
+   "what": "Waiting in the wrong spot blocks cars going ahead.",
+   "do": [
+    "Enter only if Wood Lane is clear",
+    "Wait close to the centre, check left mirror",
+    "Turn when oncoming traffic has gone"
+   ],
+   "say": "Turning right at the lights. Leave room for cars going ahead.",
+   "sayAt": 100,
+   "layout": {
+    "lanes": [
+     "unusual markings, by Rio; not readable"
+    ],
+    "giveWay": "Traffic lights. Give way to oncoming traffic when turning right on green.",
+    "slope": "unknown",
+    "limit": "30 mph",
+    "notes": "Railway bridge (4.9 m) just past the lights. Fordhouse Road joins on the left. Five road ends meet here."
+   },
+   "fault": "junction_right",
+   "confidence": "two-sources",
+   "sources": [
+    {
+     "title": "Pro-Wheelz Driving School, TikTok caption and one frame (learner screenshot)",
+     "url": null,
+     "date": "2023-11-22"
+    },
+    {
+     "title": "Rio Driving School, Featherstone route 5 (description)",
+     "url": "https://www.youtube.com/watch?v=NTthSt6wEAE",
+     "date": "2020-05-25"
+    },
+    {
+     "title": "Rio Driving School, Featherstone route 6 (description)",
+     "url": "https://www.youtube.com/watch?v=Wc7qCROsjZ8",
+     "date": "2020-10-26"
+    },
+    {
+     "title": "Highway Code rule 174",
+     "url": "https://www.gov.uk/guidance/the-highway-code/using-the-road-159-to-203#rule174",
+     "date": "2026-12-26"
+    },
+    {
+     "title": "OpenStreetMap (data/osm-roads.json)",
+     "url": "https://www.openstreetmap.org",
+     "date": "2026-12-26"
+    },
+    {
+     "title": "Esri World Imagery, viewed at zoom 19",
+     "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer",
+     "date": "2025-05-13"
+    }
+   ],
+   "conflicts": [
+    "The video does not name the place. Matched from the bridge, lights and side road. The yellow box is in the caption, but cannot be made out in the aerial photo.",
+    "Rio says pass oncoming right-turners offside to offside here. Follow the road markings."
+   ]
+  },
+  {
+   "id": "elston-hall-loop",
+   "name": "Elston Hall Lane, the odd roundabout",
+   "lat": 52.618394,
+   "lon": -2.118986,
+   "heading": 99,
+   "routes": [
+    "rio-8",
+    "rio-10",
+    "rio-11",
+    "ds-east"
+   ],
+   "what": "Odd shape. A local instructor says it causes many fails.",
+   "do": [
+    "Slow down, it is a one-way loop",
+    "Keep the green on your right",
+    "Look right at each give-way line"
+   ],
+   "say": "Odd-shaped roundabout. Slow down, keep the green on your right.",
+   "sayAt": 120,
+   "layout": {
+    "lanes": [
+     "one lane in"
+    ],
+    "giveWay": "Give way on entry. Short Road has its own line and triangle.",
+    "slope": "unknown",
+    "limit": "30 mph",
+    "notes": "Long triangular green with a tree. White hatching on the Elston Hall Lane side. Going ahead is the 3rd exit."
+   },
+   "fault": "junction_obs",
+   "confidence": "one-source",
+   "sources": [
+    {
+     "title": "Rio Driving School, Featherstone route 5 (description)",
+     "url": "https://www.youtube.com/watch?v=NTthSt6wEAE",
+     "date": "2020-05-25"
+    },
+    {
+     "title": "Rio Driving School, Featherstone route 6 (description)",
+     "url": "https://www.youtube.com/watch?v=Wc7qCROsjZ8",
+     "date": "2020-10-26"
+    },
+    {
+     "title": "Rio Driving School, Featherstone route 3 (description)",
+     "url": "https://www.youtube.com/watch?v=WOg5Z3zJes0",
+     "date": "2020-04-11"
+    },
+    {
+     "title": "Esri World Imagery, viewed at zoom 19",
+     "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer",
+     "date": "2025-05-13"
+    }
+   ],
+   "conflicts": [
+    "Ask your instructor to show you this one."
+   ]
+  },
+  {
+   "id": "new-road-a460-lights",
+   "name": "New Road lights, right onto the A460",
+   "lat": 52.646684,
+   "lon": -2.084202,
+   "heading": 109,
+   "routes": [
+    "rio-5",
+    "rio-6"
+   ],
+   "what": "Awkward lights with a yellow box. Real crash risk.",
+   "do": [
+    "Read the lines before you move up",
+    "Enter only if your exit is clear",
+    "Check for oncoming, then turn"
+   ],
+   "say": "Awkward lights. Keep the box clear unless your exit is clear.",
+   "sayAt": 120,
+   "layout": {
+    "lanes": [
+     "not readable"
+    ],
+    "giveWay": "Traffic lights.",
+    "slope": "unknown",
+    "limit": "40 mph",
+    "notes": "Hatched strip in the middle of New Road. Box and solid line come from Rio; not clear in the photo."
+   },
+   "fault": "lights",
+   "confidence": "one-source",
+   "sources": [
+    {
+     "title": "Rio Driving School, Featherstone route 5 (description)",
+     "url": "https://www.youtube.com/watch?v=NTthSt6wEAE",
+     "date": "2020-05-25"
+    },
+    {
+     "title": "Highway Code rule 174",
+     "url": "https://www.gov.uk/guidance/the-highway-code/using-the-road-159-to-203#rule174",
+     "date": "2026-12-26"
+    },
+    {
+     "title": "Esri World Imagery, viewed at zoom 19",
+     "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer",
+     "date": "2025-05-13"
+    }
+   ],
+   "conflicts": []
+  },
+  {
+   "id": "bee-lane-right-wood-lane",
+   "name": "Bee Lane, right onto Wood Lane",
+   "lat": 52.624746,
+   "lon": -2.120467,
+   "heading": 118,
+   "routes": [
+    "rio-8"
+   ],
+   "what": "Crossing a dual carriageway without checking both halves.",
+   "do": [
+    "Look right for the first half",
+    "Use the gap only if you fit",
+    "Look left, then join"
+   ],
+   "say": "Two halves to cross. Check right first, then left.",
+   "sayAt": 80,
+   "layout": {
+    "lanes": [
+     "one lane out"
+    ],
+    "giveWay": "Give way at the end of Bee Lane.",
+    "slope": "unknown",
+    "limit": "30 mph",
+    "notes": "Low railway bridge just before. Gap in the grass strip is about one car long, so do not leave the back sticking out."
+   },
+   "fault": "judge_crossing",
+   "confidence": "one-source",
+   "sources": [
+    {
+     "title": "Rio Driving School, Featherstone route 3 (description)",
+     "url": "https://www.youtube.com/watch?v=WOg5Z3zJes0",
+     "date": "2020-04-11"
+    },
+    {
+     "title": "Rio Driving School, Featherstone route 8 (description)",
+     "url": "https://www.youtube.com/watch?v=x4gphP2whmw",
+     "date": "2023-11-24"
+    },
+    {
+     "title": "Esri World Imagery, viewed at zoom 19",
+     "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer",
+     "date": "2025-05-13"
+    }
+   ],
+   "conflicts": []
+  },
+  {
+   "id": "sandy-lane-hill-start",
+   "name": "Sandy Lane hill start",
+   "lat": 52.61785,
+   "lon": -2.1152,
+   "heading": 100,
+   "routes": [
+    "rio-8",
+    "rio-2",
+    "ds-east"
+   ],
+   "what": "Hill start is often asked here. Cars roll back.",
+   "do": [
+    "Hold the brake",
+    "Mirrors and blind spot",
+    "Gas on as the brake comes off"
+   ],
+   "say": "You may get a hill start here. Brake on, then full checks.",
+   "sayAt": 20,
+   "layout": {
+    "lanes": [
+     "one lane each way"
+    ],
+    "giveWay": "none",
+    "slope": "up, by Rio; exact stretch not known",
+    "limit": "unknown",
+    "notes": "The double bend comes soon after."
+   },
+   "fault": "move_off_safely",
+   "confidence": "one-source",
+   "sources": [
+    {
+     "title": "Rio Driving School, Featherstone route 2 (description)",
+     "url": "https://www.youtube.com/watch?v=vD5ucqchH9U",
+     "date": "2020-04-08"
+    },
+    {
+     "title": "Rio Driving School, Featherstone route 8 (description)",
+     "url": "https://www.youtube.com/watch?v=x4gphP2whmw",
+     "date": "2023-11-24"
+    },
+    {
+     "title": "Rio Driving School, Featherstone route 4 (description)",
+     "url": "https://www.youtube.com/watch?v=DWzoLR4xJIo",
+     "date": "2020-05-24"
+    }
+   ],
+   "conflicts": [
+    "The game car cannot roll back, so only the checks can be marked."
+   ]
+  },
+  {
+   "id": "cat-kittens-60-to-30",
+   "name": "Cat and Kittens Lane, 60 down to 30",
+   "lat": 52.635681,
+   "lon": -2.111976,
+   "heading": 155,
+   "routes": [
+    "rio-8",
+    "rio-10",
+    "rio-11",
+    "rio-12",
+    "rio-7",
+    "rio-2"
+   ],
+   "what": "Still doing over 30 after the sign.",
+   "do": [
+    "Ease off before the sign",
+    "Mirror, then brake gently",
+    "Be at 30 by the sign"
+   ],
+   "say": "Thirty limit coming up. Ease off now, be at 30 by the sign.",
+   "sayAt": 180,
+   "layout": {
+    "lanes": [
+     "one lane each way"
+    ],
+    "giveWay": "none",
+    "slope": "unknown",
+    "limit": "30 mph",
+    "notes": "Limit change point is from the map."
+   },
+   "fault": "speed",
+   "confidence": "two-sources",
+   "sources": [
+    {
+     "title": "Rio Driving School, Featherstone route 2 (description)",
+     "url": "https://www.youtube.com/watch?v=vD5ucqchH9U",
+     "date": "2020-04-08"
+    },
+    {
+     "title": "OpenStreetMap (data/osm-roads.json)",
+     "url": "https://www.openstreetmap.org",
+     "date": "2026-12-26"
+    }
+   ],
+   "conflicts": []
+  },
+  {
+   "id": "bushbury-fordhouse-hidden-mini",
+   "name": "Bushbury Lane, hidden mini-roundabout",
+   "lat": 52.611379,
+   "lon": -2.122047,
+   "heading": 218,
+   "routes": [
+    "rio-2"
+   ],
+   "what": "People do not notice this mini-roundabout.",
+   "do": [
+    "Look for the blue sign",
+    "Slow down",
+    "Give way to the right"
+   ],
+   "say": "Hidden mini-roundabout ahead. Slow down and look right.",
+   "sayAt": 100,
+   "layout": {
+    "lanes": [
+     "not checked"
+    ],
+    "giveWay": "Give way to the right.",
+    "slope": "unknown",
+    "limit": "30 mph",
+    "notes": "Opposite Fordhouse Road."
+   },
+   "fault": "junction_obs",
+   "confidence": "one-source",
+   "sources": [
+    {
+     "title": "Rio Driving School, Featherstone route 2 (description)",
+     "url": "https://www.youtube.com/watch?v=vD5ucqchH9U",
+     "date": "2020-04-08"
+    }
+   ],
+   "conflicts": []
+  },
+  {
+   "id": "kfc-oxley-right",
+   "name": "Bushbury Lane, right onto the A449",
+   "lat": 52.604384,
+   "lon": -2.129868,
+   "heading": 256,
+   "routes": [
+    "rio-2"
+   ],
+   "what": "Busy roundabout. Late signal or wrong position.",
+   "do": [
+    "Read signs and arrows",
+    "Signal right, line up early",
+    "Signal left before your exit"
+   ],
+   "say": "Busy roundabout, turning right. Signal and line up early.",
+   "sayAt": 100,
+   "layout": {
+    "lanes": [
+     "not checked"
+    ],
+    "giveWay": "Give way to the right.",
+    "slope": "unknown",
+    "limit": "30 mph",
+    "notes": "Next to KFC, by Rio."
+   },
+   "fault": "signals_timed",
+   "confidence": "one-source",
+   "sources": [
+    {
+     "title": "Rio Driving School, Featherstone route 2 (description)",
+     "url": "https://www.youtube.com/watch?v=vD5ucqchH9U",
+     "date": "2020-04-08"
+    },
+    {
+     "title": "Rio Driving School, Featherstone route 4 (description)",
+     "url": "https://www.youtube.com/watch?v=DWzoLR4xJIo",
+     "date": "2020-05-24"
+    }
+   ],
+   "conflicts": []
+  },
+  {
+   "id": "fordhouses-northbound",
+   "name": "Fordhouses Roundabout, going north",
+   "lat": 52.63735,
+   "lon": -2.126058,
+   "heading": 309,
+   "routes": [
+    "rio-2",
+    "rio-5",
+    "ds-southeast",
+    "ds-south"
+   ],
+   "what": "Wrong lane, or missing traffic coming up on the left.",
+   "do": [
+    "Read road names painted in each lane",
+    "Left mirror before you move",
+    "Hold your lane past the M54 exits"
+   ],
+   "say": "Fordhouses next. Read the names on the road, then hold your lane.",
+   "sayAt": 250,
+   "layout": {
+    "lanes": [
+     "not readable",
+     "not readable",
+     "not readable",
+     "not readable"
+    ],
+    "giveWay": "Traffic lights at the line and on the roundabout.",
+    "slope": "unknown",
+    "limit": "40 mph",
+    "notes": "Four lanes at the line. Learners must not take the M54 exits."
+   },
+   "fault": "position_lane",
+   "confidence": "one-source",
+   "sources": [
+    {
+     "title": "Rio Driving School, Featherstone route 5 (description)",
+     "url": "https://www.youtube.com/watch?v=NTthSt6wEAE",
+     "date": "2020-05-25"
+    },
+    {
+     "title": "Rio Driving School, Featherstone route 9 (description)",
+     "url": "https://www.youtube.com/watch?v=zO1KuiR7QxE",
+     "date": "2025-07-19"
+    },
+    {
+     "title": "Esri World Imagery, viewed at zoom 19",
+     "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer",
+     "date": "2025-05-13"
+    }
+   ],
+   "conflicts": [
+    "Also signed Stafford, so the learner's middle-lane tip could mean here."
+   ]
+  },
+  {
+   "id": "a460-offset-lights",
+   "name": "A460 lights by the petrol station",
+   "lat": 52.604256,
+   "lon": -2.10433,
+   "heading": 175,
+   "routes": [
+    "rio-12"
+   ],
+   "what": "The road ahead shifts right. People end up in the wrong lane.",
+   "do": [
+    "Read the arrows",
+    "Left lane, if the markings agree",
+    "Follow the road as it bends right"
+   ],
+   "say": "The road ahead shifts to the right. Check the arrows, then follow it.",
+   "sayAt": 120,
+   "layout": {
+    "lanes": [
+     "not readable"
+    ],
+    "giveWay": "Traffic lights.",
+    "slope": "unknown",
+    "limit": "30 mph",
+    "notes": "Another road forks off here. Rio places it by a Texaco garage."
+   },
+   "fault": "position_lane",
+   "confidence": "one-source",
+   "sources": [
+    {
+     "title": "Rio Driving School, Featherstone route 12 (description)",
+     "url": "https://www.youtube.com/watch?v=7MAyTQ96Rdw",
+     "date": "2025-11-25"
+    },
+    {
+     "title": "Esri World Imagery, viewed at zoom 19",
+     "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer",
+     "date": "2025-05-13"
+    }
+   ],
+   "conflicts": [
+    "Which lights Rio means was worked out from the turn order, not named."
+   ]
+  },
+  {
+   "id": "a460-right-underhill",
+   "name": "A460, right into Underhill Lane",
+   "lat": 52.618116,
+   "lon": -2.094606,
+   "heading": 212,
+   "routes": [
+    "rio-5"
+   ],
+   "what": "Poor position for the right turn.",
+   "do": [
+    "Mirrors, signal, move right early",
+    "Stop level with the middle of the turn",
+    "Give way, then turn without cutting in"
+   ],
+   "say": "Right turn coming. Mirrors, signal, then position to the right.",
+   "sayAt": 150,
+   "layout": {
+    "lanes": [
+     "not checked"
+    ],
+    "giveWay": "Give way to oncoming traffic.",
+    "slope": "unknown",
+    "limit": "30 mph",
+    "notes": "Heading towards Wolverhampton."
+   },
+   "fault": "junction_right",
+   "confidence": "one-source",
+   "sources": [
+    {
+     "title": "Rio Driving School, Featherstone route 5 (description)",
+     "url": "https://www.youtube.com/watch?v=NTthSt6wEAE",
+     "date": "2020-05-25"
+    }
+   ],
+   "conflicts": []
+  }
+ ]
+}

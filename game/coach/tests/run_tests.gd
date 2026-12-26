@@ -24,6 +24,8 @@ func check(name: String, got: Array, want: Array) -> void:
 	total += 1
 	want = want.duplicate()
 	want.sort()
+	got = got.duplicate()
+	got.sort()
 	for w in want: covered[str(w).get_slice("/", 0) + "/" + str(w).get_slice("/", 1)] = true
 	if got != want:
 		bad += 1
@@ -45,6 +47,7 @@ func c(name: String, want: Array, run: Callable, events := [], mph := 28.0) -> v
 
 func _init() -> void:
 	for a in OS.get_cmdline_user_args(): if a.begins_with("only="): only = a.substr(5)
+	praise()
 	junctions()
 	lights_and_crossings()
 	others()
@@ -133,6 +136,65 @@ func junctions() -> void:
 		a.x.ind = 0
 		a.to(230, 28)
 		for i in 300: a.one(20, {"s": -1.0, "look": "rear"}), [TURN_L])
+
+
+func praise() -> void:
+	if only != "" and not "praise".contains(only): return
+	var goods := func(events: Array, run: Callable, mph := 28.0) -> Array:
+		var a = Sim.new(events, 0.0, mph)
+		run.call(a)
+		var bad_ones: Array = a.done()
+		return a.goods.map(func(g): return g[0]) + bad_ones
+	check("clean left turn is praised", goods.call([TURN_L], func(a): a.junction(TURN_L)), ["mirror", "junction", "clean_junction"])
+	check("clean roundabout is praised", goods.call([RB], func(a): a.junction(RB)), ["junction", "mirror", "mirror", "clean_roundabout"])
+	check("no praise without looking", [goods.call([TURN_L], func(a): a.junction(TURN_L, {"no_look": true, "no_mirror": true})).filter(func(x): return not x.contains("/"))], [[]])
+	check("a fault means no clean praise", [goods.call([TURN_L], func(a): a.junction(TURN_L, {"signal": "none"})).has("clean_junction")], [false])
+	check("looking about for nothing earns nothing", goods.call([], func(a): for i in 40: a.go(0.4, 28, {"look": ["rear", "left", "right", "shoulder_r"][i % 4]})), [])
+	var off := func(secs: float, late := false) -> Callable: return func(a):
+		a.x.sensible = 20.0
+		a.det.set_parked("left")
+		a.go(4, 0)
+		if not late: a.go(secs, 0, {"look": "shoulder_r", "yaw": 80.0})
+		a.go(0.6, 20)
+		if late: a.go(secs, 20, {"look": "shoulder_r", "yaw": 80.0})
+		a.go(5, 20)
+	check("a 0.17 s glimpse counts", goods.call([], off.call(0.17), 0.0), ["blind_spot"])
+	check("a 0.07 s flick does not", goods.call([], off.call(0.07), 0.0), ["move_off_safely/none/serious"])
+	check("the same glimpse after moving earns nothing", goods.call([], off.call(0.17, true), 0.0), ["move_off_safely/late/driving"])
+	check("no praise when head tracking is not ready", goods.call([TURN_L], func(a): a.x.look_ok = false; a.junction(TURN_L)), [])
+	check("waiting for someone at a zebra is praised", goods.call([ZEBRA], func(a):
+		a.x.look = "rear"
+		a.x.peds = {"z": "crossing"}
+		a.to(265, 26)
+		a.to(296, 8)
+		a.go(6, 0, {"blocked": true})
+		a.x.peds = {"z": "none"}
+		a.go(8, 25)), ["mirror", "mirror", "gave_way"])
+	check("staying in the wrong lane safely never fails you", [goods.call([RB], func(a): a.x.merge({"lane": "right", "lanes": 2}, true); a.junction(RB)).filter(func(x): return x.contains("serious"))], [[]])
+	c("pulls out from the kerb in front of a car behind", ["move_off_safely/conflict/serious"], func(a):
+		a.det.set_parked("left")
+		a.go(4, 0)
+		a.go(0.5, 0, {"look": "shoulder_r"})
+		a.go(1.5, 20, {"sensible": 20.0})
+		a.go(1.0, 20, {"sensible": 20.0, "conflicts": [{"id": 3, "kind": "behind", "by": "other", "decel": 4.6}]}), [], 0.0)
+	c("car behind brakes, nothing to do with you", [], func(a): a.go(12, 28); a.go(1.0, 28, {"conflicts": [{"id": 3, "kind": "behind", "by": "other", "decel": 4.6}]}))
+	c("late for someone on a zebra: one fault", ["pedestrian_crossings/crossing/serious"], func(a):
+		a.x.look = "rear"
+		while a.s < 340.0: a.one(28, {"peds": {"z": "crossing" if a.s > 240.0 and a.s < 306.0 else "none"}, "hazards": [{"id": "ped:z", "kind": "stepout", "event": "z", "on": a.s > 240.0 and a.s < 300.0}] if a.s > 240.0 else []}), [ZEBRA])
+	c("reacts late and hits it: one fault", ["eta/collision/dangerous"], func(a):
+		a.x.look = "rear"
+		a.go(3.0, 28, {"hazards": [{"id": 1, "kind": "slowing", "on": true}]})
+		a.one(28, {"hazards": [{"id": 1, "kind": "slowing", "on": true}], "bump": {"kind": "vehicle", "speed": 6.0}})
+		a.go(1.0, 5, {"hazards": [{"id": 1, "kind": "slowing", "on": false}]}))
+	for q in [[true, 0.5, ["move_off_control/rollback/driving"]], [true, 0.15, []], [false, 0.5, []]]:
+		c("rolls back %.2f m, car %s" % [q[1], "can roll" if q[0] else "has hill hold"], q[2], func(a):
+			if q[0]: a.led.heads.move_off_control.detect = "partly"
+			a.x.blocked = true
+			a.go(2, 0)
+			a.pull = 9.0
+			a.brake = 9.0
+			a.go(q[1] / 0.45, -1.0)
+			a.go(2, 0), [], 0.0)
 
 
 func lights_and_crossings() -> void:
@@ -264,7 +326,8 @@ func speed_and_place() -> void:
 		a.go(5, 28, {"lat": 1.4, "wrong_side": 0.8})
 		a.go(2, 28, {"lat": 1.4, "wrong_side": 0.8, "parked": [{"id": 1, "clear": 1.0, "room": true}]})
 		a.go(3, 28))
-	c("too close to kerb", ["position_normal/kerb/driving"], func(a): a.go(6, 28, {"kerb_gap": 0.12}))
+	c("too close to kerb", ["position_normal/kerb/driving"], func(a): a.go(6, 28, {"kerb_gap": 0.12, "lat": -0.7}))
+	c("near the kerb on the game's own line", [], func(a): a.go(6, 28, {"kerb_gap": 0.12, "lat": -0.1}))
 	c("over the centre line", ["position_normal/wrong/driving"], func(a): a.go(4, 28, {"wrong_side": 1.0}))
 	c("over the centre line at a car", ["position_normal/wrong/serious"], func(a): a.go(4, 28, {"wrong_side": 1.0, "oncoming": 30.0}))
 	c("stays in right lane", ["position_lane/right/driving"], func(a): a.go(26, 28, {"lane": "right", "lanes": 2}))

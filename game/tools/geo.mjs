@@ -1,4 +1,5 @@
 // Map maths: OSM -> local metres (x east, y north), directed road graph, roundabouts, routing.
+import { Terrain } from './terrain.mjs';
 export const DEG = Math.PI / 180;
 export const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 export const angDiff = (a, b) => { let d = (a - b) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return d; };
@@ -105,9 +106,9 @@ export class RoadMap {
     this.findRings(); this.elevate(); this.buildEdges(); this.buildGrid();
   }
 
-  // Heights: only bridges are known, so the ground is flat and bridge decks rise 6.2 m with ramps.
+  // Heights: w.h is metres above the ground surface (terrain.mjs), so it is 0 except on bridges and their approaches.
   elevate() {
-    const H = 6.2, g = .035, use = this.use, dB = new Map(), dR = new Map();
+    const use = this.use, dB = new Map();
     const ringNodes = new Set(); for (const r of this.rings) for (const n of r.nodes) ringNodes.add(n);
     const spread = (seed, dist, stop, max) => {
       const q = [...seed]; for (const n of q) dist.set(n, 0);
@@ -126,20 +127,27 @@ export class RoadMap {
     for (const w of bridges) if (w.ring) w.deck = false;
     const flatRing = new Set(ringNodes);
     for (const n of [...seeds]) if (flatRing.has(n)) seeds.delete(n);
-    spread(seeds, dB, n => flatRing.has(n), 400); spread(flatRing, dR, () => false, 400);
-    this.nodeH = new Map();
-    for (const n of this.pos.keys()) { const b = dB.get(n) ?? 1e9, r = dR.get(n) ?? 1e9; this.nodeH.set(n, clamp(Math.min(H - g * b, .05 * r), 0, H)); }
+    // Motorways that pass UNDER a ring (ring is the bridge) would cut across it: hide them.
+    for (const w of this.ways) if (w.tags.highway === 'motorway') for (const r of this.rings) if (Math.hypot(w.P[0][0] - r.c[0], w.P[0][1] - r.c[1]) < 700 && this.wayCrossesRing(w, r)) w.under = true;
+    // Real ground, then how far each bridge and its approaches stand above it.
+    spread(seeds, dB, () => false, 170); this.nearDeck = n => dB.has(n) && dB.get(n) < 170; const T = this.terrain = new Terrain(this);
+    // Bridge approaches need a point every 2 m, because their height is measured from uneven ground.
+    for (const w of this.ways) if (!w.under && !w.ring && w.nodes.some(this.nearDeck)) { const P = [], I = []; w.pts.forEach((p, i) => { if (w.idx.includes(i)) w.idx.forEach((q, k) => { if (q === i) I[k] = P.length; }); P.push(p); const q = w.pts[i + 1]; if (!q) return; const n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 2); for (let k = 1; k < n; k++) P.push([p[0] + (q[0] - p[0]) * k / n, p[1] + (q[1] - p[1]) * k / n]); }); w.pts = P; w.idx = I; } this.nodeH = new Map(); for (const n of this.pos.keys()) this.nodeH.set(n, 0);
+    const deckOf = new Map(); for (const w of bridges) if (w.deck) { const N = w.nodes, end = k => { const n = N[k], p = this.pos.get(n); let b = null; for (const [v, i] of use.get(n) || []) if (!v.tags.bridge) for (const j of [i - 1, i + 1]) if (v.P[j]) b ||= v.P[j]; const q = w.P[k ? k - 1 : 1], a = b ? Math.atan2(b[0] - p[0], b[1] - p[1]) : Math.atan2(p[0] - q[0], p[1] - q[1]); return Math.max(...[8, 13, 18].map(d => T.dtm(p[0] + Math.sin(a) * d, p[1] + Math.cos(a) * d))); }; const a = end(0), b = end(N.length - 1); for (const n of N) { const p = this.pos.get(n), d0 = Math.hypot(p[0] - w.P[0][0], p[1] - w.P[0][1]), d1 = Math.hypot(p[0] - w.P.at(-1)[0], p[1] - w.P.at(-1)[1]), z = a + (b - a) * d0 / (d0 + d1 || 1); deckOf.set(n, Math.max(z, deckOf.get(n) ?? -99)); } w.ends = [a, b]; }
+    const extra = (w, p) => { let z = T.dtm(p[0], p[1]); for (const [n, h] of deckOf) { const q = this.pos.get(n), d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < 22) z = Math.max(z, h); } return Math.max(0, z - T.at(p[0], p[1]) - .25); };
     for (const w of this.ways) {
-      w.h = new Float32Array(w.pts.length); w.high = false;
-      for (let k = 0; k < w.nodes.length - 1; k++) {
-        const a = this.nodeH.get(w.nodes[k]), b = this.nodeH.get(w.nodes[k + 1]), i0 = w.idx[k], i1 = w.idx[k + 1];
-        let L = 0; const ds = [0]; for (let i = i0 + 1; i <= i1; i++) ds.push(L += Math.hypot(w.pts[i][0] - w.pts[i - 1][0], w.pts[i][1] - w.pts[i - 1][1]));
-        for (let i = i0; i <= i1; i++) w.h[i] = a + (b - a) * (L ? ds[i - i0] / L : 0);
-        if (a > .02 || b > .02) w.high = true;
-      }
+      w.h = new Float32Array(w.pts.length); w.high = false; if (w.under || w.ring || !w.nodes.some(n => dB.has(n) && dB.get(n) < 170)) continue;
+      if (w.deck) { let L = 0; const S = [0]; for (let i = 1; i < w.pts.length; i++) S.push(L += Math.hypot(w.pts[i][0] - w.pts[i - 1][0], w.pts[i][1] - w.pts[i - 1][1])); w.pts.forEach((p, i) => { w.h[i] = Math.max(.03, w.ends[0] + (w.ends[1] - w.ends[0]) * S[i] / L - T.at(p[0], p[1])); }); w.high = true; }
+      else if (seeds.size) { w.pts.forEach((p, i) => { w.h[i] = extra(w, p); }); if (Math.max(...w.h) < .3) w.h.fill(0); else w.high = true; }
     }
-    // Motorways that pass UNDER a ring (ring is the bridge) would cut across it: sink nothing, just hide them.
-    for (const w of this.ways) if (!w.high && w.tags.highway === 'motorway') for (const r of this.rings) if (Math.hypot(w.P[0][0] - r.c[0], w.P[0][1] - r.c[1]) < 700 && this.wayCrossesRing(w, r)) w.under = true;
+    // Roads that meet must agree on the height of the join.
+    for (const [n, l] of use) { let z = Math.max(0, ...l.map(([w, i]) => w.h[w.idx[i]])); if (flatRing.has(n)) z = 0; if (z < .02 && !l.some(([w]) => w.high)) continue; this.nodeH.set(n, z); for (const [w, i] of l) if (!w.under) { w.h[w.idx[i]] = z; if (z > .02) w.high = true; } }
+  }
+  // Real height of a point that is h above the ground surface. On a bridge the road is level across, whatever lies below.
+  abs(x, y, h = 0) {
+    const T = this.terrain; if (!(h > .02)) return (h || 0) + T.at(x, y); let b = null, bd = 9;
+    for (const s of this.near(x, y)) { if (!s.w.high || s.w.under) continue; const [d, t] = segNear(x, y, s.a, s.b), z = s.ha + (s.hb - s.ha) * t; if (d - s.w.half < bd && Math.abs(z - h) < 1.5) { bd = d - s.w.half; b = (s.ha + T.at(...s.a)) * (1 - t) + (s.hb + T.at(...s.b)) * t; } }
+    return b ?? h + T.at(x, y);
   }
   crosses(w) { // does this bridge pass over another road (rather than a stream or path)?
     const a = w.P[0], b = w.P[w.P.length - 1];

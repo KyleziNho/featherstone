@@ -10,12 +10,13 @@ const COLOURS := [Color(0.80, 0.81, 0.80), Color(0.08, 0.09, 0.11), Color(0.12, 
 
 var _w: DriveWorld
 var _tools := {}
+var extras := []                ## [street.glb name, where, tint] for world/scenery.gd to put down
 
 
 func build(world: DriveWorld, at: Dictionary) -> void:
 	name = "TestCentre"
 	_w = world
-	position = DriveWorld.to3(at.x, at.y)
+	position = DriveWorld.to3(at.x, at.y, world.ground_at(at.x, at.y))
 	# Main block with a pitched roof, and the lower strip along its west side.
 	_block(Vector2(-2.3, 5.3), 17.0, 49.2, 3.1, 5.2, "wall_red", "roof_grey")
 	_block(Vector2(-13.4, -0.7), 5.6, 75.2, 2.7, 3.3, "wall_red", "roof_grey")
@@ -32,7 +33,10 @@ func build(world: DriveWorld, at: Dictionary) -> void:
 	_car("lorry", Vector2(-23.2, 21.0), -0.08, 0)
 	_hedge([Vector2(-51.6, 57), Vector2(-50.6, 41), Vector2(-46.0, 3), Vector2(-40.6, -17), Vector2(-36.6, -47), Vector2(-35.1, -71)])
 	_hedge([Vector2(45.4, 61), Vector2(47.4, 3), Vector2(49.4, -52), Vector2(48.4, -83)])
+	_entrance()
+	_markings()
 	_flush()
+	_dress()
 	_trees()
 	_sign(Vector2(-31.5, -76.0), 1.0)
 	_sign(Vector2(11.5, -14.0), PI)
@@ -51,12 +55,12 @@ func _tool(mat: String) -> SurfaceTool:
 
 
 ## Corners clockwise as seen from the front. uv in the units the art folder expects.
-func _quad(mat: String, q: Array, uv: Array) -> void:
+func _quad(mat: String, q: Array, uv: Array, col := Color.WHITE) -> void:
 	var st := _tool(mat)
 	var n: Vector3 = (q[2] - q[0]).cross(q[1] - q[0]).normalized()
 	for i in [0, 1, 2, 0, 2, 3]:
 		st.set_normal(n)
-		st.set_color(Color.WHITE)
+		st.set_color(col)
 		st.set_uv(uv[i])
 		st.add_vertex(q[i])
 
@@ -136,6 +140,111 @@ func _hedge(line: Array) -> void:
 			var b: Vector2 = q if k > 0 else p
 			_quad("hedge", [f.call(a + s * k, 0), f.call(a + s * k, h), f.call(b + s * k, h), f.call(b + s * k, 0)], [Vector2(0, h), Vector2(0, 0), Vector2(n, 0), Vector2(n, h)])
 		_quad("hedge", [f.call(p - s, h), f.call(q - s, h), f.call(q + s, h), f.call(p + s, h)], [Vector2(0, 0), Vector2(n, 0), Vector2(n, 1.2), Vector2(0, 1.2)])
+
+
+## A box: middle of its foot on the map, height of its foot, size (across, up, deep), and which way it faces.
+func _box(p: Vector2, y: float, size: Vector3, face: Vector2, col: Color) -> void:
+	var s := face.orthogonal() * size.x * 0.5
+	var d := face * size.z * 0.5
+	var f := func(z: Vector2, h: float) -> Vector3: return Vector3(z.x, h, -z.y)
+	var ring := [p - s - d, p - s + d, p + s + d, p + s - d]
+	if (ring[1] - ring[0]).cross(ring[2] - ring[1]) < 0.0: ring.reverse()
+	var uv := [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]
+	for i in 4:
+		var a: Vector2 = ring[i]
+		var b: Vector2 = ring[(i + 1) % 4]
+		_quad("metal", [f.call(a, y), f.call(a, y + size.y), f.call(b, y + size.y), f.call(b, y)], uv, col)
+	_quad("metal", [f.call(ring[0], y + size.y), f.call(ring[3], y + size.y), f.call(ring[2], y + size.y), f.call(ring[1], y + size.y)], uv, col)
+	_quad("metal", [f.call(ring[0], y), f.call(ring[1], y), f.call(ring[2], y), f.call(ring[3], y)], uv, col)
+
+
+const U := Vector2(0.9965, 0.0837)           ## along the front of the building
+const V := Vector2(-0.0837, 0.9965)          ## into it
+const FRONT := Vector2(-0.24, -19.21)        ## foot of the south wall, in the middle
+
+
+## Guessed: the way in is on the south end, facing the bays. Double glass doors, a flat canopy, a notice board.
+func _entrance() -> void:
+	var at := func(a: float, out: float) -> Vector2: return FRONT + U * a - V * out
+	var white := Color(0.86, 0.87, 0.87)
+	var glass := Color(0.16, 0.20, 0.24)
+	var blue := Color(0.05, 0.22, 0.42)
+	_box(at.call(1.7, 0.05), 0.0, Vector3(1.96, 2.26, 0.14), -V, white)
+	for k: float in [-0.45, 0.45]:
+		_box(at.call(1.7 + k, 0.10), 0.10, Vector3(0.74, 0.86, 0.10), -V, glass)
+		_box(at.call(1.7 + k, 0.10), 1.06, Vector3(0.74, 1.04, 0.10), -V, glass)
+		_box(at.call(1.7 + k * 0.28, 0.17), 0.85, Vector3(0.035, 0.45, 0.05), -V, Color(0.6, 0.62, 0.64))
+		_box(at.call(1.7 + k * 3.2, 1.25), 0.0, Vector3(0.09, 2.45, 0.09), -V, white)
+	_box(at.call(1.7, 0.72), 2.45, Vector3(3.3, 0.16, 1.44), -V, white)
+	_box(at.call(1.7, 1.46), 2.47, Vector3(2.4, 0.30, 0.04), -V, blue)
+	_box(at.call(1.7, 0.65), 0.0, Vector3(3.3, 0.02, 1.3), -V, Color(0.62, 0.61, 0.58))
+	_box(at.call(5.1, 0.05), 1.0, Vector3(1.1, 0.85, 0.07), -V, blue)
+	_box(at.call(5.1, 0.08), 1.06, Vector3(0.98, 0.73, 0.06), -V, Color(0.88, 0.88, 0.84))
+	for k in 5: _box(at.call(4.76 + 0.34 * (k % 3), 0.10), 1.12 + 0.33 * int(k / 3.0), Vector3(0.22, 0.29, 0.05), -V, [Color(0.75, 0.80, 0.86), Color(0.90, 0.85, 0.62), Color(0.78, 0.86, 0.76)][k % 3])
+	var l := Label3D.new()
+	l.text = "Reception"
+	l.font_size = 64
+	l.pixel_size = 0.0034
+	l.outline_size = 0
+	l.double_sided = false
+	l.shaded = false
+	add_child(l)
+	var p: Vector2 = at.call(1.7, 1.49)
+	l.transform = Transform3D(Basis(Vector3(U.x, 0, -U.y), Vector3.UP, Vector3(-V.x, 0, V.y)), Vector3(p.x, 2.62, -p.y))
+	# White gutter boards at the eaves, downpipes, a bin and some green by the door.
+	for e in [[Vector2(-2.3, 5.3), 8.5, 24.6, 3.1, 1.0], [Vector2(-2.3, 5.3), 8.5, 24.6, 3.1, -1.0], [Vector2(-13.4, -0.7), 2.8, 37.6, 2.7, -1.0]]:
+		var m: Vector2 = e[0] + U * e[1] * e[4]
+		var n: Vector2 = U * e[4]
+		_extra("fascia", m, n, e[3], Vector3(e[2] * 2.0 + 0.1, 1, 1))
+		for k: float in [-0.96, 0.02, 0.96]: _extra("pipe", m + V * e[2] * k, n, 0.0, Vector3(1, e[3], 1))
+	_extra("litter_bin", at.call(-0.4, 0.5), -V, 0.0)
+	for k in 3: _extra("bin1", at.call(-7.6 + k * 0.72, 0.5), -V, 0.0, Vector3.ONE, [Color(0.02, 0.10, 0.045), Color(0.10, 0.10, 0.11), Color(0.02, 0.08, 0.22)][k])
+
+
+func _extra(what: String, p: Vector2, n: Vector2, y: float, scale := Vector3.ONE, tint := Color.WHITE) -> void:
+	extras.append([what, DriveScenery._up(p + Vector2(position.x, -position.z), n, position.y + y, scale), tint])
+
+
+## Guessed: a stop line of kerb stones at the head of the bays, and arrows round the yard the way the route goes.
+func _markings() -> void:
+	for i in 15: _box(Vector2(10.35, -64.4 + i * 2.4), 0.0, Vector3(1.7, 0.10, 0.14), Vector2(1, 0), Color(0.70, 0.69, 0.66))
+	if not _w.data.has("paths"): return
+	var P: Array = _w.data.paths[0].P
+	var run := 0.0
+	var next := 62.0
+	for i in range(1, P.size()):
+		var a := Vector2(P[i - 1][0], P[i - 1][1])
+		var b := Vector2(P[i][0], P[i][1])
+		run += a.distance_to(b)
+		if run > 125.0: break
+		if run < next: continue
+		next += 45.0
+		_arrow(b - Vector2(position.x, -position.z), (b - a).normalized())
+
+
+func _arrow(p: Vector2, d: Vector2) -> void:
+	var s := Vector2(d.y, -d.x)
+	var f := func(z: Vector2) -> Vector3: return Vector3(z.x, 0.012 + _w.ground_at(z.x + position.x, z.y - position.z) - position.y, -z.y)
+	for q in [[p - d * 1.6 - s * 0.075, p + d * 0.5 - s * 0.075, p + d * 0.5 + s * 0.075, p - d * 1.6 + s * 0.075], [p + d * 0.5 - s * 0.32, p + d * 1.6, p + d * 1.6, p + d * 0.5 + s * 0.32]]:
+		var v: Array = q.map(func(z: Vector2) -> Vector3: return f.call(z))
+		_quad("paint", v, q)
+
+
+## Lamp posts on the grass round the yard, and shrubs along the front.
+func _dress() -> void:
+	if not ResourceLoader.exists("res://art/art.gd"): return
+	for l in [[Vector2(13.0, -22.0), Vector2(-1, 0)], [Vector2(13.0, -52.0), Vector2(-1, 0)], [Vector2(-49.5, 30.0), Vector2(1, 0)], [Vector2(-43.0, -18.0), Vector2(1, 0)], [Vector2(16.5, 30.0), Vector2(1, 0)]]:
+		var p: Vector2 = l[0]
+		for k in 12:
+			if not _w.on_tarmac(p.x + position.x, p.y - position.z): break
+			p -= l[1] * 0.5
+		if _w.on_tarmac(p.x + position.x, p.y - position.z): continue
+		p -= l[1] * 0.4
+		var m := MeshInstance3D.new()
+		m.mesh = Art.lamp()
+		add_child(m)
+		m.transform = DriveWorld.pose(p.x, p.y, 0.05, atan2(l[1].x, l[1].y))
+	for i in 9: _extra("shrub", Vector2(7.6, 4.0) + V * i * 2.2 + U * 0.5, U, 0.05, Vector3.ONE * (0.7 + 0.25 * sin(i * 2.3)))
 
 
 ## dir is a compass heading in radians: 0 north, clockwise.
