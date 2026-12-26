@@ -97,13 +97,10 @@ func load_scene(_name: String) -> void:
 		_light()
 		ready_to_drive.emit()
 		return
-	var tar := _mat(Color(0.36, 0.36, 0.37), 0.35, 1.0)
-	tar.uv1_triplanar = true
-	tar.uv1_world_triplanar = true
-	tar.uv1_scale = Vector3.ONE * 0.25
-	var kerb := _mat(Color(0.62, 0.61, 0.58))
-	var path := _mat(Color(0.47, 0.46, 0.44))
-	var white := _mat(Color(0.93, 0.93, 0.91))
+	var tar := Art.flat("road")
+	var kerb := Art.flat("kerb")
+	var path := Art.flat("pavement")
+	var white := Art.flat("paint")
 	var far := 400.0
 	var r := 4.0                    # corner radius of the side road
 	_slab(-HALF_W, -40, HALF_W, far, 0.0, 0.3, tar)
@@ -194,11 +191,13 @@ func _scenery() -> void:
 		n.multimesh = mm
 		add_child(n)
 	# Low garden hedges, so there is something to judge speed and distance by.
-	var green := _mat(Color(0.17, 0.27, 0.12), 0.5, 6.0)
+	var yard := ArtYard.new(11)
 	for i in 26:
 		var s := -36.0 + i * 16.0
-		_slab(-HALF_W - 3.4, s, -HALF_W - 2.6, s + 12.5, 0.95, 1.0, green, false)
-		if s + 12.5 < TURN - 16.0 or s > TURN + 16.0: _slab(HALF_W + 2.6, s, HALF_W + 3.4, s + 12.5, 0.95, 1.0, green, false)
+		yard.row("garden_hedge", Vector2(-HALF_W - 3.0, s), Vector2(-HALF_W - 3.0, s + 12.5), 1.05, Vector3(1, 0.85, 1))
+		if s + 12.5 < TURN - 16.0 or s > TURN + 16.0: yard.row("garden_hedge", Vector2(HALF_W + 3.0, s), Vector2(HALF_W + 3.0, s + 12.5), 1.05, Vector3(1, 0.85, 1))
+	yard.far(Vector2(0, 180), 130.0, 330.0)
+	add_child(yard.done())
 
 
 ## Puts out the parked cars for one go.

@@ -11,8 +11,8 @@ void fragment() {
 	float beat = 0.5 + 0.5 * sin(TIME * 4.2);
 	// brightest a little inside the outline, then away again: no hard rim
 	float glow = f * f * (1.0 - smoothstep(0.86, 1.0, f));
-	float a = 0.10 + 0.95 * glow;
+	float a = 0.06 + 1.05 * glow;
 	a *= 0.72 + 0.45 * near + amber * (0.30 * beat);
-	ALBEDO = mix(tint.rgb, vec3(1.0), 0.25 * glow + 0.15 * near);
+	ALBEDO = mix(pow(tint.rgb, vec3(1.35)), vec3(1.0), 0.15 * near);      // a little deeper than given, to show on the pale console
 	ALPHA = clamp(a * strength, 0.0, 0.85);
 }

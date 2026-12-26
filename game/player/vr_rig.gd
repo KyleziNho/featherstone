@@ -32,7 +32,6 @@ var stick_only: bool:              ## no-grab option
 	set(on): drive.stick_only = on
 var menu_open := false
 var setup_node: Node               ## game/setup/setup.gd: hands on the mirrors and the steering column
-var sharp := 1.0                   ## picture size multiplier, on top of SteamVR's own setting
 var seat := Vector3.ZERO           ## player's own seat adjustment
 var low := Vector3.ZERO            ## this car's seat against the automatic's: see fit()
 var _headroom := SEAT_MAX.y
@@ -104,8 +103,6 @@ func setup(p_car: PlayerCar, simulate := false, force_flat := false) -> void:
 
 
 func _start_xr() -> void:
-	# Asked for before the first headset frame is drawn.
-	_xr.render_target_size_multiplier = sharp
 	var vp := get_viewport()
 	vp.use_xr = true
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)

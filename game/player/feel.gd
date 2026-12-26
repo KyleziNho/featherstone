@@ -48,7 +48,6 @@ const GRAB_OFF := 0.20               ## and lets go
 const GRAB_REACH := 0.20             ## hand this close to the rim can take hold
 const GRAB_SLIDE := 0.08             ## a hand squeezed long before it arrives takes hold this close
 const GRAB_LATE := 0.6               ## seconds a squeeze still counts while the hand is on its way
-const STICKY_BREAK := 0.55           ## sticky hands only: this far from the rim lets go. A squeezed hand never does
 const LOST_HOLD := 3.0               ## seconds a hand that cannot be seen keeps its hold
 const LOST_STICK := 0.5              ## seconds before the thumbstick or keys may take over from it
 const LOST_BLINK := 0.35             ## a loss this short is caught up smoothly; after a longer one the wheel stays put

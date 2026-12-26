@@ -159,9 +159,6 @@ static func _draw(id: String, b: Pen) -> void:
 			b.poly([Vector2(-0.44, 0.14), Vector2(-0.24, 0.14), Vector2(0.0, 0.36), Vector2(0.0, -0.36), Vector2(-0.24, -0.14), Vector2(-0.44, -0.14)])
 			b.ring(Vector2(0.02, 0), 0.24, 0.07, -0.9, 0.9); b.ring(Vector2(0.02, 0), 0.42, 0.07, -0.9, 0.9)
 		"shade": b.ring(Vector2.ZERO, 0.46, 0.20); b.disc(Vector2.ZERO, 0.06)
-		"sharp":
-			b.ring(Vector2.ZERO, 0.40, 0.06)
-			for a in 4: b.line(Vector2.from_angle(a * PI / 2) * 0.20, Vector2.from_angle(a * PI / 2) * 0.46, 0.07)
 		"arrow": b.line(Vector2(0, 0.40), Vector2(0, -0.05), 0.20); b.head(Vector2(0, -0.46), Vector2(0, -1), 0.44)
 		"road":
 			b.line(Vector2(-0.34, -0.44), Vector2(-0.14, 0.44), 0.07); b.line(Vector2(0.34, -0.44), Vector2(0.14, 0.44), 0.07)
@@ -192,6 +189,7 @@ static func _draw(id: String, b: Pen) -> void:
 			for i in 5:
 				var a := PI / 2 + i * TAU / 5
 				b.tri(Vector2.ZERO, Vector2.from_angle(a) * 0.50, Vector2.from_angle(a + PI / 5) * 0.21); b.tri(Vector2.ZERO, Vector2.from_angle(a) * 0.50, Vector2.from_angle(a - PI / 5) * 0.21)
+		"reverse": b.line(Vector2(0, 0.40), Vector2(0, -0.05), 0.18); b.head(Vector2(0, -0.48), Vector2(0, -1), 0.44)
 		"ahead": b.line(Vector2(0, -0.40), Vector2(0, 0.05), 0.18); b.head(Vector2(0, 0.48), Vector2(0, 1), 0.44)
 		"turn-left", "turn-right":
 			var k := -1.0 if id == "turn-left" else 1.0
