@@ -78,6 +78,25 @@ t('rider_slack',0.1,'m',E,'let go: nobody can judge 10 cm')
 t('rider_near',1.0,'m',E,'so close it puts the cyclist at risk')
 t('moto_room',1.0,'m',E,'HC rule 163: as much room as a car; the DVSA result guide says 1 m for cars')
 t('moto_near',0.5,'m',E,'so close it puts the rider at risk')
+t('stall_many',4,'stalls',E,'DVSA: "repeatedly stalling"; it gives no number')
+t('stall_hold',12.0,'s',E,'someone held up behind this long after a stall')
+t('no_gear',1.5,'s',E,'gas on in neutral when trying to go')
+t('high_start',3,'gear',E,'DT1 12.02: too high a gear to pull away; third and up is ours')
+t('hand_on',0.7,'s',E,'driving with the handbrake on')
+t('hand_early',1.0,'m/s',E,'handbrake pulled while still moving')
+t('hill',0.04,'slope',E,'steep enough to need a hill start')
+t('roll_far',1.5,'m',E,'rolled back this far is serious even with nobody near')
+t('roll_forward',0.5,'m',E,'rolled forward this far from a stand in neutral')
+t('jolt',2.5,'m/s2',E,'a push this hard as the clutch comes up')
+t('coast_s',4.0,'s',E,'clutch down or neutral this long on the move')
+t('coast_mph',6.0,'mph',E,'slower than this is not coasting')
+t('coast_stop',15.0,'mph',E,'braking below this is stopping, so the clutch should go down')
+t('lug_rpm',1100,'rpm',E,'engine struggling, unless the car sends its own number')
+t('high_rpm',4200,'rpm',E,'engine working too hard, unless the car sends its own number')
+t('gear_hold',2.5,'s',E,'in the wrong gear this long; twice this for too low')
+t('look_down',20.0,'deg',E,'head down at the lever')
+t('look_drift',0.6,'m',E,'the car moved this far across the lane meanwhile')
+MAN={}
 H=[]
 def h(id,name,sec,detect,why,opp,sig,dr,se,da,kinds=None):
     H.append({"id":id,"name":name,"dt1":sec,"detect":detect,"why":why,"opportunity":opp,"signals":sig,"driving":dr,"serious":se,"dangerous":da,
@@ -89,28 +108,39 @@ h('vehicle_checks','Show me, tell me','Vehicle safety check questions','yes','An
  {'wrong':("One safety question was wrong.","Safety question wrong"),'control':("You drifted while finding the control.","Lost control during show-me")})
 h('controlled_stop','Controlled (emergency) stop','Controlled stop','partly','Reaction, braking and direction are measured. Wheel lock is not: the car has no skid model.','one stop, on about 1 test in 7','say time, brake, accel, yaw','DVSA: a short skid, brought back under control. Here: slow reaction or gentle braking.','DVSA: harsh braking and an uncontrolled skid. Here: very late or far too weak.',AD,
  {'slow':("React faster when I say stop.","Slow reaction to stop"),'weak':("Brake harder in an emergency.","Emergency braking too gentle"),'swerve':("Keep the car straight.","Not straight in emergency stop")})
-KEEP={'reverse_right':['shunts','kerb','mount','far','contact'],'reverse_park':['shunts','line','outside','kerb','mount','far','long','contact'],'forward_park':['shunts','line','outside','kerb','mount','contact']}
+KEEP={'reverse_right':['stall','shunts','kerb','mount','far','contact'],'reverse_park':['stall','shunts','line','outside','kerb','mount','far','long','contact'],'forward_park':['stall','shunts','line','outside','kerb','mount','contact']}
 for id,n,sec,dr,se in [('reverse_right','Pull up on the right','Reverse right',"Misjudges an approaching car when moving over, safely.","An approaching driver has to brake heavily."),
  ('reverse_park','Reverse park (bay or road)','Reverse park road / car park',"Has to re-position to fix a loss of accuracy.","Excessive re-positioning, or finishes outside the bay."),
  ('forward_park','Forward park','Forward park',"One or two wheels finish on the bay line.","One or two wheels fully in the next bay.")]:
     h(id+'_control',n+': control',sec,'partly' if id!='forward_park' else 'yes','Final position, corrections and kerb contact are measured. Kerb brushing without a bump is not.' if id!='forward_park' else 'Final position, corrections and contact are measured.','the manoeuvre','bay, kerb_gap, car_lengths, kerb, reverse, speed',dr if id!='reverse_right' else 'Here: touches the kerb or ends far from it.',se if id!='reverse_right' else 'Here: mounts the pavement.',"Examiner must act to prevent a collision, or there is one.",
-     {k:v for k,v in {'shunts':("That took several corrections.","Too many corrections"),'line':("You finished on the bay line.","Wheel on the bay line"),'outside':("You finished outside the bay.","Finished outside the bay"),'kerb':("You touched the kerb.","Touched the kerb"),'mount':("You went onto the pavement.","Mounted the pavement"),'far':("You finished too far from the kerb.","Too far from kerb"),'long':("That took more than two car lengths.","Over two car lengths"),'contact':("You hit something while parking.","Collision while parking")}.items() if k in KEEP[id]})
+     {k:v for k,v in {'stall':("You stalled. Clutch down, start again.","Stalled in the manoeuvre"),'shunts':("That took several corrections.","Too many corrections"),'line':("You finished on the bay line.","Wheel on the bay line"),'outside':("You finished outside the bay.","Finished outside the bay"),'kerb':("You touched the kerb.","Touched the kerb"),'mount':("You went onto the pavement.","Mounted the pavement"),'far':("You finished too far from the kerb.","Too far from kerb"),'long':("That took more than two car lengths.","Over two car lengths"),'contact':("You hit something while parking.","Collision while parking")}.items() if k in KEEP[id]})
     h(id+'_obs',n+': observation',sec,'partly','Head direction only, so glances with the eyes alone are not seen.','the manoeuvre','look_target, head_yaw, look_ok, conflicts',dr if id=='reverse_right' else 'Looks round, but late or with long gaps.','No observation at the start, or does not react to someone.' if id!='reverse_right' else se,AD,
      {'none':("You did not look round before moving.","No look round before moving"),'gaps':("Keep looking round while moving.","Not enough looking round"),'late':("Look round before you move.","Looked round too late"),'conflict':("Someone had to avoid you.","Someone had to avoid you")})
-h('control_accelerator','Control: accelerator','Control','no','The game car limits its own pull and shows no over-revving.','-','none','Uncontrolled use.','Uncontrolled use affecting others.',AD)
-h('control_clutch','Control: clutch','Control','no','Automatic car: no clutch.','-','none','Not down before stopping.','-',AD)
-h('control_gears','Control: gears','Control','no','Automatic car: no gears.','-','none','Wrong gear slows the car, no risk.','Wrong gear makes traffic behind change speed.',AD)
+h('control_accelerator','Control: accelerator','Control','no','The game car limits its own pull and shows no over-revving.','each time you stand','manual','DT1 12.02: uncontrolled use, or excessive revs.','Uncontrolled use affecting others.',AD,
+ {'revs':('Less gas. Find the bite first.','Too many revs')})
+MAN['control_accelerator']='Revving hard while standing is seen. Rough use on the move is not.'
+h('control_clutch','Control: clutch','Control','no','Automatic car: no clutch.','each stop and gear change','manual','DT1 12.02: clutch not down before stopping, so it stalls.','A stall that affects others, or many of them.',AD,
+ {'stop':('Clutch down just before you stop.','Stalled while stopping'),'jerk':('Bring the clutch up more gently.','Rough clutch after changing')})
+MAN['control_clutch']='Stalling as you stop and a rough clutch after a change are seen.'
+h('control_gears','Control: gears','Control','no','Automatic car: no gears.','each gear change','manual','DT1: wrong gear slows the car, no risk. Also coasting.','DT1: wrong gear slows the car suddenly and traffic behind must react.',AD,
+ {'coast':('Clutch up. Do not coast.','Coasting'),'high':('Change down. The engine is struggling.','Gear too high'),'low':('That gear was too low.','Changed down too early'),'stayed':('Change up. The engine is working hard.','Stayed in a low gear'),'looked':('Eyes up when you change gear.','Drifted looking at the lever')})
+MAN['control_gears']='Coasting, a gear that does not suit the speed, and drifting while looking down are seen.'
 h('control_footbrake','Control: footbrake','Control','yes','Braking force is exact. Not marked when a hazard explains it.','each firm use of the brake','accel, brake, hazards, conflicts, signals','Late or harsh braking.','Harsh braking that affects traffic behind.',AD,
  {'harsh':("Brake earlier and more gently.","Harsh braking")})
-h('control_parking_brake','Control: parking brake','Control','no','The game car has no parking brake.','-','none','Rolls because it was not applied.','Rolls towards others.',AD)
+h('control_parking_brake','Control: parking brake','Control','no','The game car has no parking brake.','each stop','manual','DT1 12.02: rolls because it was not applied, or applied whilst in motion.','Rolls towards others.',AD,
+ {'roll':('Use the handbrake to hold the car.','Rolled, handbrake not on'),'moving':('Stop first, then the handbrake.','Handbrake on while moving')})
+MAN['control_parking_brake']='Rolling with nothing holding the car, and pulling it on while moving, are seen.'
 h('control_steering','Control: steering','Control','partly','Bumping a kerb and letting go of the wheel are seen. A light tyre brush is not.','each two minutes of driving','kerb, wheels_up, hands','Bumps a kerb at low speed.','Mounts the pavement.',"Mounts the pavement beside people.",
  {'kerb':("You hit the kerb.","Hit the kerb"),'mount':("You mounted the pavement.","Mounted the pavement"),'hands':("Keep a hand on the wheel.","No hands on the wheel")})
-h('precautions','Precautions before starting','Precautions','no','The game starts with the engine ready.','-','none','Tries to start in gear after a stall.','Starts in gear and lurches into the road.',AD)
+h('precautions','Precautions before starting','Precautions','no','The game starts with the engine ready.','each engine start','manual','DT1: tries to start in gear after a stall.','DT1: starts in gear and enters the road.',AD,
+ {'ingear':('Neutral or clutch down, then start.','Started in gear')})
+MAN['precautions']='Starting in gear with the clutch up is seen.'
 h('ancillary','Ancillary controls','Ancillary controls','no','Wipers, demisters and heater are not needed in the game.','-','none','Unsure of a control, no effect on safety.','Loses control finding one.',AD)
 h('move_off_safely','Move off: safely','Move off','partly','Shoulder checks need a clear head turn, so they are seen well. Eyes-only glances are not.','each move off from the roadside','look_target, head_yaw, look_ok, conflicts','Blind spot check at the wrong time, no risk to others.','Moves into the path of traffic, or no observation at all.',hit,
  {'none':("You moved off without looking.","Moved off without looking"),'blind':("Check the blind spot before moving.","No blind spot check"),'late':("Check the blind spot before moving.","Blind spot check too late"),'conflict':("You moved off in front of someone.","Moved off into traffic")})
-h('move_off_control','Move off: under control','Move off','no','The game car has hill hold, so it cannot roll back, and an automatic cannot stall.','each time you move off','speed, reverse','Stalls or rolls back slightly.','Rolls back towards others.',AD,
- {'rollback':("You rolled back. Brake sooner.","Rolled back")})
+h('move_off_control','Move off: under control','Move off','no','The automatic has hill hold, so it cannot roll back, and it cannot stall.','each time you move off','manual, speed, reverse','DT1 12.02: a stall, rolling back a little, handbrake left on, no gear or too high a gear.','Rolls back towards others, a stall that affects others, or repeated stalls.',AD,
+ {'rollback':("You rolled back. Find the bite first.","Rolled back"),'stall':("You stalled. Clutch down, start again.","Stalled moving off"),'handbrake':("The handbrake is still on.","Drove with the handbrake on"),'nogear':("You are in neutral. Choose first gear.","No gear when moving off"),'highgear':("Move off in first gear.","Too high a gear to start")})
+MAN['move_off_control']='Stalls, rolling back, the handbrake and the gear are exact.'
 for id,n,o,dr,se,k in [('mirrors_signal','Mirrors: before signalling','each signal you start','Checks after or as the signal goes on.','DVSA: a missing check can be serious. Here it stays a driving fault, because head direction is weak evidence.',("Check your mirrors before you signal.","No mirror before signalling")),
  ('mirrors_direction','Mirrors: changing direction','each turn, lane change, or roundabout exit','Late use of the door mirror.','DVSA: no door mirror before a significant change of direction. Here it stays a driving fault, because head direction is weak evidence.',("Check the mirror before you move across.","No mirror before moving across")),
  ('mirrors_speed','Mirrors: changing speed','each planned slowing','Checks late when slowing.','DVSA: a missing check can be serious. Here it stays a driving fault, because head direction is weak evidence.',("Check your mirror before you brake.","No mirror before braking"))]:
@@ -166,6 +196,8 @@ h('road_users','Response: other road users','Response to signs and signals','par
 h('eta','Examiner took action','Definitions (ETA)','partly','The examiner cannot brake in the game. A collision stands in for it.','-','bumped, conflicts','Not applicable.','Not applicable.',"Examiner has to act, or there is a collision.",
  {'collision':("That was a collision.","Collision")})
 h('eco','Fuel-efficient driving','Fuel efficient driving','no','Not part of pass or fail.','-','none','Not part of the result.','Not part of the result.','Not part of the result.')
+for x in H:
+    if x["id"] in MAN: x["manual"]=MAN[x["id"]]
 doc={"checked":"2026-12-26","source":D+"11-guide-to-assessment-and-marking","source_recording":D+"12-finding-and-recording-faults-on-the-digital-test-report",
 "note":"Practice marking from DVSA public guidance. Not an official result.","repeat_note":"Game estimate: DVSA gives no fixed number for repeats.","thresholds":T,"headings":H}
 bad=[]
@@ -175,7 +207,8 @@ for x in H:
     for k,v in x['kinds'].items():
         for w in v.values():
             if len(w.split())>=8: bad.append((x['id'],k,w))
-    if (x['detect']=='no')!=(not x['kinds']): bad.append(x['id'])
+    if (x['detect']=='no')!=(not x['kinds']) and x['id'] not in MAN: bad.append(x['id'])
+print('manual, no help:',{d:sum((x['detect'] if x['id'] not in MAN else 'partly')==d for x in H) for d in('yes','partly','no')})
 print(len(H),{d:sum(x['detect']==d for x in H) for d in('yes','partly','no')},bad)
 print({s:sum(v['from']==s for v in T.values()) for s in(S,E)})
 json.dump(doc,open(OUT,'w'),indent=1,ensure_ascii=False)

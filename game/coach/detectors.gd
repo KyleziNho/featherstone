@@ -11,8 +11,10 @@ const MAN := {"reverse_right": "reverse_right", "reverse_bay": "reverse_park", "
 const QUIET := ["limit", "bend", "normal_stop", "manoeuvre", "emergency", "ahead", "loop"]
 
 ## Something needed was done well. Comes from the very test that marks it, so it is never followed by "missed".
-## look kinds: mirror, blind_spot, junction, look_round. Others: gave_way, rider, hazard, clean_junction, clean_roundabout.
+## look kinds: mirror, blind_spot, junction, look_round. Others: gave_way, rider, hazard, hill_start, gear_change, clean_junction, clean_roundabout.
 signal good(kind: String, id: String)
+const Manual := preload("res://coach/manual.gd")
+var gears := Manual.new()         ## clutch, gears and handbrake, only in the manual car
 var led: RefCounted
 var th: Dictionary
 var events: Array = []            ## route events in order
@@ -77,6 +79,7 @@ var _off_t := -99.0               ## last time we set off from the side of the r
 
 func setup(ledger: RefCounted, route_events: Array, from_s := 0.0) -> void:
 	led = ledger
+	gears.setup(self)
 	th = ledger.th
 	events = route_events
 	for e in events:
@@ -134,6 +137,7 @@ func step(frame: Dictionary) -> void:
 	if s >= 0.0 and man.is_empty(): _events()
 	_cleaned()
 	if man.is_empty(): _rolling()
+	gears.step()
 	for k in f.get("breaking", {}): _broke[str(k)] = t
 	if man.is_empty(): _meeting()
 	if man.is_empty(): _riders()
@@ -205,7 +209,7 @@ func _cleaned() -> void:
 
 ## Rolling back in a forward gear. Only possible if the car has no hill hold.
 func _rolling() -> void:
-	if led.heads.move_off_control.detect == "no": return
+	if f.has("manual") or led.heads.move_off_control.detect == "no": return     # manual.gd does it in the manual car
 	if f.get("reverse", false) or f.v > -0.05:
 		_back = 0.0
 		return
@@ -989,6 +993,7 @@ func _stops() -> void:
 	# Nose to nose with someone, or out round something: held up in traffic, not pulling up.
 	if float(f.get("oncoming", 999.0)) < 15.0 and float(f.get("wrong_side", 0.0)) > 0.2: queue = true
 	if not f.get("conflicts", []).is_empty() or not _conf.is_empty(): queue = true
+	var others := queue
 	var ahead := _next_event(12.0)
 	if not ahead.is_empty() and float(ahead.get("sLine", ahead.s)) > s: queue = true
 	# Still there after a while with nobody crossing: that is where they chose to pull up.
@@ -998,6 +1003,12 @@ func _stops() -> void:
 		led.couldnt_tell("normal_stop", stopping.id, "You did not pull up, so it was not marked.")
 		stopping = {}
 		return
+	# A stop that began as waiting for others is still that, unless they signal left to pull up or simply stay.
+	if v > 1.0: stopping.erase("held")
+	elif others and v < th.stop_mph * MS: stopping.held = stopping.get("held", 0.0) + f.dt
+	elif stopping.has("held") and _ind != -1:
+		stopping.held += f.dt
+		if stopping.held < 60.0: queue = true
 	if _held("stopped", v < th.stop_mph * MS and not queue) < 1.5: return
 	var id: String = stopping.id
 	stopping = {}
@@ -1152,7 +1163,9 @@ func checks_result(wrong: int) -> void:
 
 
 func save_state() -> Dictionary:
-	return {"done": done, "parked": parked, "side": parked_side, "drive_t": _drive_t, "n": _n}.duplicate(true)
+	return {"done": done, "parked": parked, "side": parked_side, "drive_t": _drive_t, "n": _n, "gears": [gears.stalls, gears._n, gears._gear_n, gears._coast_n]}.duplicate(true)
 
 func load_state(d: Dictionary) -> void:
 	done = d.done.duplicate(); parked = d.parked; parked_side = d.side; _drive_t = d.drive_t; _n = int(d.n)
+	var g: Array = d.get("gears", [0, 0, 0, 0])
+	gears.stalls = int(g[0]); gears._n = int(g[1]); gears._gear_n = int(g[2]); gears._coast_n = int(g[3])

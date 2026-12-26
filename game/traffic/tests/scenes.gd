@@ -41,10 +41,6 @@ func _plan() -> Array:
 			"ok": func(): return _nobody_hurt() and _blamed()},
 		{"name": "guilty: pulls out and stops, 8,199", "mode": "pushy", "from": 8150, "to": 8270, "stop": 8199.0, "stop_for": 8.0, "set": func(): _oncoming(2, 3, 60.0),
 			"ok": func(): return _nobody_hurt() and _blamed()},
-		{"name": "waits 30 s behind the parked car, 7,952", "mode": "pushy", "from": 7900, "to": 8010, "stop": 7937.0, "stop_for": 30.0, "set": func(): _oncoming(1, 3, 60.0),
-			"ok": func(): return _nobody_hurt() and not _blamed()},
-		{"name": "waits 30 s behind the parked car, 8,199", "mode": "pushy", "from": 8100, "to": 8270, "stop": 8176.0, "stop_for": 30.0, "set": func(): _oncoming(2, 4, 45.0),
-			"ok": func(): return _nobody_hurt() and not _blamed()},
 		{"name": "learner waits just past the mini roundabout", "mode": "pushy", "from": 8090, "to": 8270, "stop": 8171.5, "stop_for": 22.0, "set": func(): _oncoming(2, 4, 45.0),
 			"ok": func(): return _nobody_hurt() and _meets().all(func(m): return m.by != "player") and stat.t < 90.0},
 		{"name": "traffic meets traffic", "from": 8010, "to": 8260, "stop": 8040.0, "stop_for": 45.0, "set": func(): _oncoming(2, 3, 40.0); _same(2, 2, 20.0),
@@ -58,6 +54,18 @@ func _plan() -> Array:
 		var dist: float = [20.0, 70.0, 45.0, 110.0, 30.0][i / 2]
 		out.append({"name": "waits properly, then gets a turn %d" % i, "from": from, "to": [8010, 8270][i % 2], "set": func(): _oncoming(pin, count, dist, 13.0 + 5.0 * (i % 3)),
 			"ok": func(): return _nobody_hurt() and _meets().all(func(m): return m.by != "player" and m.held_s < 1.5) and stat.t < 70.0})
+	# In their own lane behind the parked car for 30 s, closer or further, with cars closer or further apart. Never blamed.
+	for i in 8:
+		var pin := 1 + i % 2
+		var at: float = w.traffic.pins[pin].s
+		var back: float = [12.0, 15.0, 18.0, 21.0][i / 2]
+		var apart: float = [9.0, 22.0, 13.0, 17.0][i / 2]
+		out.append({"name": "waits 30 s in lane, %d m behind, pin %d" % [back, pin], "mode": "pushy", "from": at - 95.0 if pin == 2 else at - 50.0, "to": at + 60.0, "stop": at - back - 2.1, "stop_for": 30.0, "tuck": 1.0, "set": func(): _oncoming(pin, 4, 50.0, apart),
+			"ok": func(): return _nobody_hurt() and not _blamed() and stat.t < 80.0})
+		# The same places, but half across the road: that does hold people up.
+		if i > 5: continue
+		out.append({"name": "blocks the road %d m behind, pin %d" % [back - 6.0, pin], "mode": "pushy", "from": at - 95.0 if pin == 2 else at - 50.0, "to": at + 60.0, "stop": at - back + 3.9, "stop_for": 12.0, "set": func(): _oncoming(pin, 3, 85.0, apart),
+			"ok": func(): return _nobody_hurt() and _blamed()})
 	return out
 
 
@@ -108,6 +116,14 @@ func _next() -> void:
 	w.traffic._tick = 100
 	w.traffic._physics_process(0.0)
 	now.set.call()
+
+
+## Keeps to its own lane until it goes, instead of starting to move out early.
+func _side() -> float:
+	if not now.has("tuck"): return 0.0
+	var home: float = w.track.wrong_side if w.track else 0.0
+	bag.off = move_toward(bag.get("off", 0.0), -1.4 if stop_for > 0.0 and s > stop - 12.0 and home > 0.0 or bag.get("off", 0.0) < 0.0 and stop_for > 0.0 else 0.0, 0.12 * v / 90.0 + (0.004 if stop_for > 0.0 and home > 0.0 else 0.0))
+	return bag.off
 
 
 func _hook() -> float:

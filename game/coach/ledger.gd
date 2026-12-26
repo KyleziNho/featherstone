@@ -19,6 +19,7 @@ var misses := {}                  ## heading -> {event: true}
 var unsure := {}                  ## heading -> {event: why}
 var warned_for := {}
 var repeated := {}
+var car := {"kind": "automatic", "help": "", "mine": {}, "changed": false}
 var _wait: Array = []             ## reported, not yet judged
 var _serial := 0
 var _open := {}                   ## event id -> true while it is still going on
@@ -32,6 +33,28 @@ func _init() -> void:
 
 func open(event: String) -> void: _open[event] = true
 func close(event: String) -> void: _open.erase(event)
+
+
+## Which car, and what the learner does in it. Whatever the help did for even part of the drive is not a full manual test.
+func set_car(kind: String, help: String, learner: Dictionary, parts: Dictionary) -> void:
+	if car.kind != kind:
+		car = {"kind": kind, "help": help, "mine": learner.duplicate(), "changed": false}
+	else:
+		car.changed = true
+		for k in car.mine: car.mine[k] = car.mine[k] and learner.get(k, false)
+		if help != car.help: car.help = "%s, then %s" % [car.help, help]
+	for h in parts:
+		var on: bool = parts[h].any(func(p): return learner.get(p, false))
+		heads[h].detect = "partly" if on else "no"
+		heads[h].why = heads[h].manual if on else "The car does this for you at this help level."
+
+
+## What this drive cannot say about a test in a manual car.
+func not_judged() -> Array:
+	var out: Array = []
+	var words := {"clutch": "Clutch and stalling", "gears": "Gears", "handbrake": "Handbrake", "start": "Starting the engine"}
+	for k in words: if car.kind != "manual" or not car.mine.get(k, false): out.append(words[k])
+	return out
 
 
 ## A chance to show this skill. Counted once per event.
@@ -183,7 +206,12 @@ func result() -> Dictionary:
 		if b.missed == 0 and b.unsure == 0 and b.chances > top:
 			top = b.chances
 			best = b.name
-	return {"passed": ok, "why": why, "driving": c.driving, "serious": c.serious, "dangerous": c.dangerous,
+	var left := not_judged()
+	var full: bool = left.is_empty()
+	var drove := "Manual car, no help" if full else "Automatic car" if car.kind != "manual" else "Manual car, with help"
+	if not full: why += " Not a full manual test."
+	return {"car": car.kind, "help": car.help, "drove": drove, "full_manual": full, "not_judged": left, "car_note": "" if full else "Not judged: %s." % ", ".join(left).to_lower(),
+		"passed": ok, "why": why, "driving": c.driving, "serious": c.serious, "dangerous": c.dangerous,
 		"score": clampi(100 - c.driving * 3 - c.serious * 30 - c.dangerous * 50, 0, 100), "stars": 0 if not ok else 3 if c.driving <= 4 else 2 if c.driving <= 9 else 1,
 		"good": ("Strongest: " + best) if best != "" else "You finished the drive.", "fix": order[0].say if order else "Nothing to fix. Do it again.",
 		"faults": faults.duplicate(true), "worst_first": order.map(func(f): return f.id), "headings": by, "not_tested": no, "couldnt_tell": maybe,
@@ -191,10 +219,11 @@ func result() -> Dictionary:
 
 
 func save_state() -> Dictionary:
-	return {"faults": faults, "chances": chances, "misses": misses, "unsure": unsure, "warned": warned_for, "repeated": repeated, "wait": _wait, "serial": _serial}.duplicate(true)
+	return {"faults": faults, "chances": chances, "misses": misses, "unsure": unsure, "warned": warned_for, "repeated": repeated, "wait": _wait, "serial": _serial, "car": car}.duplicate(true)
 
 
 func load_state(d: Dictionary) -> void:
 	d = d.duplicate(true)
 	faults = d.faults; chances = d.chances; misses = d.misses; unsure = d.unsure
+	car = d.get("car", car)
 	warned_for = d.warned; repeated = d.repeated; _wait = d.wait; _serial = int(d.serial)

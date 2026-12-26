@@ -23,6 +23,7 @@ var bad := 0
 var total := 0
 var only := ""
 var trace := false
+var signals := false        ## indicate as a good driver would
 var logf := {}                ## frame values worth seeing when a case fails
 
 func _ready() -> void:
@@ -77,6 +78,7 @@ func go(secs: float, goal: float, side := 0.0, brake := 2.5, until := 1e9) -> vo
 			var b := int(ad._t * 1.6) % 5
 			me.look_target = ["rear", "right", "left", "shoulder_r", "shoulder_l"][b]
 			me.head_yaw = [0.0, 45.0, -45.0, 80.0, -85.0][b]
+		me.indicator = _signal() if signals else 0
 		await get_tree().physics_frame
 		var f: Dictionary = ad.frame(dt)
 		for k in ["view", "lane", "stop_bad", "car_lengths", "breach", "hazards", "conflicts", "box", "bay", "passing", "kerb_gap", "slope"]: if f.has(k) and (not f[k] is Array or not f[k].is_empty()): logf[k] = f[k]
@@ -85,6 +87,16 @@ func go(secs: float, goal: float, side := 0.0, brake := 2.5, until := 1e9) -> vo
 			var m: Dictionary = w.traffic.meeting
 			print("     TR s=%.1f v=%.1f off=%.1f wrong=%.2f meet=%s cars=%s" % [s, v, off, float(f.get("wrong_side", 0.0)), "-" if m.is_empty() else "%s d%.0f in%d ent%d clr%d cin%d seen%.1f could%d held%.1f by=%s/%s pin%d" % [m.id, m.dist, int(m.in), int(m.entered), int(m.clear), int(m.clear_in), m.seen_s, int(m.could_wait), m.held_s, m.by, m.why, m.pin],
 				w.traffic.cars.map(func(c): return "%d s%.0f v%.1f hold%.0f%s" % [c.id, line.project(c.x, c.y, s, 90).x, c.v, minf(99.0, c.meet.get("hold", 99.0)), " BACK" if c.back else ""])])
+
+func _signal() -> int:
+	var n: float = s + 2.1
+	for e in det.events:
+		if not e.has("sExit") or n > float(e.sExit) - 1.0 or n < float(e.sLine) - 60.0: continue
+		if e.kind == "roundabout":
+			if n > float(e.get("sPrev", e.sLine)) + 1.0: return -1
+			if n < float(e.sLine) or str(e.get("signalOn", "")) == "right": return {"left": -1, "right": 1}.get(str(e.get("signalOn", "")), 0)
+		elif e.kind == "turn": return {"left": -1, "right": 1}.get(str(e.get("turn", "")), 0)
+	return 0
 
 ## Put a real traffic car on the route's own lane, or the nearest lane going the given way.
 func put(at: float, back := false, speed := 0.0, stay := 0.0) -> Object:
@@ -485,23 +497,22 @@ func _keep(P: Array) -> void:
 
 ## A parked car on our side and a queue coming the other way, on the real road (the stand-off the learner saw).
 func _meet(_P: Array) -> void:
-	if not "meeting" in w.traffic:
-		print("     NOT PROVED: this traffic.gd has no meeting code yet")
-		return
-	var Q := ["position_normal", "mirrors", "signals", "junction", "move_off", "progress", "clearance", "lights"]
+	signals = true
+	var Q := []                # nothing is hidden: any wrong mark fails the case
 	for k in w.data.parked.filter(func(q): return q.get("role", "") != "manoeuvre" and q.s > 7900.0 and q.s < 8300.0):
 		var p := line.project(k.x, k.y, k.s)
 		var out: float = p.y + float(k.hw) + 0.89 + 0.9
-		for how in ["clear road", "waits", "pulls out and stops", "drives on"]:
+		for how in ["clear road", "waits", "waits 30 s", "pulls out and stops", "drives on"]:
 			await begin(p.x - 75.0, 20.0)
 			det.ask_stop("x")
 			var c: Array = []
 			if how != "clear road": for i in 3: c.append(put(p.x + 45.0 + i * 11.0, true, 7.0))
 			print("     oncoming placed: ", c.filter(func(q): return q != null).size())
 			var stops := p.x - 31.0
-			if how == "waits":
+			if how.begins_with("waits"):
 				await go(20.0, 15, 0.0, 2.0, stops - 6.0)
 				await go(4.0, 0, 0.0, 2.0)
+				if how == "waits 30 s": await go(30.0, 0, 0.0, 2.0)
 				var n := 0
 				while n < 60 and not w.traffic.meeting.get("clear", true):
 					n += 1
@@ -522,7 +533,9 @@ func _meet(_P: Array) -> void:
 			var sev := "serious"
 			for q in led.faults + led._wait: if q.heading == "judge_meeting" and q.severity == "dangerous": sev = "dangerous"
 			done("parked car at %d, %s" % [p.x, how], ["judge_meeting/conflict/" + sev] if how in ["pulls out and stops", "drives on"] else [], Q)
-			if how == "waits": done_praise("gave_way")
+			if how.begins_with("waits"): done_praise("gave_way")
+
+	signals = false
 
 func done_praise(kind: String) -> void:
 	total += 1
