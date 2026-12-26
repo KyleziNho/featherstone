@@ -25,7 +25,7 @@ Then test, a minute or two each. All four must say PASS, BAD 0:
 
 **How it works for the learner:** first Celica drive offers it, once. Later: Settings > Get comfortable. L1 or R1 near the middle mirror holds it. Door mirrors: L/R switch and pad on the driver's door. Lever under the wheel moves the wheel. Only when stopped. "Set them for me" does it all. Keys and pad: arrows or left stick turn whatever the step is about. The automatic has the mirrors and seat only, no switch and no moving wheel.
 
-**Known faults:** black patches on our own door in the left mirror (ART is on it). Two tests failed before the patch too, and still do: clear_menus.gd (five cards under Practise) and first_minute.gd (last check).
+**Known faults:** none known in this part. Two tests failed before the patch too, and still do: clear_menus.gd (five cards under Practise) and first_minute.gd (last check).
 
 ## Interface (stable from now)
 `main.setup` is the node, `res://setup/setup.gd`. Mirrors are "left", "rear", "right".
