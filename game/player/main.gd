@@ -636,7 +636,7 @@ func _pick_mode(id: String) -> void:
 
 func _pause() -> void:
 	_autosave()
-	if state == State.DRIVE and car.gear != "P": rig.lever_wanted = false      # carrying on needs no lever
+	if state == State.DRIVE and car.gear != "P" and car.speed_mph < 0.5: rig.lever_wanted = false      # carrying on needs no lever
 	state = State.PAUSE
 	_count = 0.0
 	car.enabled = false
@@ -664,6 +664,8 @@ func _count_down(dt: float) -> void:
 	var was := ceili(_count)
 	if not rig.grab.any_held(): rig.grab.follow(Feel.steer_to_wheel(car.steer, car.speed))
 	_count -= dt
+	# A foot on the brake is somebody driving again: go at once.
+	if car.input.vr_brake > 0.3 or Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_SPACE): _count = 0.0
 	if _count <= 0.0:
 		_hide_caption()
 		_freeze(false)

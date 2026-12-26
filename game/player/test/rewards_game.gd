@@ -105,7 +105,9 @@ func go() -> void:
 	ok("  the next clean junction does", main.cockpit.screen.streak == 4 and not main.cockpit.screen.streak_paused)
 	c.ledger.couldnt_tell("position_lane", "unsure", "x")
 	ok("roundabout with its lane not judged: no praise for the whole of it", not w._words("clean_roundabout", "unsure").ends_with("roundabout"))
-	# the tick goes by the mirror looked at last
+	# the tick goes by the mirror looked at last (a robot at the wheel has no head)
+	main.car.set_robot(null)
+	main.car.hold = true
 	for v in [["left", -46.0, -6.0], ["rear", -20.0, 6.0], ["right", 32.0, -9.0]]:
 		await glance(v[1], v[2], 0.4)
 		w._wait = 0.0; w._hide_tick()
