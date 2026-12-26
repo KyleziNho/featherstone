@@ -42,7 +42,7 @@ var report := {}
 var picked := {}                  ## the fault being looked at
 var page := 0
 var card_open := {}               ## the examiner's tell-me card
-var settings := {"stick": false, "sticky": false, "vignette": 1, "voice": true, "sharp": 1.0, "exam": false, "seat": [0.0, 0.0, 0.0]}
+var settings := {"stick": false, "sticky": false, "vignette": 1, "voice": true, "sharp": 1.0, "exam": false, "progress": true, "seat": [0.0, 0.0, 0.0]}
 var _save_wait := 0.0
 const CAPTION_WIDE := 0.60        ## metres of words that fit between the pillars from the driver's seat
 const HANDS_SAY := 0.7            ## seconds with no hand on the wheel before "Hold the wheel" is said
@@ -500,6 +500,9 @@ func _finished(r: Dictionary) -> void:
 	r.route = level.id
 	r.whole = whole
 	if whole:
+		r.reached_end = rewards.progress.whole()
+		if not _testing():
+			r.last = WentWell.keep(r, _read(REPORT_FILE))
 		report = r
 		if not _testing():
 			_write(REPORT_FILE, r)
@@ -741,6 +744,7 @@ func _options(at := 0) -> void:
 		{"id": "sharp", "title": "Sharpness", "sub": sharp + " (next start)"},
 		{"id": "exam", "title": "Mode", "sub": "Exam: nothing until the end" if settings.exam else "Practice: sounds and counter"},
 		{"id": "seat", "title": "Seat", "sub": "Closer, further, higher, lower"},
+		{"id": "progress", "title": "Progress bar", "sub": "On" if settings.progress else "Off"},
 		{"id": "back", "title": "Back"}], 2, at)
 
 
@@ -824,6 +828,12 @@ func _chosen(id: String) -> void:
 		"resume_test": _resume_test()
 		"report": _report_open()
 		"untested": _untested()
+		"well": WentWell.open(panel, report)
+		"progress":
+			settings.progress = not settings.progress
+			rewards.progress.on = settings.progress
+			rewards.progress._tell()
+			_save(); _options(6)
 		"bit": start_level(report.route, {"from_s": float(picked.retry_s)})
 		"parked":
 			_resume()
