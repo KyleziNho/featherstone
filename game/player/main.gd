@@ -42,7 +42,7 @@ var report := {}
 var picked := {}                  ## the fault being looked at
 var page := 0
 var card_open := {}               ## the examiner's tell-me card
-var settings := {"stick": false, "sticky": false, "vignette": 1, "voice": true, "sharp": 1.0, "exam": false}
+var settings := {"stick": false, "sticky": false, "vignette": 1, "voice": true, "sharp": 1.0, "exam": false, "seat": [0.0, 0.0, 0.0]}
 var _save_wait := 0.0
 const CAPTION_WIDE := 0.60        ## metres of words that fit between the pillars from the driver's seat
 const COUNT := 3.0                ## seconds to take the wheel again after a pause on the move
@@ -88,6 +88,7 @@ func _ready() -> void:
 	rig = VRRig.new()
 	rig.name = "Rig"
 	car.body.add_child(rig)
+	rig.seat = _saved_seat()
 	rig.sharp = settings.sharp
 	rig.setup(car, args.has("simvr"), args.has("flat") or args.has("simvr"))
 	rig.stick_only = settings.stick
@@ -114,7 +115,7 @@ func _ready() -> void:
 	add_child(ControllerWatch.new(self))
 	rig.action.connect(_act)
 	rig.status_changed.connect(_show_status)
-	rig.pose_ready.connect(func(): _fade = 1.0; mirrors.adjust(VRRig.EYE + rig.seat))
+	rig.pose_ready.connect(func(): _fade = 1.0; mirrors.adjust(rig.eye()); _seat_found())
 	cockpit.tick.connect(func(on: bool):
 		audio.play("tick" if on else "tock")
 		if on: rig.pulse(0 if car.indicator < 0 else 1, 220.0, 0.12, 0.012))
@@ -252,6 +253,9 @@ func _title(id: String) -> String:
 ## extra: {} for a new test, {resume, pose} to carry on, {from_s} to try one bit again.
 func start_level(id: String, extra := {}) -> void:
 	if _starting: return
+	if rig.active and (not _seated or rig.seat_watch.away):
+		_sit_first(start_level.bind(id, extra))
+		return
 	_starting = true
 	panel.clear()
 	level = {"id": id, "seed": Time.get_ticks_usec() % 100000, "controls": DashScreen.CONTROLS.map(func(c): return c[0])}
@@ -594,6 +598,8 @@ func _bit_done(r: Dictionary) -> void:
 # --- Cards ----------------------------------------------------------------
 
 func _menu() -> void:
+	_after_seat = Callable()
+	rig.seat_watch.asked = false
 	_autosave()
 	state = State.MENU
 	car.enabled = false
@@ -723,14 +729,64 @@ static func _read(path: String) -> Dictionary:
 func _options(at := 0) -> void:
 	var shade: String = ["Off", "Light", "Strong"][settings.vignette]
 	var sharp := "%d%%" % roundi(settings.sharp * 100)
-	panel.open("Options", "Left stick moves your seat" if rig.active else "", [
+	panel.open("Options", "", [
 		{"id": "stick", "title": "Steering", "sub": "Thumbstick" if settings.stick else "Sticky hands: squeeze on, squeeze off" if settings.sticky else "Squeeze and hold the wheel"},
 		{"id": "shade", "title": "Comfort shade", "sub": shade},
 		{"id": "voice", "title": "Voice", "sub": "On" if settings.voice else "Off"},
 		{"id": "sharp", "title": "Sharpness", "sub": sharp + " (next start)"},
 		{"id": "exam", "title": "Mode", "sub": "Exam: nothing until the end" if settings.exam else "Practice: sounds and counter"},
-		{"id": "recentre", "title": "Recentre view"},
+		{"id": "seat", "title": "Seat", "sub": "Closer, further, higher, lower"},
 		{"id": "back", "title": "Back"}], 2, at)
+
+
+# --- Seat ---------------------------------------------------------------------
+
+var _seated := false             ## has sat back and been centred since the game started
+var _after_seat := Callable()    ## what to do once that has happened
+
+
+## Once per start, before the first drive. The headset's place when it was being put on is no guide.
+func _sit_first(then: Callable) -> void:
+	_after_seat = then
+	rig.menu_open = true
+	panel.open("Sit back, look ahead", "Hold still for 2 seconds", [{"id": "seat_skip", "title": "Skip"}], 1)
+	rig.seat_watch.ask()
+
+
+func _seat_found() -> void:
+	if not _after_seat.is_valid(): return
+	var then := _after_seat
+	_after_seat = Callable()
+	rig.seat_watch.asked = false
+	rig.seat_watch.away = false
+	_seated = true
+	audio.play("pick")
+	then.call_deferred()
+
+
+func _seat(at := 0) -> void:
+	var ahead := roundi(-rig.seat.z * 100.0)
+	var up := roundi(rig.seat.y * 100.0)
+	panel.open("Seat", "%d cm %s, %d cm %s" % [absi(ahead), "closer" if ahead >= 0 else "further", absi(up), "higher" if up >= 0 else "lower"], [
+		{"id": "seat_f", "title": "Closer"},
+		{"id": "seat_b", "title": "Further"},
+		{"id": "seat_u", "title": "Higher"},
+		{"id": "seat_d", "title": "Lower"},
+		{"id": "seat_c", "title": "Centre me", "sub": "Sit back, look ahead first"},
+		{"id": "seat_done", "title": "Done"}], 2, at)
+
+
+func _nudge_seat(d: Vector3, at: int) -> void:
+	rig.move_seat(d)
+	mirrors.adjust(rig.eye())
+	_save()
+	_seat(at)
+
+
+func _saved_seat() -> Vector3:
+	var a: Variant = settings.get("seat")
+	if not (a is Array and a.size() == 3 and a.all(func(x): return x is float or x is int)): return Vector3.ZERO
+	return Vector3(a[0], a[1], a[2]).clamp(VRRig.SEAT_MIN, VRRig.SEAT_MAX)
 
 
 func _chosen(id: String) -> void:
@@ -784,6 +840,14 @@ func _chosen(id: String) -> void:
 		"options": _options()
 		"back": _back()
 		"recentre": _act("recentre_now")
+		"seat": _seat()
+		"seat_f": _nudge_seat(Vector3(0, 0, -0.03), 0)
+		"seat_b": _nudge_seat(Vector3(0, 0, 0.03), 1)
+		"seat_u": _nudge_seat(Vector3(0, 0.02, 0), 2)
+		"seat_d": _nudge_seat(Vector3(0, -0.02, 0), 3)
+		"seat_c": _act("recentre_now")
+		"seat_done": mirrors.adjust(rig.eye()); _save(); _options(5)
+		"seat_skip": _seat_found()
 		"stick":
 			# Squeeze and hold, then sticky hands, then thumbstick.
 			var was: bool = settings.sticky
@@ -841,7 +905,8 @@ func _act(what: String) -> void:
 		"reverse": if state == State.DRIVE: car.toggle_reverse(); audio.play("pick")
 		"recentre", "recentre_now":
 			if what == "recentre_now": rig.recentre()
-			mirrors.adjust(VRRig.EYE + rig.seat)
+			mirrors.adjust(rig.eye())
+			_seat_found()
 		"menu":
 			if state == State.DRIVE: _pause()
 			elif state == State.PAUSE: _resume()
@@ -1105,6 +1170,7 @@ func _load() -> void:
 
 func _save() -> void:
 	if args.has("robot") or args.has("simvr") or args.has("nosave"): return
+	settings.seat = [snappedf(rig.seat.x, 0.001), snappedf(rig.seat.y, 0.001), snappedf(rig.seat.z, 0.001)]
 	var f := FileAccess.open("user://progress.json", FileAccess.WRITE)
 	if f: f.store_string(JSON.stringify({"settings": settings}))
 

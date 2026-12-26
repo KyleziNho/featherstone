@@ -97,4 +97,4 @@ func _sticks(dt: float) -> void:
 		_nav_ready = false
 		panel.move(Vector2i(signi(roundi(st.x)), 0) if absf(st.x) > absf(st.y) else Vector2i(0, -signi(roundi(st.y))))
 	var seat := rig.stick(0)
-	if seat.length() > 0.25: rig.move_seat(Vector3(0, 0, -seat.y) * dt * 0.15 + Vector3(0, seat.x, 0) * dt * 0.12)
+	if seat.length() > 0.25 and not panel.cards.is_empty() and panel.cards[0].id == "seat_f": rig.move_seat(Vector3(0, 0, -seat.y) * dt * 0.15 + Vector3(0, seat.x, 0) * dt * 0.12)
