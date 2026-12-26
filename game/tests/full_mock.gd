@@ -102,11 +102,12 @@ func _go() -> void:
 	await wait(1.5)
 	var t0 := Time.get_ticks_msec()
 	if a.has("from"):
-		main.start_level("rio-10", {"from_s": float(a.from), "seed": 3})
+		main.start_level("rio-10", {"from_s": float(a.from), "seed": int(a.get("seedcars", 3))})
 	else:
 		ok("menu is open", main.panel.visible and main.state == 0, main.panel.cards.map(func(c): return c.id))
 		if a.has("simvr"): main._chosen("mock")  # in a headset the menu starts on Headset check
 		else: await press(KEY_ENTER)               # the first card must be Mock test
+		main.level.seed = int(a.get("seedcars", 3))     # the same questions and stops each time
 	while main._starting or main.state != 1: await process_frame
 	print("LOAD ", Time.get_ticks_msec() - t0, " ms")
 	_hook()
