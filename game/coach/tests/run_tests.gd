@@ -145,6 +145,12 @@ func junctions() -> void:
 	j("stop sign rolled", stop, {"roll": 6.0}, ["signs/stop/serious"])
 	j("ped crossing side road", SIDE_L, {}, ["awareness/ped/serious"], {"peds": {"j": "crossing"}})
 	j("ped waiting at side road", SIDE_L, {}, ["awareness/ped/driving"], {"peds": {"j": "waiting"}})
+	# The crossing is 22 m past the stop line, as at 5320 m.
+	var FAR := with(SIDE_L, {"sExit": 330.0, "side": {"s": 324.5}})
+	j("someone crossing far past the line, gone when you get there", FAR, {"each": func(a, d, _k): a.x.peds = {"j": "crossing" if d > -12.0 else "none"}}, [])
+	j("someone crossing far past the line, you drive on", FAR, {}, ["awareness/ped/serious"], {"peds": {"j": "crossing"}})
+	j("someone waiting far past the line, you drive on", FAR, {}, ["awareness/ped/driving"], {"peds": {"j": "waiting"}})
+	j("far past the line, steps out too late to stop", FAR, {"each": func(a, d, _k): a.x.peds = {"j": "crossing" if d < -21.0 else "none"}}, [])
 	j("ped steps out too late to stop", SIDE_L, {"each": func(a, d, _k): a.x.peds = {"j": "crossing" if d < 1.0 else "none"}}, [])
 	c("wrong turn is no fault", [], func(a):
 		a.x.ind = -1

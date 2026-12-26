@@ -270,7 +270,11 @@ func _at_junction(j: Dictionary, d: float) -> void:
 	var gives := round or control in ["giveway", "stop"]
 	var crossed_now: bool = d <= 0.0 and not j.crossed
 	var state: String = f.get("signals", {}).get(str(e.get("stop_id", "")), "")
-	_ped_state(j, d, f.get("peds", {}).get(id, "none"))
+	var beyond := _walk_beyond(j.e)
+	_ped_state(j, d + beyond, f.get("peds", {}).get(id, "none"))
+	if j.crossed and beyond > 0.0 and d + beyond <= 0.0 and not j.has("walked"):
+		j.walked = true
+		_walkers(j)
 	var red_long := _held(id + "r", state == "red") > 4.0
 
 	# Approach speed: could you still stop at the line? A clear give way may be rolled through gently.
@@ -318,7 +322,7 @@ func _at_junction(j: Dictionary, d: float) -> void:
 				if not ok: _mark("junction_obs", "nolook", "driving", id, "emerge", "Head direction only.")
 		if turn == "right" and not round and control != "stop" and not e.get("emerge", false): led.chance("judge_crossing", id)
 		_lane_choice(j, round)
-		_walkers(j)
+		if beyond <= 0.0: _walkers(j)
 		if not round: _cut_off(j)
 		if turn != "ahead" and not round: _turn_mirror(j, turn, id)
 
@@ -390,6 +394,13 @@ func _lane_choice(j: Dictionary, round: bool) -> void:
 		return
 	led.chance("position_lane", e.id)
 	if f.lane != want: _mark("position_lane", "choice", "driving", e.id, "lane")
+
+
+## At a big junction the people cross well past the stop line: how far past. You give way there, not at the line.
+func _walk_beyond(e: Dictionary) -> float:
+	if not e.get("side"): return 0.0
+	var far: float = float(e.side.get("s", 0.0)) - 2.5 - float(e.get("sLine", e.s))
+	return far if far > 8.0 else 0.0
 
 
 ## People crossing, or waiting to cross, the road you turn into or out of.
