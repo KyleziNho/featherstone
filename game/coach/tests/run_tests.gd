@@ -170,6 +170,23 @@ func praise() -> void:
 		a.go(0.6, 20)
 		if late: a.go(secs, 20, {"look": "shoulder_r", "yaw": 80.0})
 		a.go(5, 20)
+	# Put back on the road after "Resume" or "Retry this bit": that is not pulling out from the kerb.
+	var back := func(parked: bool) -> Callable: return func(a):
+		var k = load("res://coach/coach.gd").new()
+		k.ledger = a.led
+		k.detectors = a.det
+		k.examiner = load("res://coach/script.gd").new()
+		k.examiner.setup(a.det, {"events": [], "length": 4000.0}, {})
+		k.adapter = load("res://coach/adapter.gd").new()
+		k.hotspots = load("res://coach/hotspots.gd").new()
+		var saved: Dictionary = k.save_state()
+		saved.detectors.merge({"parked": parked, "side": "left"}, true)
+		k.load_state(saved)
+		k.free()
+		a.go(2, 0)
+		a.go(8, 20, {"sensible": 20.0})
+	check("resumed out on the road", goods.call([], back.call(false), 0.0), [])
+	check("resumed while pulled up at the kerb, no look", goods.call([], back.call(true), 0.0), ["move_off_safely/none/serious"])
 	check("a 0.17 s glimpse counts", goods.call([], off.call(0.17), 0.0), ["blind_spot"])
 	check("a 0.07 s flick does not", goods.call([], off.call(0.07), 0.0), ["move_off_safely/none/serious"])
 	check("the same glimpse after moving earns nothing", goods.call([], off.call(0.17, true), 0.0), ["move_off_safely/late/driving"])

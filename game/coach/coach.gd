@@ -151,7 +151,6 @@ func load_state(d: Dictionary) -> void:
 	examiner.load_state(d.examiner)
 	goods = d.get("goods", {}).duplicate()
 	hotspots._said = d.get("tips", {}).duplicate()
-	detectors.set_parked("left")
 	adapter._t = float(d.t) + 10.0
 	examiner.line("Welcome back. Drive on when you are ready.")
 	counters.emit(ledger.counters())
