@@ -44,6 +44,8 @@ var enabled := true         ## false = parked (menus)
 var body_scale := 1.0
 var world: Node = null
 var input: DriveInput
+var mirrors_bad := {}       ## mirror -> why it is no use, from game/setup. {} = all fine
+var adjusting := false      ## a mirror or the wheel is being set, standing still
 var gearbox: Node = null    ## the manual car (manual_gearbox.gd). null = automatic
 
 var body: Node3D            ## cockpit, camera and mirrors hang here

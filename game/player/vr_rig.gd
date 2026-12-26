@@ -31,6 +31,7 @@ var stick_only: bool:              ## no-grab option
 	get: return drive.stick_only
 	set(on): drive.stick_only = on
 var menu_open := false
+var setup_node: Node               ## game/setup/setup.gd: hands on the mirrors and the steering column
 var sharp := 1.0                   ## picture size multiplier, on top of SteamVR's own setting
 var seat := Vector3.ZERO           ## player's own seat adjustment
 var low := Vector3.ZERO            ## this car's seat against the automatic's: see fit()
@@ -332,6 +333,7 @@ func _hands(dt: float) -> void:
 	if menu_open: controls.let_go()
 	else:
 		controls.fallback(at, pos, grips, seen, dt, not stick_only and not drive.thumb_busy(sticks))
+		if setup_node: setup_node.hands(at, grips, seen, dt)
 		if car.gearbox: car.gearbox.vr_hands(self, grips, dt)        # left hand on the gear lever or the handbrake
 		controls.update(at, pos, grips, seen, dt, not stick_only)
 	# Steering, pedals, the feel in the hands and the 10 Hz recording: all in hand_drive.gd.
@@ -353,7 +355,10 @@ func _place_hand(i: int, free: Transform3D, wheel: Transform3D, seen: bool, dt: 
 	var on := "wheel" if grab.held[i] else controls.held[i]
 	var side := -1.0 if i == 0 else 1.0           # where the back of the hand is
 	var t := free
-	if car.gearbox and car.gearbox.holds(i):
+	if setup_node and setup_node.holds(i):
+		on = "selector"
+		t = global_transform.affine_inverse() * setup_node.glove(i)
+	elif car.gearbox and car.gearbox.holds(i):
 		on = "selector"
 		t = global_transform.affine_inverse() * car.gearbox.glove_transform()
 	else: match on:

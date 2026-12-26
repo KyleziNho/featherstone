@@ -34,6 +34,7 @@ var rewards := Rewards.new()
 var guide := Guide.new()          ## Perfect drive: what to do and when, shown on the road and in the car
 var manual := ManualCar.new(self)      ## the car with a gear lever: manual_car.gd
 var look := Look.new()
+var setup: Node                   ## mirrors, wheel and seat, set by the learner: game/setup
 var panel: CardPanel
 var caption := {"text": ""}        ## what was said last, in full. What is shown: hud
 var hud := Hud.new()             ## the one driving display: ui/hud.gd
@@ -131,6 +132,9 @@ func _ready() -> void:
 	add_child(test_over)
 	add_child(manual)
 	manual.set_on(settings.manual or args.has("manual"))
+	setup = load("res://setup/setup.gd").new()
+	add_child(setup)
+	setup.attach(self)
 	rig.action.connect(_act)
 	rig.status_changed.connect(_show_status)
 	rig.pose_ready.connect(func(): _fade = 1.0; mirrors.adjust(rig.eye()); _seat_found())
@@ -271,6 +275,7 @@ func start_level(id: String, extra := {}) -> void:
 	if _starting: return
 	if not _testing() and extra.get("mode") != "first": FirstMinute.remember()      # seen the menu and picked something else: the controls are no longer suggested first
 	if rig.active and (not _seated or rig.seat_watch.away): _sit_quietly()
+	if setup.offer(id, extra, start_level.bind(id, extra)): return
 	_starting = true
 	panel.clear()
 	menus.starting(id, extra)
@@ -446,6 +451,7 @@ func _make_coach() -> void:
 		coach.in_vr = rig.active or args.has("simvr")
 		coach.moved.connect(func(): _fade = 1.0; rig.grab.reset())
 		coach.lesson.connect(_lesson)
+	elif world is TestPad and level.get("mode") == "comfort": coach = setup.new_session()
 	elif world is TestPad and level.get("mode") == "first":
 		coach = FirstMinuteManual.new() if manual.on() else FirstMinute.new()
 		coach.game = self
@@ -805,6 +811,7 @@ func _saved_seat() -> Vector3:
 
 func _chosen(id: String) -> void:
 	if rig.hints and menu_hands.used: rig.hints.use("pick0"); rig.hints.use("pick1")
+	if setup.chosen(id): return
 	if coach is MeetingCoach and coach.chosen(id): return
 	var bits := id.split(":", true, 1)
 	match bits[0]:
@@ -1017,6 +1024,7 @@ func _navigate() -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if setup and setup.key(e): return
 	if e is InputEventKey and e.pressed and not e.echo:
 		match e.physical_keycode:
 			KEY_Q: _act("ind_left")
@@ -1147,6 +1155,8 @@ func _look(dt: float) -> void:
 			var y := Input.get_joy_axis(id, JOY_AXIS_RIGHT_Y)
 			if absf(x) > 0.2: yaw = -x * 100.0
 			if absf(y) > 0.3: pitch = -y * 25.0
+		var to: Array = setup.looking()
+		if not to.is_empty(): yaw = to[0]; pitch = to[1]
 		var k := 1.0 - exp(-dt * 11.0)
 		look_yaw = lerpf(look_yaw, yaw, k)
 		look_pitch = lerpf(look_pitch, pitch, k)
@@ -1156,6 +1166,7 @@ func _look(dt: float) -> void:
 	car.head_pitch = rad_to_deg(asin(clampf(f.y, -1.0, 1.0)))
 	var headset: bool = rig.active or args.has("simvr")
 	car.look_ok = look.complete() if headset else true
+	if headset: look.place(mirrors.where(rig.eye()))      # keys always look the same way, so they need no moving
 	car.hands = _hands_told(dt) if headset else -1
 	if not car.input.has_robot(): car.look_target = look.target(car.head_yaw, car.head_pitch)
 

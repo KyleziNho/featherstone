@@ -70,8 +70,13 @@ func go() -> void:
 	rig = main.rig; car = main.car; s = main.setup
 	rig.camera.transform = Transform3D(Basis.IDENTITY, Vector3(0, 1.1, 0)); rig.recentre()
 	var card_home: Transform3D = main.panel.transform
-	main.start_level("learn"); await wait(0.5)
-	ok("offered on the first Celica drive", ids() == ["fit:start", "fit:auto_go", "fit:go"], ids())
+	main._menu(); await wait(0.2)
+	ok("suggested in the menu, among the others", ids().has("fit:start") and ids().size() > 1, ids())
+	main.start_level("learn"); await wait(1.5)
+	ok("ignored: the drive starts, nothing asked", main.state == main.State.DRIVE and s.session == null and car.enabled and not ids().any(func(q): return q.begins_with("fit:")), ids())
+	main._menu(); await wait(0.2)
+	ok("and it is not suggested again", not ids().has("fit:start"), ids())
+	card_home = main.panel.transform
 	main._chosen("fit:start"); await wait(2.0)
 	var t0 := Time.get_ticks_msec(); var frames := Engine.get_process_frames()
 	ok("starts with the seat", step() == "seat", step())
@@ -123,10 +128,10 @@ func go() -> void:
 		await home(1); await poke(0, "fit:next"); await wait(0.3); await home(0)
 	await wait(1.2)
 	print("     hands and waiting: %.0f s of game time" % ((Engine.get_process_frames() - frames) / 90.0))
-	ok("finished, back to the drive that was waiting", s.session == null and ids().has("fit:go"), ids())
+	ok("finished, with somewhere to go next", s.session == null and ids().has("menu"), ids())
 	ok("card back in its own place", main.panel.transform.is_equal_approx(card_home))
 	ok("everything good", car.mirrors_bad.is_empty() and s.IDS.all(func(x): return s.good(x)))
-	main._chosen("fit:go"); await wait(1.5)
+	main.start_level("learn"); await wait(1.5)
 	ok("the drive starts, no second offer", main.state == main.State.DRIVE and main.world_name == "learn" and s.session == null and car.enabled, ids())
 	# Again, and pressed "Set them for me" at once; then left in the middle.
 	main._chosen("fit:start"); await wait(1.5); await poke(1, "fit:auto"); await wait(1.5)
@@ -139,6 +144,9 @@ func go() -> void:
 	ok("left half way: no mirror stays knocked", knocked and s.good("rear") and car.enabled and not car.gearbox.placing)
 	# A badly set mirror is mentioned before a test, once.
 	s._put("left", Vector2(0, 12)); s.all[s.kind].own = true; s._saved("left")
-	ok("bad mirror: says so before a test", s.offer("rio-10", {}, func(): pass) and ids() == ["fit:auto_go", "fit:go"], car.mirrors_bad)
-	main._chosen("fit:auto_go"); await wait(0.2); ok("one press puts it right", car.mirrors_bad.is_empty() and not s.offer("rio-10", {}, func(): pass))
+	ok("bad mirror: never stops a drive", not s.offer("rio-10", {}, func(): pass))
+	main._menu(); await wait(0.2)
+	ok("  the menu offers to put it right", ids().has("fit:auto_go"), [ids(), car.mirrors_bad])
+	main._chosen("fit:auto_go"); await wait(0.2)
+	ok("  one press does it, and the card is gone", car.mirrors_bad.is_empty() and not ids().has("fit:auto_go"), ids())
 	print("SESSION %s  %d ok, %d failed" % ["PASS" if bad == 0 else "FAIL", good, bad]); quit(bad)

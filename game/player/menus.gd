@@ -66,6 +66,8 @@ func next() -> Dictionary:
 	var saved: Dictionary = main._read(main.RESUME_FILE)
 	if not saved.is_empty(): return {"id": "resume_test", "sub": "Your test, %d min in" % int(saved.minutes), "icon": "road"}
 	var headset: bool = main.rig.active or main.args.has("simvr")
+	var fit: Dictionary = main.setup.suggest() if headset else {}
+	if not fit.is_empty(): return fit
 	if headset and main.manual.on() and main.manual.next_lesson() == "place": return {"id": "go:gears-place", "sub": "Set up the gear stick", "icon": "lever"}
 	if headset and not main.look.complete():
 		if not FileAccess.file_exists(FirstMinute.SEEN): return {"id": "first", "sub": "The controls", "icon": "wheel"}
@@ -219,7 +221,7 @@ func options(at := 0, second := false) -> void:
 			{"id": "seat", "title": "Seat", "icon": "seat"},
 			{"id": "traffic", "title": "Traffic, next drive", "icon": "road", "value": str(s.traffic).capitalize(), "step": [TRAFFIC.find(s.traffic), 3], "quick": true},
 			{"id": "exam", "title": "Exam mode", "icon": "exam", "value": "On" if s.exam else "Off", "on": s.exam, "quick": true},
-			small("back", "Back", "back"), small("options2", "More settings", "more")], 2, at)
+			small("back", "Back", "back")] + ([small("fit:start", "Get comfortable", "seat")] if main.state == main.State.MENU else []) + [small("options2", "More settings", "more")], 2, at)
 		return
 	panel.open("More settings", "", [
 		{"id": "arrows", "title": "Arrows", "icon": "arrow", "value": ["Off", "Fade away", "On"][int(s.arrows)], "step": [2 - int(s.arrows), 3], "on": int(s.arrows) > 0, "quick": true},

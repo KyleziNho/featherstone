@@ -87,7 +87,7 @@ func one_car() -> void:
 		var low := (cam.global_basis * Vector3(cam.frustum_offset.x, cam.frustum_offset.y - cam.size * 0.4, -cam.near)).normalized()
 		near_at[dip] = cam.global_position.y / maxf(-low.y, 0.001)
 	ok("tilted down it shows the road much nearer", near_at[true] < near_at[false] * 0.65, near_at)
-	ok("same size pictures as before", m._views.left.size.x == 320 and m._views.right.size.x == 320 and m._views.rear.size.x == 448, m._views.values().map(func(v): return v.size))
+	ok("sharp pictures, but no bigger than needed", m._views.left.size.x == 384 and m._views.right.size.x == 384 and m._views.rear.size.x == 640, m._views.values().map(func(v): return v.size))
 	var was := m.redraws
 	m.set_process(true)
 	for k in 10: await process_frame

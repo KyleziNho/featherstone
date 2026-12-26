@@ -27,6 +27,7 @@ var _cams := {}
 var _order: Array[String] = ["right", "rear", "left"]
 var _next := 0
 var _aimed := false
+var own: Node                    ## game/setup/setup.gd: the learner sets the glass, nothing here turns it
 
 
 const ART_NAMES := {"left": "Left", "rear": "Centre", "right": "Right"}
@@ -131,7 +132,20 @@ var _tilt := {"left": 0.0, "right": 0.0, "rear": 0.0}
 ## Only the reflection turns. The glass you see stays in its housing: turned for real, its lower
 ## edge went behind the housing's black back plate, which hid the bottom third of the mirror.
 func dip(on: bool) -> void:
+	if own and art and art.manual:       # its glass really turns, housing and all
+		own.dip(on)
+		return
 	for id in ["left", "right"]: _tilt[id] = deg_to_rad(DIP if on else 0.0)
+
+
+## Where each glass is, seen from the seated eye (car space): degrees, yaw + = right, pitch + = up. For Look.place().
+func where(eye_local: Vector3) -> Dictionary:
+	var out := {}
+	for id in glass:
+		var g: MeshInstance3D = glass[id]
+		var p := to_local(g.global_transform * g.get_aabb().get_center()) - eye_local
+		out[id] = Vector2(rad_to_deg(atan2(p.x, -p.z)), rad_to_deg(asin(clampf(p.normalized().y, -1.0, 1.0))))
+	return out
 
 
 func camera_of(id: String) -> Camera3D: return _cams[id]
@@ -150,24 +164,29 @@ func _draw(id: String) -> void:
 
 
 ## Puts the mirror's camera where it belongs for the eye now, without drawing.
-func aim(id: String) -> void:
+func aim(id: String, cam: Camera3D = _cams[id]) -> void:
 	var m: MeshInstance3D = glass[id]
-	var g := m.global_transform.orthonormalized() * Transform3D(Basis(Vector3.RIGHT, _tilt[id]), Vector3.ZERO)
+	if art and art.has_method("set_mirror"):       # its own daylight, glass size and reflection
+		art.mirror_aim(ART_NAMES[id], cam, camera.global_position, 260.0)
+		if art.manual:                             # only CLEAR is added
+			var more := (cam.near + CLEAR) / cam.near
+			cam.set_frustum(cam.size * more, cam.frustum_offset * more, cam.near * more, cam.far)
+			return
+	var g := m.global_transform.orthonormalized() * Transform3D((own.soft(id) if own else Basis.IDENTITY) * Basis(Vector3.RIGHT, _tilt[id]), Vector3.ZERO)
 	if art:                      # the same sums as ArtCockpit.mirror_aim, with the tilt and CLEAR
-		art.mirror_aim(ART_NAMES[id], _cams[id], camera.global_position, 260.0)      # sets the picture's brightness and the mirrors' own sun
 		var spec: Dictionary = art.MIRROR[ART_NAMES[id]]
 		var h := g.affine_inverse() * camera.global_position
 		var d := maxf(h.z, 0.05)
 		var k: float = 1.0 if spec.radius <= 0.0 else 1.0 / (1.0 + 2.0 * d / spec.radius)
 		var v: Vector3 = Vector3(h.x, h.y, -d) * k          # the eye behind the glass
 		var grow: float = (d * k + CLEAR) / (d * k)
-		_cams[id].global_transform = Transform3D(Basis(-g.basis.x, g.basis.y, -g.basis.z), g * v)
-		_cams[id].set_frustum(art.mirror_size(ART_NAMES[id]).y * grow, Vector2(v.x, -v.y) * grow, d * k * grow, 260.0)
+		cam.global_transform = Transform3D(Basis(-g.basis.x, g.basis.y, -g.basis.z), g * v)
+		cam.set_frustum(spec.size.y * grow, Vector2(v.x, -v.y) * grow, d * k * grow, 260.0)
 		return
 	var e := g.affine_inverse() * camera.global_position
 	if e.z < 0.05: return
 	var size: Vector2 = (m.mesh as QuadMesh).size * float(SPECS[id].wide)
-	var c: Camera3D = _cams[id]
+	var c := cam
 	# Behind the glass, looking out of it: right and forward both flip, up stays.
 	c.global_transform = g * Transform3D(Basis(Vector3.LEFT, Vector3.UP, Vector3.FORWARD), Vector3(e.x, e.y, -e.z))
 	c.set_frustum(size.y, Vector2(e.x, -e.y), e.z, 260.0)

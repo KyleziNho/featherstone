@@ -336,12 +336,13 @@ func moments() -> void:
 	open.control = "none"
 	ok("  a side road where the examiner does not judge speed: nothing", drive([open], 28.0, func(h): h.junction(open, 45.0, 1.9, 10.0)) == [])
 	ok("  braked hard and late: nothing", drive([turn], 28.0, func(h): h.junction(turn, 13.0, 6.0, 10.0)) == [])
-	var ring := {"id": "r", "kind": "roundabout", "s": 300.0, "sLine": 300.0, "sPrev": 330.0, "sExit": 352.0, "turn": "right", "exitNo": 3, "signalOn": "right", "signalOff": "left", "lane": "right", "lanes": 2, "laneSource": "markings seen in imagery"}
+	var ring := {"id": "r", "kind": "roundabout", "s": 300.0, "sLine": 300.0, "sPrev": 330.0, "sExit": 352.0, "turn": "right", "exitNo": 3, "signalOn": "right", "signalOff": "left", "lane": "right", "lanes": 2, "laneSource": "markings seen in imagery", "arrows": [["left", "ahead"], ["ahead", "right"]]}
 	var round := func(e: Dictionary, lane: String) -> Array: return drive([e], 28.0, func(h): h.junction(e, 45.0, 1.9, 12.0, {"lane": lane, "lanes": 2}))
 	ok("right lane at a roundabout", "lane" in round.call(ring, "right"), round.call(ring, "right"))
 	ok("  wrong lane: nothing at all", round.call(ring, "left") == [], round.call(ring, "left"))
 	var guess := ring.duplicate()
 	guess.laneSource = "general rule"
+	guess.arrows = []
 	ok("  arrows not seen: nothing about the lane", "lane" not in round.call(guess, "right"))
 
 

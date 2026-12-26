@@ -636,31 +636,32 @@ func _light(on: bool) -> void:
 
 # --- Menu, session, first time ------------------------------------------------------------------
 
-## Something to ask before this drive? True when it opened a card; `then` goes on afterwards.
-func offer(id: String, extra: Dictionary, then: Callable) -> bool:
-	if art == null or extra.get("mode") == "comfort" or main._testing() and not main.args.has("offer"): return false
-	if kind == "celica" and not all[kind].asked and rig.origin:
-		_go_on = then
-		main.panel.open("Get comfortable first?", "Seat, wheel and mirrors, about 2 minutes", [{"id": "fit:start", "title": "Yes"}, {"id": "fit:auto_go", "title": "Set them for me"}, {"id": "fit:go", "title": "Skip"}], 3)
-		rig.menu_open = true
-		return true
-	_told_car()
-	var bad: Dictionary = car.mirrors_bad if "mirrors_bad" in car else {}
-	if bad.is_empty() or _warned or not id.begins_with("rio-"): return false
-	_warned = true
-	_go_on = then
-	var first: String = bad.keys()[0]
-	var words: String = bad[first]
-	main.panel.open("Check your %s mirror" % {"rear": "middle"}.get(first, first), words.left(1).to_upper() + words.substr(1), [{"id": "fit:auto_go", "title": "Set them for me"}, {"id": "fit:go", "title": "Drive anyway"}], 2)
-	rig.menu_open = true
-	return true
-
-
 var _go_on := Callable()
+var _seen := false               ## the menu has suggested it since the game was started
 
-## The Celica, and never done: the menu suggests it first.
+## Nothing is ever asked on the way into a drive. The menu's "Carry on" card suggests this once; driving off without
+## taking it is an answer too, and after that it is only in Settings. Never stops a drive: always false.
+func offer(_id: String, extra: Dictionary, _then: Callable) -> bool:
+	if art == null or extra.get("mode") == "comfort" or main._testing() and not main.args.has("offer"): return false
+	if wanted() and _seen:
+		all[kind].asked = true
+		_write()
+	_told_car()
+	return false
+
+
+## The Celica, and never done.
 func wanted() -> bool: return art != null and (not main._testing() or main.args.has("offer")) and kind == "celica" and not all[kind].asked
 
+
+## What the menu should suggest, as a "Carry on" card, or {}.
+func suggest() -> Dictionary:
+	if wanted():
+		_seen = true
+		return {"id": "fit:start", "sub": "Get comfortable", "icon": "seat"}
+	var bad: Dictionary = car.mirrors_bad if art and "mirrors_bad" in car and (not main._testing() or main.args.has("offer")) else {}
+	if bad.is_empty(): return {}
+	return {"id": "fit:auto_go", "sub": "Put your %s mirror right" % {"rear": "middle"}.get(bad.keys()[0], bad.keys()[0]), "icon": "seat"}
 
 ## Cards of ours. True when it was one.
 func chosen(id: String) -> bool:
