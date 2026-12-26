@@ -56,6 +56,8 @@ var _pip_mph := -1.0
 var _pip_base := Transform3D.IDENTITY
 var _gate_g := 0
 var _up := 0.0
+var _tick: MeshInstance3D
+var _tick_t := 0.0
 
 
 func setup(game: Node) -> void:
@@ -112,6 +114,9 @@ func setup(game: Node) -> void:
 		holder.visible = false
 		main.car.body.add_child(holder)
 		stalk[side] = holder
+	_tick = CardIcon.make("tick", 1.0, Rewards.GREEN, 9)
+	_tick.visible = false
+	main.car.body.add_child(_tick)
 	pip = _tri(YELLOW)
 	hush()
 
@@ -255,6 +260,7 @@ func place() -> void:
 
 func hush() -> void:
 	chip.visible = false
+	_tick.visible = false
 	if is_instance_valid(pip): pip.visible = false
 	for k in rings: rings[k].visible = false
 	for k in looks: looks[k].visible = false
@@ -295,7 +301,10 @@ func sign_(words: String, icon: String) -> void:
 	for k in _icons: _icons[k].visible = k == icon
 	if words == "": return
 	_label.text = words
-	_layout(_label.get_aabb().size.x)
+	_layout(_font().get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, _label.font_size).x * _label.pixel_size)        # the label itself only knows its size a frame later
+
+
+func _font() -> Font: return _label.font if _label.font else ThemeDB.fallback_font
 
 
 func _layout(text_w: float) -> void:
@@ -322,6 +331,21 @@ func stars(n: int) -> void:
 		_stars[i].position = Vector3((i - (n - 1) * 0.5) * 0.06, 0, 0.003)
 
 
+## Seen: a green tick under that mirror for a moment.
+func tick(side: String) -> void:
+	if not rings.has(side): return
+	var q: MeshInstance3D = rings[side]
+	_tick.transform = q.transform * Transform3D(Basis.from_scale(Vector3.ONE * 0.032), Vector3(0.0, -(q.mesh as QuadMesh).size.y * 0.5 - 0.02, 0.0))
+	_tick.visible = true
+	_tick_t = 0.9
+
+
+func fade_tick(dt: float) -> void:
+	if _tick_t <= 0.0: return
+	_tick_t -= dt
+	if _tick_t <= 0.0: _tick.visible = false
+
+
 func mirror(side: String, on: bool) -> void: rings[side].visible = on
 func look_to(side: int, on: bool) -> void: looks[side].visible = on
 
@@ -332,7 +356,7 @@ func stalk_to(side: int) -> void:
 		stalk[k].visible = k == side
 		if k == side and main.cockpit.stalk:
 			var eye: Vector3 = main.rig.eye()
-			var at: Vector3 = main.cockpit.stalk_point(1.0) + main.cockpit.stalk_up() * 0.045 * k + Vector3(-0.035, 0.0, 0.03)
+			var at: Vector3 = main.cockpit.stalk_point(1.0) + main.cockpit.stalk_up() * 0.032 * k
 			stalk[k].transform = Transform3D(Basis.looking_at(at - eye, Vector3.UP), at)
 
 

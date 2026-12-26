@@ -312,9 +312,9 @@ func _count(place: String, tag: String, ok: bool) -> void:
 	_dash()
 
 
-## The tick beside the mirror and a soft chime come from rewards.gd, at most one chime every two seconds.
+## A tick beside the mirror, and the soft chime of rewards.gd, at most one every two seconds.
 func _praise(st: Dictionary) -> void:
-	if st.act == "mirror" and st.zones.size() > 0 and st.zones[-1] in ["left", "rear", "right"]: main.rewards._show_tick(st.zones[-1])
+	if st.act == "mirror" and st.zones.size() > 0: show.tick(st.zones[-1])
 	if main.rewards._wait <= 0.0:
 		main.rewards._wait = Rewards.QUIET
 		main.rewards._play(main.rewards._chimes, "chime")
@@ -655,6 +655,7 @@ func _draw_all(f: Dictionary, dt: float) -> void:
 	elif _pop > 0.0: show.stars(int(stars.values()[-1]))
 	else: _say("", "")
 	show.make_room()
+	show.fade_tick(dt)
 	var from: float = cue.get("t", since[cue.i] if cue.has("i") else _t) - GRACE if not cue.is_empty() else 0.0
 	var zones: Array = cue.get("zones", NO)
 	for z in show.rings: show.mirror(z, cue.get("act") == "mirror" and z in zones and not _saw(z, from))
