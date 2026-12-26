@@ -127,7 +127,7 @@ func _physics_process(dt: float) -> void:
 	me.speed = v
 	var p := way.at(s)
 	var off := _side()
-	me.global_transform = DriveWorld.pose(p.x + cos(way.dir(s)) * off, p.y - sin(way.dir(s)) * off, p.z, way.dir(s))
+	me.global_transform = DriveWorld.pose(p.x + cos(way.dir(s)) * off, p.y - sin(way.dir(s)) * off, p.z, way.dir(s) + _yaw())
 	if mode == "wrong" and way == line and wrong_at < 0.0 and s > float(a.get("wrong_at", 1e9)):
 		# take a different road: teleport onto a side road heading away
 		var e: Dictionary = {}
@@ -179,6 +179,7 @@ func _hook() -> float: return 1e9
 
 ## For tests: metres right of the line.
 func _side() -> float: return 0.0
+func _yaw() -> float: return 0.0      # and turned this far from it
 
 
 func _done() -> void:

@@ -591,20 +591,26 @@ func _held_inside(c: Car, e: Dictionary) -> bool:
 
 ## The learner is, or is about to be, in the part where nobody can pass.
 func _learner_out(e: Dictionary) -> bool:
-	# An oncoming car keeps about half a metre from the centre line, so less than 0.3 m over it stops nobody.
 	var rear: float = e.at - 5.0 - ps - NOSE                    # from their nose to just behind the parked car
-	return rear < 0.0 or _over_centre() > 0.3 or pv * pv / 7.0 > rear
+	return rear < 0.0 or _in_their_path(e) or pv * pv / 7.0 > rear
 
 
-## Metres the learner's car is over the centre line, counting a front corner that points across it.
-func _over_centre() -> float:
-	if world.track == null or world.track.road.is_empty(): return 0.0
-	var r: Dictionary = world.track.road
-	var turn := angle_difference(float(r.dir), pdir)
-	if cos(turn) < 0.0: turn = angle_difference(float(r.dir) + PI, pdir)
-	if r.oneway or r.ring or cos(turn) < 0.9: return 0.0
-	var off: float = float(r.off) * float(r.side) * signf(cos(angle_difference(float(r.dir), pdir)))      # car centre left of the middle
-	return Feel.HALF_WIDTH - off + maxf(0.0, sin(turn)) * Feel.HALF_LENGTH if world.track.wrong_side > 0.0 or off < 2.2 else 0.0
+## The learner's front is in the path of cars coming the other way: measured to the line those cars really drive on.
+func _in_their_path(e: Dictionary) -> bool:
+	var nose: float = e.at - ps - NOSE
+	if nose > PIN_BEFORE + 1.0 or nose < -PIN_AFTER: return false
+	var p: Dictionary = pins[e.pin]
+	if not p.has("line"):
+		p.line = null
+		for l in lines:
+			for q in l.pins: if q.pin == e.pin and q.own != e.own: p.line = l; p.at = q.at
+	if p.line == null: return world.track != null and world.track.wrong_side > 0.3
+	var x := px + sin(pdir) * Feel.HALF_LENGTH + cos(pdir) * Feel.HALF_WIDTH
+	var y := py + cos(pdir) * Feel.HALF_LENGTH - sin(pdir) * Feel.HALF_WIDTH
+	var q: Vector3 = p.line.project(x, y, p.at + nose, 40)
+	if q.y > 0.0 and q.z > 1.05: return false       # half a car, and the 15 cm they need
+	# Still turning out of a roundabout in their own lane is not pulling out: the middle of the car must have moved over too.
+	return p.line.project(px, py, p.at + nose + NOSE, 40).y < 2.3
 
 
 ## Can this vehicle go through the next narrow place on its line?  Returns {} when there is none near, else
@@ -754,10 +760,13 @@ func _learner_meeting(dt: float) -> void:
 	var was: bool = m.in
 	m.in = k < 0 or (g.d < 0.0 and (not g.own or _learner_out(e)))
 	if not m.in and not g.clear and g.own and m.seen_s >= 1.0 and pv * pv / 5.0 < float(e.at) - 5.0 - ps - NOSE: m.could_wait = true
+	if not m.in and k >= 0 and g.d > -PIN_BEFORE: m.entered = false; m.clear_in = true     # back in their own lane: nothing has happened yet
 	if m.in and not was and k >= 0:
 		m.clear_in = m.entered and m.clear_in or _was_clear
 		m.entered = true
-	_was_clear = g.clear or m.invited or cars.any(func(c): return c.owes == k and c.back)     # backing out for them counts as letting them through
+	# Three seconds' grace: a driver may give up waiting for them just as they set off.
+	if g.clear or m.invited or cars.any(func(c): return c.owes == k and c.back): _clear_at = clock     # backing out for them counts as letting them through
+	_was_clear = clock - _clear_at < 3.0
 	m.blocked = false
 	for c in cars:                                             # something in front of them going their way
 		var r := Vector2(c.x - px, c.y - py)
@@ -773,12 +782,13 @@ func _learner_meeting(dt: float) -> void:
 	m.held_id = in_way.id
 	if m.by == "player": return
 	if k < 0: m.by = "player" if world.track and world.track.wrong_side > 0.4 and not m.blocked else "other"; m.why = "wrong_side" if m.by == "player" else ""
-	elif not g.own: m.by = "other"
+	elif not g.own or not m.in: m.by = "other"
 	elif not m.clear_in and m.could_wait: m.by = "player"; m.why = "went"
 	elif m.stopped_s > 5.0 and not m.blocked and in_way.get("waits", false): m.by = "player"; m.why = "stopped"
 	else: m.by = "other"
 
 var _was_clear := true
+var _clear_at := -99.0
 
 
 ## An oncoming driver who is stopped, or nearly, because of the learner. waits = they stayed out of the narrow part.
