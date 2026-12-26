@@ -91,7 +91,7 @@ function play(el, rb, mv, cap$) {
 }
 
 /* ---------- cards. each: draw(box, finish) ---------- */
-const laneNote = (a, m) => a.lanesIn < 2 ? '<p class="lane">One lane in.</p>' : /seen/.test(m.laneSource || '') ? `<p class="lane"><b>${cap(esc(m.lane))} lane.</b> Confirmed from arrows in the 2025 photo.</p>` : `<p class="lane unsure"><b>${cap(esc(m.lane))} lane, not confirmed here.</b> This is only the general rule. Follow the signs and paint, and ask your instructor.</p>`;
+const laneNote = (a, m) => a.lanesIn < 2 ? '<p class="lane">One lane in.</p>' : !m.lane ? '<p class="lane unsure"><b>Lane not known here.</b> Follow the signs and paint, and ask your instructor.</p>' : /seen/.test(m.laneSource || '') ? `<p class="lane"><b>${cap(esc(m.lane))} lane.</b> Confirmed from arrows in the 2025 photo.</p>` : `<p class="lane unsure"><b>${cap(esc(m.lane))} lane, not confirmed here.</b> This is only the general rule. Follow the signs and paint, and ask your instructor.</p>`;
 const askable = rb => rb.moves.filter(m => m.path?.length > 1 && arm(rb, m.from) && arm(rb, m.to) && m.from !== m.to);
 function rbCard(rb, mv, id = `rb:${rb.id}:${mv.from}:${mv.to}`) {
   return {
@@ -121,6 +121,20 @@ function rbCard(rb, mv, id = `rb:${rb.id}:${mv.from}:${mv.to}`) {
     }
   };
 }
+// Real trouble spots from data/hotspots.json. Spots nobody else has backed up are left out.
+let SPOTS = [];
+const spotCard = s => ({
+  id: 'sp:' + s.id, skill: 'Trouble spots', draw(box, finish) {
+    const other = shuffle(SPOTS.filter(o => o.fault !== s.fault && o.what !== s.what)), wrong = []; for (const o of other) if (wrong.length < 2 && !wrong.some(w => w.fault === o.fault)) wrong.push(o);
+    box.innerHTML = `<div class="split"><div><div class="disc"><div class="turn" id="spm" style="transform:rotate(${-s.heading}deg)"></div><svg viewBox="0 0 1000 1000" style="pointer-events:none;z-index:900"><path d="M500 560l46 92h-30v120h-32V652h-30z" fill="#ffd400" stroke="#111" stroke-width="8" stroke-linejoin="round"/></svg></div><p class="mute" style="text-align:center;margin-top:8px">You arrive along the arrow. Imagery: Esri, Maxar, Earthstar Geographics</p></div><div><h2>${esc(s.name)}</h2><p class="mute">${s.routes.includes('rio-10') ? 'On your VR route. ' : ''}On ${s.routes.length} of ${RT.length} practice routes</p><div id="q"><h3 style="margin-top:18px">What goes wrong here?</h3><div class="opts">${shuffle([s, ...wrong]).map(o => `<button data-id="${esc(o.id)}">${esc(o.what)}</button>`).join('')}</div></div></div></div>`;
+    const m = L.map(box.querySelector('#spm'), { zoomControl: false, attributionControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, touchZoom: false, keyboard: false, boxZoom: false }).setView([s.lat, s.lon], 18); L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 }).addTo(m);
+    const q = box.querySelector('#q'); q.querySelectorAll('button').forEach(b => b.onclick = () => {
+      const ok = b.dataset.id === s.id; q.innerHTML = `<p class="say"><b class="${ok ? 'y' : 'n'}">${ok ? 'Yes.' : 'Not here.'}</b> ${esc(s.what)}</p><h3 style="margin-top:18px">Do this</h3><ol>${s.do.map(d => `<li>${esc(d)}</li>`).join('')}</ol>${(s.conflicts || []).length ? '<p class="lane unsure">Not everything here is confirmed. Ask your instructor about this one.</p>' : ''}<div class="opts row"><button class="go" id="nx">Next</button></div><p class="mute" style="margin-top:14px"><a target="_blank" rel="noopener" href="${esc(svview([s.lat, s.lon], s.heading))}">See it from the driver's seat (Street View)</a></p>`;
+      speak(s.say); const n = q.querySelector('#nx'); n.onclick = () => { m.remove(); finish(ok); }; n.focus();
+    });
+  }
+});
+const spots = async () => { if (!SPOTS.length) { app.innerHTML = '<section><p>Loading the spots.</p></section>'; try { SPOTS = (await (await fetch('data/hotspots.json')).json()).spots.filter(s => s.confidence !== 'learner-only'); } catch { } } if (location.hash === '#spots') session(rank(SPOTS.map(spotCard)).slice(0, 6), null, '#drills'); };
 const sceneCard = g => ({
   id: 'gw:' + g.id, skill: 'Go or hold', draw(box, finish) {
     box.innerHTML = `<h1 style="max-width:24ch">${esc(g.scene)}</h1><div class="opts" style="max-width:640px">${g.options.map((o, i) => `<button data-i="${i}">${esc(o)}</button>`).join('')}</div><div id="r"></div>`; speak(g.scene);
@@ -244,7 +258,7 @@ function routes(id) {
   }; draw();
 }
 function drills() {
-  app.innerHTML = `<section><h1>Pick a two-minute drill</h1><div class="tiles">${[['#gaps', 'Gap game', 'Pull out at the right moment'], ['#hold', 'Go or hold?', 'Keep your speed, or let them through'], ['#clash', 'Clashing advice', 'Two things you were told, one rule that fits both'], ['parking.html', 'Parking, step by step', 'From above and in the mirror, with arrows'], ['#park', 'Parking order', 'Steps in the right order'], ['#stall', 'Stop stalling', 'Clutch sequence, by feel'], ['#bend', 'Bends', 'What to do, and when to do it'], ['#checks', 'Show me, tell me', 'The car safety questions'], ['#roundabouts', 'Roundabout photos', 'Lane, signal and exit on the real thing']].map(t => `<a href="${t[0]}"><b>${t[1]}</b><span>${t[2]}</span></a>`).join('')}</div>${(CO.stallFix || []).length ? `<div class="say" style="margin-top:28px"><h2>If you stall</h2><ol>${CO.stallFix.map(s => `<li>${esc(typeof s === 'string' ? s : s.do || s.step)}</li>`).join('')}</ol></div>` : ''}${(CO.test?.facts || []).length ? `<h2 style="margin-top:32px">What the test actually is</h2><ul>${CO.test.facts.map(f => `<li>${esc(f.fact)} <span class="mute">${src(f.sourceUrl)}</span></li>`).join('')}</ul>` : ''}</section>`;
+  app.innerHTML = `<section><h1>Pick a two-minute drill</h1><div class="tiles">${[['#spots', 'Trouble spots', 'Where people fail near Featherstone, and what to do'], ['#gaps', 'Gap game', 'Pull out at the right moment'], ['#hold', 'Go or hold?', 'Keep your speed, or let them through'], ['#clash', 'Clashing advice', 'Two things you were told, one rule that fits both'], ['parking.html', 'Parking, step by step', 'From above and in the mirror, with arrows'], ['#park', 'Parking order', 'Steps in the right order'], ['#stall', 'Stop stalling', 'Clutch sequence, by feel'], ['#bend', 'Bends', 'What to do, and when to do it'], ['#checks', 'Show me, tell me', 'The car safety questions'], ['#roundabouts', 'Roundabout photos', 'Lane, signal and exit on the real thing']].map(t => `<a href="${t[0]}"><b>${t[1]}</b><span>${t[2]}</span></a>`).join('')}</div>${(CO.stallFix || []).length ? `<div class="say" style="margin-top:28px"><h2>If you stall</h2><ol>${CO.stallFix.map(s => `<li>${esc(typeof s === 'string' ? s : s.do || s.step)}</li>`).join('')}</ol></div>` : ''}${(CO.failReasons?.items || []).length ? `<h2 style="margin-top:32px">Top 5 reasons people fail</h2><ol>${CO.failReasons.items.slice(0, 5).map(f => `<li><b>${esc(f.reason)}.</b> ${esc(f.fix)}</li>`).join('')}</ol><p class="mute">${src(CO.failReasons.sourceUrl, 'DVSA, 2024 to 2025')}</p>` : ''}${(CO.test?.facts || []).length ? `<h2 style="margin-top:32px">What the test actually is</h2><ul>${CO.test.facts.map(f => `<li>${esc(f.fact)} <span class="mute">${src(f.sourceUrl)}</span></li>`).join('')}</ul>` : ''}</section>`;
 }
 function simView() {
   app.innerHTML = `<section><h1>The VR driving game is being built</h1><p style="margin-top:12px;max-width:60ch">It is automatic: steer, go and brake. It will run on your PC with the headset. Until then, the gap game is the best roundabout practice here.</p><p class="pick"><a class="btn go" href="#gaps">Play the gap game</a><a class="btn" href="#roundabouts">Roundabout photos</a></p></section>`;
@@ -280,7 +294,7 @@ function gaps() {
 /* ---------- router ---------- */
 const NAV = [['today', 'Today'], ['roundabouts', 'Roundabouts'], ['routes', 'Routes'], ['drills', 'Drills'], ['sim', 'VR game']];
 const mix = () => shuffle([...take('rb', 2), ...take('gw', 2), ...take('cl', 1), ...take(Math.random() < .5 ? 'st' : 'bd', 1), ...take('pk', 1), ...take('tell', 1)]);
-const V = { today, roundabouts: rbList, routes, drills, sim: simView, gaps, mix: () => session(mix(), 'mix'), warm: () => session([...take('rb', 1), ...take('gw', 2)], 'mix'), hold: () => session(take('gw', 8), null, '#drills'), clash: () => session(take('cl', 5), null, '#drills'), park: () => session(take('pk', 2), null, '#drills'), stall: () => session(take('st', 3), null, '#drills'), bend: () => session(take('bd', 1), null, '#drills'), checks: () => session(take('tell', 7), null, '#drills') };
+const V = { today, roundabouts: rbList, routes, drills, sim: simView, spots, gaps, mix: () => session(mix(), 'mix'), warm: () => session([...take('rb', 1), ...take('gw', 2)], 'mix'), hold: () => session(take('gw', 8), null, '#drills'), clash: () => session(take('cl', 5), null, '#drills'), park: () => session(take('pk', 2), null, '#drills'), stall: () => session(take('st', 3), null, '#drills'), bend: () => session(take('bd', 1), null, '#drills'), checks: () => session(take('tell', 7), null, '#drills') };
 function go() {
   playId++; window.speechSynthesis?.cancel(); if (map) { map.remove(); map = null; } const h = location.hash.slice(1) || 'today', tab = h.startsWith('rb-') ? 'roundabouts' : h.startsWith('route-') ? 'routes' : NAV.some(n => n[0] === h) ? h : ['mix', 'warm'].includes(h) ? 'today' : 'drills';
   $('#nav').innerHTML = NAV.map(n => `<a href="#${n[0]}"${n[0] === tab ? ' aria-current="page"' : ''}>${n[1]}</a>`).join('');
