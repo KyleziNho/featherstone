@@ -16,6 +16,7 @@ var heads := {}                   ## heading id -> entry
 var faults: Array = []            ## written down
 var chances := {}                 ## heading -> {event: true}
 var misses := {}                  ## heading -> {event: true}
+var notes := {}                   ## text -> {event: place}: said on the results page without being a fault
 var unsure := {}                  ## heading -> {event: why}
 var warned_for := {}
 var repeated := {}
@@ -61,6 +62,11 @@ func not_judged() -> Array:
 func chance(heading: String, event: String) -> void:
 	if not chances.has(heading): chances[heading] = {}
 	chances[heading][event] = true
+
+
+func note(text: String, place: String, event: String) -> void:
+	if not notes.has(text): notes[text] = {}
+	notes[text][event] = place
 
 
 ## We could not see well enough to judge. Never a fault, and not a chance either.
@@ -210,7 +216,12 @@ func result() -> Dictionary:
 	var full: bool = left.is_empty() and car.help == "real"
 	var drove := "Manual car, no help" if full else "Automatic car" if car.kind != "manual" else "Manual car, with help"
 	if not full: why += " Not a full manual test."
-	return {"car": car.kind, "help": car.help, "drove": drove, "full_manual": full, "not_judged": left, "car_note": "" if full else "The clutch was made easier." if left.is_empty() else "Not judged: %s." % ", ".join(left).to_lower(),
+	var said := []
+	for k in notes:
+		var at := []
+		for p in notes[k].values(): if p != "" and p not in at: at.append(p)
+		said.append({"text": k, "places": at})
+	return {"notes": said, "car": car.kind, "help": car.help, "drove": drove, "full_manual": full, "not_judged": left, "car_note": "" if full else "The clutch was made easier." if left.is_empty() else "Not judged: %s." % ", ".join(left).to_lower(),
 		"passed": ok, "why": why, "driving": c.driving, "serious": c.serious, "dangerous": c.dangerous,
 		"score": clampi(100 - c.driving * 3 - c.serious * 30 - c.dangerous * 50, 0, 100), "stars": 0 if not ok else 3 if c.driving <= 4 else 2 if c.driving <= 9 else 1,
 		"good": ("Strongest: " + best) if best != "" else "You finished the drive.", "fix": order[0].say if order else "Nothing to fix. Do it again.",
@@ -219,11 +230,11 @@ func result() -> Dictionary:
 
 
 func save_state() -> Dictionary:
-	return {"faults": faults, "chances": chances, "misses": misses, "unsure": unsure, "warned": warned_for, "repeated": repeated, "wait": _wait, "serial": _serial, "car": car}.duplicate(true)
+	return {"faults": faults, "chances": chances, "misses": misses, "unsure": unsure, "notes": notes, "warned": warned_for, "repeated": repeated, "wait": _wait, "serial": _serial, "car": car}.duplicate(true)
 
 
 func load_state(d: Dictionary) -> void:
 	d = d.duplicate(true)
-	faults = d.faults; chances = d.chances; misses = d.misses; unsure = d.unsure
+	faults = d.faults; chances = d.chances; misses = d.misses; unsure = d.unsure; notes = d.get("notes", {})
 	car = d.get("car", car)
 	warned_for = d.warned; repeated = d.repeated; _wait = d.wait; _serial = int(d.serial)

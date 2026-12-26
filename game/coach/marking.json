@@ -1412,7 +1412,7 @@
    "name": "Positioning: lane discipline",
    "dt1": "Positioning",
    "detect": "partly",
-   "why": "Lane choice is marked only where the arrows were seen. \"General rule\" lanes are never marked.",
+   "why": "A lane is marked wrong only where its own arrow was read and does not allow the way you go. Anywhere else it is not judged.",
    "opportunity": "each marked roundabout or two-lane road",
    "signals": "lane, laneSource, lanes, conflicts",
    "driving": "Straddles lanes or stays in the wrong one.",

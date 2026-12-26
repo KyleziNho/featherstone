@@ -238,8 +238,9 @@ func _choice(P: Array) -> void:
 		if e.kind != "roundabout" or not e.has("approach"): continue
 		var a: Dictionary = e.approach
 		var said: String = e.get("lane", "")
-		var known: bool = said != "" and str(e.get("laneSource", "general rule")) != "general rule"
-		if not known and int(a.n) < 4 and said != "": continue      # general-rule advice: one like it is enough
+		var arrows: Array = Coach._arrows(e)
+		var way: String = {"left": "left", "right": "right"}.get(e.signalOn, "ahead")
+		var known: bool = not arrows.is_empty()
 		var width := float(a.width)
 		var at := float(e.sLine)
 		for k in int(a.n) + 4:
@@ -248,18 +249,19 @@ func _choice(P: Array) -> void:
 			if late and (int(a.n) < 3 or not known): continue
 			var first: int = lane if not late else (0 if (k - int(a.n)) % 2 == 0 else int(a.n) - 1)       # late: from the left, then from the right
 			var blind: bool = k >= int(a.n) + 2              # and again without looking
-			await begin(at - 75.0, 24.0)
+			await begin(at - 75.0, 20.0 if blind else 24.0)      # steady, so that slowing without a mirror is not marked first
 			look = not blind
 			if blind: me.look_target = ""; me.head_yaw = 0.0
-			await go(20.0, 20, (first - int(a.mine)) * width, 2.0, at - 24.0)
+			await go(20.0, 20 if at - float(a.from) > 30.0 else 10, 0.0, 2.0, minf(float(a.from) + 1.0, at - 24.0))      # not before that lane exists
+			await go(20.0, 20 if at - float(a.from) > 30.0 else 8, (first - int(a.mine)) * width, 2.0, at - 24.0)
 			await go(20.0, 14, (lane - int(a.mine)) * width, 2.0, at + 1.5)
 			var there: String = str(logf.get("lane"))
 			await go(4.0, 14)          # then onto the route line, as the road bends away from the lane
 			led.finish()
-			var bad_lane: bool = known and lane != int(a.mine)
+			var bad_lane: bool = known and arrows[lane] != null and way not in arrows[lane]
 			var why: Array = led.unsure.keys() if led.get("unsure") is Dictionary else []
-			print("     ", e.id, " read as ", there, " off ", snappedf(off, 0.1), " all marks ", led.faults.map(func(q): return "%s/%s/%s@%d" % [q.heading, q.kind, q.severity, int(q.s - at)]), " unsure ", why)
-			done("%s advice '%s', lane %d of %d%s" % [e.id, said, lane + 1, int(a.n), " moving late from %d%s" % [first + 1, ", not looking" if blind else ""] if late else ""], ["position_lane/choice/driving"] if bad_lane else ["mirrors_direction/none/driving"] if blind else [], P.filter(func(q): return q != "mirrors") + ["mirrors_speed", "mirrors_signal", "position_normal", "lights"])
+			print("     ", e.id, " read as ", there, " off ", snappedf(off, 0.1), " all marks ", led.faults.map(func(q): return "%s/%s/%s@%d" % [q.heading, q.kind, q.severity, int(q.s - at)]), " unsure ", why, " notes ", led.result().notes)
+			done("%s advice '%s', lane %d of %d%s" % [e.id, said, lane + 1, int(a.n), " moving late from %d%s" % [first + 1, ", not looking" if blind else ""] if late else ""], ["position_lane/choice/driving"] if bad_lane else ["mirrors_direction/none/driving"] if blind else [], P.filter(func(q): return q != "mirrors") + ["mirrors_speed", "mirrors_signal", "position_normal", "lights", "pedestrian_crossings"])
 
 func _par(P: Array) -> void:
 	var m: Dictionary = w.data.places.manoeuvre
@@ -368,7 +370,7 @@ func _pretend(P: Array) -> void:
 	if not real: D.erase("bays")
 	var e: Dictionary = D.route.events.filter(func(z): return z.id.begins_with("roundabout@57"))[0]
 	var was := e.duplicate()
-	e.merge({"approach": {"from": e.sLine - 90.0, "n": 2, "width": 3.2, "mine": 1, "source": "test"}, "laneSource": "markings seen in imagery", "lane": "right"}, true)
+	e.merge({"approach": {"from": e.sLine - 90.0, "n": 2, "width": 3.2, "mine": 1, "source": "test", "arrows": [["left", "ahead"], ["right"]]}, "laneSource": "markings seen in imagery", "lane": "right"}, true)
 	for wrong in [false, true]:
 		await begin(e.sLine - 85.0, 20.0)
 		await go(30.0, 15, -3.0 if wrong else 0.0, 2.0, e.sLine + 2.0)

@@ -99,7 +99,7 @@ func _physics_process(dt: float) -> void:
 	t.ps = s
 	_hist.append(lat)
 	if _hist.size() > 3 * Engine.physics_ticks_per_second: _hist.pop_front()
-	sideways = absf(lat - _hist[0]) if s >= 0.0 else 0.0
+	sideways = maxf(absf(lat - _hist.max()), absf(lat - _hist.min())) if s >= 0.0 else 0.0      # out and straight back still counts
 	if _tick % 9 == 0 or road.is_empty():
 		road = world.road_at(x, y, t.player.global_position.y)
 		wrong_side = 0.0

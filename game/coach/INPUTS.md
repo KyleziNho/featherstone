@@ -82,7 +82,7 @@ Never a fault: skipping gears, a grind by itself, pulling away in second, clutch
 
 Events in data.route.events, by s: {id, kind, s, sLine, sExit, ...}
 - turn/giveway/stop/signals: turn "left"/"right"/"ahead", control "none"/"giveway"/"stop"/"signals", emerge (bool: joining a bigger road), stop_id, name
-- roundabout: + exitNo, turn, lane, laneSource, signalOn, signalOff, sPrev, mini, lanes
+- roundabout: + approach.arrows (one entry per lane, left to right: ["left","ahead","right"] as read, null = cannot be read; without it coach/arrows.json is used), exitNo, turn, lane, laneSource (advice only, never makes a fault), signalOn, signalOff, sPrev, mini, lanes
 - crossing: type "zebra"/"signal"
 - normal_stop: s = start of a safe stretch, sEnd
 - manoeuvre: type "forward_bay"/"reverse_bay"/"parallel"/"reverse_right"
