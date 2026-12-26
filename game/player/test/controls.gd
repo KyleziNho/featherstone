@@ -86,7 +86,7 @@ func look() -> void:
 	await tip_to(1, cockpit.pivot.transform * Vector3(0, 0, 0.06)); await snap("horn-near"); await move(1, OUT[1])
 	var home := await hold_wiper(); await snap("stalk-near"); st.grip[1] = 1.0; await wait(0.1); await move(1, home + cockpit.wiper_pull() * 0.03, 0.12); await snap("stalk-pulled", 0.1); aim(Vector3(0.3, 1.1, -0.8), 75.0)
 	for k in 5: await snap("wash-front-%d" % k, 0.5)
-	st.grip[1] = 0.0; await move(1, OUT[1]); aim(Vector3(0, 1.30, -0.405), 30.0); await wait(2.0); box.use("wash_rear")
+	st.grip[1] = 0.0; await move(1, OUT[1]); aim(cockpit.art.mirror_glass("Centre").position if cockpit.art else Vector3(0, 1.30, -0.405), 30.0); await wait(2.0); box.use("wash_rear")
 	for k in 5: await snap("wash-rear-%d" % k, 0.5)
 	await wait(2.0); box.glass.fog(1, 0.7); await snap("mist-rear"); box.use("demist_rear"); for k in 3: await snap("heat-rear-%d" % k, 0.6)
 	aim(Vector3(0.3, 1.1, -0.8), 75.0); await wait(1.5); box.glass.fog(0, 0.7); await snap("mist-front"); box.use("demist_front"); for k in 3: await snap("heat-front-%d" % k, 0.6)

@@ -9,10 +9,10 @@ const WASH := 3.6                ## seconds: spray, then three sweeps
 const HEAT := 3.0
 const DROP := 0.50               ## metres the side window goes down
 ## Glass per cockpit. front: [half width, narrower at the top by, foot y, height, foot z, back by, bulge]; back: the same
-## without the bulge; side: [foot x, in by, foot y, height, front z at the foot, at the top, rear z].
+## without the bulge, then how high the spray and wiper are drawn (the mirror sees only the top of a long sloping one); side: [foot x, in by, foot y, height, front z at the foot, at the top, rear z].
 const PANES := {
-	"automatic": {"front": [0.72, 0.155, 0.968, 0.452, -1.052, 0.775, 0.055], "back": [0.63, 0.08, 0.94, 0.44, 1.82, -0.30], "side": [0.722, 0.127, 0.955, 0.475, -0.95, -0.24, 0.42]},
-	"celica": {"front": [0.72, 0.155, 0.848, 0.366, -1.045, 0.800, 0.060], "back": [0.64, 0.10, 0.890, 0.250, 1.80, -0.68], "side": [0.722, 0.145, 0.835, 0.375, -0.95, -0.22, 0.60]}}
+	"automatic": {"front": [0.72, 0.155, 0.968, 0.452, -1.052, 0.775, 0.055], "back": [0.63, 0.08, 0.94, 0.44, 1.82, -0.30, 0.53], "side": [0.722, 0.127, 0.955, 0.475, -0.95, -0.24, 0.42]},
+	"celica": {"front": [0.72, 0.155, 0.848, 0.366, -1.045, 0.800, 0.060], "back": [0.64, 0.10, 0.890, 0.250, 1.80, -0.68, 0.38], "side": [0.722, 0.145, 0.835, 0.375, -0.95, -0.22, 0.60]}}
 const PANE := "shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled, depth_draw_never;
 uniform float wash = -1.0;   // seconds since the washer started, below 0 = off
@@ -111,7 +111,7 @@ func build(kind: String) -> void:
 	_side = g.side
 	front = _pane(func(x: float, t: float) -> Vector3: return Vector3(x * (f[0] - f[1] * t), f[2] + f[3] * t - 0.012 * x * x, f[4] + f[5] * t - f[6] * (1.0 - x * x) * (1.0 - 0.3 * t)), Vector2(f[3], f[5]).length(), _front, LAYER)
 	# The rear window is seen in the middle mirror, whose camera does not draw the cockpit's own layer.
-	back = _pane(func(x: float, t: float) -> Vector3: return Vector3(x * (b[0] - b[1] * t), b[2] + b[3] * t, b[4] + b[5] * t), Vector2(b[3], b[5]).length(), _back, 1)
+	back = _pane(func(x: float, t: float) -> Vector3: return Vector3(x * (b[0] - b[1] * t), b[2] + b[3] * t, b[4] + b[5] * t), b[6], _back, 1)
 	var s := ShaderMaterial.new()
 	s.shader = Shader.new()
 	s.shader.code = SIDE

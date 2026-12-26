@@ -46,6 +46,8 @@
 
 ## Car controls (26 December, tested with made-up hands, keys and pad only, not yet in the headset)
 - car_controls.gd: horn (wheel centre), washers (right stalk: pull = front, push = rear), light dial (by the door), front and rear demister buttons and hazard (centre), window switch (driver's door). Works on both cockpits. Nothing depends on the gears; either hand can press.
+- Places: `PLACES` in car_controls.gd and `PANES` in glass_fx.gd, one line per cockpit (automatic, celica, plain), chosen by `art.kind`. Wheel, right stalk and dials are found by node. The Celica also needs its own eye height (1.085) in vr_rig.gd.
+- A press is a push (dash_hands.gd): sideways movement is ignored, and the horn also wants 0.08 s or in and out. In real sessions a passing hand had sounded it.
 - symbols.gd draws every symbol and diagram. glass_fx.gd: spray, wipers, warm air, side window; drawn only while in use.
 - dash_hands.gd presses with a fingertip; hand_controls.gd takes hold of the washer stalk (item "wiper").
 - What answers the examiner: lights and demisters switched ON; the window opened AND closed. Hazard is never asked for.

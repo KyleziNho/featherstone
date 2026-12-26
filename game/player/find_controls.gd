@@ -198,8 +198,8 @@ func _build() -> void:
 	_ask.position = Vector3(0, 0.040, 0.003)
 	_how = CardPanel.text("", 0.034, GREEN)
 	_how.position = Vector3(0.03, -0.052, 0.003)
-	_count = CardPanel.text("", 0.026, CardPanel.DIM)
-	_count.position = Vector3(0.345, -0.066, 0.003)
+	_count = CardPanel.text("", 0.024, CardPanel.DIM)
+	_count.position = Vector3(0.304, -0.066, 0.003)
 	for l in [_ask, _how, _count]: _board.add_child(l)
 
 
@@ -209,7 +209,7 @@ func _words(ask: String, how: String, picture := "", c := CardPanel.INK) -> void
 	if _how.text != how: _how.text = how
 	_how.modulate = c
 	_how.position.y = -0.052 if ask != "" else 0.0
-	var n := "%d / %d" % [at + 1, list.size()] if ask != "" else ""
+	var n := "%d/%d" % [at + 1, list.size()] if ask != "" else ""
 	if _count.text != n: _count.text = n
 	for id in _pictures: _pictures[id].visible = id == picture
 	if picture == "": return
