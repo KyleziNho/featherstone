@@ -70,6 +70,9 @@ var _meet_t := -99.0              ## last time an oncoming car and a narrow plac
 var _ride := {}                   ## cyclists and motorbikes near us
 var _ride_t := -99.0              ## last time moving out for one was right
 var _ride_slow := false           ## and it was slow enough to cross a solid line for (HC rule 129)
+var _rude := {}                   ## id -> {t, v, react}: a driver breaking a rule right in front of us
+var _hit_t := -99.0
+var _nice := {}                   ## hazard -> when we last praised it
 var _broke := {}                  ## id -> last time that driver was breaking a rule
 var _off_t := -99.0               ## last time we set off from the side of the road
 
@@ -152,6 +155,7 @@ func step(frame: Dictionary) -> void:
 	if man.is_empty(): _rolling()
 	gears.step()
 	for k in f.get("breaking", {}): _broke[str(k)] = t
+	_others()
 	if man.is_empty(): _meeting()
 	if man.is_empty(): _riders()
 	_conflicts()
@@ -753,8 +757,32 @@ func _conflicts() -> void:
 		led.report(h, kind, sev, m.event, root, m.at, "Another road user had to react.")
 
 
+## Someone pulls out or stops suddenly in front. Easing off early earns praise, before it ever gets urgent.
+func _others() -> void:
+	var br: Dictionary = f.get("breaking", {})
+	var slowing: bool = f.get("brake", 0.0) > 0.05 or f.get("accel", 0.0) < -0.6
+	for k in br:
+		var id := str(k)
+		if br[k] in ["pulls_out", "stops_suddenly"] and not _rude.has(id): _rude[id] = {"t": t, "v": v, "react": -1.0, "was": slowing}
+	for id in _rude.keys():
+		var r: Dictionary = _rude[id]
+		if r.react < 0.0 and (slowing and not r.was or v < r.v * 0.85): r.react = t - r.t
+		if not slowing: r.was = false
+		var ago: float = t - float(_broke.get(id, r.t))
+		if ago > 6.0: _rude.erase(id)
+		if ago < 1.0 or r.has("done"): continue
+		r.done = true
+		if r.v > 5.0 and r.react >= 0.0 and r.react < 3.0 and not led.trouble("hazard:car:" + id, r.t): _spotted("car:" + id)
+
+
+func _spotted(k: String) -> void:
+	if t - _nice.get(k, -99.0) > 20.0: good.emit("hazard", "hazard:" + k)
+	_nice[k] = t
+
+
 func _bumps() -> void:
 	var b: Dictionary = f.get("bump", {})
+	if not b.is_empty(): _hit_t = t
 	if not b.is_empty(): _bump = {"t": t, "kind": b.kind, "id": b.get("id", ""), "v": b.speed, "at": _at(), "blame": mph > 1.0 or b.speed > 1.0}
 	if _bump.is_empty() or t - _bump.t < 0.4: return
 	var m := _bump
@@ -772,6 +800,8 @@ func _bumps() -> void:
 		if t - _broke.get(who, -99.0) < 6.0:
 			var h: Dictionary = _haz.get("car:" + who, {})
 			if not h.is_empty() and h.react < 0.0 and m.t - h.t > th.hazard_react and m.blame: led.report("eta", "collision", "dangerous", h.event, h.root, m.at)
+			elif m.blame and _rude.has(who) and (_rude[who].react < 0.0 or _rude[who].t + _rude[who].react > m.t - 0.1) and m.t - _rude[who].t > th.hazard_react + 1.5:      # watched it creep out and did nothing
+				led.report("eta", "collision", "dangerous", "hazard:car:" + who, "hazard", m.at)
 			return
 		for h in _haz.values():
 			if t - h.t < 12.0 and (h.end < 0.0 or t - h.end < 2.0) and m.blame:
@@ -812,7 +842,7 @@ func _hazards() -> void:
 		elif h.end >= 0.0 and t - h.end > 1.0:
 			h.done = true
 			led.chance(head, "hazard:" + k)
-			if h.react >= 0.0 and h.react < 1.5 and (h.kind != "slowing" or t - _broke.get(k.trim_prefix("car:"), -99.0) < 10.0) and not led.trouble("hazard:" + k, t - 6.0): good.emit("hazard", "hazard:" + k)
+			if h.react >= 0.0 and h.react < 1.5 and (h.kind != "slowing" or t - _broke.get(k.trim_prefix("car:"), -99.0) < 10.0) and not led.trouble("hazard:" + k, t - 6.0): _spotted(k)
 
 
 # --- All the time ---------------------------------------------------------------------
@@ -829,7 +859,7 @@ func _braking() -> void:
 		_mirror("mirrors_signal", g.event, g.t)
 	# Mirror before slowing.
 	var slowing: bool = a < -th.brake_start
-	if slowing and not _brk.has("on") and mph > 15.0 and t - _brk_end > 6.0 and t - _haz_t > 2.0 and estop.is_empty() and not _busy():
+	if slowing and not _brk.has("on") and mph > 15.0 and t - _brk_end > 6.0 and t - _haz_t > 2.0 and t - _hit_t > 4.0 and estop.is_empty() and not _busy():
 		if _held("slow", true) > 0.3:
 			_brk.on = {"t": t - 0.3, "event": _ctx("slow")}
 	elif not slowing: _held("slow", false)
@@ -843,7 +873,7 @@ func _braking() -> void:
 	if slowing: _held("ease", false)
 	# Harsh braking with nothing to explain it.
 	if a < -3.0 and mph > 10.0: led.chance("control_footbrake", "brake:%d" % int(t / 10.0))
-	if _held("harsh", a < -th.harsh_brake and mph > 5.0) > 0.25 and not _busy():
+	if _held("harsh", a < -th.harsh_brake and mph > 5.0 and t - _hit_t > 4.0) > 0.25 and not _busy():
 		var j := _junction()
 		_mark("control_footbrake", "harsh", "driving", j.e.id if not j.is_empty() else "brake:%d" % int(t / 10.0), "approach")
 

@@ -531,6 +531,19 @@ func breakers() -> void:
 		a.go(2.5, 12, {"breaking": {"5": "pulls_out"}, "hazards": [{"id": "car:5", "kind": "pullout", "on": true}]})
 		a.go(4, 24, {"hazards": [{"id": "car:5", "kind": "pullout", "on": false}]})
 		check("rule-breaker: eases off in time (praise)", [a.goods.any(func(q): return q[0] == "hazard")], [true]))
+	for q in [["pulls_out", 1.0, true], ["stops_suddenly", 1.0, true], ["pulls_out", 4.5, false], ["speeding", 1.0, false]]:
+		c("rule-breaker: %s far ahead, you ease off after %.1f s" % [q[0], q[1]], [], func(a):
+			a.x.look = "rear"
+			a.go(2, 28)
+			a.go(q[1], 28, {"breaking": {"5": q[0]}})
+			a.go(2.5, 16, {"breaking": {"5": q[0]}})
+			a.go(4, 24)
+			check("rule-breaker: praise for %s after %.1f s" % [q[0], q[1]], [a.goods.filter(func(g): return g[0] == "hazard").size()], [1 if q[2] else 0]))
+	c("rule-breaker: creeps out in plain view, you do nothing and hit it", ["eta/collision/dangerous"], func(a):
+		a.go(2, 28)
+		a.go(5, 28, {"breaking": {"5": "pulls_out"}})
+		a.one(28, {"breaking": {"5": "pulls_out"}, "bump": {"kind": "vehicle", "id": 5, "speed": 6.0}})
+		a.go(1, 0))
 	c("rule-breaker: tailgates you, you brake gently for a junction", [], func(a):
 		a.x.look = "rear"
 		a.go(3, 15, {"breaking": {"5": "tailgates"}, "conflicts": [{"id": 5, "kind": "behind", "by": "other", "decel": 5.0}]}))
