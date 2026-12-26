@@ -66,7 +66,45 @@ func _plan() -> Array:
 		if i > 5: continue
 		out.append({"name": "blocks the road %d m behind, pin %d" % [back - 6.0, pin], "mode": "pushy", "from": at - 95.0 if pin == 2 else at - 50.0, "to": at + 60.0, "stop": at - back + 3.9, "stop_for": 12.0, "set": func(): _oncoming(pin, 3, 85.0, apart),
 			"ok": func(): return _nobody_hurt() and _blamed()})
+	# Cyclists and motorbikes. Nobody passes a cyclist with under 1.5 m, or near a junction; nobody waits for ever.
+	out.append_array([
+		{"name": "bike: learner passes on a clear road", "from": 9600, "to": 9800, "v": 12.0, "set": func(): _on("cyclist", 9650.0),
+			"ok": func(): return _nobody_hurt() and _room_ok() and _passed() == 1 and stat.t < 45.0},
+		{"name": "bike: cars coming, so wait behind", "from": 9600, "to": 9900, "v": 12.0, "set": func(): _on("cyclist", 9650.0); for i in 8: _facing("hatchback", 9760.0 + i * 24.0),
+			"ok": func(): return _nobody_hurt() and _room_ok() and stat.t < 80.0},
+		{"name": "bike: two of them", "from": 9600, "to": 9900, "v": 12.0, "set": func(): _on("cyclist", 9650.0); _on("cyclist_hivis", 9662.0),
+			"ok": func(): return _nobody_hurt() and _room_ok() and stat.t < 80.0},
+		{"name": "bike: traffic passes it", "from": 9560, "to": 9900, "v": 5.0, "stop": 9562.0, "stop_for": 45.0, "set": func(): _on("cyclist", 9650.0); _on("van", 9625.0); _on("hatchback", 9605.0),
+			"ok": func(): return _nobody_hurt() and _room_ok() and _passed() >= 2},
+		{"name": "bike: through the mini roundabout and past the parked car", "from": 7840, "to": 8010, "v": 8.0, "set": func(): _on("cyclist", 7870.0); _oncoming(1, 3, 60.0),
+			"ok": func(): return _nobody_hurt() and _room_ok() and _meets().all(func(m): return m.by != "player") and stat.t < 90.0},
+		{"name": "bike: cyclist coming the other way at the parked car", "from": 7880, "to": 8010, "set": func(): _oncoming(1, 1, 45.0, 13.0, "cyclist"),
+			"ok": func(): return _nobody_hurt() and _meets().all(func(m): return m.by != "player" and m.held_s < 1.0) and stat.t < 60.0},
+		{"name": "bike: motorbike in the queue", "from": 8090, "to": 8270, "set": func(): _put(2, true, 1, 1.0, 13.0, "motorbike"); _oncoming(2, 2, 45.0),
+			"ok": func(): return _nobody_hurt() and stat.t < 60.0},
+		{"name": "bike: learner pulls up in front of a cyclist", "from": 9600, "to": 9800, "v": 12.0, "stop": 9700.0, "stop_for": 15.0, "set": func(): _on("cyclist", 9650.0),
+			"ok": func(): return _nobody_hurt() and stat.t < 90.0},
+	])
 	return out
+
+
+## A vehicle on the learner's own road at this place.
+func _on(kind: String, at: float) -> DriveTraffic.Car: return _place(kind, at, 1.0)
+func _facing(kind: String, at: float) -> DriveTraffic.Car: return _place(kind, at, -1.0)
+
+func _place(kind: String, at: float, way: float) -> DriveTraffic.Car:
+	var p := line.at(at)
+	var best: DriveLine
+	var bs := 0.0
+	for l in w.traffic.lines:
+		var z: Vector3 = l.project(p.x, p.y)
+		if z.z > (0.8 if way > 0.0 else 5.0) or z.x < 5.0 or absf(l.at(z.x).z - p.z) > 2.0 or cos(angle_difference(l.dir(z.x), line.dir(at))) * way < 0.9: continue
+		if best == null or l.L - z.x > best.L - bs: best = l; bs = z.x
+	if best == null: push_error("no line for %s at %d" % [kind, at]); return null
+	return w.traffic.put(kind, best, bs, minf(best.speed(bs), 11.0))
+
+func _room_ok() -> bool: return stat.get("passes", {}).values().all(func(q): return q[0] >= 1.5)
+func _passed() -> int: return stat.get("passes", {}).size()
 
 
 func _meets() -> Array: return stat.meets + ([w.traffic.meeting] if w.traffic.meeting else [])
@@ -75,10 +113,10 @@ func _nobody_hurt() -> bool: return stat.hits.is_empty() and stat.others.touch.i
 
 
 ## n cars coming the other way, the first this far before the narrow place.
-func _oncoming(pin: int, count: int, dist: float, apart := 13.0) -> void: _put(pin, false, count, dist, apart)
+func _oncoming(pin: int, count: int, dist: float, apart := 13.0, kind := "") -> void: _put(pin, false, count, dist, apart, kind)
 func _same(pin: int, count: int, dist: float, apart := 13.0) -> void: _put(pin, true, count, dist, apart)
 
-func _put(pin: int, own: bool, count: int, dist: float, apart: float) -> void:
+func _put(pin: int, own: bool, count: int, dist: float, apart: float, kind := "") -> void:
 	var t: DriveTraffic = w.traffic
 	var best := {}
 	var l: DriveLine
@@ -87,7 +125,7 @@ func _put(pin: int, own: bool, count: int, dist: float, apart: float) -> void:
 			if e.pin == pin and e.own == own and (best.is_empty() or e.a > best.a): best = e; l = q
 	for i in count:
 		var s1: float = best.a - dist - i * apart
-		if s1 > 5.0: t.put(["hatchback", "van", "saloon"][i % 3], l, s1, minf(l.speed(s1), 9.0))
+		if s1 > 5.0: t.put(kind if kind else ["hatchback", "van", "saloon"][i % 3], l, s1, minf(l.speed(s1), 9.0))
 
 
 func _next() -> void:

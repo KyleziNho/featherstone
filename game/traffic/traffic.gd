@@ -39,12 +39,17 @@ class Car:
 	var back := false         ## reversing out of a standoff
 	var ask := -99.0          ## when the car in front last asked it to reverse
 	var held_pin := 0.0       ## how long it has waited at a narrow place
+	var kind := "car"         ## "cycle" and "motorbike" are the ones the examiner reads
+	var cruise := 99.0        ## fastest it ever goes, m/s
+	var passing := 0.0        ## metres right it wants to be to pass a cyclist, 0 = staying behind
+	var ride := 0.0           ## where a cyclist rides in the lane: metres right of the middle
 	var facing := 0           ## 0 nobody, -1 the learner, else id: who it is nose to nose with
 
 var world: Node
 var lines: Array[DriveLine] = []
 var cars: Array[Car] = []
 var want := 14
+var bikes := 3                 ## how many of them are riders: two bicycles to one motorbike
 var player: Node3D
 var route: DriveLine          ## the line the learner should be on
 var ps := -1.0                ## learner's place on it (car centre), -1 when off it
@@ -100,8 +105,13 @@ func setup(w: Node) -> void:
 			s += 30.0
 	_parked(d)
 	_find_pins(d)
+	_find_joins()
 	if not lines.is_empty():
 		for i in want + 2: _pool.append(_make(i))
+		for i in bikes: _pool.append(_make_kind(RIDERS[i % RIDERS.size()], i * 5 + 1))
+
+
+const RIDERS := ["cyclist_hivis", "motorbike", "cyclist", "cyclist_hivis", "motorbike_large", "cyclist"]
 
 
 func _make(i: int) -> Dictionary:
@@ -136,7 +146,7 @@ func _parked(d: Dictionary) -> void:
 
 
 static func size_of(kind: String) -> Vector2:   ## half length, half width: the same numbers for looks, following, gaps and crashes
-	var i: Array = ArtVehicle.INFO.get(kind, ArtVehicle.INFO.hatchback)
+	var i: Array = Art.size(kind)
 	return Vector2(float(i[0]) * 0.5, float(i[1]) * 0.5)
 
 
@@ -149,7 +159,7 @@ func _body(kind: String, colour: Color) -> AnimatableBody3D:
 	var z := size_of(kind)
 	var cs := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(z.y * 2.0, float(ArtVehicle.INFO[kind][2]) - 0.25, z.x * 2.0)
+	box.size = Vector3(z.y * 2.0, float(Art.size(kind)[2]) - 0.25, z.x * 2.0)
 	cs.shape = box
 	cs.position.y = 0.25 + box.size.y * 0.5
 	b.add_child(cs)
@@ -178,7 +188,12 @@ func _spawn(first: bool) -> void:
 	for i in range(-2, 3):
 		for j in range(-2, 3): bag.append_array(_cells.get(Vector2i(floori(c.x / 120.0) + i, floori(c.y / 120.0) + j), []))
 	if bag.is_empty() or _pool.is_empty(): return
-	for tries in 6:
+	# Riders only ahead of the learner: behind, a cyclist would never be seen again.
+	var riding := 0
+	for o in cars: if o.kind != "car": riding += 1
+	var spare := _pool.filter(func(q): return ArtRider.INFO.has(q.kind))
+	var rider: bool = riding < bikes and not spare.is_empty() and (not first or cars.size() > 6)
+	for tries in 14 if rider else 6:
 		var q: Array = bag[_rng.randi() % bag.size()]
 		var l: DriveLine = lines[q[0]]
 		var p := l.at(q[1])
@@ -190,6 +205,11 @@ func _spawn(first: bool) -> void:
 		if l.gives.any(func(g): return g.s > q[1] - 6.0 and g.s < q[1] + 30.0): continue
 		if l.stops.any(func(g): return g.s > q[1] - 6.0 and g.s < q[1] + 45.0): continue
 		var pick := _rng.randi() % _pool.size()
+		if rider:
+			if not ahead: continue
+			pick = _pool.find(spare[_rng.randi() % spare.size()])
+			if _pool[pick].kind.begins_with("cyclist") and not _quiet(l, q[1]): continue
+		elif ArtRider.INFO.has(_pool[pick].kind): continue
 		if _pool[pick].kind == "bus" and not _gentle(l, q[1]): continue   # no bus on a tight little road
 		if l.pins.any(func(e): return q[1] > e.a - 12.0 and q[1] < e.b + 6.0): continue
 		_put(_pool.pop_at(pick), l, q[1], l.speed(q[1]) * 0.9)
@@ -206,11 +226,14 @@ func _put(got: Dictionary, l: DriveLine, s: float, v: float) -> Car:
 	n.v = v
 	n.shy = _rng.randf_range(0.88, 1.0)
 	n.nice = _rng.randf() < 0.25
+	if got.kind.begins_with("cyclist"): n.kind = "cycle"; n.cruise = _rng.randf_range(4.6, 6.8); n.v = minf(v, n.cruise)     # 10 to 15 mph
+	elif got.kind.begins_with("motorbike"): n.kind = "motorbike"
 	n.node = got.node
 	n.look = got.node.get_node("Look")
 	var z := size_of(got.kind)
 	n.hl = z.x; n.hw = z.y
 	while n.give < l.gives.size() and l.gives[n.give].s < n.s + n.hl: n.give += 1
+	if n.kind == "cycle": n.ride = _ride_side(n); n.goal = n.ride; n.off = n.ride
 	n.node.visible = true
 	n.node.set_meta("car_id", n.id)
 	_pose(n)
@@ -226,6 +249,12 @@ func put(kind: String, l: DriveLine, s: float, v: float) -> Car: return _put(_ma
 func _gentle(l: DriveLine, s: float) -> bool:
 	for i in range(l.idx(s), l.n, 3):
 		if l.v[i] < 4.6: return false
+	return true
+
+
+## Roads where you meet cyclists: nothing over 40 mph for the next 300 m.
+func _quiet(l: DriveLine, s: float) -> bool:
+	for i in range(l.idx(s), mini(l.n, l.idx(s) + 300), 6): if l.v[i] > 18.0: return false
 	return true
 
 
@@ -257,7 +286,7 @@ func _physics_process(dt: float) -> void:
 		pdir = atan2(f.x, -f.z)
 		pv = player.speed if "speed" in player else 0.0
 		still = still + dt if absf(pv) < 0.2 else 0.0
-	if route and route != _pinned: _pinned = route; _open_crossings(route); _pins_on(route); _wait_places(route)
+	if route and route != _pinned: _pinned = route; _open_crossings(route); _joins_on(route); _pins_on(route); _wait_places(route)
 	if lines.is_empty(): return
 	if cars.size() < want and (_tick < 60 or _tick % 20 == 0): _spawn(_tick < 60)
 	if _tick % 3 == 0: _learner_meeting(3.0 / Engine.physics_ticks_per_second)
@@ -267,8 +296,8 @@ func _physics_process(dt: float) -> void:
 		if c.back or c.v < 0.0: c.v = move_toward(c.v, -1.4 if c.back else 0.0, 1.2 * dt)
 		else: c.v = maxf(0.0, c.v + c.a * dt)
 		c.s = maxf(c.hl, c.s + c.v * dt)
-		c.off = move_toward(c.off, c.goal, c.v * 0.16 * dt)
-		if (c.s > c.line.L - 6.0 and not _carry_on(c)) or Vector2(c.x - px, c.y - py).length() > 420.0 or (c.stuck > 25.0 and _unseen(c)):
+		c.off = move_toward(c.off, c.goal, c.v * (0.16 if c.kind != "cycle" else 0.1) * dt)
+		if (c.s > c.line.L - 6.0 and not _carry_on(c)) or (c.kind == "cycle" and _tick % 90 == 0 and _left_behind(c)) or Vector2(c.x - px, c.y - py).length() > 420.0 or (c.stuck > 25.0 and _unseen(c)):
 			_drop(c)
 			cars.remove_at(i)
 			continue
@@ -281,6 +310,12 @@ func _physics_process(dt: float) -> void:
 func _unseen(c: Car) -> bool:
 	var r := Vector2(c.x - px, c.y - py)
 	return r.length() > 170.0 or (r.length() > 90.0 and r.dot(Vector2(sin(pdir), cos(pdir))) < 0.0)
+
+
+## A cyclist the learner has long passed makes way for a new one further on.
+func _left_behind(c: Car) -> bool:
+	var r := Vector2(c.x - px, c.y - py)
+	return r.length() > 200.0 and r.dot(Vector2(sin(pdir), cos(pdir))) < 0.0 or r.length() > 170.0 and c.line.speed(c.s + 60.0) > 18.0
 
 
 ## At the end of its line a car joins another one that runs through the same place.
@@ -300,6 +335,9 @@ func _lamps(c: Car) -> void:
 	c.ind = 0
 	for w in c.line.winks:
 		if c.s > w[0] and c.s < w[1]: c.ind = int(w[2])
+	if c.kind == "cycle" and c.ind == 0:              # look over the shoulder, then signal, then move
+		for w in c.line.winks: if c.s < w[0] and c.s > w[0] - 9.0: c.look.glance(int(w[2]))
+		if c.goal > c.off + 0.25: c.look.glance(1)
 	c.look.set_indicator(c.ind)
 	c.look.set_brake((c.a < -0.7 or c.v < 0.1) and not c.back)
 	if c.look.has_method("set_reverse"): c.look.set_reverse(c.back)
@@ -308,6 +346,11 @@ func _lamps(c: Car) -> void:
 func _think(c: Car) -> void:
 	var nose := c.s + c.hl
 	var top := maxf(1.0, c.line.speed(c.s + c.v * 0.4) * c.shy)
+	if c.kind == "cycle":
+		var up := (c.line.at(minf(c.line.L, c.s + 6.0)).z - c.line.at(maxf(0.0, c.s - 6.0)).z) / 12.0
+		top = minf(top, clampf(c.cruise * (1.0 - up * 7.0), 2.6, 8.5))
+		if (_tick / 6 + c.id) % 12 == 0: c.ride = _ride_side(c)
+	else: top = minf(top, c.cruise)
 	var room := 1e9        # clear road ahead, bumper to bumper
 	var lead := 0.0
 	c.fixed = false
@@ -352,17 +395,26 @@ func _think(c: Car) -> void:
 				stop_at.call(g.s)
 				c.fixed = true
 	if hold[0] < room: room = maxf(0.0, hold[0]); lead = 0.0
+	var passing := c.passing
+	c.goal = _round_learner(c)
+	if c.kind == "cycle": c.goal = _cycle_goal(c)
+	else:
+		c.passing = pass_rider(c.line, c.s, c.v, c.hl, c.hw, passing, c.id)
+		c.goal = maxf(c.goal, c.passing)
+	var to_side := c.off if c.kind == "cycle" and c.goal <= 0.0 else maxf(c.goal, c.off)
 	# everyone in the way
 	var reach := 9.0 + c.v * 3.6
 	var player_room := 1e9
 	var front := 0         # who we are nose to nose with
 	for o in cars:
 		if o == c or absf(o.x - c.x) > reach or absf(o.y - c.y) > reach or absf(o.h - c.h) > 2.5 + reach * 0.13: continue   # room for hills
-		var r := _ahead(c, o.x, o.y, o.h, o.dir, reach, o.hl, o.hw)
+		var r: float
+		# Behind a cyclist until there is 1.5 m of room beside them (rule 163), wherever they ride in the lane.
+		if o.kind == "cycle" and c.kind != "cycle" and cos(angle_difference(o.dir, c.dir)) > 0.6: r = _ahead(c, o.x, o.y, o.h, o.dir, reach, o.hl, o.hw + 1.45, 1.0, minf(c.off, c.goal))
+		else: r = _ahead(c, o.x, o.y, o.h, o.dir, reach, o.hl, o.hw + (0.35 if c.kind == "cycle" else 0.0), 1.0, to_side)
 		if r < room:
 			room = r; lead = o.v * cos(angle_difference(o.dir, c.dir))
 			front = o.id if r < 9.0 and absf(o.v) < 0.3 and cos(angle_difference(o.dir, c.dir)) < -0.3 else 0
-	c.goal = _round_learner(c)
 	if player and absf(px - c.x) < reach and absf(py - c.y) < reach:
 		player_room = _ahead_box(c, px, py, player.global_position.y, pdir, reach)
 		# Someone coming at us: look where they will be in a moment, not only where they are.
@@ -396,17 +448,18 @@ func _think(c: Car) -> void:
 	c.stuck = c.stuck + 6.0 / Engine.physics_ticks_per_second if c.v < 0.1 and (not c.fixed or front != 0) and room < 5.0 and c.meet.get("hold", 1e9) > 5.0 else maxf(0.0, c.stuck - 0.02)
 	# Intelligent Driver Model, comfortable values
 	var free := 1.0 - pow(c.v / top, 4.0)
-	var a := 1.6 * free
+	var pull := 0.8 if c.kind == "cycle" else 1.6
+	var a := pull * free
 	if room < 1e8:
 		var gap_want := 2.0 + maxf(0.0, c.v * 1.3 + c.v * (c.v - lead) / (2.0 * sqrt(1.6 * 2.0)))
-		a = 1.6 * (free - pow(gap_want / maxf(room, 0.3), 2.0))
+		a = pull * (free - pow(gap_want / maxf(room, 0.3), 2.0))
 		if room < 0.8: a = minf(a, -3.0)
 	c.a = clampf(a, -8.0, 1.8)
 	if c.v > top: c.a = maxf(c.a, -2.2) if room > 60.0 else c.a
 	# What they really had to do because of the learner, not the cautious value the model uses.
 	var must := (maxf(0.0, c.v - maxf(0.0, lead)) ** 2) / (2.0 * maxf(player_room - 1.0, 0.2)) if player_room <= room and player_room < 1e8 else 0.0
 	c.for_player = must if c.a < -0.4 else 0.0
-	if c.for_player > 2.6: _blame(c, player_room)
+	if c.for_player > (2.6 if c.kind != "cycle" else 2.0): _blame(c, player_room)
 
 
 ## How far right to move to go round a learner who has pulled up at the kerb. 0 = stay in lane and wait or follow.
@@ -443,6 +496,121 @@ func _round_learner(c: Car) -> float:
 	return need
 
 
+# --- Cyclists and motorbikes ---
+# Highway Code, gov.uk, 26 December 2026. 72: middle of the lane near junctions and where the road narrows, else at least 0.5 m
+# from the kerb. 163: 1.5 m of room up to 30 mph, more above; wait behind if you cannot. 167: no overtaking near a junction.
+# 186: not on a roundabout. 213: motorcyclists ride mid-lane. The map has no solid lines or bike boxes, so 129 and 178 have nothing to act on.
+
+## Where every other road joins or crosses, on every line.
+func _find_joins() -> void:
+	for l in lines:
+		for g in l.gives + l.stops:
+			var p := l.at(g.s + 5.0)
+			for i in range(-1, 2):
+				for j in range(-1, 2):
+					for q in _cells.get(Vector2i(floori(p.x / 120.0) + i, floori(p.y / 120.0) + j), []):
+						var o: DriveLine = lines[q[0]]
+						var near := o.at(q[1])
+						if absf(near.x - p.x) > 24.0 or absf(near.y - p.y) > 24.0: continue
+						var z := o.project(p.x, p.y, q[1], 26)
+						if z.z < 7.0 and absf(o.at(z.x).z - p.z) < 3.0 and not o.joins.any(func(e): return absf(e - z.x) < 6.0): o.joins.append(z.x)
+
+
+func _joins_on(l: DriveLine) -> void:
+	for o in lines:
+		for g in o.gives + o.stops:
+			var p := o.at(g.s + 5.0)
+			var z := l.project(p.x, p.y)
+			if z.z < 7.0 and absf(l.at(z.x).z - p.z) < 3.0 and not l.joins.any(func(e): return absf(e - z.x) < 6.0): l.joins.append(z.x)
+
+
+## Anything between a and b on this line that makes passing a cyclist there wrong.
+func _busy_road(l: DriveLine, a: float, b: float) -> bool:
+	for g in l.gives: if g.s > a - 12.0 and g.s < b: return true
+	for g in l.stops: if g.s > a - 12.0 and g.s < b: return true
+	for g in l.zebras: if g.s > a and g.s < b + 10.0: return true
+	for g in l.joins: if g > a - 5.0 and g < b: return true
+	for g in l.pins: if g.b > a and g.a - 10.0 < b: return true
+	return false
+
+
+## A cyclist looks behind before moving out, and stays put while somebody is passing or about to (72, 74).
+func _cycle_goal(c: Car) -> float:
+	var to := c.goal if c.goal > 0.0 else c.ride
+	if to <= c.off + 0.1: return to
+	var f := Vector2(sin(c.dir), cos(c.dir))
+	var all: Array = cars.map(func(o): return [o.x, o.y, o.dir, o.v, o.hl] if o != c else [1e6, 0.0, 0.0, 0.0, 0.0])
+	if player: all.append([px, py, pdir, pv, Feel.HALF_LENGTH])
+	for o in all:
+		var r := Vector2(o[0] - c.x, o[1] - c.y)
+		if absf(r.x) > 50.0 or absf(r.y) > 50.0 or cos(angle_difference(o[2], c.dir)) < 0.6 or absf(r.x * f.y - r.y * f.x) > 4.0: continue
+		var back: float = -r.dot(f) - c.hl - o[4]
+		if back > -2.0 * (c.hl + o[4]) - 2.0 and back < 3.0 + maxf(0.0, o[3] - c.v) * 4.0: return c.off
+	return to
+
+
+## Metres right of the middle of the lane for a cyclist.
+func _ride_side(c: Car) -> float:
+	if _busy_road(c.line, c.s - 4.0, c.s + 28.0): return 0.0
+	var p := c.line.at(c.s + 4.0)
+	var d := c.line.dir(c.s + 4.0)
+	var here: Dictionary = world.road_at(p.x, p.y, p.z)
+	var left: Dictionary = world.road_at(p.x - cos(d), p.y + sin(d), p.z)
+	if here.is_empty() or left.is_empty() or left.over < here.over + 0.3 or here.over > -0.8: return 0.0      # the kerb is not on our left
+	return clampf(here.over + 0.8, -1.6, 0.0)
+
+
+## How far right to be to pass a cyclist, 0 = stay behind. Traffic and the stand-in learner both use it. goal = the answer last time.
+func pass_rider(l: DriveLine, s: float, v: float, hl: float, hw: float, goal: float, id: int) -> float:
+	var o: Car = null
+	var at := Vector3.ZERO
+	var me := l.at(s)
+	for q in cars:
+		if q.kind != "cycle" or q.id == id or absf(q.x - me.x) > 45.0 or absf(q.y - me.y) > 45.0 or absf(q.h - me.z) > 6.0: continue
+		if cos(angle_difference(q.dir, l.dir(s))) < 0.7: continue
+		var z := l.project(q.x, q.y, s, 48)
+		if z.z > 4.5 or z.x < s - hl - q.hl - 5.0 or z.x > s + 42.0: continue
+		if o == null or z.x < at.x: o = q; at = z
+	if o == null: return 0.0
+	var need := at.y + o.hw + hw + (1.65 if v < 13.0 else 2.1)
+	if need <= 0.05: return 0.0                                   # room already
+	var along := at.x - s
+	# Beside them, or too close to drop back gently: carry on past.
+	if goal > 0.0 and along < hl + o.hl + 1.5 + maxf(0.0, v - o.v) ** 2 / 4.0: return maxf(goal, minf(need, 3.9))
+	if need > (3.2 if goal <= 0.0 else 3.9) or o.ind != 0 or o.goal > o.off + 0.15: return 0.0
+	var top := minf(l.speed(at.x + 15.0), maxf(v, o.v) + 5.0)
+	if top - o.v < 2.0: return 0.0
+	var rel := maxf(0.0, along) + hl + o.hl + 5.0                 # to be back in, 5 m ahead of them
+	var t := maxf(0.0, need) / (0.16 * maxf(v, 4.0)) * 0.6 + rel / maxf(1.5, (maxf(v, o.v) + top) * 0.5 - o.v)
+	var far := (v + top) * 0.5 * t + 6.0
+	if far > 170.0 or t > 14.0 or s + far > l.L - 5.0: return 0.0
+	var more := 15.0 if goal <= 0.0 else 0.0                      # a bit less fussy once it has begun
+	if _busy_road(l, s, s + far + more): return 0.0
+	var d := l.dir(s)
+	for k in 5: if absf(angle_difference(d, l.dir(s + far * (k + 1) / 5.0))) > 0.3: return 0.0      # must see that far
+	# Nobody coming, nobody passing us, and room to go back in.
+	var other: Array = cars.filter(func(q): return q != o and q.id != id).map(func(q): return [q.x, q.y, q.h, q.dir, q.v, q.hl])
+	if id != 0 and player: other.append([px, py, player.global_position.y, pdir, pv, Feel.HALF_LENGTH])
+	var see := far + maxf(8.0, l.speed(s + far)) * 1.1 * t + more
+	for q in other:
+		if absf(q[0] - me.x) > see or absf(q[1] - me.y) > see or absf(q[2] - me.z) > 12.0: continue
+		var same := cos(angle_difference(q[3], d))
+		var z := l.project(q[0], q[1], s, int(see) + 10)
+		if z.z > 6.5: continue
+		var a := z.x - s
+		if same < 0.5:
+			if a > -4.0 and a < see and (z.y > 0.8 or same > -0.5): return 0.0
+		elif z.y > 0.9 and a > -30.0 and a < far: return 0.0
+		elif absf(z.y) <= 0.9 and a > along and a < along + 12.0 + 2.0 * hl + q[5] + maxf(0.0, top - q[4]) * t: return 0.0
+	if goal <= 0.0:                                               # tarmac there?
+		for k in 3:
+			var p := l.at(s + along * (0.5 + k * 0.5))
+			var e := l.dir(s + along * (0.5 + k * 0.5))
+			var road: Dictionary = world.road_at(p.x + cos(e) * (need + hw), p.y - sin(e) * (need + hw), p.z)
+			if road.is_empty() or road.over > -0.1: return 0.0
+	return need
+
+
 ## Distance to a car body lying across our path (1e9 = not in the way).
 func _ahead(c: Car, ox: float, oy: float, oh: float, od: float, reach: float, ohl: float, ohw: float, squeeze := 1.0, off := 0.0) -> float:
 	var n := maxi(2, ceili(ohl / 0.7))
@@ -471,7 +639,7 @@ func _ahead(c: Car, ox: float, oy: float, oh: float, od: float, reach: float, oh
 
 ## The same for the learner's car, with both bodies as true boxes, because a turning car's corners swing wide of its line.
 func _ahead_box(c: Car, ox: float, oy: float, oh: float, od: float, reach: float) -> float:
-	var off := maxf(c.goal, c.off)
+	var off := c.off if c.kind == "cycle" and c.goal <= 0.0 else maxf(c.goal, c.off)
 	var ax := c.hl * 0.62
 	var near := c.hl + Feel.HALF_LENGTH + 0.8
 	var side := 0.45 if meeting.get("in", false) and cos(angle_difference(od, c.dir)) < -0.5 else 0.15    # facing them in a narrow place: leave them room to move
@@ -552,6 +720,7 @@ func _open_crossings(main: DriveLine) -> void:
 				var at := (sj if i_goes else si) - 4.6
 				if at < 8.0: continue
 				l.gives.append({"s": at, "kind": "giveway", "node": at, "open": true})
+				i.joins.append(si); j.joins.append(sj)
 				l.gives.sort_custom(func(x, y): return x.s < y.s)
 				added += 1
 	if added and OS.is_debug_build() and OS.get_cmdline_user_args().has("--trace"): print("crossroads without lines: ", added)
@@ -669,14 +838,14 @@ func _users(k: int) -> Array:
 	for c in cars:
 		if absf(c.x - p.x) > 230.0 or absf(c.y - p.y) > 230.0: continue
 		for e in c.line.pins:
-			if e.pin == k and c.s - c.hl < e.b and c.s + c.hl > e.a - 220.0: out.append([c.id, e.own, e.a - c.s - c.hl, e.b - c.s + c.hl, c.v, c.owes == k or c.meet.get("yield", false) and c.meet.get("pin", -1) == k, c.fixed, _held_inside(c, e)])
+			if e.pin == k and c.s - c.hl < e.b and c.s + c.hl > e.a - 220.0: out.append([c.id, e.own, e.a - c.s - c.hl, e.b - c.s + c.hl, c.v, c.owes == k or c.meet.get("yield", false) and c.meet.get("pin", -1) == k, c.fixed, _held_inside(c, e), minf(12.0, c.cruise)])
 	if route and ps >= 0.0:
 		for e in route.pins:
 			if e.pin == k and ps - NOSE < e.b and ps + NOSE > e.a - 220.0:
 				var d: float = e.a - ps - NOSE
 				# In their own lane they are not in the way yet, even close behind the parked car.
 				if d < 0.5 and e.own and not _learner_out(e): d = 0.5
-				out.append([0, e.own, d, e.b - ps + NOSE, pv, false, false, false])
+				out.append([0, e.own, d, e.b - ps + NOSE, pv, false, false, false, 12.0])
 	_pin_at[k] = [_tick, out]
 	return out
 
@@ -723,7 +892,7 @@ func _at_pin(l: DriveLine, s: float, v: float, hl: float, id: int, c: Car = null
 		var out := {"pin": e.pin, "own": e.own, "d": d, "clear": true, "hold": 1e9, "by": [], "yield": false}
 		if d < -0.6 and (c == null or not c.meet.get("hold", 1e9) < 9.0 or d < -3.0) and not (id == 0 and e.own): return out   # already in: keep going
 		var us := _users(e.pin)
-		var top := minf(l.speed(e.at), 11.0)
+		var top := minf(l.speed(e.at), 11.0 if c == null else minf(11.0, c.cruise))
 		var t_in := maxf(d, 0.0) / maxf(v, 3.0)
 		var t_out := _time_for(maxf(d, 0.0) + e.b - e.a + 2.0 * hl, v, top)
 		var kind_d := 1e9                                         # a driver letting us through holds back everyone behind them
@@ -738,7 +907,7 @@ func _at_pin(l: DriveLine, s: float, v: float, hl: float, id: int, c: Car = null
 				if u[7] or u[4] < 1.0 or u[3] / u[4] > t_in - 0.7: out.clear = false; out.by.append(u[0])
 			elif e.own:
 				if u[2] >= kind_d: continue                      # they are letting us through
-				var t_them: float = _time_for(u[2], u[4], maxf(u[4], 12.0)) + (1.5 if u[4] < 0.5 else 0.0)
+				var t_them: float = _time_for(u[2], u[4], maxf(u[4], u[8])) + (1.5 if u[4] < 0.5 else 0.0)
 				if t_them < t_out + (1.5 if w > -1.0 else -0.5): out.clear = false; out.by.append(u[0])
 		if c and not e.own and w > 0.0: _be_kind(c, w, us, out)
 		if out.clear or id == 0 and d < -0.6 and _learner_out(e): return out       # once in, keep going
@@ -928,6 +1097,7 @@ func _blame(c: Car, room: float) -> void:
 		by = "player" if world.track and world.track.wrong_side > 0.4 else "other"
 	elif world.track and world.track.sideways > 1.4:
 		by = "player"
+	if c.kind != "car" and kind == "lane": kind = "cyclist"
 	conflicts.append({"id": c.id, "kind": kind, "by": by, "decel": snappedf(c.for_player, 0.1), "swerve": false, "hit": room <= 0.05, "v": snappedf(c.v, 0.1), "room": snappedf(room, 0.1), "turn": roundi(rad_to_deg(angle_difference(pdir, c.dir))), "mine": snappedf(pv, 0.1)})
 
 
@@ -939,8 +1109,9 @@ func gap(line: DriveLine, s_line: float, v0: float, me := 0, start_from := -1.0)
 	var here := line.at(s_line)
 	var mhl: float = Feel.HALF_LENGTH
 	var mhw: float = Feel.HALF_WIDTH
+	var fast := 99.0
 	for o in cars:
-		if o.id == me: mhl = o.hl; mhw = o.hw
+		if o.id == me: mhl = o.hl; mhw = o.hw; fast = o.cruise
 	if start_from < 0.0: s0 = s_line - mhl
 	var list: Array = []
 	for o in cars:
@@ -1004,7 +1175,7 @@ func gap(line: DriveLine, s_line: float, v0: float, me := 0, start_from := -1.0)
 					if al < mhl + ex + (0.3 if spare else 0.05) and la < mhw + ey + (0.25 if spare else 0.1): _worst(out, 9.0 if lag == 0.0 else 2.0 if absf(lag) < 0.8 else 1.7, q[4])
 		if not out.safe: return out
 		t += DT
-		v = minf(v + (0.0 if t < 0.5 else 1.7) * DT, maxf(3.0, line.speed(s)))
+		v = minf(v + (0.0 if t < 0.5 else 1.7 if fast > 20.0 else 0.8) * DT, minf(fast, maxf(3.0, line.speed(s))))
 		s += v * DT
 		for i in list.size():
 			var q: Array = list[i]

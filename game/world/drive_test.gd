@@ -23,6 +23,8 @@ var wrong_at := -1.0
 var was_clear := false
 var pause := 0
 var cost := PackedFloat32Array()
+var out_to := 0.0       ## moving right to pass a cyclist: wanted, and now
+var out := 0.0
 var cost2 := PackedFloat32Array()
 
 func _ready() -> void:
@@ -111,25 +113,30 @@ func _physics_process(dt: float) -> void:
 		for o in t.cars: # and never drive through each other
 			if o.id > c.id and absf(o.x - c.x) < 9.0 and absf(o.y - c.y) < 9.0 and absf(o.h - c.h) < 2.5 and n % 9 == 0:
 				var z := _apart(Vector2(c.x, c.y), c.dir, c.hl, c.hw, Vector2(o.x, o.y), o.dir, o.hl, o.hw)
-				if z < -0.05 and not stat.others.touch.has("%d-%d" % [c.id, o.id]): stat.others.touch["%d-%d" % [c.id, o.id]] = [int(s), snappedf(z, 0.01), int(c.x), int(c.y), snappedf(c.v, 0.1), snappedf(o.v, 0.1), int(rad_to_deg(angle_difference(c.dir, o.dir)))]
+				if z < -0.05 and not stat.others.touch.has("%d-%d" % [c.id, o.id]): stat.others.touch["%d-%d" % [c.id, o.id]] = [int(s), snappedf(z, 0.01), int(c.x), int(c.y), snappedf(c.v, 0.1), snappedf(o.v, 0.1), int(rad_to_deg(angle_difference(c.dir, o.dir))), "%s%d-%s%d" % [c.kind, c.id, o.kind, o.id]]
 		if c.stuck > stat.others.stuck: stat.others.stuck = snappedf(c.stuck, 0.1); stat.others.stuck_at = [int(c.x), int(c.y), c.id, c.facing]
 		if c.v < 0.2 and was.get("v", 1.0) >= 0.2: stat.others.stopped += 1
 		seen[c.id] = {"s": c.s, "line": c.line, "v": c.v}
+	out_to = t.pass_rider(line, s, v, Feel.HALF_LENGTH, Feel.HALF_WIDTH, out_to, 0) if way == line and mode == "good" else 0.0
+	out = move_toward(out, out_to, v * 0.16 * dt)
 	for c in t.cars: # follow anything in our way
 		var off_way := absf(c.x - t.px) + absf(c.y - t.py)
 		if off_way > 40.0 + v * v / 4.0: continue
 		for k in range(2, maxi(14, int(v * v / 8.0) + 6)):      # further when faster: 20 m/s needs 80 m
 			var p := way.at(s + 1.5 + k * 1.6)
-			if absf(c.x - p.x) > c.hl + 2.0 or absf(c.y - p.y) > c.hl + 2.0: continue
+			var side := minf(out, out_to) if c.kind == "cycle" else maxf(out, out_to)
+			if side > 0.0: p.x += cos(way.dir(s + 1.5 + k * 1.6)) * side; p.y -= sin(way.dir(s + 1.5 + k * 1.6)) * side
+			var wide: float = 1.45 if c.kind == "cycle" and mode == "good" and cos(angle_difference(c.dir, t.pdir)) > 0.6 else 0.0
+			if absf(c.x - p.x) > c.hl + 2.0 + wide or absf(c.y - p.y) > c.hl + 2.0 + wide: continue
 			for m in [-1.0, -0.5, 0.0, 0.5, 1.0].map(func(z): return z * (c.hl - 0.7)):
-				if Vector2(c.x + sin(c.dir) * m - p.x, c.y + cos(c.dir) * m - p.y).length() < c.hw + 0.92 and (mode != "rude" or cos(angle_difference(c.dir, t.pdir)) > 0.8): room = minf(room, k * 1.6 - 3.0 + (c.v * c.v / 5.0 if cos(angle_difference(c.dir, t.pdir)) > 0.5 else 0.0))
+				if Vector2(c.x + sin(c.dir) * m - p.x, c.y + cos(c.dir) * m - p.y).length() < c.hw + 0.92 + wide and (mode != "rude" or cos(angle_difference(c.dir, t.pdir)) > 0.8): room = minf(room, k * 1.6 - 3.0 + (c.v * c.v / 5.0 if cos(angle_difference(c.dir, t.pdir)) > 0.5 else 0.0))
 	room = minf(room, _hook())
 	var vt := minf(top, sqrt(maxf(0.0, 2.0 * 1.8 * (room - 0.5)))) if room < 1e8 else top
 	v = move_toward(v, vt, (1.7 if vt > v else 5.0) * dt)
 	s += v * dt
 	me.speed = v
 	var p := way.at(s)
-	var off := _side()
+	var off := _side() + out
 	me.global_transform = DriveWorld.pose(p.x + cos(way.dir(s)) * off, p.y - sin(way.dir(s)) * off, p.z, way.dir(s) + _yaw())
 	if mode == "wrong" and way == line and wrong_at < 0.0 and s > float(a.get("wrong_at", 1e9)):
 		# take a different road: teleport onto a side road heading away
@@ -144,6 +151,21 @@ func _physics_process(dt: float) -> void:
 			pause = 200
 			v = 0.0
 			stat.said.append("put on another road at %d" % int(s))
+	for c in t.cars: # room between cyclists and everybody passing them
+		if c.kind != "cycle": continue
+		for o in t.cars + [null]:
+			if o == c or o and o.kind == "cycle": continue
+			var q := Vector2(o.x, o.y) if o else Vector2(t.px, t.py)
+			var od: float = o.dir if o else t.pdir
+			var ov: float = o.v if o else v
+			if ov < c.v + 0.5 or ov < 1.5 or absf(q.x - c.x) > 9.0 or absf(q.y - c.y) > 9.0 or cos(angle_difference(od, c.dir)) < 0.7: continue
+			var rel := q - Vector2(c.x, c.y)
+			if absf(rel.x * sin(c.dir) + rel.y * cos(c.dir)) > c.hl + (o.hl if o else Feel.HALF_LENGTH): continue
+			var room2 := _apart(Vector2(c.x, c.y), c.dir, c.hl, c.hw, q, od, o.hl if o else Feel.HALF_LENGTH, o.hw if o else Feel.HALF_WIDTH)
+			var who := "%s>%d" % [str(o.id) if o else "me", c.id]
+			if a.has("why") and room2 < 1.35 and o: print("LOG close %d>%d %.2f v%.1f/%.1f off%.1f/%.1f goal%.1f at %d,%d same line %s ride s%.0f joins %s" % [o.id, c.id, room2, ov, c.v, o.off, c.off, o.goal, c.x, c.y, o.line == c.line, o.s, o.line.joins.filter(func(z): return absf(z - o.s) < 50.0)])
+			if not stat.has("passes"): stat.passes = {}
+			if not stat.passes.has(who) or stat.passes[who][0] > room2: stat.passes[who] = [snappedf(room2, 0.01), snappedf(ov, 0.1), int(s)]
 	for q in f.get("met", []): stat.meets.append(q)
 	for c in f.conflicts: stat.conflicts.append([int(s), c.kind, c.by, c.decel, c.hit, c.v, c.room, c.turn, c.mine])
 	for c in t.cars:
@@ -171,7 +193,7 @@ func _who() -> String:
 		if not c.meet.is_empty(): o += " d%d%s%s" % [c.meet.d, "wait" if c.meet.hold < 1e8 else "", "Y" if c.meet.yield else ""]
 		if c.back: o += " back"
 		if c.facing: o += " F%d" % c.facing
-		if c.off != 0.0: o += " off%.1f" % c.off
+		if absf(c.off) > 0.05: o += " off%.1f" % c.off
 		if c.fixed and c.give < c.line.gives.size(): o += " G%d held%d by%d" % [c.line.gives[c.give].s - c.s - c.hl, c.held, c.waits]
 		return o))]
 
