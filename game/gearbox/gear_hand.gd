@@ -3,6 +3,7 @@ extends Node3D
 ## free hand is near enough, and a small picture of the gate near the road view. Child of the lever.
 const LEN := 0.24
 const LAYER := 1 << 18
+const PALM := Vector3(-0.002, LEN + 0.036, 0.012)
 const ORANGE := Color(1.0, 0.52, 0.10)
 var hand: Node3D
 var halo: MeshInstance3D
@@ -10,6 +11,7 @@ var picture: Node3D
 var _dot: MeshInstance3D
 var _letters := {}
 var _fade := 0.0
+var on := 0.0                    ## 0 = the real hand, 1 = on the knob
 var _six := false
 var _plate: StandardMaterial3D
 
@@ -103,14 +105,25 @@ func draw_gate(six: bool) -> void:
 	_dot = _mesh(s, dot, picture)
 
 
-func update(dt: float, held: bool, near: bool, pos: Vector2, gear: int, r_open: bool, show_picture: bool) -> void:
-	hand.visible = held
-	if held:
+const TAKES := 0.1               ## s from the real hand to the knob, and back
+## real: the controller, in the world. The drawn hand goes from there to the knob and back, never in one jump.
+func update(dt: float, held: bool, near: bool, pos: Vector2, gear: int, r_open: bool, show_picture: bool, real: Variant = null) -> void:
+	on = move_toward(on, 1.0 if held else 0.0, dt / TAKES) if real != null else float(held)
+	hand.visible = on > 0.0
+	if on > 0.0:
 		# The wrist stays nearly level while the lever leans, and the arm comes from the left shoulder.
 		var tilt: Basis = (get_parent() as Node3D).basis.orthonormalized()
 		var want := tilt.slerp(Basis.IDENTITY, 0.65) * Basis(Vector3.UP, 0.40)
 		var b := tilt.inverse() * want
-		hand.transform = Transform3D(b, Vector3(0, LEN, 0) - b * Vector3(0, LEN, 0))
+		var at := Transform3D(b, Vector3(0, LEN, 0) - b * Vector3(0, LEN, 0))
+		if on < 1.0:
+			var r: Transform3D = global_transform.affine_inverse() * (real as Transform3D)
+			var rb := (r.basis * Basis(Vector3.DOWN, Vector3.BACK, Vector3.LEFT).inverse()).orthonormalized()
+			var k := smoothstep(0.0, 1.0, on)          # the palm goes straight there, turning on the way
+			var palm := r.origin.lerp(at * PALM, k)
+			at.basis = rb.slerp(at.basis.orthonormalized(), k)
+			at.origin = palm - at.basis * PALM
+		hand.transform = at
 	halo.visible = near and not held
 	if picture == null: return
 	_fade = 0.9 if held else maxf(_fade - dt, 0.0)
