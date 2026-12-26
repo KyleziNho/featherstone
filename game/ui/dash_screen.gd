@@ -72,7 +72,7 @@ func _draw() -> void:
 	if not hide_counts:
 		var l := str(counts.last)
 		var ly := 256.0 if nav.is_empty() else y + 124.0
-		_text(Vector2(28, ly), "Latest" if l != "" else "", 26, DIM)
+		_text(Vector2(28, ly), "Latest" if l != "" and praise == "" else "", 26, DIM)
 		if praise != "": _text(Vector2(28, ly + 48), praise, 44, Color(0.50, 0.95, 0.65))
 		else: _text(Vector2(28, ly + 48), l if l != "" else "No faults so far", _fit(l, 44, 712), INK if l != "" else DIM)
 		if streak > 0: _text(Vector2(340, ly), "Clean junctions: %d%s" % [streak, " (paused)" if streak_paused else ""], 26, DIM if streak_paused else Color(0.50, 0.95, 0.65), 400, HORIZONTAL_ALIGNMENT_RIGHT)

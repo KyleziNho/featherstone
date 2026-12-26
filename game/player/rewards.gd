@@ -155,14 +155,15 @@ func _make_tick() -> void:
 	main.car.body.add_child(_tick)
 
 
-## Above the middle mirror, or under a door mirror: beside the glass, never over the road ahead.
+## Beside the glass, never over the road ahead: above the middle and left mirrors, under the right.
+## Under the left mirror the door would hide it.
 func _show_tick(side: String) -> void:
 	var glass: Node3D = main.mirrors.glass.get(side)
 	if glass == null: return
 	var box := glass.global_transform * (glass as VisualInstance3D).get_aabb() if glass is VisualInstance3D else AABB(glass.global_position, Vector3.ZERO)
 	var body: Transform3D = main.car.body.global_transform.affine_inverse()
 	var at := body * box.get_center()
-	at.y += (box.size.y * 0.5 + 0.028) * (1.0 if side == "rear" else -1.0)
+	at.y += (box.size.y * 0.5 + 0.028) * (-1.0 if side == "right" else 1.0)
 	var eye: Vector3 = VRRig.EYE + main.rig.seat
 	at += (eye - at).normalized() * 0.05
 	_tick.position = at
@@ -207,7 +208,7 @@ static func open_report(panel: CardPanel, r: Dictionary, worst: Array, tones: Di
 	if worst.is_empty(): rows.append(["No faults seen", "Not every fault is checked"])
 	else:
 		var f: Dictionary = worst[0]
-		list.append({"id": "fault:" + str(f.id), "title": "Fix next: " + str(f.get("show", f.get("name"))), "sub": "See it, then try again", "tone": tones.get(f.severity, CardPanel.INK)})
+		list.append({"id": "fault:" + str(f.id), "title": "Fix next: " + str(f.get("show", f.get("name"))), "sub": "See it, then try again"})
 		list.append({"id": "page:0", "title": "All faults"})
 	list.append({"id": "headings:0", "title": "By heading"})
 	list.append({"id": "menu", "title": "Menu"})

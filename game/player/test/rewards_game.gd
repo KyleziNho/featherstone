@@ -100,11 +100,12 @@ func go() -> void:
 	await wait(0.3)
 	ok("a fault pauses the streak", main.cockpit.screen.streak == 3 and main.cockpit.screen.streak_paused)
 	await snap("dash-paused")
-	main.cockpit.screen.nav = {"turn": "left", "exit": 2, "metres": 180.0, "name": "Stafford Road"}
+	main.coach.examiner._set_mode("satnav")
+	await wait(0.5)
 	w._well_done("Well signalled", false)
 	await wait(0.3)
 	await snap("dash-nav")
-	main.cockpit.screen.nav = {}
+	main.coach.examiner._set_mode("examiner")
 	w._praise = 0.0
 	# Exam conditions
 	main._chosen("exam")
