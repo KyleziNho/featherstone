@@ -557,7 +557,8 @@ func _report_page(n: int) -> void:
 	elif page > 0: cards_.append({"id": "page:0", "title": "First faults"})
 	cards_.append_array([{"id": "headings:0", "title": "By heading"}, {"id": "untested", "title": "Not tested here"}, {"id": "menu", "title": "Menu"}])
 	var sub := "%d driving, %d serious, %d dangerous" % [report.get("driving", 0), report.get("serious", 0), report.get("dangerous", 0)]
-	panel.open(str(report.get("why", "")), sub + (". Pick a fault to try it again." if not list.is_empty() else ""), cards_, 2, 0, [["Practice marking, not an official result.", "", CardPanel.DIM]], Color(0.50, 0.95, 0.65) if ok else TONE.serious)
+	var tone: Color = Color(0.50, 0.95, 0.65) if ok else TONE.serious
+	panel.open("Pass" if ok else "Fail", sub + (". Pick a fault to try it again." if not list.is_empty() else ""), cards_, 2, 0, Rewards.result_rows(report, tone) + [["Practice marking, not an official result.", "", CardPanel.DIM]], tone)
 
 
 func _fault_card(id: String) -> void:
