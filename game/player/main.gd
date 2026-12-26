@@ -25,6 +25,7 @@ var cockpit: Cockpit
 var mirrors: Mirrors
 var audio: CarAudio
 var voice: Voice
+var rewards := Rewards.new()
 var look := Look.new()
 var panel: CardPanel
 var caption: Label3D
@@ -76,6 +77,8 @@ func _ready() -> void:
 	if args.has("shot") or args.has("robot") or args.has("simvr"):
 		get_window().set_flag(Window.FLAG_NO_FOCUS, true)      # a test must not take typed keys
 	_load()
+	look.keep = not (args.has("nosave") or args.has("simvr") or args.has("robot"))
+	if look.ignored != "": _note("saved look angles not used: " + look.ignored)
 	var xr := XRServer.find_interface("OpenXR") as OpenXRInterface
 	car = PlayerCar.new()
 	add_child(car)
@@ -102,6 +105,8 @@ func _ready() -> void:
 	voice.on = settings.voice and not args.has("mute")
 	car.body_scale = Feel.BODY_VR if rig.active else 1.0
 	_ui()
+	add_child(rewards)
+	rewards.setup(self)
 	rig.action.connect(_act)
 	rig.status_changed.connect(_show_status)
 	rig.pose_ready.connect(func(): mirrors.adjust(VRRig.EYE + rig.seat))
@@ -129,7 +134,7 @@ func _ready() -> void:
 	else:
 		await _load_world("learn")
 		report = _read(REPORT_FILE)
-		if args.get("card") == "report" and not report.is_empty(): _report_page(0)
+		if args.get("card") == "report" and not report.is_empty(): _report_open()
 		else: _menu()
 	if xr and rig.active: _note("eye picture size %s" % xr.get_recommended_target_size())
 	_show_status()
@@ -272,6 +277,7 @@ func retry() -> void:
 		cockpit.screen.counts = {"driving": 0, "serious": 0, "dangerous": 0, "last": ""}
 		cockpit.redraw()
 	if coach: coach.start(level, car, world)
+	rewards.begin(coach, level.get("resume", {}).get("rewards", {}))
 	if level.has("resume"):
 		level.erase("resume")       # "Start again" after a resume is a fresh test
 		level.erase("pose")
@@ -445,6 +451,7 @@ func _finished(r: Dictionary) -> void:
 	r = r.duplicate(true)
 	r.route = level.id
 	r.whole = whole
+	if rewards.rules: r.rewards = rewards.rules.summary()
 	if whole:
 		report = r
 		if not _testing():
@@ -453,7 +460,7 @@ func _finished(r: Dictionary) -> void:
 	await get_tree().create_timer(2.5).timeout
 	if state != State.RESULT: return
 	_hide_caption()
-	if whole: _report_page(0)
+	if whole: _report_open()
 	else: _bit_done(r)
 
 
@@ -476,6 +483,14 @@ func _ranked() -> Array:
 static func _when(f: Dictionary) -> String:
 	var t := int(f.get("t", 0.0))
 	return "%d:%02d" % [t / 60, t % 60]
+
+
+## First page: what went well, then the one thing to fix.
+func _report_open() -> void:
+	state = State.RESULT
+	rig.menu_open = true
+	car.enabled = false
+	Rewards.open_report(panel, report, _ranked(), TONE)
 
 
 func _report_page(n: int) -> void:
@@ -619,6 +634,7 @@ func _autosave() -> void:
 	if not coach.has_method("save_state") or _testing(): return
 	if "examiner" in coach and coach.examiner and coach.examiner.phase != "drive": return
 	var d: Dictionary = coach.save_state()
+	if rewards.rules: d.rewards = rewards.rules.summary()
 	_write(RESUME_FILE, {"route": level.id, "seed": level.seed, "pose": Transform3D(Basis(Vector3.UP, car._yaw), car.global_position), "minutes": float(d.get("t", 0.0)) / 60.0, "coach": d})
 
 
@@ -647,7 +663,7 @@ func _options(at := 0) -> void:
 		{"id": "shade", "title": "Comfort shade", "sub": shade},
 		{"id": "voice", "title": "Voice", "sub": "On" if settings.voice else "Off"},
 		{"id": "sharp", "title": "Sharpness", "sub": sharp + " (next start)"},
-		{"id": "exam", "title": "Fault counter", "sub": "Hidden until the end" if settings.exam else "Shown as you drive"},
+		{"id": "exam", "title": "Mode", "sub": "Exam: nothing until the end" if settings.exam else "Practice: sounds and counter"},
 		{"id": "recentre", "title": "Recentre view"},
 		{"id": "back", "title": "Back"}], 2, at)
 
@@ -670,7 +686,7 @@ func _chosen(id: String) -> void:
 			_pick_lesson()
 		"learn": start_level("learn")
 		"resume_test": _resume_test()
-		"report": _report_page(page)
+		"report": _report_open()
 		"untested": _untested()
 		"bit": start_level(report.route, {"from_s": float(picked.retry_s)})
 		"parked":
@@ -683,7 +699,7 @@ func _chosen(id: String) -> void:
 			settings.exam = not settings.exam
 			if cockpit.screen:
 				cockpit.screen.hide_counts = settings.exam
-				cockpit.redraw()
+				rewards._dash()
 			_save(); _options(4)
 		"quit": get_tree().quit()
 		"retry": retry()
@@ -991,7 +1007,7 @@ func _hide_caption() -> void:
 ## Short log for finding faults: user://headset-test.log, and the engine's own log.
 func _note(text: String) -> void:
 	print("GAME ", text)
-	if _notes == null: _notes = FileAccess.open("user://headset-test.log", FileAccess.WRITE)
+	if _notes == null and not args.has("nosave"): _notes = FileAccess.open("user://headset-test.log", FileAccess.WRITE)
 	if _notes:
 		_notes.store_line("%8.2f  %s" % [Time.get_ticks_msec() / 1000.0, text])
 		_notes.flush()

@@ -19,6 +19,9 @@ var hide_counts := false       ## exam conditions
 var nav := {}                  ## {turn, exit, metres, name}
 var strip := false
 var lit := {}                  ## controls that are on
+var praise := ""               ## up to three words, for a moment
+var streak := 0                ## clean junctions
+var streak_paused := false
 var lesson := {}               ## parking lesson: title, do, look, note, steer, want
 
 var _font: Font
@@ -70,7 +73,9 @@ func _draw() -> void:
 		var l := str(counts.last)
 		var ly := 256.0 if nav.is_empty() else y + 124.0
 		_text(Vector2(28, ly), "Latest" if l != "" else "", 26, DIM)
-		_text(Vector2(28, ly + 48), l if l != "" else "No faults so far", _fit(l, 44, 712), INK if l != "" else DIM)
+		if praise != "": _text(Vector2(28, ly + 48), praise, 44, Color(0.50, 0.95, 0.65))
+		else: _text(Vector2(28, ly + 48), l if l != "" else "No faults so far", _fit(l, 44, 712), INK if l != "" else DIM)
+		if streak > 0: _text(Vector2(340, ly), "Clean junctions: %d%s" % [streak, " (paused)" if streak_paused else ""], 26, DIM if streak_paused else Color(0.50, 0.95, 0.65), 400, HORIZONTAL_ALIGNMENT_RIGHT)
 	if strip: _strip()
 
 
