@@ -1,5 +1,5 @@
 extends SceneTree
-## Pictures and cost of the cyclists and motorcyclists: -s res://art/test/riders.gd -- <out_dir> <close|far|move|cost|road>
+## Pictures and cost of the cyclists and motorcyclists: -s res://art/test/riders.gd -- <out_dir> <close|far|move|cost|road> [celica]
 const K := ["cyclist", "cyclist_hivis", "cyclist_unlit", "motorbike", "motorbike_large"]
 var vp: SubViewport; var w: Node3D; var cam: Camera3D; var dir := ""
 func _initialize() -> void: _run()
@@ -9,7 +9,7 @@ func road() -> void:
 	vp = SubViewport.new(); vp.size = Vector2i(2000, 1125); vp.msaa_3d = Viewport.MSAA_4X; vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS; root.add_child(vp)
 	w = load("res://world/world.gd").new(); vp.add_child(w); w.load_scene("rio-10"); w.process_mode = Node.PROCESS_MODE_DISABLED
 	var car := Node3D.new(); w.add_child(car); car.global_transform = w.spawn_at(2500.0); cam = Camera3D.new(); cam.near = .05; cam.far = 1500; cam.fov = 60; car.add_child(cam); cam.current = true; cam.position = Vector3(.37, 1.2, .1)
-	var c := Art.cockpit() as ArtCockpit; car.add_child(c); var mir := []
+	var car_kind := OS.get_cmdline_user_args()[2] if OS.get_cmdline_user_args().size() > 2 else "automatic"; var c := Art.cockpit(car_kind) as ArtCockpit; cam.position = c.eye().origin; car.add_child(c); var mir := []
 	for n in ArtCockpit.MIRROR:
 		var v := SubViewport.new(); v.size = Vector2i(384, int(384 / c.mirror_aspect(n))); v.msaa_3d = Viewport.MSAA_2X; v.render_target_update_mode = SubViewport.UPDATE_ALWAYS; v.world_3d = vp.find_world_3d(); root.add_child(v); var k := Camera3D.new(); k.cull_mask = 0xFFFFF & ~(3 << 18); v.add_child(k); k.current = true; c.mirror_show(n, v.get_texture()); mir.append([n, k])
 	var at := [[-9.0, 1.3, "cyclist"], [-16.0, -2.6, "motorbike_large"], [-30.0, 0.0, "cyclist_hivis"], [14.0, -.7, "cyclist_unlit"], [25.0, -.7, "motorbike"], [60.0, -.7, "cyclist_hivis"], [40.0, 3.4, "motorbike_large"], [35.0, -.9, "cyclist"]]
@@ -23,7 +23,7 @@ func road() -> void:
 		for f in 6:
 			for m in mir: c.mirror_aim(m[0], m[1], cam.global_position, 260.0)
 			await process_frame
-		await snap("road_" + v[0])
+		await snap("road_" + v[0] + ("" if car_kind == "automatic" else "_" + car_kind))
 func _run() -> void:
 	await process_frame; var a := OS.get_cmdline_user_args(); dir = a[0]; var what := a[1]; root.size = Vector2i(320, 180); DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	if what == "road": await road(); quit(); return

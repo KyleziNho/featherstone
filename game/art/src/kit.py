@@ -138,3 +138,10 @@ def join(group, name, origin=None, basis=None, keep=None):
     if len(os) > 1: bpy.ops.object.join()
     o = os[0]; o.name = name; o.data.name = name; M = Matrix.Translation(V(*(origin or (0, 0, 0)))) @ (basis or Matrix.Identity(4)); o.data.transform(M.inverted()); o.matrix_world = M; return o
 def tris(o): return sum(len(p.vertices) - 2 for p in o.data.polygons)
+def emblem(name, w, m, group, t=.0010, loc=None, rot=None):
+    """Three-oval maker's emblem, w wide, facing +z, as raised rings."""
+    o = []
+    for a, b, y, f in ((.50, .335, 0, 1.0), (.300, .118, .185, 1.0), (.125, .290, .015, 1.0)):
+        P = [(a * w * math.cos(2 * math.pi * i / 40), y * w + b * w * math.sin(2 * math.pi * i / 40), 0) for i in range(41)]
+        o.append(sweep(name, P, superell(.030 * w * f, t, 3, 8), [m], group, up=(0, 0, 1), caps=False, loc=loc, rot=rot))
+    return o
