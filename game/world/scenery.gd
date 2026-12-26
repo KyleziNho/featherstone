@@ -54,6 +54,7 @@ func build(world: DriveWorld) -> void:
 	_fields(); clock.call("fields")
 	_bridges()
 	for e in (_w.get_node("TestCentre").extras if _w.has_node("TestCentre") else []): _place(e[0], e[1], e[2])
+	DrivePlaces.dress(self); clock.call("places")
 	_flush(); clock.call("flush")
 
 
