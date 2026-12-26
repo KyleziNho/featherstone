@@ -21,6 +21,8 @@ class Car:
 	var ind := 0
 	var give := 0             ## index of the next give-way point
 	var passed := false       ## has committed to the next give-way point
+	var off := 0.0            ## metres right of its line, while going round a stopped learner
+	var goal := 0.0
 	var held := 0.0           ## how long it has waited at a line
 	var fixed := false        ## stopped behind a line or a red light, so it will not move into us
 	var for_player := 0.0     ## braking caused by the learner
@@ -44,6 +46,7 @@ var pv := 0.0
 var conflicts: Array = []     ## new ones since the last drain
 var last_entry := {}          ## {t, safe, clear, kind} when the learner last crossed a line
 var people: Node
+var still := 0.0             ## how long the learner has been stopped
 var clock := 0.0
 var _cells := {}
 var _pool: Array = []         ## ready-made cars, so nothing is built while driving
@@ -58,9 +61,7 @@ func setup(w: Node) -> void:
 	_rng.seed = 7
 	var d: Dictionary = w.data
 	if d.get("lines", []).size():
-		var f := FileAccess.open("res://data/%s.bin" % w.scene, FileAccess.READ)
-		f.seek(int(d.linesAt))
-		var all := f.get_buffer(f.get_length() - int(d.linesAt)).to_float32_array()
+		var all: PackedFloat32Array = w.bin.slice(int(d.linesAt)).to_float32_array()
 		for q in d.lines:
 			var l := DriveLine.from_floats(all, int(q.at), int(q.n))
 			l.gives = q.gives; l.stops = q.stops; l.zebras = q.get("zebras", []); l.winks = q.get("winks", [])
@@ -201,6 +202,10 @@ func _pose(c: Car) -> void:
 	var re := c.line.at(maxf(0.0, c.s - ax))
 	c.dir = atan2(fr.x - re.x, fr.y - re.y)
 	c.x = (fr.x + re.x) * 0.5; c.y = (fr.y + re.y) * 0.5
+	if c.off != 0.0:
+		var ld := c.dir
+		c.x += cos(ld) * c.off; c.y -= sin(ld) * c.off
+		c.dir += atan(clampf((c.goal - c.off) * 0.6, -1.0, 1.0) * 0.16)
 	var slope := (c.line.at(minf(c.line.L, c.s + 1.5)).z - c.line.at(maxf(0.0, c.s - 1.5)).z) / 3.0
 	c.node.global_transform = Transform3D(Basis(Vector3.UP, -c.dir) * Basis(Vector3.RIGHT, atan(slope)), Vector3(c.x, c.h, -c.y))
 
@@ -215,6 +220,7 @@ func _physics_process(dt: float) -> void:
 		var f := -player.global_basis.z
 		pdir = atan2(f.x, -f.z)
 		pv = player.speed if "speed" in player else 0.0
+		still = still + dt if absf(pv) < 0.2 else 0.0
 	if lines.is_empty(): return
 	if cars.size() < want and (_tick < 60 or _tick % 20 == 0): _spawn(_tick < 60)
 	for i in range(cars.size() - 1, -1, -1):
@@ -222,6 +228,7 @@ func _physics_process(dt: float) -> void:
 		if (c.id + _tick) % 6 == 0: _think(c)
 		c.v = maxf(0.0, c.v + c.a * dt)
 		c.s += c.v * dt
+		c.off = move_toward(c.off, c.goal, c.v * 0.16 * dt)
 		if (c.s > c.line.L - 6.0 and not _carry_on(c)) or Vector2(c.x - px, c.y - py).length() > 420.0 or c.stuck > 25.0:
 			_drop(c)
 			cars.remove_at(i)
@@ -258,9 +265,9 @@ func _think(c: Car) -> void:
 	var room := 1e9        # clear road ahead, bumper to bumper
 	var lead := 0.0
 	c.fixed = false
-	var stop_at := func(s: float) -> void:
-		var g: float = s - nose
-		if g + 0.6 < room: room = g + 0.6; lead = 0.0
+	# An array, because a GDScript lambda only gets a copy of a plain local variable.
+	var hold := [1e9]
+	var stop_at := func(s: float) -> void: hold[0] = minf(hold[0], s - nose + 0.6)
 	# lights
 	for q in c.line.stops:
 		var g: float = q.s - nose
@@ -297,16 +304,18 @@ func _think(c: Car) -> void:
 			if not c.passed:
 				stop_at.call(g.s)
 				c.fixed = true
+	if hold[0] < room: room = maxf(0.0, hold[0]); lead = 0.0
 	# everyone in the way
 	var reach := 9.0 + c.v * 3.6
 	var player_room := 1e9
 	for o in cars:
-		if o == c or absf(o.x - c.x) > reach or absf(o.y - c.y) > reach or absf(o.h - c.h) > 2.5: continue
+		if o == c or absf(o.x - c.x) > reach or absf(o.y - c.y) > reach or absf(o.h - c.h) > 2.5 + reach * 0.13: continue   # room for hills
 		# Two cars each waiting for the other: the older one squeezes past.
-		var r := _ahead(c, o.x, o.y, o.dir, reach, o.hl, o.hw, 0.55 if c.stuck > 2.5 and o.v < 0.1 and (c.id < o.id or c.stuck > 6.0) and absf(angle_difference(o.dir, c.dir)) > 0.12 else 1.0)
+		var r := _ahead(c, o.x, o.y, o.h, o.dir, reach, o.hl, o.hw, 0.55 if c.stuck > 2.5 and o.v < 0.1 and (c.id < o.id or c.stuck > 6.0) and absf(angle_difference(o.dir, c.dir)) > 0.12 else 1.0)
 		if r < room: room = r; lead = maxf(0.0, o.v * cos(angle_difference(o.dir, c.dir)))
+	c.goal = _round_learner(c)
 	if player and absf(px - c.x) < reach and absf(py - c.y) < reach:
-		player_room = _ahead(c, px, py, pdir, reach, Feel.HALF_LENGTH, Feel.HALF_WIDTH, 0.55 if c.stuck > 4.0 and absf(pv) < 0.1 and absf(angle_difference(pdir, c.dir)) > 0.12 else 1.0)
+		player_room = _ahead(c, px, py, player.global_position.y, pdir, reach, Feel.HALF_LENGTH, Feel.HALF_WIDTH, 0.55 if c.stuck > 4.0 and absf(pv) < 0.1 and absf(angle_difference(pdir, c.dir)) > 0.12 else 1.0, maxf(c.goal, c.off))
 		if player_room < room: room = player_room; lead = maxf(0.0, pv * cos(angle_difference(pdir, c.dir)))
 	# Meeting the learner beside parked cars: they have the easier choice, so hold back.
 	var meet := _meeting(c)
@@ -327,8 +336,42 @@ func _think(c: Car) -> void:
 	if c.for_player > 2.6: _blame(c, player_room)
 
 
+## How far right to move to go round a learner who has pulled up at the kerb. 0 = stay in lane and wait or follow.
+## Only when they are stopped, there is a proper gap, no junction or lights near, and nothing is coming the other way.
+func _round_learner(c: Car) -> float:
+	if player == null: return 0.0
+	var dx := px - c.x
+	var dy := py - c.y
+	var along := dx * sin(c.dir) + dy * cos(c.dir)
+	if absf(dx) > 60.0 or absf(dy) > 60.0 or along < -(c.hl + Feel.HALF_LENGTH + 2.5) or along > 38.0: return 0.0
+	if absf(angle_difference(pdir, c.dir)) > 0.6: return 0.0
+	var beside := along < c.hl + Feel.HALF_LENGTH + 1.0
+	if beside and c.goal > 0.0: return c.goal                 # already alongside: carry on past
+	if still < 1.5: return 0.0
+	var at := c.line.at(c.s + along)
+	var ld := c.line.dir(c.s + along)
+	var lat := (px - at.x) * cos(ld) - (py - at.y) * sin(ld)   # learner's place across the lane, right positive
+	if lat > -0.35: return 0.0                                 # sitting in the lane, not at the kerb
+	var need := c.hw + Feel.HALF_WIDTH + 0.8 + lat
+	if need <= 0.05: return 0.0
+	if need > 2.4: return 0.0
+	for g in c.line.gives:
+		if g.s > c.s and g.s < c.s + along + 22.0: return 0.0
+	for g in c.line.stops:
+		if g.s > c.s and g.s < c.s + along + 22.0: return 0.0
+	var far := along + 45.0 + c.v * 4.0
+	for o in cars:
+		if o == c or absf(o.h - c.h) > 9.0: continue
+		var ox := o.x - c.x
+		var oy := o.y - c.y
+		var oa := ox * sin(c.dir) + oy * cos(c.dir)
+		var ol := ox * cos(c.dir) - oy * sin(c.dir)
+		if oa > -4.0 and oa < far and ol > 0.8 and ol < 6.5 and cos(angle_difference(o.dir, c.dir)) < 0.5: return 0.0
+	return need
+
+
 ## Distance to a car body lying across our path (1e9 = not in the way).
-func _ahead(c: Car, ox: float, oy: float, od: float, reach: float, ohl: float, ohw: float, squeeze := 1.0) -> float:
+func _ahead(c: Car, ox: float, oy: float, oh: float, od: float, reach: float, ohl: float, ohw: float, squeeze := 1.0, off := 0.0) -> float:
 	var n := maxi(2, ceili(ohl / 0.7))
 	var near := ((c.hw + ohw + 0.06) * squeeze) ** 2
 	var step := (ohl - ohw * 0.8) * 2.0 / (n - 1)
@@ -341,7 +384,10 @@ func _ahead(c: Car, ox: float, oy: float, od: float, reach: float, ohl: float, o
 		var i := c.line.idx(s)
 		var x := c.line.x[i] - ox
 		var y := c.line.y[i] - oy
-		if absf(x) < far and absf(y) < far:
+		if off != 0.0:
+			var ld := c.line.dir(s)
+			x += cos(ld) * off; y -= sin(ld) * off
+		if absf(x) < far and absf(y) < far and absf(c.line.h[i] - oh) < 2.5:
 			for k in n:
 				var dx := x - sx * (k - mid)
 				var dy := y - sy * (k - mid)
@@ -357,11 +403,12 @@ func _meeting(c: Car) -> float:
 		if cos(angle_difference(q.dir, c.dir)) > -0.7: continue
 		var me := c.line.project(q.x, q.y, c.s + 25.0, 60)
 		if me.z > 6.5: continue
-		var mine := me.x - 13.0 - (c.s + c.hl)     # start of the narrow bit, from our side
-		if mine < 0.0 or mine > 35.0: continue
-		var theirs: float = float(q.get("s", 1e9)) - 13.0 - (ps + NOSE)
-		var inside := theirs < 0.0 and theirs > -30.0
-		if inside or (theirs > 0.0 and theirs < 30.0 and pv > 0.8 and theirs / maxf(pv, 1.0) < mine / maxf(c.v, 2.0) + 2.5): return mine + 0.6
+		var mine := me.x - 20.0 - (c.s + c.hl)     # where to wait: clear of the learner swinging back in
+		if mine < -5.0 or mine > 45.0 or (c.v > 1.0 and c.v * c.v / 7.0 > mine + 5.0): continue
+		var theirs: float = float(q.get("s", 1e9)) - 15.0 - (ps + NOSE)
+		var inside := theirs < 0.0 and theirs > -38.0
+		# Would the learner get there before we are through and out of the way?
+		if inside or (theirs > 0.0 and theirs < 90.0 and pv > 0.8 and theirs / maxf(pv, 1.0) < (mine + 42.0) / maxf(c.v, 4.0) + 1.0): return maxf(0.0, mine + 0.6)
 	return 1e9
 
 
@@ -398,7 +445,7 @@ func gap(line: DriveLine, s_line: float, v0: float, me := 0, start_from := -1.0)
 	if start_from < 0.0: s0 = s_line - mhl
 	var list: Array = []
 	for o in cars:
-		if o.id == me or absf(o.x - here.x) > 95.0 or absf(o.y - here.y) > 95.0 or absf(o.h - here.z) > 2.5: continue
+		if o.id == me or absf(o.x - here.x) > 95.0 or absf(o.y - here.y) > 95.0 or absf(o.h - here.z) > 14.0: continue
 		var g_s: float = 1e9
 		if o.fixed and not o.passed:
 			if o.v < 0.5: g_s = o.s + 0.3
@@ -428,7 +475,7 @@ func gap(line: DriveLine, s_line: float, v0: float, me := 0, start_from := -1.0)
 			var ol: DriveLine = q[0]
 			var c := ol.at(minf(os[i], ol.L))
 			var rel := Vector2(c.x - p.x, c.y - p.y)
-			if rel.length_squared() > 900.0: continue
+			if rel.length_squared() > 900.0 or absf(c.z - p.z) > 4.2: continue   # up to 4.2 m is a hill, more is a bridge
 			var od := ol.dir(minf(os[i], ol.L))
 			var ov: float = minf(q[2], ol.speed(os[i]) + 1.0) if os[i] < q[3] else 0.0
 			var same := cos(angle_difference(od, d))

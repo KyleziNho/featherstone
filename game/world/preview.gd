@@ -23,6 +23,9 @@ func _ready() -> void:
 		if views[i].begins_with("spawn"):
 			var t: Transform3D = w.spawn(views[i].trim_prefix("spawn:") if ":" in views[i] else "")
 			c.global_transform = t * Transform3D(Basis(), Vector3(0.35, 1.2, 0))
+		elif views[i].begins_with("s"): # s1234 or s1234,yaw: the driver's view at that point on the route
+			var q := views[i].substr(1).split_floats(",")
+			c.global_transform = w.spawn_at(q[0]) * Transform3D(Basis(Vector3.UP, -deg_to_rad(q[1] if q.size() > 1 else 0.0)), Vector3(0.35, 1.2, 0))
 		else:
 			var v := views[i].split_floats(",")
 			c.global_transform = Transform3D(Basis(Vector3.UP, -deg_to_rad(v[3])) * Basis(Vector3.RIGHT, deg_to_rad(v[4])), Vector3(v[0], v[2], -v[1]))
