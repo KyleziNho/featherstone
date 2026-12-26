@@ -73,6 +73,15 @@ func reset() -> void:
 func save() -> void: if kept: super()
 
 
+## The stick stands where it is built, whatever was saved: the learner does not want it moved to the hand.
+func apply() -> void:
+	settings.place = [0.0, 0.0, 0.0]
+	super()
+
+
+func options() -> Array: return super().filter(func(o): return o.id != "place")
+
+
 # --- Standing still ---------------------------------------------------------------------------
 
 ## Like P in the automatic: after a pause or a card nothing moves until a pedal, the lever or the handbrake is used.

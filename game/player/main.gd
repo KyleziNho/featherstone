@@ -314,7 +314,7 @@ func _set_traffic() -> void:
 	if world == null or not "traffic" in world or world.traffic == null: return
 	var guided: bool = str(level.get("mode", "")) != ""
 	world.traffic.rule_breakers = is_test() and not level.has("from_s") and not guided
-	var to: String = "light" if guided else settings.traffic      # Settings > Traffic
+	var to: String = "light" if guided and settings.traffic == "normal" else settings.traffic      # Settings > Traffic: what they chose goes before what we suggest
 	if world.traffic.density != to: world.traffic.set_density(to)
 
 
@@ -627,7 +627,7 @@ func _report_page(n: int) -> void:
 	cards_.append_array([Menus.small("report", "Report", "back"), Menus.small("menu", "Menu", "menu")])
 	var sub := "%d driving, %d serious, %d dangerous" % [report.get("driving", 0), report.get("serious", 0), report.get("dangerous", 0)]
 	var tone: Color = {"Pass": Rewards.GREEN, "Fail": TONE.serious}.get(word, TONE.driving)
-	panel.open(word, sub + (". Pick a fault to try it again." if not list.is_empty() else ""), cards_, 2, 0, Rewards.result_rows(report, tone) + [["Practice marking, not an official result.", "", CardPanel.DIM]], tone)
+	panel.open(word, sub + (". Pick a fault to try it again." if not list.is_empty() else ""), cards_, 2, 0, Rewards.result_rows(report, tone) + Rewards.note_rows(report) + [["Practice marking, not an official result.", "", CardPanel.DIM]], tone)
 
 
 func _fault_card(id: String) -> void:

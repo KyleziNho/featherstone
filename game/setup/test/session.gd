@@ -63,25 +63,24 @@ func poke(i: int, id: String) -> void:
 			at[i] += want - car.body.global_transform.affine_inverse() * rig.fingertip(i)
 			await wait(0.05)
 
-func step() -> String: return s.session.step() if s.session else "none"
-
-## Where every menu goes, for the seat as it is now.
+## Where the card belongs for the seat and the car as they are now.
 func at_home() -> bool:
-	var was: Transform3D = main.panel.transform; main._place_ui()
-	return main.panel.transform.is_equal_approx(was)
+	var now: Transform3D = main.panel.transform
+	main._place_ui()
+	return main.panel.transform.is_equal_approx(now)
+
+func step() -> String: return s.session.step() if s.session else "none"
 
 func go() -> void:
 	await create_timer(3.0).timeout
 	rig = main.rig; car = main.car; s = main.setup
 	rig.camera.transform = Transform3D(Basis.IDENTITY, Vector3(0, 1.1, 0)); rig.recentre()
-	var card_home: Transform3D = main.panel.transform
 	main._menu(); await wait(0.2)
 	ok("suggested in the menu, among the others", ids().has("fit:start") and ids().size() > 1, ids())
 	main.start_level("learn"); await wait(1.5)
 	ok("ignored: the drive starts, nothing asked", main.state == main.State.DRIVE and s.session == null and car.enabled and not ids().any(func(q): return q.begins_with("fit:")), ids())
 	main._menu(); await wait(0.2)
 	ok("and it is not suggested again", not ids().has("fit:start"), ids())
-	card_home = main.panel.transform
 	main._chosen("fit:start"); await wait(2.0)
 	var t0 := Time.get_ticks_msec(); var frames := Engine.get_process_frames()
 	ok("starts with the seat", step() == "seat", step())
@@ -91,6 +90,8 @@ func go() -> void:
 	ok("set them for me is always there", ids().has("fit:auto"))
 	var z: float = rig.seat.z
 	await poke(1, "fit:closer"); await wait(0.2); ok("closer, by finger", rig.seat.z < z - 0.02, rig.seat)
+	var stood: Transform3D = main.panel.transform; await wait(0.3)
+	ok("the card stays beside what it is about", main.panel.transform.is_equal_approx(stood) and not main.panel_place.mine)
 	await poke(1, "fit:next"); await wait(0.3); await home(1)
 	if s.has_column():
 		ok("then the wheel", step() == "wheel", step())
@@ -99,11 +100,7 @@ func go() -> void:
 		await move(1, rr + Vector3(0, 0.015, 0.01)); await home(1); await wait(0.2)
 		ok("it moved, card says Next", s.column().x > 0.01 and title() == "Next", [s.column(), title()])
 		await poke(1, "fit:next"); await wait(0.3); await home(1)
-	ok("then the gear stick", step() == "stick", step())
-	var stick_at: Vector3 = car.gearbox._stick.position
-	var g: Vector3 = car.body.global_transform.affine_inverse() * (car.gearbox._root.global_transform * Vector3(0.0, 0.27, 0.0)) + Vector3(-0.01, 0.03, 0.05)
-	await move(0, g); st.grip[0] = 1.0; await wait(1.3); ok("L1: the grab area learns, the stick stays", car.gearbox.settings.land != [0.0, 0.0, 0.0] and car.gearbox._stick.position == stick_at and title() == "Next", car.gearbox.settings.land)
-	await home(0); await poke(1, "fit:next"); await wait(0.3); await home(1)
+	ok("the gear stick is never moved", not "stick" in s.session.order and (car.gearbox == null or car.gearbox.settings.place == [0.0, 0.0, 0.0]))
 	ok("then the middle mirror, knocked out of place", step() == "rear" and not s.good("rear"), s.advice("rear"))
 	await move(0, mirror_at() + Vector3(0, 0, 0.08)); st.grip[0] = 1.0; await wait(0.1); ok("easy to reach: taken from 11 cm", s.held[0] == "rear")
 	# Follow the hints only, as a person would.
@@ -142,7 +139,7 @@ func go() -> void:
 	# Again, and pressed "Set them for me" at once; then left in the middle.
 	main._chosen("fit:start"); await wait(1.5); await poke(1, "fit:auto"); await wait(1.5)
 	ok("one press sets all", s.session == null and s.IDS.all(func(x): return s.good(x)) and s.column() == Vector3.ZERO)
-	main._chosen("fit:start"); await wait(1.5); for k in 3: main._chosen("fit:next")
+	main._chosen("fit:start"); await wait(1.5); while step() != "rear" and s.session != null: main._chosen("fit:next")
 	await wait(0.2); var knocked: bool = not s.good("rear"); main._act("menu"); await wait(0.2)
 	ok("pause card is where it always is", at_home())
 	main._act("menu"); await wait(0.3); ok("carrying on brings the step back", ids().has("fit:auto") and step() == "rear", step())

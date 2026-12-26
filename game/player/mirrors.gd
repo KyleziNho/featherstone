@@ -95,7 +95,7 @@ func change(p_art: Node3D) -> void:
 	if art == null or p_art == null or art == p_art: return
 	art = p_art
 	for id in SPECS:
-		_views[id].size.y = roundi(SPECS[id].px.x / art.mirror_aspect(ART_NAMES[id]))      # its glass may have another shape
+		_views[id].size.y = roundi(_views[id].size.x / art.mirror_aspect(ART_NAMES[id]))      # its glass may have another shape
 		art.mirror_show(ART_NAMES[id], _views[id].get_texture())
 		glass[id] = art.mirror_glass(ART_NAMES[id])
 
