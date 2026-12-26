@@ -307,10 +307,14 @@ func _set_manual(on: bool) -> void: manual.set_on(on)
 func _pick_gears() -> void: manual.lessons(0)
 
 
-## Other drivers only break rules in a whole mock test: never in a lesson, a guided drive or a bit tried again.
-func _strict_traffic() -> void:
-	if world and "traffic" in world and world.traffic and "rule_breakers" in world.traffic:
-		world.traffic.rule_breakers = is_test() and not level.has("from_s") and str(level.get("mode", "")) == ""
+## Set before the drive starts, never on the move. A guided drive is quiet. Other drivers only break rules in a
+## whole mock test: never in a lesson, a guided drive or a bit tried again.
+func _set_traffic() -> void:
+	if world == null or not "traffic" in world or world.traffic == null: return
+	var guided: bool = str(level.get("mode", "")) != ""
+	world.traffic.rule_breakers = is_test() and not level.has("from_s") and not guided
+	var to := "light" if guided else "normal"
+	if world.traffic.density != to: world.traffic.set_density(to)
 
 
 func is_lesson() -> bool:
@@ -336,7 +340,7 @@ func retry() -> void:
 		if level.has("resume"): at = float(level.resume.get("s", -1.0))
 		world.car_moved(at)
 	manual.begin()
-	_strict_traffic()
+	_set_traffic()
 	car.hold = is_test()
 	rig.lever_wanted = is_test()
 	rig.grab.reset()

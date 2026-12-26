@@ -25,6 +25,8 @@ var pause := 0
 var cost := PackedFloat32Array()
 var out_to := 0.0       ## moving right to pass a cyclist: wanted, and now
 var out := 0.0
+var tcost := PackedFloat32Array()
+var slow := 0.0
 var cost2 := PackedFloat32Array()
 
 func _ready() -> void:
@@ -45,6 +47,9 @@ func _ready() -> void:
 	await get_tree().physics_frame
 	w.traffic.player = me
 	w.traffic.rule_breakers = not a.has("polite")
+	if a.has("density"): w.traffic.set_density(a.density)
+	if a.has("often"): w.traffic.rule_every = Vector2(3, 8); w.traffic._rule_t = 4.0
+	if a.has("bikes"): w.traffic.bikes = int(a.bikes)
 	if a.has("rule"): w.traffic.only_rule = a.rule; w.traffic.rule_every = Vector2(5, 10); w.traffic._rule_t = 5.0
 	w.car_moved(s)
 	while give < line.gives.size() and line.gives[give].s < s + 2.1: give += 1
@@ -63,8 +68,14 @@ func _physics_process(dt: float) -> void:
 	if n == 0 or line == null or not w.track: return
 	n += 1
 	stat.t += dt
+	if a.has("time"):                     # what the traffic itself costs
+		w.traffic.set_physics_process(false)
+		var t9 := Time.get_ticks_usec()
+		w.traffic._physics_process(dt)
+		if n > 90: tcost.append((Time.get_ticks_usec() - t9) / 1000.0)
 	if a.has("log") and fmod(stat.t, float(a.log)) < dt and s > float(a.get("log_from", 0)): print("LOG ", _who())
 	var t: DriveTraffic = w.traffic
+	if a.has("draw") and n > 90 and n % 45 == 0: stat.get_or_add("draw", []).append([Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0])
 	var t1 := Time.get_ticks_usec()
 	var f: Dictionary = w.coach_frame(me)
 	stat.frame_us = maxf(stat.frame_us, Time.get_ticks_usec() - t1) if n > 90 else 0.0
@@ -134,7 +145,13 @@ func _physics_process(dt: float) -> void:
 				if Vector2(c.x + sin(c.dir) * m - p.x, c.y + cos(c.dir) * m - p.y).length() < c.hw + 0.92 + wide and (mode != "rude" or cos(angle_difference(c.dir, t.pdir)) > 0.8): room = minf(room, k * 1.6 - 3.0 + (c.v * c.v / 5.0 if cos(angle_difference(c.dir, t.pdir)) > 0.5 else 0.0))
 	room = minf(room, _hook())
 	var vt := minf(top, sqrt(maxf(0.0, 2.0 * 1.8 * (room - 0.5)))) if room < 1e8 else top
+	var v_was := v
 	v = move_toward(v, vt, (1.7 if vt > v else 5.0) * dt)
+	if t._breaker and t._breaker.breaking: # how hard did it make us brake, over half a second?
+		slow = lerpf(slow, (v_was - v) / dt, dt * 2.0)
+		var hard: Dictionary = stat.get_or_add("hard", {})
+		if slow > hard.get(t._breaker.breaking, 0.0): hard[t._breaker.breaking] = snappedf(slow, 0.1)
+	else: slow = 0.0
 	s += v * dt
 	me.speed = v
 	var p := way.at(s)
@@ -214,6 +231,9 @@ func _done() -> void:
 		stat.physics_ms = [0.5, 0.95, 0.99, 0.999].map(func(q): return snappedf(cost[int(q * (cost.size() - 1))], 0.01))
 		stat.coach_ms = [0.5, 0.95, 0.99, 0.999].map(func(q): return snappedf(cost2[int(q * (cost2.size() - 1))], 0.01))
 		stat.meets = stat.meets.map(func(q): return [int(q.s), q.side, q.by, q.why, snappedf(q.held_s, 0.1), q.clear_in])
+		tcost.sort()
+		if a.has("time"): stat.traffic_ms = [0.5, 0.95, 0.99, 0.999].map(func(q): return snappedf(tcost[int(q * (tcost.size() - 1))], 0.01))
+		stat.vanished = w.traffic.vanished
 		stat.broken = w.traffic.broken.map(func(q): return [q.rule, q.s, q.room, q.v])
 		stat.s = int(s); stat.cars = w.traffic.cars.size()
 		print("DRIVE ", JSON.stringify(stat))

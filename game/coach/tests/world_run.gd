@@ -423,9 +423,7 @@ func _zebra(_P: Array) -> void:
 				await go(20.0, 13, 0.0, 2.0, z.sLine - 4.0)
 				show.call()
 		await go(7.0, 20)
-		var all: Array = led.faults.map(func(a): return "%s/%s" % [a.heading, a.kind])
 		done("zebra after Three Tuns: %s" % how, {"drives past someone waiting": ["pedestrian_crossings/waiting/driving"], "drives at someone crossing": ["pedestrian_crossings/crossing/serious"]}.get(how, []))
-		print("     stopped %.1f m short, praise %s %s" % [z.sLine - s, goods, all])
 		if who.node: w.people._gone(who)
 	signals = false
 
