@@ -81,6 +81,14 @@ func _hold_the_line() -> void:
 		if d > -1.5 and d < 6.0: c.a = clampf(minf(c.a, -c.v * c.v / (2.0 * maxf(d - 0.2, 0.3))), -8.0, 1.8)
 
 
+## Pedal that holds this speed, and pedal that slows by this much (m/s2).
+func _hold(v: float) -> float: return pow(clampf((v - Feel.CRUISE_BASE) / Feel.CRUISE_SPAN, 0.0, 1.0), 1.0 / Feel.CRUISE_CURVE)
+func _press(slow: float) -> float:
+	var x := 0.0
+	while x < 0.85 and Feel.brake_bite(x) * Feel.BRAKE_MAX < slow: x += 0.01
+	return x
+
+
 func _bump(o: Object, speed: float) -> void:
 	var c = null
 	for q in w.traffic.cars: if q.node == o: c = q
@@ -282,9 +290,9 @@ func _tick() -> void:
 	var gas := 0.0
 	var br := 0.0
 	if vt < 0.3 and v < 1.0: br = 0.35
-	elif err > 0.0: gas = clampf(pow(maxf(0.0, (v - 7.0) / 42.0), 0.83) + err * 0.35, 0.06, 0.85)
-	elif err < -0.1 or room < 25.0: br = clampf(pow(clampf(-err * 4.0, 0.05, 6.0) / Feel.BRAKE_MAX, 1.0 / Feel.BRAKE_CURVE), 0.0, 0.8)
-	else: gas = pow(clampf((v - 6.0) / 42.0, 0.0, 1.0), 0.83)
+	elif err > 0.0: gas = clampf(_hold(v) + err * 0.35, 0.06, 0.85)
+	elif err < -0.1 or room < 25.0: br = _press(clampf(-err * 4.0, 0.05, 5.0))
+	else: gas = _hold(v)
 	if not det.estop.is_empty(): gas = 0.0; br = 1.0
 	# steering: aim at the lane line a little ahead of the rear axle
 	var side := float(a.get("lift", 0.0))
