@@ -473,6 +473,17 @@ func riders() -> void:
 	cs.call("turns left across a cyclist, who brakes", ["junction_obs/hook/serious"], left.call(90.0, 2.5), null, [SIDE_L], 28.0)
 	cs.call("passes a cyclist, then turns left in front", ["judge_overtaking/cutoff/driving"], left.call(90.0, 0.0), null, [SIDE_L], 28.0)
 	cs.call("cyclist a long way behind when you turn", [], left.call(-60.0, 0.0), null, [SIDE_L], 28.0)
+	# as = what the rider does from 12 m before the line
+	var with_rider := func(at: float, as_: Dictionary, e: Dictionary) -> Callable: return func(a):
+		var r := {"id": 9, "kind": "cycle", "ahead": at, "side": -2.4, "clear": 1.7, "v": 10.0, "way": "same", "moved": 0.0, "gap": 9.0}
+		a.junction(e, {"each": func(b, d, _k):
+			r.ahead += (r.v * 0.44704 - b.v) * Sim.DT
+			if d < 12.0: r.merge(as_, true)
+			r.gap = absf(r.ahead) - 3.0
+			b.x.riders = [r.duplicate()]})
+	cs.call("turns left, cyclist has to stop, gently", ["junction_obs/hook/serious"], with_rider.call(90.0, {"v": 0.0, "ahead": -6.0}, SIDE_L), null, [SIDE_L], 28.0)
+	cs.call("turns left with a cyclist alongside", ["junction_obs/hook/serious"], with_rider.call(90.0, {"ahead": 1.0, "clear": 0.7}, SIDE_L), null, [SIDE_L], 28.0)
+	cs.call("cyclist who was always behind stops behind you", [], with_rider.call(-7.0, {"v": 0.0, "ahead": -7.0}, SIDE_L), null, [SIDE_L], 28.0)
 	# Bike box: first line 5 m before the second.
 	var box := func(stop_at: float, red_from: float) -> Callable: return func(a):
 		while a.s < 300.0 - stop_at and a.t < 80.0: a.one(clampf((300.0 - stop_at - a.s) * 0.8, 2.0, 20.0), {"signals": {"L": "red" if a.s > red_from else "green"}})

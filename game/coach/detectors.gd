@@ -594,6 +594,7 @@ func _riders() -> void:
 		m.ahead = float(r.ahead)
 		m.side = float(r.side)
 		m.way = r.way
+		_across(m, r)
 		if r.way != "same": continue
 		var beside: bool = r.gap < 0.0
 		if r.ahead > 0.0 and not beside:
@@ -621,7 +622,7 @@ func _riders() -> void:
 						else: _mark("mirrors_direction", "none", "driving", id, "mirror", "Head direction only.")
 			# Sideways movement of their own is not held against the learner.
 			var room: float = float(r.clear) + float(r.get("moved", 0.0))
-			if room < m.min: m.merge({"min": room, "v": mph, "at": _at()}, true)
+			if room < m.min and not m.past: m.merge({"min": room, "v": mph, "at": _at()}, true)
 		if m.beside and not m.past and r.ahead < 0.0 and r.gap > 0.0:
 			m.past = true
 			m.passed = t
@@ -633,12 +634,31 @@ func _riders() -> void:
 			led.chance("judge_overtaking", id)
 			var ok: float = th.rider_room - th.rider_slack if m.kind == "cycle" else th.moto_room
 			var near: float = th.rider_near if m.kind == "cycle" else th.moto_near
-			if m.min < ok: led.report("judge_overtaking", "rider", "serious" if m.min < near else "driving", id, "rider", m.at, "You left %.1f m. Leave at least 1.5 m." % maxf(m.min, 0.0) if m.kind == "cycle" else "You left %.1f m." % maxf(m.min, 0.0))
+			if m.min < ok and not m.has("hooked"): led.report("judge_overtaking", "rider", "serious" if m.min < near else "driving", id, "rider", m.at, "You left %.1f m. Leave at least 1.5 m." % maxf(m.min, 0.0) if m.kind == "cycle" else "You left %.1f m." % maxf(m.min, 0.0))
 		# Praise once it is over and nothing went wrong.
 		if not m.has("told") and ((m.past and t - m.passed > 3.0) or (t - m.last > 2.0 and not m.beside and m.follow > 4.0)):
 			m.told = true
 			if (m.beside or m.follow > 4.0) and not led.trouble(id, t - 6.0): good.emit("rider", id)
 		if t - m.last > 12.0: _ride.erase(k)
+
+
+## Turning left with a rider alongside, or making one stop. HC rule H3: do not make them stop or swerve, however gently.
+func _across(m: Dictionary, r: Dictionary) -> void:
+	if r.way == "oncoming" or v < 1.5: return
+	var j := _junction()
+	if j.is_empty() or str(j.e.get("turn", "")) != "left" or j.e.kind == "roundabout": return
+	var to_line: float = float(j.e.get("sLine", j.e.s)) - s
+	if to_line > 25.0 or _ind == 1: return
+	var control := str(j.e.get("control", "none"))
+	if r.way == "same" and float(r.ahead) < 6.0 and float(r.ahead) > -14.0 and to_line > 0.0: m.free = maxf(m.get("free", 0.0), float(r.v))
+	if m.first < 1.0 or (m.has("judged") and m.min < th.rider_near) or m.has("hooked"): return      # never in front of us, or already marked
+	if j.crossed and r.way == "same" and r.gap < 0.0 and r.clear < th.rider_near:
+		_mark("junction_obs", "hook", "serious", j.e.id, "hook", "They were right beside you.")
+		m.hooked = true
+	# Stopped, just behind us, with nothing else asking them to stop.
+	elif control == "none" and r.ahead < 0.0 and r.ahead > -10.0 and to_line < 12.0 and m.get("free", 0.0) > 6.0 and r.v < 1.5:
+		_mark("junction_obs", "hook", "serious", j.e.id, "hook", "You made them stop.")
+		m.hooked = true
 
 
 ## Did we just turn left across this rider, who was going ahead?
@@ -656,7 +676,9 @@ func _cut_off(j: Dictionary) -> void:
 	if str(j.e.get("turn", "")) != "left": return
 	for k in _ride:
 		var m: Dictionary = _ride[k]
-		if m.past and t - m.passed < 5.0 and m.ahead < 0.0 and m.ahead > -25.0 and t - m.last < 0.5: _mark("judge_overtaking", "cutoff", "driving", j.e.id, "hook", "Stay behind when you are about to turn left.")
+		# A close pass is already marked: the same moment is not marked twice.
+		var tight: bool = m.min < (th.rider_room - th.rider_slack if m.kind == "cycle" else th.moto_room)
+		if m.past and not tight and t - m.passed < 5.0 and m.ahead < 0.0 and m.ahead > -25.0 and t - m.last < 0.5: _mark("judge_overtaking", "cutoff", "driving", j.e.id, "hook", "Stay behind when you are about to turn left.")
 
 
 # --- Other road users --------------------------------------------------------------
