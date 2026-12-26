@@ -20,6 +20,8 @@ class Cued extends DriveLine:
 			var to := minf(guide.speed_to_be, sqrt(3.0 * maxf(0.0, meet_s - 2.1 - s)))
 			var need := now * now / (2.0 * maxf(meet_s + 6.5 - guide._nose, 0.5))
 			return maxf(to, now - maxf(0.45, need * 0.28))        # as gently as the room allows
+		# "Hang back": this driver stays behind a cyclist and never passes.
+		if guide._rider_gap < 1e8 and not guide._rider_out and s > guide._nose + guide._rider_gap: return minf(guide.speed_to_be, guide._rider_v + 0.6)
 		var slow := guide._slowing()
 		if slow.is_empty(): return guide.speed_to_be
 		return sqrt(slow.v * slow.v + 2.0 * 1.5 * maxf(0.0, slow.at - 2.1 - s))

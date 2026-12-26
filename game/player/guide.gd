@@ -65,6 +65,8 @@ var _mirror_t := -99.0
 var _tell := ""                 ## said once when it is quiet
 var _tell_for := 0.0
 var _lane_read := 0.0
+var _look_t := -99.0            ## the last look, and the speed then
+var _look_v := 0.0
 var _rider := {"id": "rider", "act": "note", "words": "", "side": 0, "zones": [], "icon": "rider"}
 var _rider_id := -1
 var _rider_t := 0.0             ## how long we have been behind that cyclist
@@ -486,12 +488,12 @@ func _behind_rider(f: Dictionary, dt: float) -> void:
 		if r.kind != "cycle" or r.way != "same" or r.ahead < 0.0 or r.gap > 45.0 or absf(r.side) > 4.5 or r.gap > _rider_gap: continue
 		_rider_gap = maxf(0.0, r.gap)
 		_rider_v = r.v * MS
+		_rider_out = r.side < -2.2 and r.gap < 20.0      # they are well to our left: we are passing
 		if r.id != _rider_id:
 			_rider_id = r.id
 			_rider_t = 0.0
 	if _rider_gap > 1e8: return
 	_rider_t += dt
-	_rider_out = float(f.get("sideways", 0.0)) > 0.5
 
 
 func _crossed() -> bool: return _coach.detectors._junction().get("crossed", false)
@@ -627,7 +629,7 @@ func _choose(f: Dictionary, dt: float) -> Dictionary:
 	if waits and not m.clear and not m.oncoming.is_empty() and not _line_before(m.dist): _meet_t = _t
 	if waits and _t - _meet_t < 1.2: return _look_cue if m.dist > _v * 3.5 and _mirror_first() else _meet        # it stays a moment, so it does not blink
 	# Highway Code 163: at least 1.5 m, and wait behind when that is not possible. Never told to pass.
-	if _rider_gap < 45.0 and (_rider_t < 5.0 or _rider_t > 9.0 and _rider_t < 12.5):
+	if _rider_gap < 45.0 and not _rider_out and (_rider_t < 5.0 or _rider_t > 9.0 and _rider_t < 12.5):
 		if _rider_t < 5.0 and _mirror_first(): return _look_cue
 		_rider.words = "Cyclist: hang back" if _rider_t < 5.0 else "To pass: mirrors, 1.5 m"
 		return _rider
@@ -670,11 +672,13 @@ func _choose(f: Dictionary, dt: float) -> Dictionary:
 	if not pick.is_empty(): return pick
 	# Behind someone slowing down, or no mirror for a long while.
 	var last: float = _coach.detectors.seen.get("any", -99.0)
+	if last != _look_t: _look_t = last; _look_v = _v
+	var faster: bool = _v > _look_v + 4.5 and _v > 10.0          # a good deal faster than at the last look
 	var l: Dictionary = f.get("lead", NONE)
 	var closing: bool = not l.is_empty() and (l.v < _v / MS - 1.5 and l.gap < _v * 7.0 or l.gap < _v * 1.8) and _v > 6.0
 	# On a new road: who is behind now?
 	var new_road: bool = _t - _out_t < 5.0 and _t - _out_t > 0.5
-	if _v > 4.0 and _t - last > (3.0 if closing or new_road or _easing() else 15.0) or cue.get("id") == "mirror" and _t - last > 0.3 and _t - _cue_t < 4.0:
+	if _v > 4.0 and _t - last > (3.0 if closing or new_road or faster or _easing() else 15.0) or cue.get("id") == "mirror" and _t - last > 0.3 and _t - _cue_t < 4.0:
 		if cue.get("id") != "mirror": _look_cue.t = _t + GRACE
 		return _look_cue
 	if float(_coach.detectors.hold.get("crawl", 0.0)) > 4.0 and _rider_gap > 1e8 and l.is_empty() and speed_to_be < 41.0 * MS:
