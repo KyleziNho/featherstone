@@ -67,7 +67,7 @@ static func fill(p: MeshInstance3D, c: Dictionary, size: Vector2, ink: Color) ->
 		return
 	var lift := size.y * (0.17 if c.get("hero", false) else 0.16)
 	_put(p, CardPanel.text(title, maxf(_fit(title, big, words), 0.0255) if c.has("icon") else big, ink, words), Vector3(mid, lift if sub != "" else 0.0, 0.004))
-	if sub != "": _put(p, CardPanel.text(sub, _fit(sub, 0.032, words) if c.has("icon") else 0.026, CardPanel.INK if c.get("hero", false) else CardPanel.DIM, words), Vector3(mid, -lift * 1.25, 0.004))
+	if sub != "": _put(p, CardPanel.text(sub, _fit(sub, 0.032, words) if c.has("icon") else 0.027, CardPanel.INK if c.get("hero", false) else CardPanel.DIM, words), Vector3(mid, -lift * 1.25, 0.004))
 
 
 ## A switch for on or off, or dots for one of a few, with the choice in words beside it.
