@@ -228,8 +228,18 @@ func pops() -> void:
 	st["in"] = true
 	p.offer("mirror", "b"); run(p, 20.0)
 	ok("in the junction: not yet", log.is_empty(), log)
-	st["in"] = false; run(p, 0.5)
-	ok("  once out of it: yes", log.size() == 1, log)
+	st["in"] = false; run(p, 2.5)
+	ok("  just out of it: wait for the verdict on the whole junction", log.is_empty(), log)
+	p.offer("clean_junction", "b"); run(p, 0.5)
+	ok("    and say that instead", log.size() == 1 and log[0][1] == "clean_junction", log)
+	log.clear(); run(p, 60.0)
+	st["in"] = true
+	p.offer("mirror", "b2"); run(p, 5.0); st["in"] = false; run(p, 3.5)
+	ok("  no verdict: the mirrors, then", log.size() == 1 and log[0][1] == "mirror", log)
+	for k in ["hazard", "rider", "hill_start", "gear_change"]:
+		log.clear(); run(p, 60.0)
+		p.offer(k, "x"); run(p, 0.5)
+		ok("  %s from the examiner is said" % k, log.size() == 1 and log[0][1] == k, log)
 	log.clear(); run(p, 60.0)
 	st["in"] = true
 	p.offer("mirror", "b"); run(p, 5.0); p.fault(); st["in"] = false; run(p, 10.0)
@@ -348,5 +358,17 @@ func summary() -> void:
 		other.merge(q, true)
 		if q.values()[0] == null: other.erase("reached_end")
 		ok("  not with %s" % [q], WentWell.keep(r, other).is_empty())
+	# The pass card
+	var pass_ := {"passed": true, "verdict": "pass", "why": "Pass: no serious faults, 3 driving faults.", "drove": "Manual car, with help", "car_note": "Not judged: clutch and stalling."}
+	var text := func(x: Dictionary) -> String: return str(Rewards.result_rows(x, Rewards.GREEN))
+	ok("a pass says which car it was and what was not judged", Rewards.passed(pass_) and text.call(pass_).contains("Manual car, with help") and text.call(pass_).contains("clutch and stalling"))
+	for gone in ["drove", "car_note"]:
+		var x := pass_.duplicate()
+		x.erase(gone)
+		ok("  without %s it is not shown as a pass" % gone, not Rewards.passed(x) and Rewards.verdict(x) == "Not a full result" and not text.call(x).contains("Pass"), text.call(x))
+	var full := pass_.duplicate()
+	full.merge({"drove": "Manual car, no help", "car_note": ""}, true)
+	ok("  a full manual pass has nothing left out", Rewards.passed(full) and Rewards.verdict(full) == "Pass")
+	ok("  a fail stays a fail", Rewards.verdict({"passed": false, "verdict": "fail"}) == "Fail" and Rewards.verdict({"passed": false, "verdict": "unsure"}) == "Not sure")
 	r.erase("last")
 	ok("  first time: just the numbers", WentWell.rows(r).all(func(x): return x[1] == ""))
