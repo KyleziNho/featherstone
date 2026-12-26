@@ -412,9 +412,19 @@ func _load_world(want: String) -> void:
 	while not ready_now[0] and waited < 30.0:
 		await get_tree().process_frame
 		waited += get_process_delta_time()
+	_light_shadows()
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	car.reset_to(world.spawn(""))
+
+
+## Four layers of sun shadow took a quarter of the drawing time on the processor (test/draw_cost.gd): the road is gone
+## through once more for each. Two do, the near one reaching as far as the car in front.
+func _light_shadows() -> void:
+	for n in world.find_children("*", "DirectionalLight3D", true, false):
+		if n.directional_shadow_mode != DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS: continue
+		n.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		n.directional_shadow_split_1 = 0.14
 
 
 func _make_coach() -> void:
@@ -1099,6 +1109,8 @@ func _process(dt: float) -> void:
 	if _beat > 5.0:
 		_beat = 0.0
 		_heartbeat()
+	if dt > 1.4 / Engine.physics_ticks_per_second: _late += 1
+	_worst = maxf(_worst, dt)
 	if clock > 3.0 and _frame_ms.size() < 20000:
 		_frame_ms.append(dt * 1000.0)
 		_gpu_ms.append(RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()))
@@ -1200,8 +1212,8 @@ func _hide_caption() -> void:
 
 
 ## Short log for finding faults: user://headset-test.log, and the engine's own log.
-func _note(text: String) -> void:
-	print("GAME ", text)
+func _note(text: String, quiet := false) -> void:
+	if not quiet: print("GAME ", text)         # printing takes a millisecond: not for things that happen all the time
 	if _notes == null: _notes = FileAccess.open("user://test-run.log" if args.has("nosave") or args.has("simvr") else "user://headset-test.log", FileAccess.WRITE)
 	if _notes:
 		_notes.store_line("%8.2f  %s" % [Time.get_ticks_msec() / 1000.0, text])
@@ -1209,10 +1221,16 @@ func _note(text: String) -> void:
 
 
 ## Every few seconds in a headset: what the controllers say and how fast it runs.
+## At the end of the line: frames that came late, the longest one, and what the processor spends on drawing the last one.
+var _late := 0
+var _worst := 0.0
 func _heartbeat() -> void:
+	var late := "late %d  longest %.0f ms  draw %.1f ms" % [_late, _worst * 1000.0, RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid()) + RenderingServer.get_frame_setup_time_cpu()]
+	_late = 0
+	_worst = 0.0
 	if not rig.active: return
 	var r := func(i: int) -> String: return "%s grip %.2f trigger %.2f stick %s held %s" % ["tracked" if rig.tracked(i) else "NOT TRACKED", rig.grip(i), rig.trigger(i), rig.stick(i).snapped(Vector2(0.01, 0.01)), rig.grab.held[i]]
-	_note("fps %d  gpu %.1f ms  head %s  | L %s | R %s | wheel %.0f  %.0f mph" % [Engine.get_frames_per_second(), RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), rig.camera.position.snapped(Vector3.ONE * 0.01), r.call(0), r.call(1), rig.grab.angle, car.speed_mph])
+	_note("fps %d  gpu %.1f ms  head %s  | L %s | R %s | wheel %.0f  %.0f mph  | %s" % [Engine.get_frames_per_second(), RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), rig.camera.position.snapped(Vector3.ONE * 0.01), r.call(0), r.call(1), rig.grab.angle, car.speed_mph, late])
 
 
 ## The menu names the problem when the controllers are missing, and clears it when they appear.
