@@ -535,6 +535,7 @@ func _signals(P: Array) -> void:
 	for q in line.stops:
 		for how in ["stops just behind", "stops over", "red, drives through", "green"]:
 			await begin(float(q.s) - 60.0, 18.0)
+			w.people.reset()
 			for ped in w.people.list: ped.rolled = true          # nobody crossing: only the lights matter here
 			w.clock = 0.0
 			var n := 0
