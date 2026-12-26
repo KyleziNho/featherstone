@@ -89,7 +89,7 @@ func _end() -> void:
 	main.rig.pulse_both(120.0, 0.5, 0.12)
 	main.voice.hush()
 	main._hide_caption()
-	main.menus.banner.hush()
+	main.hud.clear()
 	c.ledger.finish()                    # what was seen but not yet written
 	var r: Dictionary = c.result().duplicate(true)
 	r.merge({"route": main.level.id, "whole": true, "stopped_at": over.id}, true)

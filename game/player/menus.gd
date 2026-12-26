@@ -27,17 +27,11 @@ const SHORT := {"reverse-bay": "Reverse in", "parallel": "Parallel", "forward-ba
 
 var main: Node
 var panel: CardPanel
-var banner: StartBanner
 
 
 func _init(game: Node, p_panel: CardPanel) -> void:
 	main = game
 	panel = p_panel
-	banner = StartBanner.new()
-	panel.get_parent().add_child(banner)
-	banner.transform = panel.transform
-	banner.board = panel
-	banner.moving = func() -> bool: return main.car.speed_mph > 1.5
 
 
 static func small(id: String, title: String, icon := "") -> Dictionary:
@@ -237,17 +231,20 @@ func options(at := 0, second := false) -> void:
 
 # --- What is starting ----------------------------------------------------------------
 
-## The short confirmation after a pick, where the cards were.
+func _picked(words: String, icon: String) -> void: main.hud.show_cue("pick", words, icon, 1.7)
+
+
+## The short confirmation after a pick.
 func starting(id: String, how: Dictionary) -> void:
 	if id.begins_with("park-"):
 		var p := id.trim_prefix("park-")
-		banner.say(ParkingCoach.TITLES[p], p)
-	elif id == "learn": banner.say("The controls" if how.get("mode") == "first" else "Headset check", "wheel" if how.get("mode") == "first" else "look")
-	elif Guide.is_guide(how): banner.say("Perfect drive", "road")
-	elif id.begins_with("meet-"): banner.say("Go or wait?", "road")
-	elif how.has("resume"): banner.say("Your test goes on", "road")
-	elif how.has("from_s"): banner.say("That bit again", "again")
-	else: banner.say("Mock test", "test")
+		_picked(ParkingCoach.TITLES[p], p)
+	elif id == "learn": _picked("The controls" if how.get("mode") == "first" else "Headset check", "wheel" if how.get("mode") == "first" else "look")
+	elif Guide.is_guide(how): _picked("Perfect drive", "road")
+	elif id.begins_with("meet-"): _picked("Go or wait?", "road")
+	elif how.has("resume"): _picked("Your test goes on", "road")
+	elif how.has("from_s"): _picked("That bit again", "again")
+	else: _picked("Mock test", "test")
 
 
 ## Picks that belong to these pages. True when it was one of them.

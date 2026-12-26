@@ -150,9 +150,9 @@ func picks() -> void:
 	pn.chosen.disconnect(on); pn.picked.disconnect(heard)
 	# What is starting is said in a few words.
 	while main._starting or main.state != 1: await process_frame
-	ok("then it says what is starting", main.menus.banner.visible and main.menus.banner.words == "Reverse into a bay", main.menus.banner.words); await snap("starting")
+	ok("then it says what is starting", main.hud.kind == "pick" and main.hud.words == "Reverse into a bay", main.hud.words); await snap("starting")
 	ok("straight in: no page of modes first", main.coach.mode == "show" and not pn.visible)
-	await wait(2.2); ok("and gets out of the way", not main.menus.banner.visible)
+	await wait(2.2); ok("and gets out of the way", main.hud.kind != "pick")
 
 
 func value(id: String) -> Array:

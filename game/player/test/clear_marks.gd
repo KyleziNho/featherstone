@@ -69,7 +69,7 @@ func parking() -> void:
 				c._told_stop = false
 				await snap("park-%s-%d-go" % [id, c.k + 1])
 			# Never two arrows; the box is where the coach ends this step.
-			var arrows := int(pm.stop.visible and pm.stop._arrow.visible) + int(c._arrow.visible) + int(is_instance_valid(pm._sign) and pm._sign.visible)
+			var arrows := int(pm.stop.visible and pm.stop._arrow.visible) + int(c._arrow.visible) + int(pm._sign_id != "" and main.hud.kind == "guide")
 			if arrows > 1 or (pm.stop._arrow.visible and pm.stop.visible and c._arrow_m.visible): two += 1
 			if pm.stop.visible and pm._green <= 0.0:
 				shown[c.k] = true
@@ -197,7 +197,7 @@ func route(id: String) -> void:
 			ok("  %s from %.0f m: marker at the line" % [e.id, s - float(f.get("s", -1))], seen and off < 1.6, "%.2f m from it" % off)
 			await wait(0.3)
 			ok("    green only at the line", sm.mark.good == (back < 3.0), sm.mark.good)
-			while pics != "" and main.menus.banner.visible: await process_frame
+			while pics != "" and main.hud.kind == "pick": await process_frame
 			await snap("route-%s-%s-%d" % [id, str(e.id).replace("@", "-"), back])
 	# Exam mode: the same place, nothing.
 	main.settings.exam = true

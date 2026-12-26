@@ -39,6 +39,7 @@ var pics := ""
 var shots := 0
 var ms := PackedFloat32Array()
 var seen_cues := {}
+var words_t := {}
 var pic_queue: Array = []
 
 
@@ -68,6 +69,7 @@ func _go() -> void:
 	while not over:
 		await process_frame
 		_pics()
+		_read(1.0 / 90)
 		if coach.examiner.phase == "done" and going:
 			going = false
 			car.set_robot(null)
@@ -156,7 +158,6 @@ func _cost() -> void:
 	for turn in 10:
 		var on: bool = turn % 2 == 0
 		g.show.visible = on
-		g.show.chip.visible = on
 		for k in 60:
 			await process_frame
 			if k > 15: sums[on].append(RenderingServer.viewport_get_measured_render_time_gpu(vp))
@@ -168,6 +169,16 @@ func _snap(n: String) -> void:
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png("%s/%s.png" % [pics, n])
 	shots += 1
+
+
+## How long the words of each cue could really be read: the display hides them at a line, and directions come first.
+func _read(dt: float) -> void:
+	if g.cue.is_empty() or main.hud == null: return
+	var id: String = g.cue.id if g.cue.has("i") else "%s %d" % [g.cue.id, int(cue_t)]
+	if not words_t.has(id): words_t[id] = [0.0, 0.0, main.hud.kind, int(g._nose)]
+	words_t[id][0] += dt
+	if main.hud.kind == "guide" and main.hud._text.is_visible_in_tree(): words_t[id][1] += dt
+	else: words_t[id][2] = main.hud.kind if main.hud.kind != "guide" else "line"
 
 
 func _pics() -> void:
@@ -199,6 +210,7 @@ func _check() -> void:
 	ok("no cue after it was done", after.is_empty(), after)
 	ok("mirrors, signal and slow come early enough", late.is_empty(), late)
 	ok("the order is right at every place", wrong.is_empty(), wrong)
+	for k in words_t: if words_t[k][1] < minf(0.6, words_t[k][0] * 0.8): print("UNREAD s=%d %s up %.1f s, words %.1f s, behind %s" % [words_t[k][3], k, words_t[k][0], words_t[k][1], words_t[k][2]])
 	var total := 0
 	for k in g.stars: total += g.stars[k]
 	print("STARS %d of %d, best streak %d, cues %d, missed %s" % [total, g.stars.size() * 3, g.best, first.size(), g._miss])
@@ -244,7 +256,7 @@ func _drive(from: float, to: float, each := Callable()) -> void:
 
 
 func _nothing() -> bool:
-	if not g.cue.is_empty() or g.show and (g.show.chip.visible or g.show.pip.visible): return false
+	if not g.cue.is_empty() or g.show and (main.hud.has("guide") or g.show.pip.visible): return false
 	return g.show == null or not g.show.pieces.any(func(q): return q.visible)
 
 

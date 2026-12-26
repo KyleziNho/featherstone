@@ -61,14 +61,18 @@ var _people_last := -99.0
 var _asked := PackedByteArray()  ## 1 = its cue has been on show
 var _last_gear := 1
 var _mirror_t := -99.0
+var _said := ""
+var _said_icon := ""
+var _last_stars := 0
+const STARS_ := ["", "1 star", "2 stars", "3 stars"]
 var _out_t := -99.0             ## when the last junction was left behind
-var _look_cue := {"id": "mirror", "act": "mirror", "words": "Mirror", "side": 0, "zones": ["rear"], "icon": "look", "t": 0.0}
+var _look_cue := {"id": "mirror", "act": "mirror", "words": "Mirror", "side": 0, "zones": ["rear"], "icon": "mirror", "t": 0.0}
 var _ended := false
 var _over_cue := {"id": "over", "act": "note", "words": "Ease off: limit %d", "side": 0, "zones": [], "icon": "slow"}
-var _gear_cue := {"id": "gear", "act": "gear", "words": "", "side": 0, "zones": [], "icon": "gear2"}
-var _people := {"id": "people", "act": "note", "words": "People: be ready", "side": 0, "zones": [], "icon": "note"}
-var _meet := {"id": "meet", "act": "note", "words": "Give way: oncoming", "side": 0, "zones": [], "icon": "note"}
-var _crawl := {"id": "crawl", "act": "note", "words": "", "side": 0, "zones": [], "icon": "note"}
+var _gear_cue := {"id": "gear", "act": "gear", "words": "", "side": 0, "zones": [], "icon": "gear"}
+var _people := {"id": "people", "act": "note", "words": "People: be ready", "side": 0, "zones": [], "icon": "warn"}
+var _meet := {"id": "meet", "act": "note", "words": "Give way: oncoming", "side": 0, "zones": [], "icon": "meet"}
+var _crawl := {"id": "crawl", "act": "note", "words": "", "side": 0, "zones": [], "icon": "ahead"}
 
 
 func setup(game: Node) -> void:
@@ -108,7 +112,9 @@ func begin(coach: Node) -> void:
 	guided = is_guide(main.level)
 	_ended = false
 	cue = {}
-	if show: show.hush()
+	if show:
+		show.hush()
+		_say("", "")
 	if main.cockpit.screen: main.cockpit.screen.game = {}
 	var test: bool = main.is_test() and coach != null and "detectors" in coach
 	var whole: bool = test and not guided and not main.level.has("from_s")
@@ -188,6 +194,7 @@ func _hide() -> void:
 		cue = {}
 		cue_changed.emit(cue)
 	show.hush()
+	_say("", "")
 	_stalk(0)
 
 
@@ -239,7 +246,7 @@ func _open(i: int, st: Dictionary, f: Dictionary) -> void:
 	since[i] = _t
 	state[i] = OPEN
 	early.append([st.id, (st.due - _nose) / maxf(_v, 1.0)])
-	if st.act == "look" and st.at - _nose > 13.0 and _slowing_for(st.place): state[i] = WAIT; early.pop_back(); return     # one thing at a time: speed first
+	if st.act == "look" and st.at - _nose > 20.0 and _slowing_for(st.place): state[i] = WAIT; early.pop_back(); return     # one thing at a time: speed first
 	# Nothing to slow for, nothing to switch off, nobody to overtake: never asked.
 	if st.tag == "zigzag" and float(f.get("lead", NONE).get("gap", 99.0)) > 25.0: _close(i, st, SKIPPED); return
 	if st.act == "slow" and _v < st.v + 1.0: _close(i, st, SKIPPED)
@@ -337,14 +344,14 @@ func _moment(f: Dictionary) -> void:
 		_dyn_t = _t
 		_dyn = []
 		if kind == "off":
-			if main.manual.on(): _dyn.append(_dstep("gear", "1st gear", {"icon": "gear1"}))
-			_dyn.append(_dstep("mirror", "Mirrors, all round", {"zones": ["left", "rear", "right"], "icon": "look"}))
-			_dyn.append(_dstep("signal", "Signal right", {"side": 1, "icon": "right"}))
-			_dyn.append(_dstep("blind", "Right shoulder", {"zones": ["shoulder_r"], "icon": "look", "to": 1}))
+			if main.manual.on(): _dyn.append(_dstep("gear", "1st gear", {"icon": "gear"}))
+			_dyn.append(_dstep("mirror", "Mirrors, all round", {"zones": ["left", "rear", "right"], "icon": "mirror"}))
+			_dyn.append(_dstep("signal", "Signal right", {"side": 1, "icon": "turn-right"}))
+			_dyn.append(_dstep("blind", "Right shoulder", {"zones": ["shoulder_r"], "icon": "shoulder-right", "to": 1}))
 		elif kind == "stop":
-			_dyn.append(_dstep("mirror", "Mirrors: left", {"zones": ["rear", "left"], "icon": "look"}))
-			_dyn.append(_dstep("signal", "Signal left", {"side": -1, "icon": "left"}))
-			_dyn.append(_dstep("slow", "Stop by the kerb", {"icon": "slow"}))
+			_dyn.append(_dstep("mirror", "Mirrors: left", {"zones": ["rear", "left"], "icon": "mirror"}))
+			_dyn.append(_dstep("signal", "Signal left", {"side": -1, "icon": "turn-left"}))
+			_dyn.append(_dstep("slow", "Stop by the kerb", {"icon": "pull-left"}))
 	for q in _dyn:
 		if q.state == DONE:
 			# A shoulder check is only good for a few seconds. Still here? Look again.
@@ -527,6 +534,7 @@ func _give(id: String, done: int, all: int) -> void:
 	saved().streak = maxi(int(saved().get("streak", 0)), best)
 	if n > 0 and _shown and not _coach.exam:
 		_pop = 1.6
+		_last_stars = n
 		if n == 3 and main.rewards._wait <= 0.0:
 			main.rewards._wait = Rewards.QUIET
 			main.rewards._play(main.rewards._warm, "warm")
@@ -597,6 +605,7 @@ func _choose(f: Dictionary, dt: float) -> Dictionary:
 		if back < 0.0 or _t - since[i] < back: continue
 		var left: float = (st.due - _nose) / maxf(_v, 1.0)
 		if st.act == "slow": left = 1.6 if _need(st) < 2.2 else 0.0
+		elif st.act == "look" and st.at - _nose < 22.0: left = minf(left, 1.5)      # while there is still time to act on it, and to read it
 		elif st.act == "signal" and left < 2.0: left = -1.0       # soon too late for it, and it takes no time
 		elif st.act == "note" or st.act == "off": left += 50.0
 		if left < least:
@@ -609,7 +618,6 @@ func _choose(f: Dictionary, dt: float) -> Dictionary:
 	if want_gear > 0 and _gear_for > 0.5 and main.car.gearbox.gear != want_gear:
 		var g := _last_gear
 		_gear_cue.words = _gear_words(want_gear, g)
-		_gear_cue.icon = "gear%d" % want_gear
 		return _gear_cue
 	if not pick.is_empty(): return pick
 	# Behind someone slowing down, or no mirror for a long while.
@@ -654,6 +662,7 @@ func _draw_all(f: Dictionary, dt: float) -> void:
 	if cue.has("i"): _asked[cue.i] = 1
 	if main.panel.visible:
 		show.hush()
+		_say("", "")
 		return
 	if cue.get("id") != was or cue.get("words") != words:
 		_note("cue", str(cue.get("id", "-")))
@@ -663,9 +672,8 @@ func _draw_all(f: Dictionary, dt: float) -> void:
 	if not cue.is_empty():
 		_say(cue.words, cue.icon if cue.has("icon") else _icon_of(cue))
 		_pop = 0.0
-	elif _pop > 0.0: show.stars(int(stars.values()[-1]))
+	elif _pop > 0.0: _say(STARS_[_last_stars], "star")
 	else: _say("", "")
-	show.make_room()
 	show.fade_tick(dt)
 	var from: float = cue.get("t", since[cue.i] if cue.has("i") else _t) - GRACE if not cue.is_empty() else 0.0
 	var zones: Array = cue.get("zones", NO)
@@ -694,18 +702,23 @@ func _draw_all(f: Dictionary, dt: float) -> void:
 	show.road(_nose - GuidePlan.NOSE, line, a, b, 1.0 if _dyn_kind != "off" or _v > 0.5 else 0.6)
 
 
-## THE one place where words of a cue go to the screen. 
-func _say(words: String, icon: String) -> void: show.sign_(words, icon)
+## THE one place where words of a cue go to the screen.
+func _say(words: String, icon: String) -> void:
+	if words == _said and icon == _said_icon: return
+	_said = words
+	_said_icon = icon
+	if words == "": main.hud.drop("guide")
+	else: main.hud.show_cue("guide", words, icon, 0.0)
 
 
 static func _icon_of(st: Dictionary) -> String:
 	match st.act:
-		"mirror": return "look"
-		"look" when st.zones.size() > 1: return "look"
-		"look": return "right" if "R" in st.zones else "left"
-		"signal": return "left" if st.side < 0 else "right"
+		"mirror": return "mirror"
+		"look": return "look"
+		"signal": return "turn-left" if st.side < 0 else "turn-right"
 		"slow": return "slow"
-	return "note"
+		"off": return "tick"
+	return "warn"
 
 
 func _stalk(side: int) -> void:

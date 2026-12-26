@@ -17,7 +17,9 @@ const REPORT_FILE := "user://last-report.dat"
 
 const PANEL_AT := Vector3(0.35, 1.155, -0.66)      ## inside the windscreen, so no pillar covers it
 const PANEL_SCALE := 0.62
-const PANEL_NEAR := 0.62           ## in a headset: this share of the distance and size, so a finger reaches it
+## This share of the distance and size, so a finger reaches it, and how much lower: clear of the roof, the windscreen
+## top and the middle mirror in each car. test/hud.gd checks every page.
+const PANEL_FIT := {"automatic": [0.62, -0.02], "celica": [0.50, -0.04]}
 const LAYER_UI := 1 << 19
 
 var args := {}
@@ -33,8 +35,8 @@ var guide := Guide.new()          ## Perfect drive: what to do and when, shown o
 var manual := ManualCar.new(self)      ## the car with a gear lever: manual_car.gd
 var look := Look.new()
 var panel: CardPanel
-var caption: Label3D
-var caption_back: MeshInstance3D
+var caption := {"text": ""}        ## what was said last, in full. What is shown: hud
+var hud := Hud.new()             ## the one driving display: ui/hud.gd
 var veil: MeshInstance3D
 var world: Node
 var world_name := ""
@@ -51,7 +53,6 @@ signal help_changed(on: bool)     ## the Help button on the dash screen, or exam
 var menus: Menus
 var test_over := TestOver.new(self)      ## a fail ends the mock test: test_over.gd
 var _save_wait := 0.0
-const CAPTION_WIDE := 0.60        ## metres of words that fit between the pillars from the driver's seat
 const HANDS_SAY := 0.7            ## seconds with no hand on the wheel before "Hold the wheel" is said
 const HANDS_TIME := 3.0           ## and then before it can start to count
 var _loose := 0.0
@@ -77,7 +78,6 @@ var _frame_ms := PackedFloat32Array()
 var _gpu_ms := PackedFloat32Array()
 var _status_wait := 0.0
 var _starting := false
-var _cap: Node3D
 var _notes: FileAccess
 var _last_status := ""
 var _beat := 0.0
@@ -185,31 +185,23 @@ func _ready() -> void:
 	_show_status()
 
 
-## Cards and captions sit in front of this car's driver.
+## Cards sit in front of this car's driver.
 func _place_ui() -> void:
-	panel.position = (VRRig.EYE + (PANEL_AT - VRRig.EYE) * PANEL_NEAR if rig.origin else PANEL_AT) + rig.low
-	_cap.position = Vector3(0.36, 1.045, -1.05) + rig.low
+	var fit: Array = PANEL_FIT.get(cockpit.kind, PANEL_FIT.automatic)
+	var away := (PANEL_AT - VRRig.EYE) * float(fit[0]) + Vector3(0, fit[1], 0)
+	panel.position = VRRig.EYE + away + rig.low
+	panel.basis = Basis.looking_at(away, Vector3.UP).scaled(Vector3.ONE * PANEL_SCALE * float(fit[0]))
 
 
 func _ui() -> void:
 	panel = CardPanel.new()
 	car.body.add_child(panel)
-	panel.basis = Basis.looking_at(PANEL_AT - VRRig.EYE, Vector3.UP).scaled(Vector3.ONE * PANEL_SCALE)
-	if rig.origin: panel.scale = Vector3.ONE * PANEL_SCALE * PANEL_NEAR
 	panel.chosen.connect(_chosen)
 	panel.picked.connect(func(_id): audio.play("pick"))
 	menus = Menus.new(self, panel)
-	var cap := Node3D.new()
-	_cap = cap
-	car.body.add_child(cap)
 	_place_ui()
-	cap.basis = Basis.looking_at(cap.position - VRRig.EYE - rig.low, Vector3.UP)
-	caption_back = CardPanel.plate(Vector2(0.74, 0.064), Color(0.03, 0.045, 0.06, 0.82), 0.02, 2)
-	cap.add_child(caption_back)
-	caption = CardPanel.text("", 0.030)
-	caption.position.z = 0.003
-	cap.add_child(caption)
-	caption_back.visible = false
+	car.body.add_child(hud)
+	hud.setup(self)
 	_dot = CardPanel.plate(Vector2(0.018, 0.018), Color(1, 1, 1), 0.009, 9)
 	_dot.top_level = true
 	_dot.visible = false
@@ -336,6 +328,7 @@ func retry() -> void:
 	_fade = 1.0
 	voice.hush()
 	_last_event = -1
+	for k in ["serious", "fault", "guide", "praise"]: hud.drop(k)
 	test_over.begin()
 	car.reset_to(_start_pose())
 	if world.has_method("car_moved"):      # tells the route tracker where the car went
@@ -438,6 +431,8 @@ func _make_coach() -> void:
 		coach = ParkingCoach.new()
 		coach.in_vr = rig.active or args.has("simvr")
 		coach.mirrors = mirrors
+		coach.hud = hud
+		coach.hud = hud
 		coach.moved.connect(func(): _fade = 1.0; rig.grab.reset())
 		coach.help = func() -> float: return 0.0 if panel.visible else StopMarks.strength(settings)
 		coach.lesson.connect(_lesson)
@@ -464,37 +459,26 @@ func _make_coach() -> void:
 	if coach == null: return
 	coach.name = "Coach"
 	add_child(coach)
-	coach.connect("say", say)
+	coach.connect("say", func(t: String): say(t, "turn"))
 	coach.connect("finished", _finished)
 	if coach.has_signal("ask") and not Guide.is_guide(level): coach.connect("ask", _ask)
 	if coach.has_signal("counters"): coach.connect("counters", _counters)
 	if coach.has_signal("fault"): coach.connect("fault", _fault)
 
 
-func say_caption(text: String) -> void:
+func say_caption(text: String, line := "") -> void:
 	var was := voice.on
 	voice.on = false
-	say(text)
+	say(text, line)
 	voice.on = was
 
 
-func say(text: String) -> void:
+## line: "turn" for the examiner and the lessons, "say" for the car. In a lesson the car is part of the lesson.
+func say(text: String, line := "") -> void:
 	text = manual.words(text)
 	caption.text = text
-	# Fit the plate to the words.
-	var f := caption.font if caption.font else ThemeDB.fallback_font
-	var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, caption.font_size).x * caption.pixel_size
-	var high := 0.0
-	if w > CAPTION_WIDE:        # two even lines, so no word ends up behind the windscreen pillar
-		w = clampf(w * 0.56, CAPTION_WIDE * 0.6, CAPTION_WIDE)
-		high = f.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, w / caption.pixel_size, caption.font_size).y * caption.pixel_size - f.get_height(caption.font_size) * caption.pixel_size
-	caption.autowrap_mode = TextServer.AUTOWRAP_WORD if high > 0.0 else TextServer.AUTOWRAP_OFF
-	caption.width = w / caption.pixel_size
-	var s := Vector2(w + 0.07, 0.064 + high)
-	(caption_back.mesh as QuadMesh).size = s
-	(caption_back.material_override as ShaderMaterial).set_shader_parameter("size", s)
-	caption_back.visible = true
 	_cap_left = maxf(3.5, 1.6 + text.length() * 0.075)
+	hud.caption(text, line if line != "" else "say" if is_test() else "turn", _cap_left)
 	voice.speak(text)
 
 
@@ -510,12 +494,13 @@ func _counters(c: Dictionary) -> void:
 	cockpit.redraw()
 
 
-## One soft sound and the words on the dash. Nothing covers the road.
+## One soft sound, the words in the windscreen and on the dash.
 func _fault(f: Dictionary) -> void:
 	_note("FAULT %s %s: %s" % [f.get("severity"), f.get("heading"), f.get("show")])
 	test_over.saw(f)
 	if settings.exam: return
 	audio.play("mark")
+	if not rewards.has_signal("faulted"): hud.fault(str(f.get("show", f.get("name", ""))), str(f.get("severity", "")), f.get("sure", true) and not f.get("estimate", false))
 
 
 ## The examiner's question before moving off.
@@ -679,7 +664,7 @@ func _menu() -> void:
 	rig.menu_open = true
 	voice.hush()
 	_hide_caption()
-	menus.banner.hush()
+	hud.clear()
 	var headset: bool = rig.active or args.has("simvr")
 	menus.home(("No controllers. Press PS on both, or use arrows and Enter. C recentres" if rig.no_controllers() else "Touch a card, or point and pull") if headset else "Arrows and Enter, or the mouse")
 
@@ -700,7 +685,7 @@ func _pause() -> void:
 	voice.hush()
 	_hide_caption()
 	var kept := is_test() and not guide.guided and not level.has("from_s") and FileAccess.file_exists(RESUME_FILE)
-	menus.banner.hush()
+	hud.clear()
 	menus.pause(kept)
 
 
@@ -1089,7 +1074,7 @@ func _process(dt: float) -> void:
 	cockpit.update(car, rig.grab.angle if rig.origin else Feel.steer_to_wheel(car.steer, car.speed), dt)
 	if _cap_left > 0.0:
 		_cap_left -= dt
-		if _cap_left <= 0.0: _hide_caption()
+		if _cap_left <= 0.0: caption.text = ""
 	_touch(dt)
 	if _toast > 0.0:
 		_toast -= dt
@@ -1209,8 +1194,8 @@ func _comfort(dt: float) -> void:
 
 func _hide_caption() -> void:
 	caption.text = ""
-	caption_back.visible = false
 	_cap_left = 0.0
+	for k in ["safety", "turn", "say"]: hud.drop(k)
 
 
 ## Short log for finding faults: user://headset-test.log, and the engine's own log.

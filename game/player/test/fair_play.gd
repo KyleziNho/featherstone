@@ -181,8 +181,8 @@ func go() -> void:
 	for i in said.size():
 		main.say(said[i])
 		await wait(0.2)
-		var size: Vector2 = main.caption_back.mesh.size
-		ok("caption %d fits" % i, size.x < 0.68 and size.y < 0.17, size)
+		var size: Vector2 = main.hud._plate.mesh.size
+		ok("caption %d fits" % i, main.hud._plate.visible and Hud.width(main.hud.words) * Hud.LEAST < size.x and size.x <= Hud.WIDE, [size, main.hud.words])
 		await snap("caption%d" % i)
 	print("FAIR PLAY failed ", bad)
 	quit(1 if bad else 0)

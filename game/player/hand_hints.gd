@@ -5,6 +5,8 @@ extends Node3D
 const WORDS := {"hold0": "L1  Hold", "brake": "L2  Brake", "hold1": "R1  Hold", "go": "R2  Go", "lever": "L1  Gear stick", "handbrake": "Circle  Handbrake", "pick0": "L2  Choose", "pick1": "R2  Choose"}
 const DRIVE := [["hold0", "brake"], ["hold1", "go"]]
 
+const DOOR := 0.655              ## the driver's door trim, nearest point, in either car
+
 var used := {}
 var drive: Array = DRIVE        ## which of them, for the left and right hand
 var always: Array = ["", ""]    ## shown instead of them until it is cleared
@@ -63,4 +65,7 @@ func update(rig: VRRig, in_menu: bool) -> void:
 			_fit(i, s)
 		var wide: float = ((_tags[i].get_child(0) as MeshInstance3D).mesh as QuadMesh).size.x - 0.092
 		var p := rig.gloves[i].position + Vector3((0.085 + 0.5 * wide) * (-1.0 if i == 0 else 1.0), 0.045 - (0.05 if wide > 0.02 else 0.0), 0.02)     # outside the hand, off the road
+		# Never into the door: closer in, under the hand and on this side of the wheel.
+		var most := DOOR - (0.092 + wide) * 0.5
+		if p.x > most: p = Vector3(most, minf(p.y, rig.gloves[i].position.y - 0.085), p.z + 0.095)
 		_tags[i].transform = Transform3D(Basis.looking_at(p - VRRig.EYE - rig.low, Vector3.UP), p)

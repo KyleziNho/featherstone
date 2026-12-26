@@ -31,7 +31,6 @@ var _on: Array[String] = ["", ""]
 var _k: Array[float] = [1.0, 1.0]
 var _curl: Array[float] = [0.0, 0.0]
 var _sign: Node3D
-var _words: Label3D
 var _sign_t := 0.0
 var _low := Vector3.ZERO         ## a lower seat than the automatic's
 
@@ -48,22 +47,15 @@ func _init() -> void:
 		m.transform = t
 		m.faded = true
 	_sign = Node3D.new()
-	_sign.position = Vector3(0.37, 0.885, -0.24)      # on the wheel's hub: never over the road or the dials
-	_sign.basis = Basis.looking_at(_sign.position - VRRig.EYE, Vector3.UP)
+	# Only tells that the prompt is wanted: the words themselves are in the driving display (ui/hud.gd).
 	_sign.visible = false
 	add_child(_sign)
-	_sign.add_child(CardPanel.plate(Vector2(0.33, 0.044), Color(0.03, 0.045, 0.06, 0.92), 0.014, 10))
-	_words = CardPanel.text("", 0.019)
-	_words.position.z = 0.003
-	_words.render_priority = 11
-	_sign.add_child(_words)
 
 
 ## Resting places for a car whose seat is `low` from the automatic's.
 func fit(low: Vector3) -> void:
 	var d := low - _low
 	_low = low
-	_sign.position += d
 	for i in 2:
 		_last[i].origin += d; _from[i].origin += d; _shown[i].origin += d
 		models[i].position += d
@@ -95,7 +87,6 @@ func watch(seen: Array[bool], dt: float, count: bool, in_menu: bool) -> void:
 	if changed:
 		var was := prompt
 		prompt = prompt_for(asleep)
-		_words.text = prompt
 		_sign_t = 0.0
 		if prompt != "" and (was == "" or asleep[0] and asleep[1]): fell_asleep.emit(prompt)
 	_sign_t = 0.0 if in_menu else _sign_t + dt

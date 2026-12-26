@@ -1,16 +1,13 @@
 class_name GuideShow
 extends Node3D
-## Draws what guide.gd wants shown: a soft ribbon on the road, one small sign low in the windscreen, a glowing frame
-## round a mirror, chevrons to the side to look, an arrow at the stalk, a mark on the speedometer, a ring on the gate.
+## Draws what guide.gd wants shown: a soft ribbon on the road, a glowing frame
+## round a mirror, chevrons to the side to look, an arrow at the stalk, a mark on the speedometer, a ring on the gate. The words are on the one display, ui/hud.gd.
 ## Everything is made once at the start of a drive. While driving, only a few shader numbers and positions change.
 
 const WIDE := 1.25               ## ribbon, metres: well inside the lane, so the painted lines stay in sight
 const PIECE := 100               ## metres of ribbon in one mesh
-const CHIP_AT := Vector3(0.36, 1.045, -1.05)      ## where the captions are: clear of the dash, below the road ahead
 const BLUE := Color(0.45, 0.83, 1.0)
 const YELLOW := Color(1.0, 0.83, 0.0)
-const PLATE := Color(0.03, 0.045, 0.06, 0.86)
-const SLOTS := {1: Vector2(-0.3, 0.32), 2: Vector2(-0.3, -0.32), 3: Vector2(0, 0.32), 4: Vector2(0, -0.32), 5: Vector2(0.3, 0.32)}
 
 const RIBBON := "shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled, depth_draw_never;
@@ -38,24 +35,15 @@ void fragment() {
 
 var main: Node
 var pieces: Array = []
-var chip: Node3D
 var rings := {}
 var looks := {}
 var stalk := {}
 var pip: MeshInstance3D
 var gate: MeshInstance3D
 var _ribbon: ShaderMaterial
-var _back: MeshInstance3D
-var _label: Label3D
-var _bar: MeshInstance3D
-var _icons := {}
-var _stars: Array = []
-var _icon := ""
-var _words := ""
 var _pip_mph := -1.0
 var _pip_base := Transform3D.IDENTITY
 var _gate_g := 0
-var _up := 0.0
 var _tick: MeshInstance3D
 var _tick_t := 0.0
 
@@ -67,25 +55,6 @@ func setup(game: Node) -> void:
 	_ribbon.shader = Shader.new()
 	_ribbon.shader.code = RIBBON
 	_ribbon.render_priority = -1
-	chip = Node3D.new()
-	main.car.body.add_child(chip)
-	_back = CardPanel.plate(Vector2(0.46, 0.072), PLATE, 0.018, 6)
-	chip.add_child(_back)
-	_label = CardPanel.text("", 0.034, CardPanel.INK, 0.0, true)
-	_label.render_priority = 8
-	chip.add_child(_label)
-	_bar = CardPanel.plate(Vector2(1.0, 0.006), YELLOW, 0.003, 8)
-	chip.add_child(_bar)
-	for id in ["look", "left", "right", "slow", "note", "gear1", "gear2", "gear3", "gear4", "gear5"]:
-		var i := CardIcon.make({"left": "go", "right": "go", "slow": "arrow", "note": "fix"}.get(id, id), 0.052, YELLOW, 8) if not id.begins_with("gear") else _gate_icon(int(id.right(1)))
-		if id == "left": i.rotation.z = PI
-		i.visible = false
-		chip.add_child(i)
-		_icons[id] = i
-	for i in 3:
-		var st := _star(YELLOW)
-		chip.add_child(st)
-		_stars.append(st)
 	for side in ["left", "rear", "right"]:
 		var q := MeshInstance3D.new()
 		q.mesh = QuadMesh.new()
@@ -130,31 +99,6 @@ static func _plain(m: MeshInstance3D) -> void:
 static func _pen_mesh(b: CardIcon.Pen, order: int) -> MeshInstance3D:
 	var m := CardIcon.make("go", 1.0, Color.WHITE, order)
 	m.mesh = b.done()
-	return m
-
-
-## A small gate with the gear to be in filled in.
-static func _gate_icon(g: int) -> MeshInstance3D:
-	var b := CardIcon.Pen.new()
-	b.c = Color(0.62, 0.69, 0.76)
-	b.line(Vector2(-0.3, 0), Vector2(0.3, 0), 0.07)
-	for x in [-0.3, 0.0, 0.3]: b.line(Vector2(x, -0.32), Vector2(x, 0.32), 0.07)
-	b.c = YELLOW
-	b.disc(SLOTS[g], 0.17)
-	var m := _pen_mesh(b, 8)
-	m.scale = Vector3.ONE * 0.058
-	return m
-
-
-static func _star(c: Color) -> MeshInstance3D:
-	var b := CardIcon.Pen.new()
-	b.c = c
-	var P := []
-	for i in 10: P.append(Vector2.from_angle(PI / 2 + i * TAU / 10) * (0.5 if i % 2 == 0 else 0.21))
-	b.poly(P)
-	var m := _pen_mesh(b, 8)
-	m.scale = Vector3.ONE * 0.05
-	m.visible = false
 	return m
 
 
@@ -227,9 +171,6 @@ func begin(plan: GuidePlan) -> void:
 ## Where the frames and the sign go, from where the eye and the mirrors are now.
 func place() -> void:
 	var eye: Vector3 = main.rig.eye()
-	chip.position = CHIP_AT + main.rig.low
-	_up = 0.0
-	chip.basis = Basis.looking_at(chip.position - eye, Vector3.UP)
 	var inv: Transform3D = main.car.body.global_transform.affine_inverse()
 	for side in rings:
 		var g: MeshInstance3D = main.mirrors.glass.get(side)
@@ -259,7 +200,6 @@ func place() -> void:
 
 
 func hush() -> void:
-	chip.visible = false
 	_tick.visible = false
 	if is_instance_valid(pip): pip.visible = false
 	for k in rings: rings[k].visible = false
@@ -267,8 +207,6 @@ func hush() -> void:
 	for k in stalk: stalk[k].visible = false
 	for p in pieces: p.visible = false
 	if is_instance_valid(gate): gate.visible = false
-	_words = ""
-	_icon = ""
 
 
 ## Every frame while help is on. line = the line to wait at if need be, slow = [from, to] or 0, 0.
@@ -280,55 +218,6 @@ func road(nose: float, line: float, slow_a: float, slow_b: float, k: float) -> v
 	_ribbon.set_shader_parameter("slow_a", slow_a)
 	_ribbon.set_shader_parameter("slow_b", slow_b)
 	_ribbon.set_shader_parameter("show", k)
-
-
-## Someone is speaking and their words are up: the sign goes just above them, never over them.
-func make_room() -> void:
-	var up := 0.0
-	if main.caption_back.visible: up = (main.caption_back.mesh as QuadMesh).size.y * 0.5 + 0.042
-	if absf(up - _up) < 0.001: return
-	_up = up
-	chip.position = CHIP_AT + main.rig.low + Vector3(0, up, 0)
-
-
-## The one sign. words "" = nothing. Only touched when it changes.
-func sign_(words: String, icon: String) -> void:
-	if words == _words and icon == _icon: return
-	_words = words
-	_icon = icon
-	chip.visible = words != ""
-	for s in _stars: s.visible = false
-	for k in _icons: _icons[k].visible = k == icon
-	if words == "": return
-	_label.text = words
-	_layout(_font().get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, _label.font_size).x * _label.pixel_size)        # the label itself only knows its size a frame later
-
-
-func _font() -> Font: return _label.font if _label.font else ThemeDB.fallback_font
-
-
-func _layout(text_w: float) -> void:
-	var w := text_w + 0.115
-	var size := Vector2(w, 0.066)
-	(_back.mesh as QuadMesh).size = size
-	(_back.material_override as ShaderMaterial).set_shader_parameter("size", size)
-	_label.position = Vector3(-w * 0.5 + 0.088, 0.0, 0.003)
-	if _icons.has(_icon): _icons[_icon].position = Vector3(-w * 0.5 + 0.046, 0.0, 0.003)
-	_bar.visible = false
-
-
-## Stars for the place just passed.
-func stars(n: int) -> void:
-	sign_("", "")
-	_words = "*%d" % n
-	chip.visible = true
-	_label.text = ""
-	(_back.mesh as QuadMesh).size = Vector2(0.22, 0.066)
-	(_back.material_override as ShaderMaterial).set_shader_parameter("size", Vector2(0.22, 0.066))
-	_bar.visible = false
-	for i in 3:
-		_stars[i].visible = i < n
-		_stars[i].position = Vector3((i - (n - 1) * 0.5) * 0.06, 0, 0.003)
 
 
 ## Seen: a green tick under that mirror for a moment.
