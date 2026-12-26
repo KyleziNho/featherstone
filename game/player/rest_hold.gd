@@ -15,6 +15,10 @@ const LIFT := 0.07               ## towards the driver, with the other hand on
 const LIFT_ALONE := 0.115        ## and with the only hand
 const OUT := 0.11                ## outwards from the rim
 const OUT_ALONE := 0.15
+const FORWARD := 0.07            ## away from the driver, to the dash or the screen
+const FORWARD_ALONE := 0.10
+const IN := 0.09                 ## and inwards, to the horn. Hands in the air cut the circle by 5 or 6 cm when they steer
+const IN_ALONE := 0.125
 const FAR := 0.27                ## this far from the rim is not on it, however slowly it went
 const MOVING := 0.10             ## m/s away. Drifting is not lifting
 const SETTLE := 1.2              ## seconds in which "where it settled" follows a drifting hand
@@ -189,9 +193,16 @@ func _to_stalk(p: Vector3, grab: WheelGrab, dt: float) -> bool:
 func _hold(i: int, p: Vector3, here: Vector2, grab: WheelGrab, dt: float) -> void:
 	var alone := not grab.held[1 - i]
 	var lift := here - _base[i]
-	var share := maxf(lift.x / (LIFT_ALONE if alone else LIFT), lift.y / (OUT_ALONE if alone else OUT))
+	var outwards := _v[i].dot(Vector3(p.x, p.y, 0.0).normalized())
+	var share := -1.0
+	var going_ := 0.0                  # how fast the hand goes on the way it has gone furthest
+	for w in [[lift.x / (LIFT_ALONE if alone else LIFT), _v[i].z], [-lift.x / (FORWARD_ALONE if alone else FORWARD), -_v[i].z],
+			[lift.y / (OUT_ALONE if alone else OUT), outwards], [-lift.y / (IN_ALONE if alone else IN), -outwards]]:
+		if w[0] > share:
+			share = w[0]
+			going_ = w[1]
 	ease[i] = 1.0 - (smoothstep(0.45, 1.0, share) if alone else smoothstep(0.15, 0.55, share))
-	var away := maxf(_v[i].z, _v[i].dot(Vector3(p.x, p.y, 0.0).normalized())) > MOVING
+	var away := going_ > MOVING
 	if here.length() > FAR or (share > 1.0 and away):
 		drop(i)
 		return
