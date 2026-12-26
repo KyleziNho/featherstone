@@ -85,3 +85,4 @@
 - Pictures go to user://. Start flags are listed at the top of main.gd, for example --level=park-parallel --mode=show.
 - godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/hitches.gd -- --manual --mute --nosave --flat --from=60 --to=1000 --save=a.var   (script time per frame by part. Run three times, then --merge=a.var,b.var,c.var: other programs pause a run by 10 to 50 ms, and only the quickest of three shows our own code. --density=light, normal or busy)
 - godot --xr-mode off --resolution 640x360 -s res://player/test/draw_cost.gd -- --manual --mute --nosave --flat --at=900,6580   (picture cost at the headset's pixels, needs a window: never while the learner plays)
+- godot --xr-mode off --resolution 640x360 -s res://player/test/voice_cost.gd   (cutting off a spoken line must not freeze the game. Silent, needs a window)

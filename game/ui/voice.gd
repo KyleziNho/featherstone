@@ -3,6 +3,7 @@ extends Node
 ## Speaks lines with the computer's own voice, a British one if it has it. Captions show either way.
 
 var on := true
+var loud := 80
 var _voice := ""
 
 
@@ -21,9 +22,14 @@ func available() -> bool:
 
 func speak(text: String) -> void:
 	if on and _voice != "":
-		DisplayServer.tts_stop()
-		DisplayServer.tts_speak(text, _voice, 80, 1.0, 1.05)
+		hush()
+		DisplayServer.tts_speak(text, _voice, loud, 1.0, 1.05)
 
 
+## Stopping a line that is being spoken freezes the whole game for 0.2 s on Windows. Paused first, it takes 0.1 ms
+## (test/voice_cost.gd). Never from another thread: that crashes the engine.
 func hush() -> void:
-	if _voice != "": DisplayServer.tts_stop()
+	if _voice == "" or not DisplayServer.tts_is_speaking(): return
+	DisplayServer.tts_pause()
+	DisplayServer.tts_stop()
+	DisplayServer.tts_resume()
