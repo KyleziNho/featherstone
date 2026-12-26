@@ -63,20 +63,24 @@ func poke(i: int, id: String) -> void:
 			at[i] += want - car.body.global_transform.affine_inverse() * rig.fingertip(i)
 			await wait(0.05)
 
+## Where the card belongs for the seat and the car as they are now.
+func at_home() -> bool:
+	var now: Transform3D = main.panel.transform
+	main._place_ui()
+	return main.panel.transform.is_equal_approx(now)
+
 func step() -> String: return s.session.step() if s.session else "none"
 
 func go() -> void:
 	await create_timer(3.0).timeout
 	rig = main.rig; car = main.car; s = main.setup
 	rig.camera.transform = Transform3D(Basis.IDENTITY, Vector3(0, 1.1, 0)); rig.recentre()
-	var card_home: Transform3D = main.panel.transform
 	main._menu(); await wait(0.2)
 	ok("suggested in the menu, among the others", ids().has("fit:start") and ids().size() > 1, ids())
 	main.start_level("learn"); await wait(1.5)
 	ok("ignored: the drive starts, nothing asked", main.state == main.State.DRIVE and s.session == null and car.enabled and not ids().any(func(q): return q.begins_with("fit:")), ids())
 	main._menu(); await wait(0.2)
 	ok("and it is not suggested again", not ids().has("fit:start"), ids())
-	card_home = main.panel.transform
 	main._chosen("fit:start"); await wait(2.0)
 	var t0 := Time.get_ticks_msec(); var frames := Engine.get_process_frames()
 	ok("starts with the seat", step() == "seat", step())
@@ -129,7 +133,7 @@ func go() -> void:
 	await wait(1.2)
 	print("     hands and waiting: %.0f s of game time" % ((Engine.get_process_frames() - frames) / 90.0))
 	ok("finished, with somewhere to go next", s.session == null and ids().has("menu"), ids())
-	ok("card back in its own place", main.panel.transform.is_equal_approx(card_home))
+	ok("card back in its own place", at_home())
 	ok("everything good", car.mirrors_bad.is_empty() and s.IDS.all(func(x): return s.good(x)))
 	main.start_level("learn"); await wait(1.5)
 	ok("the drive starts, no second offer", main.state == main.State.DRIVE and main.world_name == "learn" and s.session == null and car.enabled, ids())
@@ -138,7 +142,7 @@ func go() -> void:
 	ok("one press sets all", s.session == null and s.IDS.all(func(x): return s.good(x)) and s.column() == Vector3.ZERO)
 	main._chosen("fit:start"); await wait(1.5); for k in 3: main._chosen("fit:next")
 	await wait(0.2); var knocked: bool = not s.good("rear"); main._act("menu"); await wait(0.2)
-	ok("pause card is where it always is", main.panel.transform.is_equal_approx(card_home))
+	ok("pause card is where it always is", at_home())
 	main._act("menu"); await wait(0.3); ok("carrying on brings the step back", ids().has("fit:auto") and step() == "rear", step())
 	main._menu(); await main.start_level("learn"); await wait(0.5)
 	ok("left half way: no mirror stays knocked", knocked and s.good("rear") and car.enabled and not car.gearbox.placing)

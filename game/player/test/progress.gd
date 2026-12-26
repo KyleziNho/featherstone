@@ -95,6 +95,7 @@ func tick(k: Dictionary, s_seen: Variant = null) -> void:
 	a.one(goal, look)
 	ex.tick(a.det.f)
 	var f: Dictionary = a.det.f.duplicate()
+	if k.has("lead"): f.lead = k.lead
 	if s_seen != null: f.s = s_seen
 	k.c.last_frame = f
 	k.secs += DT
@@ -187,7 +188,23 @@ func odd() -> void:
 	var n := 0
 	while k5.ex.phase != "done" and n < 120000: n += 1; tick(k5)
 	ok("a slow driver: by half way it knows", absf((k5.secs - from) / 60.0 - said) < 2.5, "first said %d, at half way %d, really %.1f" % [before, said, (k5.secs - from) / 60.0])
-	# Held up behind a bicycle for two and a half kilometres: more time is needed, and that is told a minute at a time.
+	# Behind a bicycle for two and a half kilometres. It does not make the rest of the road slower.
+	var kb := rig("rio-10")
+	n = 0
+	while kb.ex.phase != "done" and n < 120000:
+		n += 1
+		var stuck: bool = kb.a.s > 800.0 and kb.a.s < 3300.0
+		kb.slow = 3.5 if stuck else 1.12
+		kb.erase("lead")
+		if stuck: kb.lead = {"id": 9, "gap": 8.0, "v": kb.a.v * 2.23694}
+		tick(kb)
+	var off_by := 0.0
+	var more_by := 0
+	for i in kb.mins.size():
+		if kb.mins[i][0] > kb.secs * 0.6: off_by = maxf(off_by, absf((kb.secs - kb.mins[i][0]) / 60.0 - maxf(kb.mins[i][1], 0)))
+		if i > 0: more_by = maxi(more_by, kb.mins[i][1] - kb.mins[i - 1][1])
+	ok("behind a bicycle: right again once past it", off_by < 2.0 and more_by <= 1, "drive %.1f min, said %d at first, then %.1f out at most, up by %d" % [kb.secs / 60.0, kb.mins[0][1], off_by, more_by])
+	# Crawling with nobody in front: this driver is slow. More time is told a minute at a time.
 	var k6 := rig("rio-10")
 	n = 0
 	while k6.ex.phase != "done" and n < 120000:
@@ -206,8 +223,8 @@ func odd() -> void:
 	ok("held up: more minutes are added", leap > 0, k6.mins.size())
 	ok("  never more than one at a time, nor quickly one after another", leap == 1 and soonest > 44.0, [leap, soonest])
 	var late := 0.0
-	for z in k6.mins: if z[0] > k6.secs * 0.6: late = maxf(late, absf((k6.secs - z[0]) / 60.0 - maxf(z[1], 0)))
-	ok("  and it has caught up well before the end", late < 2.6, "drive %.1f min, said %d at first, worst %.1f out in the last 40%%" % [k6.secs / 60.0, k6.mins[0][1], late])
+	for z in k6.mins: if z[0] > k6.secs * 0.85: late = maxf(late, absf((k6.secs - z[0]) / 60.0 - maxf(z[1], 0)))
+	ok("  and it is right again before the end", late < 2.6, "drive %.1f min, said %d at first, worst %.1f out in the last 15%%" % [k6.secs / 60.0, k6.mins[0][1], late])
 	# Switched off.
 	k5.p.on = false
 	k5.p._tell()

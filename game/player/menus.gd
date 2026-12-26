@@ -11,7 +11,6 @@ const PRACTISE := [
 	{"id": "park", "title": "Parking", "icon": "park"},
 	{"id": "gears", "title": "Manual gears", "icon": "lever"},
 	{"id": "meet", "title": "Parked cars", "icon": "road", "sub": "Go or wait?"},
-	{"id": "first", "title": "The controls", "icon": "wheel"},
 	# Full. PLACE FOR "Find the controls": under How it works (icon "look")
 ]
 const MORE := [
@@ -119,7 +118,7 @@ func home(sub: String) -> void:
 
 
 func practise() -> void:
-	panel.open("Practise", "", PRACTISE + [small("menu", "Back", "back")], 2)
+	panel.open("Practise", "", PRACTISE + [small("menu", "Back", "back"), small("first", "The controls", "wheel")], 2)
 
 
 func more() -> void:
