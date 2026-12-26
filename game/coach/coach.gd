@@ -59,7 +59,7 @@ func start(level: Dictionary, p_car: Node3D, world: Node) -> void:
 	ledger.marked.connect(_marked)
 	_end = -1.0
 	running = true
-	detectors.set_parked("left")
+	if from <= 0.0: detectors.set_parked("left")          # "Retry this bit" starts out on the road, not at the kerb
 	if level.get("resume") is Dictionary and not level.resume.is_empty(): load_state(level.resume)
 	elif from > 0.0: examiner.begin_from(from)
 	else: examiner.begin(ask.get_connections().size() > 0)
@@ -150,7 +150,6 @@ func load_state(d: Dictionary) -> void:
 	examiner.load_state(d.examiner)
 	goods = d.get("goods", {}).duplicate()
 	hotspots._said = d.get("tips", {}).duplicate()
-	detectors.set_parked("left")
 	adapter._t = float(d.t) + 10.0
 	examiner.line("Welcome back. Drive on when you are ready.")
 	counters.emit(ledger.counters())

@@ -31,6 +31,7 @@ var _lens: MultiMesh
 var _lens_state := {}
 var _tar := {}                    ## 10 m grid of tarmac outline edges
 var _box: Array = []
+var _middles := {}
 var _ground := PackedInt32Array()
 var _art: Script
 var bin := PackedByteArray()      ## unpacked mesh and traffic buffers, let go once everything is built
@@ -45,8 +46,10 @@ func load_scene(want: String) -> void:
 		return
 	data = JSON.parse_string(FileAccess.get_file_as_string(base + ".json"))
 	if ResourceLoader.exists("res://art/art.gd"): _art = load("res://art/art.gd")
-	_index_tarmac()
+	_index_middles()
 	_meshes(base)
+	_middles.clear()
+	_index_tarmac()
 	_solid_things()
 	_lamps()
 	_trees()
@@ -290,25 +293,41 @@ func _meshes(base: String) -> void:
 
 
 ## A few long stray triangles from the export lie across the road, 10 cm up (Bee Lane, 3024 to 3072 m on rio-10).
-## They look like grass on the tarmac and feel like a kerb. The proper ground is underneath, so leave them out.
+## They look like grass on the tarmac and feel like a kerb. Only triangles that cover the middle of a road go.
 func _off_the_road(v: PackedVector3Array, tris: PackedInt32Array) -> PackedInt32Array:
 	var stray := {}
 	for i in range(0, tris.size(), 3):
 		var a := v[tris[i]]
 		var b := v[tris[i + 1]]
 		var c := v[tris[i + 2]]
-		if maxf(maxf(absf(a.x - b.x), absf(b.x - c.x)), absf(c.x - a.x)) < 40.0 and maxf(maxf(absf(a.z - b.z), absf(b.z - c.z)), absf(c.z - a.z)) < 40.0: continue
-		var on := 0
-		for j in range(1, 40):
-			for k in [0.25, 0.5, 0.75]:
-				var p := a.lerp(b, j / 40.0).lerp(a.lerp(c, j / 40.0), k) if a.distance_squared_to(b.lerp(c, 0.5)) > b.distance_squared_to(c) * 0.3 else b.lerp(c, j / 40.0).lerp(a, k * 0.9)
-				if absf(p.y - 0.1 - ground_at(p.x, -p.z)) < 0.25 and on_tarmac(p.x, -p.z): on += 1
-		if on >= 3: stray[i] = true
+		var x0 := minf(a.x, minf(b.x, c.x))
+		var x1 := maxf(a.x, maxf(b.x, c.x))
+		var z0 := minf(a.z, minf(b.z, c.z))
+		var z1 := maxf(a.z, maxf(b.z, c.z))
+		if x1 - x0 < 40.0 and z1 - z0 < 40.0: continue
+		for gx in range(floori(x0 / 20.0), floori(x1 / 20.0) + 1):
+			for gz in range(floori(z0 / 20.0), floori(z1 / 20.0) + 1):
+				for q in _middles.get(Vector2i(gx, gz), []):
+					if not stray.has(i) and Geometry2D.point_is_inside_triangle(Vector2(q.x, q.z), Vector2(a.x, a.z), Vector2(b.x, b.z), Vector2(c.x, c.z)):
+						if absf(Plane(a, b, c).project(q).y - q.y) < 0.3: stray[i] = true
 	if stray.is_empty(): return tris
 	var out := PackedInt32Array()
 	for i in range(0, tris.size(), 3): if not stray.has(i): out.append_array([tris[i], tris[i + 1], tris[i + 2]])
 	return out
 
+
+## The middle line of every road, a point every 4 m, by 20 m square.
+func _index_middles() -> void:
+	for r in data.roads:
+		for k in range(1, r.pts.size()):
+			var a := to3(r.pts[k - 1][0], r.pts[k - 1][1], r.pts[k - 1][2])
+			var b := to3(r.pts[k][0], r.pts[k][1], r.pts[k][2])
+			var n := maxi(1, int(a.distance_to(b) / 4.0))
+			for u in n:
+				var q := a.lerp(b, float(u) / n)
+				var key := Vector2i(floori(q.x / 20.0), floori(q.z / 20.0))
+				if not _middles.has(key): _middles[key] = []
+				_middles[key].append(q)
 
 func _index_tarmac() -> void:
 	for r in data.tarmac:

@@ -227,7 +227,7 @@ func _events() -> void:
 		if e.kind in QUIET: continue
 		var d := float(e.get("sLine", e.s)) - s
 		if d < 150.0 and d > -2.0:
-			act[e.id] = {"e": e, "t0": t, "t60": -1.0, "t30": -1.0, "need": 0.0, "crossed": false, "on": {}, "cross_t": 0.0}
+			act[e.id] = {"e": e, "t0": t, "d0": d, "t60": -1.0, "t30": -1.0, "need": 0.0, "crossed": false, "on": {}, "cross_t": 0.0}
 			led.open(e.id)
 	for id in act.keys():
 		var j: Dictionary = act[id]
@@ -412,6 +412,7 @@ func _leave(j: Dictionary) -> void:
 		var on: Dictionary = j.on.get(want, {})
 		if j.on.get(other[want], {}).get("secs_near", 0.0) > th.wrong_hold and (not tight or j.at_line == (1 if want == "left" else -1)): _mark("signals_correctly", "wrong", "driving", id, "signal_in")
 		elif on.is_empty(): _mark("signals_necessary", "missing", "driving", id, "signal_in")
+		elif float(j.d0) < 60.0: led.couldnt_tell("signals_timed", id, "You were put down close to it, with no time for a long signal.")
 		elif on.s > line: _mark("signals_timed", "late", "driving", id, "signal_in")
 		elif on.last_s < line - 6.0: _mark("signals_necessary", "dropped", "driving", id, "signal_in")
 		elif not tight and j.cross_t - on.t < th.signal_early_s and line - on.s < th.signal_early_m: _mark("signals_timed", "late", "driving", id, "signal_in")
