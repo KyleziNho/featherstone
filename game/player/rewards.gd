@@ -9,6 +9,8 @@ const TICK_SECS := 0.45
 const QUIET := 2.0               ## seconds between chimes, so they do not become noise
 const WORDS := {
 	"gave_way": ["Good waiting", "Nicely waited"],
+	"rider": ["Plenty of room", "Good space for the rider"],
+	"hazard": ["Well spotted", "Good reaction"],
 	"clean_junction": ["Tidy junction", "Nice junction"],
 	"clean_roundabout": ["Tidy roundabout", "Lovely roundabout"],
 }
@@ -226,7 +228,7 @@ func _hide_tick() -> void:
 static func good_things(r: Dictionary) -> Array:
 	var w: Dictionary = r.get("goods", {})
 	var out := []
-	for q in [["clean_roundabout", "%d clean roundabout%s"], ["clean_junction", "%d clean junction%s"], ["gave_way", "Let people cross, %d time%s"],
+	for q in [["clean_roundabout", "%d clean roundabout%s"], ["clean_junction", "%d clean junction%s"], ["gave_way", "Gave way well, %d time%s"], ["rider", "Gave %d rider%s room"], ["hazard", "%d hazard%s spotted in time"],
 			["blind_spot", "%d blind spot check%s"], ["junction", "Looked properly at %d junction%s"], ["mirror", "%d mirror check%s in time"], ["look_round", "Looked round before reversing"]]:
 		var n := int(w.get(q[0], 0))
 		if n > 0: out.append(q[1] % [n, "" if n == 1 else "s"] if "%" in q[1] else q[1])

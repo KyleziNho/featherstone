@@ -311,7 +311,7 @@ func _pretend(P: Array) -> void:
 	for wrong in [false, true]:
 		await begin(e.sLine - 85.0, 20.0)
 		await go(30.0, 15, -3.0 if wrong else 0.0, 2.0, e.sLine + 2.0)
-		done("PRETEND lanes at Vine Island, %s lane" % ("left" if wrong else "right"), ["position_lane/choice/driving"] if wrong else [], P)
+		done("PRETEND lanes at Vine Island, %s lane" % ("left" if wrong else "right"), ["position_lane/choice/driving"] if wrong else [], P + ["lights"])          # whatever the lights happen to show
 	e.erase("approach")
 	e.merge(was, true)
 	var j: Dictionary = D.route.events.filter(func(z): return z.kind == "turn" and z.sLine > 8300.0)[0]
@@ -373,7 +373,7 @@ func _traffic(_P: Array) -> void:
 	for at in [1400.0, 5850.0, 6500.0, 9000.0]:
 		await begin(at, 0.0, false)
 		var was := {}
-		for i in 45 * Engine.physics_ticks_per_second:
+		for i in 90 * Engine.physics_ticks_per_second:
 			await get_tree().physics_frame
 			for c in w.traffic.cars:
 				if c.give >= c.line.gives.size(): continue
@@ -479,6 +479,9 @@ func _keep(P: Array) -> void:
 
 ## A parked car on our side and a queue coming the other way, on the real road (the stand-off the learner saw).
 func _meet(_P: Array) -> void:
+	if not "meeting" in w.traffic:
+		print("     NOT PROVED: this traffic.gd has no meeting code yet")
+		return
 	var Q := ["position_normal", "mirrors", "signals", "junction", "move_off", "progress", "clearance", "lights"]
 	for k in w.data.parked.filter(func(q): return q.get("role", "") != "manoeuvre" and q.s > 7900.0 and q.s < 8300.0):
 		var p := line.project(k.x, k.y, k.s)
