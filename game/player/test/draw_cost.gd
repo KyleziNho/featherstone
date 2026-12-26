@@ -32,8 +32,19 @@ func _variants() -> Dictionary:
 		"pixels 85%": [func(): view.size = Vector2i(Vector2(EYES) * 0.85), func(): view.size = EYES],
 		"no car inside": [func(): cam.cull_mask &= ~(1 << 18), func(): cam.cull_mask |= 1 << 18],
 		"no traffic": [func(): world.traffic.visible = false, func(): world.traffic.visible = true],
+		"three riders": [func(): _riders(true), func(): _riders(false)],
 		"no world": [func(): _world(false), func(): _world(true)],
 	}
+
+
+## Two cyclists and a motorbike 8, 14 and 22 m ahead, on the kerb side.
+var _bikes := []
+func _riders(on: bool) -> void:
+	if on and _bikes.is_empty() and "bikes" in main.world.traffic:
+		for k in ["cyclist_hivis", "cyclist", "motorbike"]: _bikes.append(main.world.traffic._make_kind(k, 1).node)
+	for i in _bikes.size():
+		_bikes[i].visible = on
+		_bikes[i].global_transform = main.car.global_transform * Transform3D(Basis(), Vector3(-1.2, 0, [-8.0, -14.0, -22.0][i] - 2.0))
 
 
 ## Four is what art.gd asks for, two is what main.gd makes of it.
@@ -77,6 +88,7 @@ func _go() -> void:
 	await create_timer(1.0).timeout
 	main.start_level("rio-10", {"from_s": 60.0, "seed": 3})
 	while main._starting or main.state != 1: await process_frame
+	if a.has("density") and main.world.traffic.has_method("set_density"): main.world.traffic.set_density(a.density)
 	sun = main.world.find_children("Sun", "DirectionalLight3D", true, false)[0]
 	view = SubViewport.new()
 	view.size = EYES
@@ -103,11 +115,16 @@ func _go() -> void:
 		main.world.traffic.clear_all()
 		main.world.traffic._tick = 0
 		await create_timer(1.6).timeout
-		for k in all:
-			if not only.is_empty() and k not in only: continue
+		print("VEHICLES ", main.world.traffic.cars.size(), "  in view ", main.world.traffic.cars.filter(func(c): return eye.is_position_in_frustum(c.node.global_position)).size())
+		# Forwards, then backwards, so that whatever comes first after the jump has no disadvantage.
+		await _measure()
+		var order: Array = all.keys().filter(func(x): return only.is_empty() or x in only)
+		var back := order.duplicate()
+		back.reverse()
+		for k in order + back:
 			all[k][0].call()
 			var m: Array = await _measure()
-			if a.has("pic") and k in ["base", "shadow 4 splits"]: view.get_texture().get_image().save_jpg("%s/draw-%s-%s.jpg" % [a.pic, place, k.replace(" ", "-")], 0.9)
+			if a.has("pic") and k in ["base", "three riders"]: view.get_texture().get_image().save_jpg("%s/draw-%s-%s.jpg" % [a.pic, place, k.replace(" ", "-")], 0.9)
 			all[k][1].call()
 			print("COST %5s  %-16s %8.2f %10.2f %10.2f %9.2f %7d %10d %10d" % [place, k, m[0], m[1], m[2], m[3], m[4], m[5], m[6]])
 			if not sums.has(k): sums[k] = []

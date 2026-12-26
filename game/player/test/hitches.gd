@@ -4,6 +4,7 @@ extends "res://player/test/manual_route.gd"
 ##   godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/hitches.gd -- --manual --mute --nosave --flat --from=0 --to=3000 [--worst=20] [--plain]
 ## Windows pauses a busy process now and then, which looks like a slow frame. So: --save=<file> on three runs, then --merge=<a>,<b>,<c>
 ## keeps the quickest reading of each part of each frame. The drive is the same every time.
+## --density=light|normal|busy: how much traffic, where the traffic has that setting.
 ## --plain: whole frames only, the engine calls the nodes (to compare).   --simvr: with the headset's own scripts.
 var ph: Array = []            ## nodes with _physics_process, in order
 var pr: Array = []            ## nodes with _process, in order
@@ -13,6 +14,8 @@ var frames: Array = []        ## [total us, s, t, parts, whole frame us]
 var totals := {}              ## part: [us of every frame it ran in]
 var stale := true
 var holding := false
+var set_up := false
+var about := 0                ## most vehicles on the road at once
 var last := 0
 
 
@@ -61,6 +64,9 @@ func _run(list: Array, physics: bool, dt: float) -> void:
 func _physics_part() -> void:
 	if a.has("plain"): return
 	var on: bool = going and main.state == 1 and main.card_open.is_empty()
+	if on and a.has("density") and not set_up:
+		set_up = true
+		if w.traffic.has_method("set_density"): w.traffic.set_density(a.density)
 	_take(on)
 	if not on: return
 	if stale: _find()
@@ -82,19 +88,32 @@ func _process_part() -> void:
 	last = now
 	if not going: return
 	if holding: _run(pr, false, root.get_process_delta_time())
+	about = maxi(about, w.traffic.cars.size())
 	var sum := 0
 	for k in frame:
 		sum += frame[k]
 		if not totals.has(k): totals[k] = PackedInt32Array()
 		totals[k].append(frame[k])
-	if t > 1.0: frames.append([sum, s, t, frame, whole])
+	if t > 1.0: frames.append([sum, s, t, frame, whole, _riders()])
 	frame = {}
+
+
+## The test driver prints its last six seconds after every fault: up to 100 ms of printing that the game never does.
+func _box() -> void: pass
+
+
+## Cyclists and motorbikes within 100 m.
+func _riders() -> int:
+	var n := 0
+	for c in w.traffic.cars: if c.get("kind") in ["cycle", "motorbike"] and absf(c.x - w.traffic.px) < 100.0 and absf(c.y - w.traffic.py) < 100.0: n += 1
+	return n
 
 
 func _done(how: String) -> void:
 	_take(false)
 	if a.has("save"): FileAccess.open(a.save, FileAccess.WRITE).store_var(frames)
 	_table()
+	print("MOST VEHICLES ", about)
 	super(how)
 
 
@@ -128,6 +147,10 @@ func _table() -> void:
 		x.sort()
 		print("HITCH %s frames %d  middle %.2f  95%% %.2f  99%% %.2f  99.9%% %.2f  worst %.2f ms   over 4 ms: %d  over 8 ms: %d  over 11 ms: %d" % ["scripts" if j == 0 else "whole  ", n, pick.call(x, 0.5), pick.call(x, 0.95), pick.call(x, 0.99), pick.call(x, 0.999), pick.call(x, 1.0),
 			x.filter(func(q): return q > 4000).size(), x.filter(func(q): return q > 8000).size(), x.filter(func(q): return q > 11100).size()])
+	for near in [false, true]:
+		var x := frames.filter(func(f): return (f[5] > 0) == near).map(func(f): return f[0])
+		x.sort()
+		if x.size() > 0: print("HITCH scripts, ", "rider near" if near else "no rider  ", " frames %d  middle %.2f  99%% %.2f  worst %.2f ms" % [x.size(), pick.call(x, 0.5), pick.call(x, 0.99), pick.call(x, 1.0)])
 	var rows := []
 	for k in totals:
 		var x := Array(totals[k])
