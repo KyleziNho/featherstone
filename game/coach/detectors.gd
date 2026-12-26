@@ -146,6 +146,7 @@ func step(frame: Dictionary) -> void:
 	s = float(f.get("s", -1.0))
 	if s < 0.0 or (was >= 0.0 and absf(s - was) > 30.0): _lost()
 	_looks()
+	_mirrors_set()
 	_indicator()
 	if f.get("parked", []): _parked_t = t
 	for k in f.get("signals", {}): if f.signals[k] == "amber": _amber_t = t
@@ -186,6 +187,16 @@ func _lost() -> void:
 		done[id] = true
 	act.clear()
 	_left_on = -1.0
+
+
+const MIRROR := {"left": "Left mirror", "rear": "Middle mirror", "right": "Right mirror"}
+
+## A badly set mirror is never a fault here: the look still counts. The results say so, once for each mirror.
+## DVSA: mirrors are set before the engine is started ("Precautions"); its listed fault is adjusting them while driving, which the game does not allow.
+func _mirrors_set() -> void:
+	if v < 2.0: return
+	var bad: Dictionary = f.get("mirrors_bad", {})
+	for id in bad: if MIRROR.has(id): led.note("%s badly set: %s. Set it before you start the engine." % [MIRROR[id], bad[id]], "", "mirror:" + str(id))
 
 
 func _looks() -> void:
@@ -897,7 +908,7 @@ func _mirror(heading: String, event: String, when: float) -> void:
 		# One good mirror check covers signalling, slowing and turning at the same junction.
 		var j: Dictionary = act.get(event.trim_suffix(":out"), {})
 		var key := "mirror_out" if event.ends_with(":out") else "mirror"
-		if _any_look(from) or j.get(key, false):
+		if _any_look(from) or j.get(key, false) or _praised.has("mirror/" + event):      # praised already: never marked after
 			if not j.is_empty(): j[key] = true
 			_praise("mirror", event, key)
 		else: _mark(heading, "none", "driving", event, "mirror_out" if event.ends_with(":out") else "mirror", "Head direction only.")

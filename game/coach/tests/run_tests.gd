@@ -551,6 +551,15 @@ func breakers() -> void:
 		a.go(5, 28, {"breaking": {"5": "pulls_out"}})
 		a.one(28, {"breaking": {"5": "pulls_out"}, "bump": {"kind": "vehicle", "id": 5, "speed": 6.0}})
 		a.go(1, 0))
+	for bad in [{}, {"left": "it shows only sky", "rear": "it shows the roof"}]:
+		c("mirrors, %d badly set: looks, then slows" % bad.size(), [], func(a):
+			a.x.mirrors_bad = bad
+			a.x.look = "rear"
+			a.go(8, 28); a.go(6, 15, {"sensible": 15.0})
+			check("mirrors, %d badly set: one note for each" % bad.size(), [a.led.result().notes.size()], [bad.size()]))
+		c("mirrors, %d badly set: never looks, then slows" % bad.size(), ["mirrors_speed/none/driving"], func(a):
+			a.x.mirrors_bad = bad
+			a.go(8, 28); a.go(6, 15, {"sensible": 15.0}))
 	c("rule-breaker: tailgates you, you brake gently for a junction", [], func(a):
 		a.x.look = "rear"
 		a.go(3, 15, {"breaking": {"5": "tailgates"}, "conflicts": [{"id": 5, "kind": "behind", "by": "other", "decel": 5.0}]}))
@@ -868,6 +877,11 @@ func speed_and_place() -> void:
 	c("too fast for the view", ["speed/view/driving"], func(a): a.x.limit = 60; a.go(6, 45, {"view": 30.0}), [], 45.0)
 	c("crawls on a clear road", ["progress_speed/slow/driving"], func(a): a.go(16, 16), [], 16.0)
 	c("crawls and holds someone up", ["progress_speed/slow/serious"], func(a): a.go(36, 16, {"behind": {"id": 2, "gap": 9.0, "v": 16.0, "held": true}}), [], 16.0)
+	c("stops for a minute to set the mirrors", [], func(a):
+		a.x.look = "rear"
+		a.go(4, 20); a.go(6, 0)
+		a.go(60, 0, {"blocked": true, "adjusting": true, "behind": {"id": 2, "gap": 6.0, "v": 0.0, "held": true}})
+		a.go(8, 25))
 	c("slow behind traffic is fine", [], func(a): a.go(30, 16, {"lead": {"id": 4, "gap": 16.0, "v": 16.0}}), [], 16.0)
 	c("slow for a slow road is fine", [], func(a): a.go(30, 16, {"sensible": 18.0}), [], 16.0)
 	c("a bit wide, map not that good", [], func(a): a.go(10, 28, {"lat": 0.8}))
