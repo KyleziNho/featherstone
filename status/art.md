@@ -6,6 +6,11 @@
 - Check: `--headless -s res://art/test/celica_check.gd`. Pictures: `-s res://art/test/celica.gd -- <folder> gears` or `driver,wide,photo_lever,eye`.
 - From outside: `Art.vehicle("celica")`, with lights, wheels and `set_colour` like any traffic car. Its windows are dark, as on all our traffic, so there is no cabin in it.
 - The driver sees the outside model's bonnet, mirror housings and wing (housings are 10-30% bigger than real, to fit the glass). No mirror shows the wing; a real one would cut across the middle mirror.
+- **Mirrors:** `set_mirror("Centre"|"Left"|"Right", yaw, pitch)` in degrees from the starting position (+ right, + up; limits in `MIRROR_RANGE`), `get_mirror`, `mirror_joint`, `mirror_size`, `mirror_view` (back window and car side, for judging a setting). The middle glass turns with its shell; door glass turns inside the housing. Save the numbers, not transforms.
+- **Mirror control on the driver's door:** `set_mirror_switch(-1|0|1)`, `set_mirror_pad(Vector2)`; finger points `MirrorSwitch/Touch*` and `MirrorPad/Touch*`, +Z towards the driver.
+- **Column:** `set_column(height, reach, tilt)`, `set_tilt_lever(0-1)`, hand point `TiltLever/Grip`. Read the wheel's place from the `SteeringWheel` node.
+- Mirrors show our own back window, headrests and car side (nodes `MirrorCabin`, `Flank`, layer 18, only for mirror cameras). They have a cheaper sun of their own (`mirror_sun`): any other new camera must leave out layer 18, or it sees two suns.
+- Pictures: `test/mirrors.gd`, `test/setup.gd`; cost: `test/mirror_cost.gd`.
 - **Before this project is ever shared or made public:** delete `models/celica_out.glb` and `models/celica_shell.glb`, from the git history too (vendor/CREDITS.md). The game then falls back to our own bonnet and a saloon.
 - Guesses: exact cabin sizes (matched to photos by eye). Not tried in the headset.
 

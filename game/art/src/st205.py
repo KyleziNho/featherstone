@@ -91,9 +91,10 @@ def export(name, objs, vc):
 export('celica_out.glb', [o for o in bpy.data.objects if o.name.startswith('celica_')], True)
 
 # ---------------------------------------------------------------- what the driver sees, in the cockpit's own materials
-CM = {'paint': 'paint', 'trim': 'black', 'metal': 'black', 'liner': 'black', 'glass': 'gloss', 'indL': 'lamp', 'indR': 'lamp'}
+CM = {'paint': 'paint', 'trim': 'black', 'metal': 'black', 'liner': 'black', 'glass': 'gloss', 'indL': 'lamp', 'indR': 'lamp', 'amber': 'lamp'}
 def clip(o, keep):
     bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.delete(bm, geom=[f for f in bm.faces if not keep(G(f.calc_center_median()))], context='FACES'); bm.to_mesh(o.data); bm.free(); return o
+PARTS_ = 0
 def take(pre, grp, budget, keep=None, mats=None):
     for n, m, me in RAW:
         k = part(n, m, me)
@@ -109,16 +110,19 @@ def seen(p): return p.z < -1.02 and p.y > .60                  # behind this the
 take('cockpit_hooda', 'hood', 4200, seen); take('lod0_body_body', 'wings', 1300, lambda p: -2.05 < p.z < -1.02 and p.y > .66)
 take('lod0_winga', 'wing', 1500)
 def frame(me):
-    P = [G(v.co) for v in me.vertices]; n = sum((G(f.normal) * f.area for f in me.polygons), Vector()); n.normalize(); n = n if n.z > 0 else -n; c = Vector(ctr(me)); x = Vector((0, 1, 0)).cross(n).normalized(); y = n.cross(x); w = [(p - c).dot(x) for p in P]; h = [(p - c).dot(y) for p in P]; return c, x, y, n, max(w) - min(w), max(h) - min(h)
-for side, pre, gl, pos, view in ((1, 'cockpit_mirrorR', 'mirrorRight', (.925, .880, -.575), (.13, -.034, .99)), (-1, 'cockpit_mirrorL', 'mirrorLeft', (-.925, .880, -.560), (-.13, -.034, .99))):
+    P = [G(v.co) for v in me.vertices]; n = sum((G(f.normal) * f.area for f in me.polygons), Vector()); n.normalize(); n = n if n.z > 0 else -n; c = Vector(ctr(me)); x = Vector((0, 1, 0)).cross(n).normalized(); y = n.cross(x); w = [(p - c).dot(x) for p in P]; h = [(p - c).dot(y) for p in P]; c = c + x * (max(w) + min(w)) / 2 + y * (max(h) + min(h)) / 2; return c, x, y, n, max(w) - min(w), max(h) - min(h)
+for side, pre, gl, pos, view in ((1, 'cockpit_mirrorR', 'mirrorRight', (.925, .880, -.575), (.104, -.012, .99)), (-1, 'cockpit_mirrorL', 'mirrorLeft', (-.925, .880, -.560), (-.057, -.012, .99))):
     ms = [(n, m, me) for n, m, me in RAW if n.startswith('cockpit_mirror') and m == gl]; me = ms[0][2]; c, x, y, n, w, h = frame(me); on_side = c.x * side > 0; print('GLASS', gl, [round(q, 3) for q in c], 'normal', [round(q, 3) for q in n], round(w, 3), round(h, 3), on_side)
     if not on_side: pre = pre[:-1] + ('L' if side > 0 else 'R'); me = [me for nn, m, me in RAW if nn.startswith(pre) and m.startswith('mirror')][0]; c, x, y, n, w, h = frame(me)
-    N = Vector(view).normalized(); X = Vector((0, 1, 0)).cross(N).normalized(); Y = N.cross(X); s = (.186 / w, .122 / h); print('SCALE', s)
+    N = ((Vector(E_) - Vector(pos)).normalized() + Vector(view).normalized()).normalized(); X = Vector((0, 1, 0)).cross(N).normalized(); Y = N.cross(X); s = (.180 / w, .107 / h); print('SCALE', s)      # N: square to the glass when it is set for the eye point
     grp = 'mh%d' % side; take(pre, grp, 700, mats=('body', 'frame'))
     for o in PARTS[grp]:
         for v in o.data.vertices:
-            d = G(v.co) + Vector((0, DROP, 0)) - c; q = Vector(pos) + X * d.dot(x) * s[0] + Y * d.dot(y) * s[1] + N * (d.dot(n) - .004) * s[0]; v.co = V(*q)
+            d = G(v.co) + Vector((0, DROP, 0)) - c; q = Vector(pos) + X * d.dot(x) * s[0] + Y * d.dot(y) * s[1] + N * (d.dot(n) + .0075) * s[0]; v.co = V(*q)
         o.data.update()
-for k, gs in (('Hood', ('hood', 'wings')), ('RearWing', ('wing',)), ('MirrorHousings', ('mh1', 'mh-1'))):
+# our own side as the door mirrors see it: doors with handles, side windows, rear wings and the end of the bumper, both sides
+side = lambda p: p.z > -.42 and p.y > .22
+take('lod0_body_body', 'flank', 6500, side); take('lod0_body_frame', 'flank2', 500, side); take('lod0_body_rubber', 'flank3', 700, side); take('lod0_bumperRa_body', 'flank4', 260, side); take(('cockpit_glassLF', 'cockpit_glassRF', 'lod0_glassLR', 'lod0_glassRR'), 'flank5', 460); take('lod0_body_detail_glass_amber', 'flank6', 200)
+for k, gs in (('Flank', ('flank', 'flank2', 'flank3', 'flank4', 'flank5', 'flank6')), ('Hood', ('hood', 'wings')), ('RearWing', ('wing',)), ('MirrorHousings', ('mh1', 'mh-1'))):
     PARTS[k] = [o for g in gs for o in PARTS.pop(g)]; o = join(k, k); print('SHELL', k, tris(o), [m.name for m in o.data.materials])
-export('celica_shell.glb', [bpy.data.objects[k] for k in ('Hood', 'RearWing', 'MirrorHousings')], False); print('DONE')
+export('celica_shell.glb', [bpy.data.objects[k] for k in ('Hood', 'RearWing', 'MirrorHousings', 'Flank')], False); print('DONE')
