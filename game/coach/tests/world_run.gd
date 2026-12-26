@@ -120,7 +120,7 @@ func done(name: String, want: Array, ignore := []) -> void:
 
 func cases() -> void:
 	var P := ["position_normal", "mirrors", "signals", "junction", "move_off", "progress", "control_footbrake"]     # not what these cases are about
-	for q in [["hazard", _hazard], ["wrongway", _wrong_way], ["stop", _stop], ["view", _look_ahead], ["lane", _lane], ["parallel", _par], ["pullout", _pull_out], ["overtake", _over], ["keepleft", _keep], ["pretend", _pretend], ["basics", _basics], ["emerge", _emerge]]:
+	for q in [["hazard", _hazard], ["wrongway", _wrong_way], ["stop", _stop], ["view", _look_ahead], ["lane", _lane], ["parallel", _par], ["pullout", _pull_out], ["overtake", _over], ["keepleft", _keep], ["pretend", _pretend], ["basics", _basics], ["emerge", _emerge], ["meet", _meet]]:
 		if only == "" or q[0].contains(only): await q[1].call(P)
 
 func _hazard(P: Array) -> void:
@@ -435,3 +435,47 @@ func _keep(P: Array) -> void:
 			done("keep-left sign at %d, passed on the %s" % [p.x, "right" if wrong else "left"], ["signs/breach/serious"] if wrong else [], P + ["speed", "control_steering", "eta"])
 		return
 	print("     no keep-left sign beside the route")
+
+
+## A parked car on our side and a queue coming the other way, on the real road (the stand-off the learner saw).
+func _meet(_P: Array) -> void:
+	var Q := ["position_normal", "mirrors", "signals", "junction", "move_off", "progress", "clearance", "lights"]
+	for k in w.data.parked.filter(func(q): return q.get("role", "") != "manoeuvre" and q.s > 7900.0 and q.s < 8300.0):
+		var p := line.project(k.x, k.y, k.s)
+		var out: float = p.y + float(k.hw) + 0.89 + 0.9
+		for how in ["clear road", "waits", "pulls out and stops", "drives on"]:
+			await begin(p.x - 75.0, 20.0)
+			det.ask_stop("x")
+			var c: Array = []
+			if how != "clear road": for i in 3: c.append(put(p.x + 45.0 + i * 11.0, true, 7.0))
+			print("     oncoming placed: ", c.filter(func(q): return q != null).size())
+			var stops := p.x - 31.0
+			if how == "waits":
+				await go(20.0, 15, 0.0, 2.0, stops - 6.0)
+				await go(4.0, 0, 0.0, 2.0)
+				var n := 0
+				while n < 60 and not w.traffic.meeting.get("clear", true):
+					n += 1
+					await go(0.5, 0)
+			elif how == "pulls out and stops":
+				await go(20.0, 18, out, 2.0, p.x - 21.0)
+				await go(9.0, 0, out, 5.0)
+			var held := 0.0
+			var u := 0
+			while s < p.x + 30.0 and u < 200:
+				u += 1
+				# Never drive through a car: wait nose to nose.
+				var jam: bool = w.traffic.cars.any(func(q): return (Vector2(q.x - w.traffic.px, q.y - w.traffic.py).length() < 9.0 + v * v / 8.0) and cos(angle_difference(q.dir, w.traffic.pdir)) < -0.5 and Vector2(q.x - w.traffic.px, q.y - w.traffic.py).dot(Vector2(sin(w.traffic.pdir), cos(w.traffic.pdir))) > 0.0 and absf(Vector2(q.x - w.traffic.px, q.y - w.traffic.py).dot(Vector2(cos(w.traffic.pdir), -sin(w.traffic.pdir)))) < 2.3)
+				held += 0.2 if jam else 0.0
+				await go(0.2, 0 if jam else 18, out if s < p.x + 6.0 else 0.0, 6.0 if jam else 2.0)
+			await go(3.0, 18)
+			print("     nose to nose %.1f s, praise %s, all %s" % [held, goods, led.faults.map(func(q): return q.heading + "/" + q.kind + "/" + q.why) + led._wait.map(func(q): return q.heading + "/" + q.kind + "/" + q.why)])
+			var sev := "serious"
+			for q in led.faults + led._wait: if q.heading == "judge_meeting" and q.severity == "dangerous": sev = "dangerous"
+			done("parked car at %d, %s" % [p.x, how], ["judge_meeting/conflict/" + sev] if how in ["pulls out and stops", "drives on"] else [], Q)
+			if how == "waits": done_praise("gave_way")
+
+func done_praise(kind: String) -> void:
+	total += 1
+	if not goods.has(kind): bad += 1
+	print("%s praise for %s: %s" % ["ok  " if goods.has(kind) else "FAIL", kind, goods])

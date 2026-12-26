@@ -20,7 +20,7 @@ Rule: leave a key OUT if you do not know it. Missing = "couldn't tell", never a 
 | parked | [{id, clear (side gap, body to body), room (bool: 1 m was possible)}] while alongside |
 | gap | {clear: bool} at the junction ahead, from traffic.gap(). The ONLY gap test |
 | blocked | true if something legal stops us going (queue, pedestrian, red) |
-| conflicts | [{id, kind, by:"player"/"other", decel m/s2, swerve bool, hit bool}] another road user reacting to us. kind: emerge, crossing (right turn across), meeting, overtake, lane, moveoff, manoeuvre, cyclist |
+| conflicts | [{id, kind, by:"player"/"other", decel m/s2, swerve bool, hit bool}] another road user reacting to us. kind: emerge, crossing (right turn across), meeting, overtake, lane, moveoff, manoeuvre, cyclist (rider had to react to being passed) |
 | hazards | [{id, kind, on (bool)}] something needing us to slow now (car pulls out, bus signals out, ped steps out) |
 | signals | {stop_id: "red"/"redamber"/"green"/"amber"} for stops within 120 m |
 | peds | {event_id: "none"/"waiting"/"crossing"} for crossings and side roads. Go back to "none" once they are clear of our half |
@@ -29,6 +29,30 @@ Rule: leave a key OUT if you do not know it. Missing = "couldn't tell", never a 
 | stop_bad | "" or "driveway"/"junction"/"bus_stop"/"zigzag"/"opposite" for the place we stand |
 | bay | {wheels_on_line, wheels_outside, angle} in a marked bay |
 | car_lengths | parallel park: car lengths behind the parked car's rear |
+
+## TRAFFIC: read from traffic.gd by route_track.gd
+| name | meaning |
+|---|---|
+| `meeting`, `meetings` | the learner at a narrow place, live and finished: {id, pin (-1 = just on the wrong side), priority "other"/"player", dist, entered, clear, clear_in, seen, could_wait, held, held_id, by, why "went"/"stopped"/"wrong_side", oncoming}. Sent as `meet` and `met`. `by: "player"` must mean: they could see it, could stop, and should have waited. coach_frame empties `meetings` |
+| Car.kind | "cycle", "motorbike", anything else = car. Makes `riders` |
+| Car.breaking | the rule this driver breaks right now, "" if none: pulls_out, runs_red, over_line, cuts_in, speeding, tailgates, no_signal, wrong_signal, passes_close, stops_suddenly. Keep it on until the danger has passed. Sent as `breaking` {id: rule} |
+| conflicts[].rule | set it when the rule-breaker caused this one, also after `breaking` has ended |
+| conflicts[].swerve | true when a rider or car had to steer round the learner |
+
+Conflicts, bumps and stand-offs with a rule-breaker are never marked. The learner's own reaction is: late or none = `awareness`, eased off in time = praise `hazard`. A crash counts only if they had 2.5 s and did nothing.
+
+`riders` (made by route_track.gd): [{id, kind, ahead (centre to centre, + = in front), gap (along), side (+ right), clear (body to body), v mph, way "same"/"oncoming"/"across", moved (metres the rider came towards us by itself)}]
+
+**Riders, checked against the Highway Code on gov.uk, 26 December 2026**
+| what | rule | marked as |
+|---|---|---|
+| under 1.5 m passing a cyclist (10 cm let go) | 163 | judge_overtaking `rider`: driving, under 1 m serious (our number) |
+| under 1 m passing a motorbike | 163 says as much room as a car; 1 m is ours | same, under 0.5 m serious |
+| passed a cyclist, then turned left in front of them | 167, H3 | `cutoff` driving; if they brake or swerve `hook` serious; hit = dangerous |
+| under 1.2 s behind a rider for 3 s | 126 | following `rider` |
+| moved out to pass with no mirror check | 163 | mirrors_direction |
+| solid line crossed to pass a cyclist | 129 | allowed at 10 mph or less |
+| stopped in a bike box at red | 178 | lights `bikebox`. Needs `sBox` (first line) on the route event. Changed to red after you passed it = not marked |
 
 Events in data.route.events, by s: {id, kind, s, sLine, sExit, ...}
 - turn/giveway/stop/signals: turn "left"/"right"/"ahead", control "none"/"giveway"/"stop"/"signals", emerge (bool: joining a bigger road), stop_id, name
@@ -50,7 +74,9 @@ Use this for the chime, buzz, tick and streak. **Do not work out good looks your
 | blind_spot | looked over the shoulder, then moved off. Sent as the car starts to move | chime |
 | junction | looked both ways (right only at roundabouts) before the line. Sent as soon as the look is complete | chime |
 | look_round | looked round before reversing | chime |
-| gave_way | stopped for someone at a zebra and let them cross | warm sound |
+| gave_way | let someone cross at a zebra, or waited behind a parked car for oncoming traffic | warm sound |
+| rider | passed a cyclist or motorbike with enough room, or stayed behind until they had gone | warm sound |
+| hazard | eased off in time for someone who pulled out, stepped out or broke a rule | chime |
 | clean_junction, clean_roundabout | nothing marked from approach to exit. Sent about 2.5 s after | warm sound, streak + 1 |
 - A look counts after 0.15 s in the zone (`look_target`, or more than 22 degrees for left and right), moving or still. Change it with `glance` in tests/make_marking.py.
 - Extra or badly timed looks send nothing. Each look is praised once per junction.

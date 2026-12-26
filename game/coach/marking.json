@@ -412,6 +412,42 @@
    "unit": "s",
    "from": "estimate",
    "why": "how early a check before moving off still counts"
+  },
+  "meet_late": {
+   "v": 4.5,
+   "unit": "m/s2",
+   "from": "estimate",
+   "why": "braking this hard to give way is a late reaction (DT1: late reaction is a driving fault)"
+  },
+  "rider_room": {
+   "v": 1.5,
+   "unit": "m",
+   "from": "source",
+   "why": "HC rule 163: at least 1.5 m when passing cyclists at up to 30 mph, more if faster"
+  },
+  "rider_slack": {
+   "v": 0.1,
+   "unit": "m",
+   "from": "estimate",
+   "why": "let go: nobody can judge 10 cm"
+  },
+  "rider_near": {
+   "v": 1.0,
+   "unit": "m",
+   "from": "estimate",
+   "why": "so close it puts the cyclist at risk"
+  },
+  "moto_room": {
+   "v": 1.0,
+   "unit": "m",
+   "from": "estimate",
+   "why": "HC rule 163: as much room as a car; the DVSA result guide says 1 m for cars"
+  },
+  "moto_near": {
+   "v": 0.5,
+   "unit": "m",
+   "from": "estimate",
+   "why": "so close it puts the rider at risk"
   }
  },
  "headings": [
@@ -1011,6 +1047,10 @@
     "nolook": {
      "say": "Look both ways before you go.",
      "show": "Did not look at junction"
+    },
+    "hook": {
+     "say": "Let the rider pass before you turn.",
+     "show": "Turned across a rider"
     }
    }
   },
@@ -1073,9 +1113,9 @@
    "name": "Judgement: overtaking",
    "dt1": "Judgement",
    "detect": "partly",
-   "why": "Only the effect on others is seen. Overtaking is rarely needed on this route.",
+   "why": "The gap to cyclists and motorbikes is exact. For cars only the effect on others is seen.",
    "opportunity": "each overtake",
-   "signals": "conflicts",
+   "signals": "conflicts, riders",
    "driving": "Overtakes with a small margin.",
    "serious": "Cuts in, or overtakes where it is unsafe.",
    "dangerous": "A collision, or the other driver has no way to avoid one.",
@@ -1083,6 +1123,14 @@
     "conflict": {
      "say": "That overtake made someone slow.",
      "show": "Unsafe overtake"
+    },
+    "rider": {
+     "say": "Leave more room, or wait behind.",
+     "show": "Too close passing a rider"
+    },
+    "cutoff": {
+     "say": "Stay behind the cyclist when turning left.",
+     "show": "Passed cyclist, then turned left"
     }
    }
   },
@@ -1091,16 +1139,20 @@
    "name": "Judgement: meeting traffic",
    "dt1": "Judgement",
    "detect": "partly",
-   "why": "The effect on oncoming drivers is seen. Marked only when the game traffic really had to react.",
+   "why": "Seen at parked cars and when you are over the centre line. Marked only when oncoming traffic really had to react.",
    "opportunity": "each time the road is too narrow for two",
-   "signals": "conflicts",
+   "signals": "meet, conflicts",
    "driving": "Late reaction when meeting an approaching vehicle.",
    "serious": "Drives on when you should clearly give way.",
    "dangerous": "A collision, or the other driver has no way to avoid one.",
    "kinds": {
     "conflict": {
      "say": "You should have given way there.",
-     "show": "Did not give way"
+     "show": "Did not give way when meeting"
+    },
+    "late": {
+     "say": "Slow sooner when someone is coming.",
+     "show": "Late to give way"
     }
    }
   },
@@ -1293,6 +1345,10 @@
     "close": {
      "say": "Drop back. Leave two seconds.",
      "show": "Too close to car ahead"
+    },
+    "rider": {
+     "say": "Drop back. Give the rider space.",
+     "show": "Too close behind a rider"
     }
    }
   },
@@ -1429,6 +1485,10 @@
     "over": {
      "say": "Stop behind the line.",
      "show": "Stopped over the line"
+    },
+    "bikebox": {
+     "say": "Stop at the first white line.",
+     "show": "Stopped in the bike box"
     }
    }
   },
