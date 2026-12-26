@@ -472,7 +472,6 @@ func _finished(r: Dictionary) -> void:
 	r = r.duplicate(true)
 	r.route = level.id
 	r.whole = whole
-	if rewards.rules: r.rewards = rewards.rules.summary()
 	if whole:
 		report = r
 		if not _testing():
@@ -538,6 +537,10 @@ func _fault_card(id: String) -> void:
 	for f in report.faults: if str(f.id) == id: picked = f
 	var rows := [[SEVERITY.get(picked.severity, ""), _when(picked)], [str(picked.get("name", "")), str(picked.get("place", ""))]]
 	var why := str(picked.get("why", ""))
+	# A known tricky place: what to do there next time.
+	if picked.has("fix"):
+		rows.append([str(picked.get("spot", "")), "next time"])
+		for i in picked.fix.size(): rows.append(["%d. %s" % [i + 1, picked.fix[i]], "", Rewards.GREEN])
 	panel.open(str(picked.get("show", "")), str(picked.get("say", "")) + ((" " + why) if why != "" else ""), [{"id": "bit", "title": "Retry this bit", "sub": "From just before"}, {"id": "page:%d" % page, "title": "Back"}], 2, 0, rows, TONE.get(picked.severity, CardPanel.INK))
 
 
@@ -656,7 +659,7 @@ func _autosave() -> void:
 	if not coach.has_method("save_state") or _testing(): return
 	if "examiner" in coach and coach.examiner and coach.examiner.phase != "drive": return
 	var d: Dictionary = coach.save_state()
-	if rewards.rules: d.rewards = rewards.rules.summary()
+	d.rewards = rewards.state()
 	_write(RESUME_FILE, {"route": level.id, "seed": level.seed, "pose": Transform3D(Basis(Vector3.UP, car._yaw), car.global_position), "minutes": float(d.get("t", 0.0)) / 60.0, "coach": d})
 
 
@@ -720,6 +723,7 @@ func _chosen(id: String) -> void:
 			if coach.has_method("finish_now"): coach.finish_now()
 		"exam":
 			settings.exam = not settings.exam
+			if coach and "exam" in coach: coach.exam = settings.exam
 			if cockpit.screen:
 				cockpit.screen.hide_counts = settings.exam
 				rewards._dash()
