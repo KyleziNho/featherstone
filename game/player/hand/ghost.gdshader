@@ -2,8 +2,8 @@ shader_type spatial;
 // The glove fading to a pale, see-through hand: this controller is not being tracked.
 render_mode blend_mix, depth_draw_never;
 #include "glove.gdshaderinc"
-instance uniform float glow : hint_range(0.0, 1.0) = 0.0;
-instance uniform float ghost : hint_range(0.0, 1.0) = 0.0;
+instance uniform float glow : hint_range(0.0, 1.0), instance_index(0) = 0.0;
+instance uniform float ghost : hint_range(0.0, 1.0), instance_index(1) = 0.0;
 
 varying vec3 flat_at;
 

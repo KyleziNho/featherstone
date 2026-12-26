@@ -2,8 +2,8 @@ shader_type spatial;
 // Tan leather driving glove. Where things go is worked out from the flat right hand stored in the
 // UVs (see bake.gd), so nothing needs a texture and lines stay sharp up close.
 #include "glove.gdshaderinc"
-instance uniform float glow : hint_range(0.0, 1.0) = 0.0;
-instance uniform float ghost : hint_range(0.0, 1.0) = 0.0;   // same slots as ghost.gdshader
+instance uniform float glow : hint_range(0.0, 1.0), instance_index(0) = 0.0;
+instance uniform float ghost : hint_range(0.0, 1.0), instance_index(1) = 0.0;   // same slots as ghost.gdshader
 
 varying vec3 flat_at;
 

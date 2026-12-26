@@ -28,14 +28,15 @@ const THUMB_BONES := Vector3(0.043, 0.034, 0.025)
 # Joint angles in degrees. Four fingers, first to little: sideways, knuckle, middle joint, end joint.
 # Then the thumb: sideways, roll and bend at its root, then its two joints. Worked out by
 # `hand/bake.gd -- solve`, which closes each finger until it touches the thing being held.
+# The first finger is the same relaxed and pointing, so 	ip does not jump as a button comes near.
 static var OPEN: Array[PackedFloat32Array] = [
-	[-11, 16, 24, 12, -2, 21, 30, 16, 8, 26, 34, 18, 18, 30, 36, 18, 0, 0, 4, 12, 14],
-	[-13, 2, 5, 3, -3, 62, 88, 45, 8, 64, 86, 45, 19, 66, 82, 42, -15, 0, 13, 49, 44],
+	[-13, 6, 10, 5, -2, 21, 30, 16, 8, 26, 34, 18, 18, 30, 36, 18, 0, 0, 4, 12, 14],
+	[-13, 6, 10, 5, -3, 62, 88, 45, 8, 64, 86, 45, 19, 66, 82, 42, -15, 0, 13, 49, 44],
 	[-11, 4, 38, 22, -2, 6, 40, 24, 8, 9, 40, 24, 18, 6, 38, 22, 0, 0, -12, 14, 16],
 	[-8, 4, 22, 14, -1, 6, 24, 16, 6, 8, 24, 16, 14, 10, 24, 14, -8, 0, 4, 8, 10]]
 static var SHUT: Array[PackedFloat32Array] = [
 	[-12, 26, 60, 46, -3, 27, 76, 48, 8, 23, 60, 47, 19, 8, 49, 20, -4, -3, -15, 48, 60],
-	[-13, 2, 5, 3, -3, 62, 88, 45, 8, 64, 86, 45, 19, 66, 82, 42, -15, 0, 13, 49, 44],
+	[-13, 6, 10, 5, -3, 62, 88, 45, 8, 64, 86, 45, 19, 66, 82, 42, -15, 0, 13, 49, 44],
 	[-12, 26, 60, 46, -3, 27, 76, 48, 8, 23, 60, 47, 19, 8, 49, 20, -4, -3, -15, 48, 60],
 	[-8, 26, 66, 30, -1, 27, 42, 36, 6, 21, 36, 36, 14, 28, 60, 34, -19, -6, 25, 20, 18]]
 
