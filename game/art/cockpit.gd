@@ -48,6 +48,7 @@ func _init() -> void:
 	var ps: PackedScene = Art.res("models/cockpit.glb")
 	if ps == null: return
 	model = ps.instantiate(); model.name = "Model"; add_child(model)
+	if model.has_node("MirrorCentre"): var mc := model.get_node("MirrorCentre") as Node3D; mc.rotate_object_local(Vector3.RIGHT, deg_to_rad(-1.8)); mc.translate_object_local(Vector3(0, 0, 0.0015))    # horizon across the middle of the glass
 	for m: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		_base[m.name] = m.transform; m.layers = LAYER if m.name != &"Shell" else (LAYER | 1); m.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		for i in m.mesh.get_surface_count():

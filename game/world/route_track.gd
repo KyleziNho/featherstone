@@ -35,6 +35,7 @@ var _against := 0.0          ## seconds driving the wrong way along a one-way ro
 var _over_solid := false
 var _keep: Array = []        ## keep-left signs
 var _side_of := {}           ## keep-left sign -> metres still to go when last seen
+var _rid := {}               ## rider id -> {near, lat}: how it moved sideways while we were close
 const HAZ_NEED := 1.8        ## braking (m/s2) needed for something in our path before it is a hazard. Game estimate
 
 
@@ -282,11 +283,6 @@ func coach_frame(car: Node3D) -> Dictionary:
 		elif same < -0.7 and al > 0.0 and la < 7.0: onc = minf(onc, al - Feel.HALF_LENGTH - c.hl)
 	f.near = near
 	if onc < 1e8: f.oncoming = onc
-	# Holding back for a car coming the other way where parked cars narrow the road.
-	if onc < 90.0 and s >= 0.0:
-		for q in world.data.get("parked", []):
-			var d := float(q.get("s", 1e9)) - s - NOSE
-			if d > -5.0 and d < 60.0: f.meet = true
 	f.parked = []
 	for i in world.data.get("parked", []).size():
 		var q: Dictionary = world.data.parked[i]
@@ -311,6 +307,16 @@ func coach_frame(car: Node3D) -> Dictionary:
 				f.peds[q.e.id] = "none" if q.state == "done" else q.state
 				if d < 30.0 and d > -4.0 and q.state in ["waiting", "crossing"] and q.e.get("type", "side") != "signal": blocked = true
 	if f.has("lead") and f.lead.v < 2.0 and f.lead.gap < 9.0: blocked = true
+	_riders(t, f)
+	# Narrow places at parked cars. Traffic decides who goes first, with the same rule the other cars obey.
+	var m: Variant = t.get("meeting")
+	if m is Dictionary and not m.is_empty():
+		f.meet = m
+		if absf(v) < 0.7 and not m.clear and m.dist < 25.0: blocked = true
+	var over: Variant = t.get("meetings")
+	if over is Array and not over.is_empty():
+		f.met = over.duplicate()
+		over.clear()
 	f.blocked = blocked
 	if _passing(t): _pass_t = t.clock
 	f.passing = t.clock - _pass_t < 0.1
@@ -335,6 +341,46 @@ func coach_frame(car: Node3D) -> Dictionary:
 	_marked_areas(t, f)
 	f.off_route = off_route
 	return f
+
+
+# --- Cyclists, motorbikes and drivers breaking a rule ---------------------
+
+## "cycle", "motorbike" or "" (from traffic.gd, Car.kind).
+static func _rider(c: Object) -> String:
+	var k := str(c.get("kind"))
+	return k if k in ["cycle", "motorbike"] else ""
+
+## The rule this driver is breaking right now, "" if none (from traffic.gd, Car.breaking).
+static func _breaking(c: Object) -> String:
+	var k: Variant = c.get("breaking")
+	return k if k is String else ""
+
+
+func _riders(t: DriveTraffic, f: Dictionary) -> void:
+	f.riders = []
+	f.breaking = {}
+	var fw := Vector2(sin(t.pdir), cos(t.pdir))
+	var now := {}
+	for c in t.cars:
+		var r := Vector2(c.x - t.px, c.y - t.py)
+		if r.length() > 60.0 or absf(c.h - t.player.global_position.y) > 2.5 + 0.13 * r.length(): continue
+		if _breaking(c) != "": f.breaking[str(c.id)] = _breaking(c)
+		var kind := _rider(c)
+		if kind == "": continue
+		var al := r.dot(fw)
+		var side := r.x * fw.y - r.y * fw.x
+		var same := cos(angle_difference(c.dir, t.pdir))
+		# Its own sideways movement towards us since we got close is not the learner's doing.
+		var moved := 0.0
+		if s >= 0.0:
+			var p := line.project(c.x, c.y, s, 30)
+			if absf(al) < 12.0:
+				if not _rid.has(c.id): _rid[c.id] = p.y
+				moved = maxf(0.0, (p.y - _rid[c.id]) * -signf(side))
+				now[c.id] = true
+		f.riders.append({"id": c.id, "kind": kind, "ahead": al, "gap": absf(al) - Feel.HALF_LENGTH - c.hl, "side": side, "clear": absf(side) - Feel.HALF_WIDTH - c.hw,
+			"v": c.v * 2.23694, "way": "same" if same > 0.7 else "oncoming" if same < -0.7 else "across", "moved": moved})
+	for k in _rid.keys(): if not now.has(k): _rid.erase(k)
 
 
 ## Something in our path that needs braking now. Anything beyond our own give-way line or a light is judged there instead.

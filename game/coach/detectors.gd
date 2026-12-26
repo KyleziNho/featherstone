@@ -4,14 +4,14 @@ extends RefCounted
 
 const MS := 0.44704
 const HEAD_FOR := {"emerge": "junction_obs", "crossing": "judge_crossing", "meeting": "judge_meeting", "overtake": "judge_overtaking",
-	"lane": "position_lane", "moveoff": "move_off_safely", "cyclist": "judge_overtaking"}
+	"lane": "position_lane", "moveoff": "move_off_safely", "cyclist": "judge_overtaking", "hook": "junction_obs"}
 const MAN := {"reverse_right": "reverse_right", "reverse_bay": "reverse_park", "parallel": "reverse_park", "forward_bay": "forward_park"}
 
 ## Route events that are not junctions or crossings.
 const QUIET := ["limit", "bend", "normal_stop", "manoeuvre", "emergency", "ahead", "loop"]
 
 ## Something needed was done well. Comes from the very test that marks it, so it is never followed by "missed".
-## look kinds: mirror, blind_spot, junction, look_round. Others: gave_way, clean_junction, clean_roundabout.
+## look kinds: mirror, blind_spot, junction, look_round. Others: gave_way, rider, hazard, clean_junction, clean_roundabout.
 signal good(kind: String, id: String)
 var led: RefCounted
 var th: Dictionary
@@ -37,7 +37,6 @@ var _conf := {}
 var _them := -99.0                ## last time someone had to brake for us and it was not our doing
 var _stood := 0.0                 ## seconds we have been standing still
 var _red_t := -99.0               ## last time we went through a red light
-var _meet_t := -99.0              ## last time a car was coming at us beside parked cars
 var _haz := {}
 var _pass := {}
 var _maybe: Array = []            ## position faults waiting to see if a parked car explains them
@@ -67,6 +66,12 @@ var _out := {}                    ## seconds since it left, so one lost tick doe
 var _clean: Array = []            ## junctions waiting for a last check
 var _back := 0.0
 var _off_n := 0
+var _meets := {}                  ## narrow places we are at, by id
+var _meet_t := -99.0              ## last time an oncoming car and a narrow place explained what we did
+var _ride := {}                   ## cyclists and motorbikes near us
+var _ride_t := -99.0              ## last time moving out for one was right
+var _ride_slow := false           ## and it was slow enough to cross a solid line for (HC rule 129)
+var _broke := {}                  ## id -> last time that driver was breaking a rule
 var _off_t := -99.0               ## last time we set off from the side of the road
 
 
@@ -126,10 +131,12 @@ func step(frame: Dictionary) -> void:
 	for k in f.get("signals", {}): if f.signals[k] == "amber": _amber_t = t
 	for h in f.get("hazards", []): if h.on: _haz_t = t
 	if v > 1.0: _drive_t += f.dt
-	if f.get("meet", false): _meet_t = t
 	if s >= 0.0 and man.is_empty(): _events()
 	_cleaned()
 	if man.is_empty(): _rolling()
+	for k in f.get("breaking", {}): _broke[str(k)] = t
+	if man.is_empty(): _meeting()
+	if man.is_empty(): _riders()
 	_conflicts()
 	_bumps()
 	_kerb()
@@ -308,6 +315,7 @@ func _at_junction(j: Dictionary, d: float) -> void:
 		if turn == "right" and not round and control != "stop" and not e.get("emerge", false): led.chance("judge_crossing", id)
 		_lane_choice(j, round)
 		_walkers(j)
+		if not round: _cut_off(j)
 		if turn != "ahead" and not round: _turn_mirror(j, turn, id)
 
 	if j.crossed: _through(j, round, turn)
@@ -320,6 +328,17 @@ func _light(j: Dictionary, d: float, state: String, crossed_now: bool) -> void:
 		j.amber_d = d
 		j.amber_v = v
 	j.state = state
+	# Bike box: at red or amber you must stop at the FIRST white line (HC rule 178). Past it already when it changed: stop at the second.
+	var box := float(j.e.get("sBox", -1.0))
+	if box > 0.0 and s >= box and not j.has("box"):
+		var could: bool = state in ["red", "redamber"]
+		if state == "amber" and j.has("amber_d"):
+			var room: float = j.amber_d - (float(j.e.get("sLine", j.e.s)) - box) - j.amber_v * th.react
+			could = room > 0.0 and _need(j.amber_v, room) < th.amber_brake
+		j.box = could
+	if j.get("box", false) and d > 0.0 and v < th.stop_mph * MS and state != "green":
+		j.box = false
+		_mark("lights", "bikebox", "driving", id, "line", "At a red light, stop at the first white line.")
 	if crossed_now:
 		if state in ["red", "redamber"]: j.red = true
 		elif state == "amber" and j.has("amber_d"):
@@ -486,10 +505,138 @@ func _ped_state(j: Dictionary, d: float, st: String) -> void:
 		j.ped_on = st
 
 
+# --- Meeting traffic at a narrow place ----------------------------------------------
+
+## The one with the parked car on their side waits. Traffic says who should have waited (see INPUTS.md, "meet"),
+## with the same rule the other cars obey, and never blames us for what we could not see or stop for.
+func _meeting() -> void:
+	var m: Dictionary = f.get("meet", {})
+	if not m.is_empty() and m.dist < 40.0 and (m.held or not m.oncoming.is_empty()): _meet_t = t
+	for q in f.get("met", []):
+		_judge_meeting(q)
+		_meets.erase(str(q.id))
+	if m.is_empty(): return
+	var k := str(m.id)
+	if not _meets.has(k): _meets[k] = {"v0": -1.0, "low": 99.0, "peak": 0.0, "decel": 0.0, "swerve": false, "hit": false, "in": false, "at": _at()}
+	var w: Dictionary = _meets[k]
+	if not m.entered:
+		w.at = _at()
+		# Someone we can see comes first: did we ease off and leave them room?
+		if m.priority == "other" and not m.clear and m.seen:
+			if w.v0 < 0.0: w.v0 = v
+		if w.v0 >= 0.0:
+			w.low = minf(w.low, v)
+			w.peak = maxf(w.peak, -float(f.get("accel", 0.0)))
+	elif not w.in:
+		w.in = true
+		w.at = _at()
+		if m.priority == "other": led.chance("judge_meeting", k)
+		if w.v0 >= 0.0 and m.clear_in and m.by != "player":
+			if w.peak > th.meet_late and w.v0 > 4.0: _mark("judge_meeting", "late", "driving", k, "with:meeting")
+			elif w.low < w.v0 * 0.7 or w.low < 1.5: good.emit("gave_way", "wait:" + k)
+	_judge_meeting(m)
+
+
+func _judge_meeting(m: Dictionary) -> void:
+	var w: Dictionary = _meets.get(str(m.id), {})
+	if w.is_empty() or m.by != "player" or t - _broke.get(str(m.held_id), -99.0) < 4.0: return
+	var sev := "serious"
+	var why := "They had to wait for you."
+	if w.hit or w.swerve or w.decel >= th.conflict_serious:
+		sev = "dangerous"
+		why = "An oncoming driver had to brake hard or swerve."
+	elif m.why == "went": why = "The parked car was on your side, so they go first."
+	elif m.why == "stopped": why = "You stopped where they could not get past."
+	led.report("judge_meeting", "conflict", sev, str(m.id), "with:meeting", w.at, why)
+
+
+# --- Cyclists and motorbikes ---------------------------------------------------------
+
+func _riders() -> void:
+	for r in f.get("riders", []):
+		var k := str(r.id)
+		if not _ride.has(k): _ride[k] = {"first": 0.0, "min": 99.0, "beside": false, "at": _at(), "v": 0.0, "passed": -99.0, "follow": 0.0, "side": 0.0, "behind": r.ahead < 0.0, "out": false, "past": false}
+		var m: Dictionary = _ride[k]
+		m.last = t
+		m.kind = r.kind
+		m.ahead = float(r.ahead)
+		m.side = float(r.side)
+		m.way = r.way
+		if r.way != "same": continue
+		var beside: bool = r.gap < 0.0
+		if r.ahead > 0.0 and not beside:
+			m.first += f.dt                                # ahead of us on the road: they are ours to deal with
+			if r.gap < 40.0 and absf(r.side) < 4.0:
+				_ride_t = t
+				_ride_slow = r.kind == "cycle" and r.v <= 10.0
+				if r.gap < 20.0 and mph < r.v + 4.0 and v > 0.5: m.follow += f.dt
+				# Too close behind. The seconds rule, at the lower speeds people really follow a bike.
+				var close: bool = mph > 7.0 and absf(r.v - mph) < 4.0 and r.gap / maxf(v, 0.1) < th.gap_driving and absf(r.side) < 2.5
+				led.chance("following", "rider:" + k)
+				if _held("rider" + k, close) > th.gap_hold: _mark("following", "rider", "driving", "rider:" + k, "follow", "You left %.1f seconds." % (r.gap / maxf(v, 0.1)))
+			if float(f.get("sideways", 0.0)) > 0.5: m.out = true
+		if beside and m.first > (6.0 if m.behind else 1.0) and mph > r.v + 1.0 and v > 1.0:
+			_ride_t = t
+			if not m.beside:
+				m.beside = true
+				if m.out:
+					var from: float = t - th.mirror_before - 2.0
+					var id := "rider:" + k
+					if not _trust(from): led.couldnt_tell("mirrors_direction", id, "Head direction was not ready.")
+					else:
+						led.chance("mirrors_direction", id)
+						if _any_look(from): _praise("mirror", id)
+						else: _mark("mirrors_direction", "none", "driving", id, "mirror", "Head direction only.")
+			# Sideways movement of their own is not held against the learner.
+			var room: float = float(r.clear) + float(r.get("moved", 0.0))
+			if room < m.min: m.merge({"min": room, "v": mph, "at": _at()}, true)
+		if m.beside and not m.past and r.ahead < 0.0 and r.gap > 0.0:
+			m.past = true
+			m.passed = t
+	for k in _ride.keys():
+		var m: Dictionary = _ride[k]
+		var id := "rider:" + str(k)
+		if m.past and not m.has("judged"):
+			m.judged = true
+			led.chance("judge_overtaking", id)
+			var ok: float = th.rider_room - th.rider_slack if m.kind == "cycle" else th.moto_room
+			var near: float = th.rider_near if m.kind == "cycle" else th.moto_near
+			if m.min < ok: led.report("judge_overtaking", "rider", "serious" if m.min < near else "driving", id, "rider", m.at, "You left %.1f m. Leave at least 1.5 m." % maxf(m.min, 0.0) if m.kind == "cycle" else "You left %.1f m." % maxf(m.min, 0.0))
+		# Praise once it is over and nothing went wrong.
+		if not m.has("told") and ((m.past and t - m.passed > 3.0) or (t - m.last > 2.0 and not m.beside and m.follow > 4.0)):
+			m.told = true
+			if (m.beside or m.follow > 4.0) and not led.trouble(id, t - 6.0): good.emit("rider", id)
+		if t - m.last > 12.0: _ride.erase(k)
+
+
+## Did we just turn left across this rider, who was going ahead?
+func _hooked(k: String) -> bool:
+	var m: Dictionary = _ride.get(k, {})
+	if m.is_empty() or t - m.last > 1.0: return false
+	var j := _junction()
+	if j.is_empty() or not j.crossed: return false
+	var left: bool = str(j.e.get("turn", "")) == "left" or (j.e.kind == "roundabout" and s > float(j.e.get("sPrev", j.e.get("sExit", 1e9))))
+	return left and m.first > 1.0
+
+
+## Passed a cyclist and then turned left in front of them (HC rule 167).
+func _cut_off(j: Dictionary) -> void:
+	if str(j.e.get("turn", "")) != "left": return
+	for k in _ride:
+		var m: Dictionary = _ride[k]
+		if m.past and t - m.passed < 5.0 and m.ahead < 0.0 and m.ahead > -25.0 and t - m.last < 0.5: _mark("judge_overtaking", "cutoff", "driving", j.e.id, "hook", "Stay behind when you are about to turn left.")
+
+
 # --- Other road users --------------------------------------------------------------
 
 func _severity(c: Dictionary) -> String:
 	if c.hit: return "dangerous"
+	# DT1, meeting: driving on when you should clearly give way is serious, actual danger is dangerous.
+	if c.kind == "meeting":
+		if c.swerve or c.decel >= th.conflict_serious: return "dangerous"
+		return "serious" if c.decel >= th.conflict_ignore else ""
+	# HC rule H3 and 211: a turn must not make a cyclist going ahead stop or swerve.
+	if c.kind == "hook": return "serious" if c.swerve or c.decel >= th.conflict_ignore else ""
 	if c.swerve or c.decel >= th.conflict_serious: return "serious"
 	return "driving" if c.decel >= th.conflict_ignore else ""
 
@@ -503,10 +650,24 @@ func _conflicts() -> void:
 			c.kind = "moveoff"
 			mine = true
 		elif not man.is_empty() and v > 0.3: mine = true
+		var k := str(c.id)
+		if t - _broke.get(k, -99.0) < 4.0 or c.get("rule", "") != "": mine = false      # their mistake, never the learner's
+		elif _hooked(k):
+			c = c.duplicate()
+			c.kind = "hook"
+			mine = true
+		# At a narrow place the examiner looks at who should have waited, not only at who braked.
+		elif _meets.has(str(f.get("meet", {}).get("id", ""))) and (c.kind == "meeting" or (f.meet.entered and k in [str(f.meet.held_id), str(f.meet.oncoming.get("id", ""))])):
+			var w: Dictionary = _meets[str(f.meet.id)]
+			w.decel = maxf(w.decel, float(c.get("decel", 0.0)))
+			w.swerve = w.swerve or c.get("swerve", false)
+			w.hit = w.hit or c.get("hit", false)
+			continue
+		# Beside a parked car with nobody saying who should have waited: couldn't tell.
+		if c.kind == "meeting" and f.get("meet", {}).is_empty() and t - _parked_t < 4.0: mine = false
 		if not mine:
 			if c.kind != "behind": _them = t
 			continue
-		var k := str(c.id)
 		if not _conf.has(k):
 			var j := _junction()
 			_conf[k] = {"kind": c.kind, "decel": 0.0, "swerve": false, "hit": false, "event": j.e.id if not j.is_empty() else "with:%s:%d" % [k, int(t)], "at": _at()}
@@ -523,7 +684,11 @@ func _conflicts() -> void:
 		if sev == "": continue
 		var h: String = HEAD_FOR.get(m.kind, "judge_meeting")
 		var root: String = "emerge" if m.kind in ["emerge", "crossing"] else "with:" + m.kind
-		var kind := "conflict"
+		var kind := "hook" if m.kind == "hook" else "conflict"
+		if m.kind == "hook": root = "hook"
+		if m.kind == "cyclist":
+			root = "rider"
+			m.event = "rider:" + k
 		if m.kind == "moveoff":
 			root = "moveoff"
 			if _off_t > 0.0: m.event = "moveoff:%d" % _off_n
@@ -536,7 +701,7 @@ func _conflicts() -> void:
 
 func _bumps() -> void:
 	var b: Dictionary = f.get("bump", {})
-	if not b.is_empty(): _bump = {"t": t, "kind": b.kind, "v": b.speed, "at": _at(), "blame": mph > 1.0 or b.speed > 1.0, "stood": _stood, "cut": _cut_up()}
+	if not b.is_empty(): _bump = {"t": t, "kind": b.kind, "id": b.get("id", ""), "v": b.speed, "at": _at(), "blame": mph > 1.0 or b.speed > 1.0, "stood": _stood, "cut": _cut_up()}
 	_stood = _stood + f.dt if v < 0.3 else 0.0
 	if _bump.is_empty() or t - _bump.t < 0.4: return
 	var m := _bump
@@ -545,9 +710,19 @@ func _bumps() -> void:
 		led.report(MAN[man.type] + "_control", "contact", "dangerous", man.id, "control", m.at)
 	elif m.kind == "parked": led.report("clearance", "hit", "dangerous", "hit:%d" % int(m.t), "clear", m.at)
 	elif m.kind == "vehicle":
+		var who := str(m.get("id", ""))
+		var near: Dictionary = f.get("meet", {})
+		if near.get("by", "") == "player" and _meets.has(str(near.id)):
+			_meets[str(near.id)].hit = true
+			return
+		# Someone else broke a rule. Only a learner who had time and did nothing shares the blame.
+		if t - _broke.get(who, -99.0) < 6.0:
+			var h: Dictionary = _haz.get("car:" + who, {})
+			if not h.is_empty() and h.react < 0.0 and m.t - h.t > th.hazard_react and m.blame: led.report("eta", "collision", "dangerous", h.event, h.root, m.at)
+			return
 		var ours: bool = _conf.values().any(func(c): return c.hit)
 		if not ours and (m.stood > 1.0 or m.cut):
-			led.couldnt_tell("eta", "hit:%d" % int(m.t), "Someone drove into you, or cut across you. Not clearly your fault." )
+			led.couldnt_tell("eta", "hit:%d" % int(m.t), "Someone drove into you, or cut across you. Not clearly your fault.")
 			return
 		for h in _haz.values():
 			if t - h.t < 12.0 and (h.end < 0.0 or t - h.end < 2.0) and m.blame:
@@ -600,6 +775,7 @@ func _hazards() -> void:
 		elif h.end >= 0.0 and t - h.end > 1.0:
 			h.done = true
 			led.chance(head, "hazard:" + k)
+			if h.react >= 0.0 and h.react < 1.5 and (h.kind != "slowing" or t - _broke.get(k.trim_prefix("car:"), -99.0) < 10.0) and not led.trouble("hazard:" + k, t - 6.0): good.emit("hazard", "hazard:" + k)
 
 
 # --- All the time ---------------------------------------------------------------------
@@ -638,7 +814,7 @@ func _braking() -> void:
 ## Something else explains sudden braking.
 func _busy() -> bool:
 	var l: Dictionary = f.get("lead", {})
-	return not estop.is_empty() or t - _haz_t < 3.0 or t - _amber_t < 3.0 or t - _them < 3.0 or not f.get("conflicts", []).is_empty() or (not l.is_empty() and l.gap < v * 2.0 and l.v < mph - 5.0)
+	return not estop.is_empty() or t - _haz_t < 3.0 or t - _meet_t < 3.0 or t - _amber_t < 3.0 or t - _them < 3.0 or not f.get("conflicts", []).is_empty() or (not l.is_empty() and l.gap < v * 2.0 and l.v < mph - 5.0)
 
 
 func _mirror(heading: String, event: String, when: float) -> void:
@@ -686,7 +862,7 @@ func _speeding() -> void:
 func _too_slow() -> void:
 	var good := float(f.get("sensible", 0.0))
 	var l: Dictionary = f.get("lead", {})
-	var free: bool = good >= 20.0 and s >= 0.0 and not parked and stopping.is_empty() and estop.is_empty() and t - _haz_t > 5.0 and t - _parked_t > 5.0 and t - _meet_t > 5.0 \
+	var free: bool = good >= 20.0 and s >= 0.0 and not parked and stopping.is_empty() and estop.is_empty() and t - _haz_t > 5.0 and t - maxf(maxf(_parked_t, _ride_t), _meet_t) > 5.0 \
 		and f.has("blocked") and not f.blocked and (l.is_empty() or l.gap > maxf(v, 5.0) * 4.0) and _next_event(150.0, 80.0).is_empty()
 	if free: led.chance("progress_speed", _slot())
 	var h := _held("crawl", free and mph < good * th.slow_share and good - mph > 8.0)
@@ -746,7 +922,7 @@ func _position() -> void:
 	if _held("wrong", plain and float(f.get("wrong_side", 0.0)) > th.wrong_side) > 2.0: _maybe_mark("wrong", "serious" if float(f.get("oncoming", 999.0)) < 40.0 else "driving")
 	# Moving out for parked cars is right. Wait to see whether one explains it.
 	for m in _maybe.duplicate():
-		if _parked_t > m.t - 6.0: _maybe.erase(m)
+		if maxf(maxf(_parked_t, _ride_t), _meet_t) > m.t - 6.0: _maybe.erase(m)
 		elif t - m.last > 5.0:
 			_maybe.erase(m)
 			led.report("position_normal", m.kind, m.sev, m.slot, "lane", m.at)
@@ -784,7 +960,7 @@ func _kerb() -> void:
 func _law() -> void:
 	for b in f.get("breach", []) if f.get("breach") is Array else ([f.breach] if f.has("breach") else []):
 		if b.type == "solid_line":
-			if t - _parked_t > 5.0: _mark("markings", "solid", "serious", "line:" + str(b.id), "lane", "A solid white line on your side is law.")
+			if t - _parked_t > 5.0 and not (_ride_slow and t - _ride_t < 5.0): _mark("markings", "solid", "serious", "line:" + str(b.id), "lane", "A solid white line on your side is law.")
 		else: _mark("signs", "breach", "serious", "sign:" + str(b.id), "sign", "That sign is law.")
 	var j := _junction()
 	if f.get("box", false):
@@ -794,7 +970,7 @@ func _law() -> void:
 	else: _held("box", false)
 	# Signal left on after a junction.
 	if _left_on >= 0.0:
-		if _ind == 0 or not _next_event(150.0).is_empty() or not stopping.is_empty() or t - _parked_t < 4.0: _left_on = -1.0
+		if _ind == 0 or not _next_event(150.0).is_empty() or not stopping.is_empty() or t - _parked_t < 4.0 or t - _ride_t < 4.0: _left_on = -1.0
 		elif s - _left_on > th.cancel_m:
 			_left_on = -1.0
 			_mark("signals_correctly", "left_on", "driving", "left_on:%d" % int(t), "signal_after")
@@ -807,7 +983,10 @@ func ask_stop(id: String) -> void: stopping = {"id": id, "s": s}
 func _stops() -> void:
 	if stopping.is_empty(): return
 	var l: Dictionary = f.get("lead", {})
-	var queue: bool = f.get("blocked", false) or (not l.is_empty() and l.gap < 5.0)
+	var queue: bool = f.get("blocked", false) or (not l.is_empty() and l.gap < 5.0) or t - _meet_t < 2.0 or t - _ride_t < 2.0
+	# Nose to nose with someone, or out round something: held up in traffic, not pulling up.
+	if float(f.get("oncoming", 999.0)) < 15.0 and float(f.get("wrong_side", 0.0)) > 0.2: queue = true
+	if not f.get("conflicts", []).is_empty() or not _conf.is_empty(): queue = true
 	var ahead := _next_event(12.0)
 	if not ahead.is_empty() and float(ahead.get("sLine", ahead.s)) > s: queue = true
 	# Still there after a while with nobody crossing: that is where they chose to pull up.

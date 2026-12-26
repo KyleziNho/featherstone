@@ -16,12 +16,16 @@ Yellow boxes and solid lines: none could be made out in the photos, so they are 
 Real data now in use: lanes at Three Tuns and Vine Island, bays at the test centre, people at side roads.
 Vine Island lane choice is still not marked: the lane count is known, the arrows are not.
 
+## Meeting traffic, riders, rule-breakers (26 Dec, evening)
+- Meeting: DT1 levels. Late = driving, made them wait = serious, hard braking, swerve or hit = dangerous. Traffic decides who should have waited (`meeting`), so cars and marking use one rule. Waiting behind the parked car is praised. Being held up is never judged as pulling up.
+- Cyclists, motorbikes, bike boxes, rule-breakers: checks are written and pass made-up drives only. **They cannot fire in the game until traffic.gd sends `kind` and `breaking`**, and bike boxes need `sBox` in the map data.
+
 ## Known limits
 - `gap()` in traffic.gd used to say "clear" with a car about to arrive. Fixed by WORLD on 26 Dec; `world_run -- --only=emerge` guards it.
 - Rolling back cannot happen: `player_car.gd` has hill hold. The check is ready. If the car changes, set `move_off_control` to "partly" in make_marking.py.
 - Stopping place only knows roads, entrances and crossings on the map, not house driveways or bus stops.
 - View ahead counts walls, buildings and hills, not hedges.
-- Thresholds: 3 from a source, 65 game estimates. The repeat rule is an estimate: DVSA gives no number.
+- Thresholds: 4 from a source, 70 game estimates. The repeat rule is an estimate: DVSA gives no number.
 - Staying in the wrong lane safely is one driving fault at most. A wrong turn is not a fault.
 - NOT tested: a person driving, the headset, real head tracking, the real car's parking.
 

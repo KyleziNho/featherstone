@@ -72,6 +72,12 @@ t('clear_slow',0.4,'m',E,'at walking pace a smaller gap is normal')
 t('right_lane_s',20.0,'s',E,'staying in the right lane with nothing to pass')
 t('lane_hold',4.0,'s',E,'off the lane path this long')
 t('move_look',8.0,'s',E,'how early a check before moving off still counts')
+t('meet_late',4.5,'m/s2',E,'braking this hard to give way is a late reaction (DT1: late reaction is a driving fault)')
+t('rider_room',1.5,'m',S,'HC rule 163: at least 1.5 m when passing cyclists at up to 30 mph, more if faster')
+t('rider_slack',0.1,'m',E,'let go: nobody can judge 10 cm')
+t('rider_near',1.0,'m',E,'so close it puts the cyclist at risk')
+t('moto_room',1.0,'m',E,'HC rule 163: as much room as a car; the DVSA result guide says 1 m for cars')
+t('moto_near',0.5,'m',E,'so close it puts the rider at risk')
 H=[]
 def h(id,name,sec,detect,why,opp,sig,dr,se,da,kinds=None):
     H.append({"id":id,"name":name,"dt1":sec,"detect":detect,"why":why,"opportunity":opp,"signals":sig,"driving":dr,"serious":se,"dangerous":da,
@@ -118,15 +124,15 @@ h('signals_timed','Signals: timed','Signals','yes','The moment it goes on is exa
 h('junction_speed','Junctions: approach speed','Junctions','yes','Speed and distance to the line are exact.','each junction where you may need to stop','speed, s, sLine','Too fast or too slow, others not affected.','Too fast to stop at the line.',AD,
  {'fast':("Slow down earlier for the junction.","Too fast towards the junction")})
 h('junction_obs','Junctions: observation','Junctions','partly','Effect on other drivers is exact. Looking is judged by head direction only.','each time you join or cross a road','head_yaw, look_ok, conflicts','Misjudges an approaching car, which slows safely.','Pulls out so someone must brake hard. DVSA also counts not looking at all as serious; from head direction alone we mark it as driving.',hit,
- {'conflict':("Someone had to slow for you.","Pulled out on someone"),'nolook':("Look both ways before you go.","Did not look at junction")})
+ {'conflict':("Someone had to slow for you.","Pulled out on someone"),'nolook':("Look both ways before you go.","Did not look at junction"),'hook':("Let the rider pass before you turn.","Turned across a rider")})
 h('junction_right','Junctions: turning right','Junctions','partly','Position is seen, but road widths are estimates, so only clear errors count.','each right turn','lat, event','Too far left before turning right.','Position that puts others at risk.',AD,
  {'position':("Move towards the centre to turn right.","Too far left turning right")})
 h('junction_left','Junctions: turning left','Junctions','partly','Position is seen, but road widths are estimates, so only clear errors count.','each left turn','lat, event','Swings out, or is too far from the kerb.','Swings out in front of others.',AD,
  {'position':("Keep left before you turn left.","Too far right turning left")})
 h('junction_cut','Junctions: cutting corners','Junctions','partly','Centre lines are estimates, so only clear errors count.','each right turn into a two-way road','wrong_side, oncoming, event','Cuts the corner, nobody there.','Cuts the corner towards an oncoming vehicle.',hit,
  {'cut':("You cut the corner.","Cut the corner")})
-h('judge_overtaking','Judgement: overtaking','Judgement','partly','Only the effect on others is seen. Overtaking is rarely needed on this route.','each overtake','conflicts','Overtakes with a small margin.','Cuts in, or overtakes where it is unsafe.',hit,{'conflict':("That overtake made someone slow.","Unsafe overtake")})
-h('judge_meeting','Judgement: meeting traffic','Judgement','partly','The effect on oncoming drivers is seen. Marked only when the game traffic really had to react.','each time the road is too narrow for two','conflicts','Late reaction when meeting an approaching vehicle.','Drives on when you should clearly give way.',hit,{'conflict':("You should have given way there.","Did not give way")})
+h('judge_overtaking','Judgement: overtaking','Judgement','partly','The gap to cyclists and motorbikes is exact. For cars only the effect on others is seen.','each overtake','conflicts, riders','Overtakes with a small margin.','Cuts in, or overtakes where it is unsafe.',hit,{'conflict':("That overtake made someone slow.","Unsafe overtake"),'rider':("Leave more room, or wait behind.","Too close passing a rider"),'cutoff':("Stay behind the cyclist when turning left.","Passed cyclist, then turned left")})
+h('judge_meeting','Judgement: meeting traffic','Judgement','partly','Seen at parked cars and when you are over the centre line. Marked only when oncoming traffic really had to react.','each time the road is too narrow for two','meet, conflicts','Late reaction when meeting an approaching vehicle.','Drives on when you should clearly give way.',hit,{'conflict':("You should have given way there.","Did not give way when meeting"),'late':("Slow sooner when someone is coming.","Late to give way")})
 h('judge_crossing','Judgement: crossing traffic','Judgement','yes','The oncoming driver either had to slow or did not.','each right turn across traffic','conflicts','Oncoming vehicle slows slightly.','Oncoming vehicle has to brake or swerve.',hit,{'conflict':("You turned across someone.","Turned across traffic")})
 h('position_normal','Positioning: normal driving','Positioning','partly','Map widths are good to about 0.5 m, so only clear errors count.','each two minutes of driving','lat, kerb_gap, wrong_side, oncoming','Too close to the kerb or the centre.','Keeps too close, putting others at risk.',AD,
  {'off':("Keep to the middle of your lane.","Out of position"),'kerb':("You are too close to the kerb.","Too close to kerb"),'wrong':("Keep to your side of the road.","Over the centre line"),'cutting':("Follow the curve of the roundabout.","Straight-lined the roundabout")})
@@ -141,7 +147,7 @@ h('awareness','Awareness and planning','Awareness / planning','partly','Seen whe
 h('clearance','Clearance to obstructions','Clearance – obstructions','yes','The side gap to game cars is exact.','each parked vehicle passed','parked','Too close when there was room.','Narrowly misses it.',"Hits it, or dangerously close.",
  {'close':("Leave more room for parked cars.","Too close to parked car"),'hit':("You hit a parked vehicle.","Hit a parked vehicle")})
 h('following','Following distance','Following distance','yes','Gap and speed are exact.','each vehicle followed','lead, wet','Does not keep the full gap.','So close there is little margin for error.',"Dangerously close.",
- {'close':("Drop back. Leave two seconds.","Too close to car ahead")})
+ {'close':("Drop back. Leave two seconds.","Too close to car ahead"),'rider':("Drop back. Give the rider space.","Too close behind a rider")})
 h('speed','Use of speed','Use of speed','yes','Speed is exact. Not marked where the limit is unknown.','each two minutes, and each bend','speed, limit, lateral_accel, view, wet','Too fast for the conditions for a short time.','Too fast for the conditions, or over the limit.',"Driving far too fast.",
  {'limit':("Watch your speed.","Over the speed limit"),'bend':("Slow down before the bend.","Too fast in the bend"),'view':("Slow down until you can see further.","Too fast for the view")})
 h('progress_speed','Progress: appropriate speed','Progress','yes','Compared with a sensible speed for that road. Not marked near junctions, bends or traffic.','each two minutes of clear road','speed, sensible, lead, event','Too slow for a clear road.','Holds others up for a long time.',AD,
@@ -153,7 +159,7 @@ h('signs','Response: traffic signs','Response to signs and signals','partly','St
 h('markings','Response: road markings','Response to signs and signals','partly','Box junctions and solid lines are seen where they are mapped.','each box junction or solid line','box, breach','Stops briefly in a box junction.','Breaks a marking that is law, and it matters.',AD,
  {'box':("Keep the yellow box clear.","Stopped in the yellow box"),'solid':("Do not cross the solid line.","Crossed a solid line")})
 h('lights','Response: traffic lights','Response to signs and signals','yes','Light colour and line crossing are exact.','each set of lights','signals, s, sLine','Late reaction to amber, no effect on safety.','Goes through a red light.',hit,
- {'red':("You went through a red light.","Went through a red light"),'amber':("You could have stopped for amber.","Went through amber"),'over':("Stop behind the line.","Stopped over the line")})
+ {'red':("You went through a red light.","Went through a red light"),'amber':("You could have stopped for amber.","Went through amber"),'over':("Stop behind the line.","Stopped over the line"),'bikebox':("Stop at the first white line.","Stopped in the bike box")})
 h('controllers','Response: traffic controllers','Response to signs and signals','no','No police or school crossing patrols in the game.','-','none','Late response.','Does not obey.',AD)
 h('road_users','Response: other road users','Response to signs and signals','partly','Seen only where the game traffic gives a signal, such as a bus pulling out.','each signal from another road user','hazards','Late response to a signal.','Ignores a signal and causes risk.',AD,
  {'late':("Watch for signals from others.","Missed another driver's signal")})

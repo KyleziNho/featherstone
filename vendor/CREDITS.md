@@ -56,3 +56,5 @@ Also reused from the lists above: Clean Asphalt, Leafy Grass, Red Brick, Brick W
 Made for this project in Blender 5.3 (scripts in `game/art/src/`): the cockpit, all six vehicles, trees, lamp column, signal head, bollard and walker. No Kenney, Quaternius or rgsdev models are used in the Godot game. The dial faces, icons, centre screen and bare twigs were drawn for this project.
 
 The street scenery (`models/street.glb`, `tex/treeline.webp`, the twigs in `tex/bare.webp`, hedge leaves, fields, road wear, brick, sheds and wires) was also made for this project: `game/art/src/street.py`, `src/props.py`, `src/web/` and `game/art/shaders/`. No new outside assets.
+
+The bicycles, motorbikes and their riders (`models/riders.glb`, `game/art/src/riders.py`, `rider.gd`, `shaders/rider.gdshader`) were made for this project too. No outside models, pictures or brand names.
