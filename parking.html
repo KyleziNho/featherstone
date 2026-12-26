@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en-GB"><head><meta charset="utf-8"><title>Parking, step by step</title><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap"><link rel="stylesheet" href="app.css">
+<style>
+.views{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px;margin-top:16px}.view{position:relative;border-radius:14px;overflow:hidden;background:#3a3f42;aspect-ratio:3/2;margin:0}.view.mir{aspect-ratio:1/1;border:9px solid #17191b;border-radius:34px 60px 46px 40px}.view canvas,.view svg{position:absolute;inset:0;width:100%;height:100%}.view figcaption{position:absolute;left:10px;top:8px;background:#111c;color:#fff;font-weight:600;font-size:14px;padding:3px 9px;border-radius:6px}.mir figcaption{left:50%;transform:translateX(-50%);white-space:nowrap}
+.now{display:grid;grid-template-columns:96px minmax(0,1fr);gap:20px;align-items:center;margin-top:16px}.now h2{margin-bottom:4px}#wheel{width:96px;height:96px;transition:transform .5s}.hold{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px}.hold button{justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none}
+@media(max-width:700px){.views{grid-template-columns:minmax(0,1fr)}.view.mir{aspect-ratio:4/3}.now{grid-template-columns:64px minmax(0,1fr);gap:14px}#wheel{width:64px;height:64px}}
+</style></head><body>
+<header><a class="plate" href="index.html#today" aria-label="Back to the app">L</a><nav><a href="index.html#drills">Back to drills</a></nav></header>
+<main><section style="padding-top:22px">
+<h1 id="title">Parking, step by step</h1>
+<div class="pick" id="which"></div>
+<div class="pick" id="modes" style="margin-top:0"></div>
+<div class="views"><figure class="view"><canvas id="top"></canvas><svg id="topo"></svg><figcaption>From above</figcaption></figure><figure class="view mir"><canvas id="mir"></canvas><svg id="miro"></svg><figcaption id="mcap"></figcaption></figure></div>
+<div class="now"><svg id="wheel" viewBox="-50 -50 100 100" aria-hidden="true"><circle r="42" fill="none" stroke="currentColor" stroke-width="9"/><path d="M-40 0H40M0 0V40" stroke="currentColor" stroke-width="8"/><circle r="11" fill="currentColor"/><rect x="-5" y="-48" width="10" height="13" fill="#ffd400"/></svg><div aria-live="polite"><p class="mute" id="count"></p><h2 id="do"></h2><p id="look"></p></div></div>
+<div id="act"></div>
+<p class="mute" style="margin-top:22px">Worked out for one typical small hatchback. In your car the corner will sit in a slightly different place in the mirror, so set your own reference points with your instructor. The mirror is not enough by itself: keep looking all round, and mainly behind you.</p>
+</section></main>
+<script src="parking-geo.js"></script><script type="module" src="parking.js"></script></body></html>

@@ -1,0 +1,8 @@
+engine/
+.godot/
+*.zip
+preview/
+game/last-run.log
+.DS_Store
+__pycache__/
+.claude/settings.local.json

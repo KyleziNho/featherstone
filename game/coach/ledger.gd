@@ -1,0 +1,188 @@
+extends RefCounted
+## The examiner's sheet. Detectors report chances and faults; this decides what is written down.
+## - One cause is marked once: faults with the same root close together merge, the worst one stays.
+## - Nothing is written until the event has finished and settled.
+## - 15 driving faults pass, 16 fail. One serious or dangerous fault fails.
+## - Repeats: DVSA gives no number, so that rule is a labelled game estimate.
+
+signal marked(f: Dictionary)
+signal warned(f: Dictionary)
+
+const RANK := {"driving": 1, "serious": 2, "dangerous": 3}
+
+var marking := {}
+var th := {}                      ## threshold name -> number
+var heads := {}                   ## heading id -> entry
+var faults: Array = []            ## written down
+var chances := {}                 ## heading -> {event: true}
+var misses := {}                  ## heading -> {event: true}
+var unsure := {}                  ## heading -> {event: why}
+var warned_for := {}
+var repeated := {}
+var _wait: Array = []             ## reported, not yet judged
+var _serial := 0
+var _open := {}                   ## event id -> true while it is still going on
+
+
+func _init() -> void:
+	marking = JSON.parse_string(FileAccess.get_file_as_string("res://coach/marking.json"))
+	for k in marking.thresholds: th[k] = float(marking.thresholds[k].v)
+	for h in marking.headings: heads[h.id] = h
+
+
+func open(event: String) -> void: _open[event] = true
+func close(event: String) -> void: _open.erase(event)
+
+
+## A chance to show this skill. Counted once per event.
+func chance(heading: String, event: String) -> void:
+	if not chances.has(heading): chances[heading] = {}
+	chances[heading][event] = true
+
+
+## We could not see well enough to judge. Never a fault, and not a chance either.
+func couldnt_tell(heading: String, event: String, why: String) -> void:
+	if misses.get(heading, {}).has(event): return
+	if not unsure.has(heading): unsure[heading] = {}
+	unsure[heading][event] = why
+	if chances.has(heading): chances[heading].erase(event)
+
+
+## at: {t, s, x, y, place}. root says what caused it: the same root near the same time is one fault.
+func report(heading: String, kind: String, severity: String, event: String, root: String, at: Dictionary, why := "") -> void:
+	assert(heads.has(heading) and heads[heading].detect != "no" and heads[heading].kinds.has(kind), "unknown fault %s/%s" % [heading, kind])
+	chance(heading, event)
+	for w in _wait:
+		if w.root == root and (w.event == event or absf(at.t - w.t) < th.merge or absf(at.t - w.last) < th.merge):
+			w.last = at.t
+			if RANK[severity] > RANK[w.severity]:
+				w.merge({"heading": heading, "kind": kind, "severity": severity, "why": why}, true)
+			return
+	# Already written: a continuing cause is not marked again, but it may turn out worse.
+	for f in faults:
+		if f.root == root and not f.estimate and (f.event == event or at.t - f.last < th.merge):
+			f.last = at.t
+			if RANK[severity] > RANK[f.severity]:
+				faults.erase(f)
+				_uncount(f)
+				_wait.append(_make(heading, kind, severity, event, root, at, why))
+			return
+	_wait.append(_make(heading, kind, severity, event, root, at, why))
+
+
+func _make(heading: String, kind: String, severity: String, event: String, root: String, at: Dictionary, why: String) -> Dictionary:
+	var f := {"heading": heading, "kind": kind, "severity": severity, "event": event, "root": root, "why": why, "estimate": false, "last": at.t}
+	f.merge(at)
+	return f
+
+
+func tick(t: float) -> void:
+	for w in _wait.duplicate():
+		if _open.has(w.event) or t - w.last < th.settle: continue
+		_wait.erase(w)
+		_write(w)
+
+
+func finish() -> void:
+	_open.clear()
+	for w in _wait.duplicate():
+		_wait.erase(w)
+		_write(w)
+
+
+func _uncount(f: Dictionary) -> void:
+	if misses.has(f.heading): misses[f.heading].erase(f.event)
+
+
+func _write(f: Dictionary) -> void:
+	var words: Dictionary = heads[f.heading].kinds[f.kind]
+	_serial += 1
+	f.id = "f%d" % _serial
+	f.name = heads[f.heading].name
+	f.say = words.say
+	f.show = words.show
+	f.retry_s = maxf(0.0, float(f.get("s", 0.0)) - 200.0)
+	faults.append(f)
+	if not misses.has(f.heading): misses[f.heading] = {}
+	misses[f.heading][f.event] = true
+	marked.emit(f)
+	_repeat(f)
+
+
+func _repeat(f: Dictionary) -> void:
+	var h: String = f.heading
+	var m := 0
+	for g in faults: if g.heading == h and g.severity == "driving" and not g.estimate: m += 1
+	var n: int = maxi(chances.get(h, {}).size(), m)
+	if f.severity != "driving": return
+	if m >= int(th.repeat_serious) and float(m) / n >= th.repeat_share and not repeated.has(h):
+		repeated[h] = {"missed": m, "of": n}
+		var r := f.duplicate()
+		r.merge({"severity": "serious", "estimate": true, "root": "repeat:" + h, "id": "f%d" % (_serial + 1000),
+			"why": "Missed %d of %d. Game estimate: DVSA gives no fixed number for repeats." % [m, n],
+			"say": "That keeps happening. It could be serious.", "show": "Repeated: could be serious"}, true)
+		faults.append(r)
+		marked.emit(r)
+	elif m == int(th.repeat_warn) and not warned_for.has(h):
+		warned_for[h] = true
+		warned.emit(f)
+
+
+func count(severity: String) -> int:
+	var n := 0
+	for f in faults: if f.severity == severity: n += 1
+	return n
+
+
+func counters() -> Dictionary:
+	return {"driving": count("driving"), "serious": count("serious"), "dangerous": count("dangerous"), "last": faults[-1].show if faults else ""}
+
+
+func passed() -> bool:
+	return count("driving") <= int(th.pass_max) and count("serious") == 0 and count("dangerous") == 0
+
+
+## Everything the results page needs.
+func result() -> Dictionary:
+	var c := counters()
+	var by := []
+	var no := []
+	var maybe := []
+	for h in marking.headings:
+		if h.detect == "no":
+			no.append({"name": h.name, "why": h.why})
+			continue
+		var n: int = chances.get(h.id, {}).size()
+		var m: int = misses.get(h.id, {}).size()
+		var u: int = unsure.get(h.id, {}).size()
+		if n > 0 or m > 0: by.append({"id": h.id, "name": h.name, "chances": n, "missed": m, "unsure": u, "detect": h.detect})
+		elif u > 0: maybe.append({"name": h.name, "why": unsure[h.id].values()[0]})
+		else: maybe.append({"name": h.name, "why": "It did not come up on this drive."})
+	var order := faults.duplicate()
+	order.sort_custom(func(a, b): return RANK[a.severity] > RANK[b.severity] if a.severity != b.severity else a.t < b.t)
+	var ok := passed()
+	var why := "Pass: no serious faults, %d driving faults." % c.driving
+	if c.dangerous > 0: why = "Fail: a dangerous fault."
+	elif c.serious > 0: why = "Fail: a serious fault."
+	elif c.driving > int(th.pass_max): why = "Fail: %d driving faults. The limit is 15." % c.driving
+	var best := ""
+	var top := 0
+	for b in by:
+		if b.missed == 0 and b.unsure == 0 and b.chances > top:
+			top = b.chances
+			best = b.name
+	return {"passed": ok, "why": why, "driving": c.driving, "serious": c.serious, "dangerous": c.dangerous,
+		"score": clampi(100 - c.driving * 3 - c.serious * 30 - c.dangerous * 50, 0, 100), "stars": 0 if not ok else 3 if c.driving <= 4 else 2 if c.driving <= 9 else 1,
+		"good": ("Strongest: " + best) if best != "" else "You finished the drive.", "fix": order[0].say if order else "Nothing to fix. Do it again.",
+		"faults": faults.duplicate(true), "worst_first": order.map(func(f): return f.id), "headings": by, "not_tested": no, "couldnt_tell": maybe,
+		"repeats": repeated.duplicate(true), "note": marking.note, "repeat_note": marking.repeat_note}
+
+
+func save_state() -> Dictionary:
+	return {"faults": faults, "chances": chances, "misses": misses, "unsure": unsure, "warned": warned_for, "repeated": repeated, "wait": _wait, "serial": _serial}.duplicate(true)
+
+
+func load_state(d: Dictionary) -> void:
+	d = d.duplicate(true)
+	faults = d.faults; chances = d.chances; misses = d.misses; unsure = d.unsure
+	warned_for = d.warned; repeated = d.repeated; _wait = d.wait; _serial = int(d.serial)

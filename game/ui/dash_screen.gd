@@ -1,0 +1,145 @@
+class_name DashScreen
+extends Control
+## The centre screen, drawn at 768 x 432. Three faces: headset status, live fault counter,
+## and a sat-nav strip in independent driving. The bottom row is a touch strip of car controls.
+
+const CONTROLS := [["horn", "Horn"], ["wash_front", "Wash"], ["wash_rear", "Rear wash"], ["lights", "Lights"], ["demist_front", "Demist"], ["demist_rear", "Rear demist"], ["window", "Window"]]
+const BACK := Color(0.03, 0.05, 0.075)
+const INK := Color(0.92, 0.96, 1.0)
+const DIM := Color(0.58, 0.67, 0.75)
+const TILE := Color(0.10, 0.15, 0.20)
+const RED := Color(1.0, 0.42, 0.36)
+const AMBER := Color(1.0, 0.76, 0.25)
+const STRIP := 82.0
+
+var face := "status"           ## status or test
+var status := ""
+var counts := {"driving": 0, "serious": 0, "dangerous": 0, "last": ""}
+var hide_counts := false       ## exam conditions
+var nav := {}                  ## {turn, exit, metres, name}
+var strip := false
+var lit := {}                  ## controls that are on
+var lesson := {}               ## parking lesson: title, do, look, note, steer, want
+
+var _font: Font
+
+
+func _ready() -> void:
+	size = Vector2(768, 432)
+	_font = ThemeDB.fallback_font
+
+
+func _text(p: Vector2, s: String, px: int, c := INK, w := -1.0, al := HORIZONTAL_ALIGNMENT_LEFT) -> void:
+	draw_string(_font, p, s, al, w, px, c)
+
+
+func _fit(s: String, px: int, w: float) -> int:
+	while px > 18 and _font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > w: px -= 2
+	return px
+
+
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), BACK)
+	if face == "status":
+		draw_multiline_string(_font, Vector2(30, 56), status, HORIZONTAL_ALIGNMENT_LEFT, 708, 36, 8, INK)
+		return
+	if face == "lesson":
+		_lesson()
+		return
+	var y := 0.0
+	if not nav.is_empty():
+		_nav(Rect2(16, 14, 736, 124))
+		y = 136.0
+	if hide_counts:
+		_text(Vector2(34, y + 78), "Exam conditions", 52)
+		_text(Vector2(34, y + 126), "Faults are shown at the end.", 34, DIM)
+	elif nav.is_empty():
+		for i in 3:
+			var r := Rect2(16 + i * 248, 14, 240, 176)
+			_plate(r, TILE)
+			var n := int([counts.driving, counts.serious, counts.dangerous][i])
+			var c := INK
+			if i == 0: c = RED if n > 15 else AMBER if n > 10 else INK
+			elif n > 0: c = RED
+			_text(r.position + Vector2(0, 100), ("%d/15" % n) if i == 0 else str(n), 88, c, 240, HORIZONTAL_ALIGNMENT_CENTER)
+			_text(r.position + Vector2(0, 152), ["Driving", "Serious", "Dangerous"][i], 36, DIM, 240, HORIZONTAL_ALIGNMENT_CENTER)
+	else:
+		var s := "Driving %d/15    Serious %d    Dangerous %d" % [counts.driving, counts.serious, counts.dangerous]
+		_text(Vector2(28, y + 60), s, _fit(s, 40, 710), RED if counts.serious + counts.dangerous > 0 or counts.driving > 15 else INK)
+	if not hide_counts:
+		var l := str(counts.last)
+		var ly := 256.0 if nav.is_empty() else y + 124.0
+		_text(Vector2(28, ly), "Latest" if l != "" else "", 26, DIM)
+		_text(Vector2(28, ly + 48), l if l != "" else "No faults so far", _fit(l, 44, 712), INK if l != "" else DIM)
+	if strip: _strip()
+
+
+## The step in words, with a bar showing where the wheel is and where it should be.
+func _lesson() -> void:
+	_text(Vector2(28, 44), str(lesson.get("title", "")), 30, DIM)
+	draw_multiline_string(_font, Vector2(28, 98), str(lesson.get("do", "")), HORIZONTAL_ALIGNMENT_LEFT, 712, 44, 2, INK)
+	draw_multiline_string(_font, Vector2(28, 208), str(lesson.get("look", "")), HORIZONTAL_ALIGNMENT_LEFT, 712, 31, 2, DIM)
+	var note := str(lesson.get("note", ""))
+	_text(Vector2(28, 302), note, _fit(note, 31, 712), AMBER)
+	var bar := Rect2(110, 352, 548, 26)
+	_plate(bar, TILE)
+	draw_rect(Rect2(bar.get_center().x - 2, 346, 4, 38), DIM)
+	_text(Vector2(28, 376), "Left", 28, DIM)
+	_text(Vector2(674, 376), "Right", 28, DIM)
+	var reach := bar.size.x * 0.5 - 16
+	if lesson.get("want") != null:
+		var x: float = bar.get_center().x + float(lesson.want) * reach
+		draw_colored_polygon([Vector2(x, 350), Vector2(x - 18, 322), Vector2(x + 18, 322)], AMBER)
+	draw_circle(Vector2(bar.get_center().x + float(lesson.get("steer", 0.0)) * reach, 365), 16, INK)
+	_text(Vector2(0, 418), "Your wheel", 24, DIM, 768, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+func _plate(r: Rect2, c: Color) -> void:
+	var s := StyleBoxFlat.new()
+	s.bg_color = c
+	s.set_corner_radius_all(14)
+	draw_style_box(s, r)
+
+
+func _strip() -> void:
+	var w := size.x / CONTROLS.size()
+	for i in CONTROLS.size():
+		var r := Rect2(i * w + 4, size.y - STRIP + 4, w - 8, STRIP - 10)
+		var on: bool = lit.get(CONTROLS[i][0], false)
+		_plate(r, Color(0.13, 0.46, 0.72) if on else TILE)
+		var words: PackedStringArray = str(CONTROLS[i][1]).split(" ")
+		for k in words.size():
+			_text(r.position + Vector2(0, 45 + (k - (words.size() - 1) * 0.5) * 27), words[k], 24, INK, r.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+## Which control is under a point on the screen (0..1 across, 0..1 down). "" for none.
+static func control_at(u: float, v: float) -> String:
+	if u < 0.0 or u >= 1.0 or v < 1.0 - STRIP / 432.0 or v > 1.05: return ""
+	return CONTROLS[int(u * CONTROLS.size())][0]
+
+
+func _nav(r: Rect2) -> void:
+	_plate(r, Color(0.05, 0.25, 0.42))
+	var c := r.position + Vector2(66, 62)
+	var turn := str(nav.get("turn", "ahead"))
+	var ex := int(nav.get("exit", 0))
+	if ex > 0:
+		draw_arc(c, 36, 0, TAU, 40, INK, 9.0, true)
+		_text(c + Vector2(-30, 17), str(ex), 46, INK, 60, HORIZONTAL_ALIGNMENT_CENTER)
+	else:
+		var a: float = {"left": -PI / 2, "right": PI / 2}.get(turn, 0.0)
+		var d := Vector2(sin(a), -cos(a))
+		var n := Vector2(-d.y, d.x)
+		if a != 0.0:
+			draw_line(c + Vector2(-d.x * 14, 44), c + Vector2(-d.x * 14, -8), INK, 13.0)
+			draw_line(c + Vector2(-d.x * 20, -8), c + Vector2(d.x * 12, -8), INK, 13.0)
+		else: draw_line(c + Vector2(0, 44), c + Vector2(0, -14), INK, 13.0)
+		var tip := c + d * 42 + Vector2(0, -8 if a != 0.0 else 0)
+		draw_colored_polygon([tip, tip - d * 34 + n * 26, tip - d * 34 - n * 26], INK)
+	var m := float(nav.get("metres", 0.0))
+	var yards := m * 1.0936
+	var far := "Now" if yards < 20 else "%d yards" % (roundi(yards / 10.0) * 10 if yards < 200 else roundi(yards / 50.0) * 50) if yards < 880 else "%.1f miles" % (yards / 1760.0)
+	_text(r.position + Vector2(140, 56), far, 48)
+	var name := str(nav.get("name", ""))
+	if ex > 0: name = "Exit %d" % ex + (", " + name if name != "" else "")
+	_text(r.position + Vector2(140, 104), name, _fit(name, 36, 580), Color(0.80, 0.90, 1.0))

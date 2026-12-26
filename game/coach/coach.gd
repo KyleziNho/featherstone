@@ -1,0 +1,124 @@
+extends Node
+## The examiner. Runs one mock test: asks, listens, marks. Practice marking, not an official result.
+
+signal say(text: String)
+signal finished(result: Dictionary)
+signal ask(card: Dictionary)
+signal fault(f: Dictionary)
+signal counters(c: Dictionary)
+signal mode(m: String)
+
+const Ledger := preload("res://coach/ledger.gd")
+const Detectors := preload("res://coach/detectors.gd")
+const Script_ := preload("res://coach/script.gd")
+const Adapter := preload("res://coach/adapter.gd")
+
+var ledger: RefCounted
+var detectors: RefCounted
+var examiner: RefCounted
+var adapter: RefCounted
+var car: Node3D
+var running := false
+var last_frame := {}
+var _end := -1.0
+var _t0 := 0.0
+
+
+## level: {seed, emergency, controls:[...], from_s, resume}
+func start(level: Dictionary, p_car: Node3D, world: Node) -> void:
+	car = p_car
+	ledger = Ledger.new()
+	detectors = Detectors.new()
+	examiner = Script_.new()
+	adapter = Adapter.new()
+	var route: Dictionary = world.data.get("route", {}) if world and "data" in world else {}
+	var from := float(level.get("from_s", 0.0))
+	route = route.duplicate()
+	route.events = with_lights(route)
+	detectors.setup(ledger, route.events, from)
+	examiner.setup(detectors, route, level)
+	var track: Object = world.get("track") if world else null
+	if track and track.has_signal("direction") and not track.is_connected("direction", _guide):
+		track.connect("direction", _guide)
+		track.connect("left_route", _wrong_turn)
+	examiner.say = func(x: String): say.emit(x)
+	examiner.ask = func(c: Dictionary): ask.emit(c)
+	examiner.mode_changed = func(m: String): mode.emit(m)
+	adapter.setup(car, world)
+	ledger.marked.connect(_marked)
+	_end = -1.0
+	running = true
+	detectors.set_parked("left")
+	if level.get("resume") is Dictionary and not level.resume.is_empty(): load_state(level.resume)
+	elif from > 0.0: examiner.begin_from(from)
+	else: examiner.begin(ask.get_connections().size() > 0)
+	counters.emit(ledger.counters())
+
+
+## Lights on the route that have no event of their own still need marking.
+static func with_lights(route: Dictionary) -> Array:
+	var ev: Array = route.get("events", []).duplicate()
+	for q in route.get("stops", []):
+		if ev.any(func(e): return e.has("sLine") and str(e.get("stop_id", "")) == str(q.id) and absf(float(e.sLine) - float(q.s)) < 15.0): continue
+		ev.append({"id": "light@%d" % int(q.s), "kind": "crossing", "type": "signal", "s": q.s, "sLine": q.s, "stop_id": q.id})
+	ev.sort_custom(func(a, b): return float(a.s) < float(b.s))
+	return ev
+
+
+## A wrong turn is not a fault.
+func _wrong_turn() -> void:
+	if running: examiner.line("That's fine. I will guide you back.")
+
+func _guide(text: String) -> void:
+	if running: examiner.line(text)
+
+
+func _marked(f: Dictionary) -> void:
+	fault.emit(f)
+	counters.emit(ledger.counters())
+
+
+func _physics_process(dt: float) -> void:
+	if not running or car == null: return
+	if "enabled" in car and not car.enabled: return        # paused
+	last_frame = adapter.frame(dt)
+	step(last_frame)
+
+
+func step(f: Dictionary) -> void:
+	if examiner.phase == "drive": detectors.step(f)
+	examiner.tick(f)
+	if examiner.phase == "done":
+		if _end < 0.0: _end = f.t
+		if f.t - _end > 3.0:
+			running = false
+			ledger.finish()
+			finished.emit(result())
+
+
+func result() -> Dictionary:
+	var r: Dictionary = ledger.result()
+	r.seconds = detectors.t
+	return r
+
+
+func finish_now() -> void:
+	examiner.end()
+
+func answer(i: int) -> void: examiner.answer(i)
+func control_used(name: String) -> void: examiner.control_used(name)
+func repeat_last() -> void: examiner.repeat_last()
+func manoeuvre_done() -> void: examiner.manoeuvre_done()
+
+
+func save_state() -> Dictionary:
+	return {"ledger": ledger.save_state(), "detectors": detectors.save_state(), "examiner": examiner.save_state(), "s": last_frame.get("s", 0.0), "t": detectors.t}
+
+func load_state(d: Dictionary) -> void:
+	ledger.load_state(d.ledger)
+	detectors.load_state(d.detectors)
+	examiner.load_state(d.examiner)
+	detectors.set_parked("left")
+	adapter._t = float(d.t) + 10.0
+	examiner.line("Welcome back. Drive on when you are ready.")
+	counters.emit(ledger.counters())

@@ -1,0 +1,338 @@
+class_name VRRig
+extends Node3D
+## Headset, controllers and the grab wheel. Lives inside the cockpit, so its space is the car's.
+## The game runs flat when no headset answers.
+##
+## PSVR2 Sense on SteamVR: neither OpenXR nor Godot 4.8 has a PSVR2 profile. SteamVR's remapping
+## file for playstation_vr2_sense copies Oculus Touch (first choice) or Index (second) inputs on
+## to the Sense controller, so the action map offers those two. From Touch that gives:
+##   Square = X (left ax)   Triangle = Y (left by)   Cross = A (right ax)   Circle = B (right by)
+##   L1/R1 = grip   L2/R2 = trigger   Options = left menu   Create = nothing (never used here)
+
+signal action(name: String)        ## ind_left, ind_right, reverse, recentre, menu, retry, ok
+signal pose_ready
+signal status_changed
+
+const EYE := Vector3(0.36, 1.20, 0.10)
+
+var active := false
+var input: DriveInput
+var car: PlayerCar
+var wheel_pivot: Node3D            ## its -Z looks away from the driver, +Y is the top of the wheel
+var grab := WheelGrab.new()
+var stick_only := false            ## no-grab option
+var menu_open := false
+var sharp := 1.0                   ## picture size multiplier, on top of SteamVR's own setting
+var seat := Vector3.ZERO           ## player's own seat adjustment
+
+var origin: XROrigin3D
+var camera: Camera3D
+var hands: Array[XRController3D] = []
+var aims: Array[XRController3D] = []
+var gloves: Array[Node3D] = []
+
+var why_flat := ""
+var runtime := "none"
+var headset := ""
+var profile := ["none", "none"]
+var focused := false
+var refresh := 0.0
+
+var _xr: OpenXRInterface
+var _sim := false                  ## poses and buttons come from code (tests)
+var sim_state := {}
+var _centred := false
+var _settle := 0.0
+var _menu_down := 0.0
+var _menu_was := false
+var _on_stick := false              ## thumbstick steered last, no hand on the wheel since
+var _measure := 0.0
+var _frames := 0
+
+
+func setup(p_car: PlayerCar, simulate := false, force_flat := false) -> void:
+	car = p_car
+	input = car.input
+	_sim = simulate
+	_xr = XRServer.find_interface("OpenXR") as OpenXRInterface
+	if force_flat: why_flat = "Flat screen was chosen"
+	elif _xr == null: why_flat = "This build has no OpenXR"
+	elif not _xr.is_initialized() and not _xr.initialize(): why_flat = "No headset answered (is SteamVR on?)"
+	else: active = true
+	if active:
+		_start_xr()
+	if active or _sim:
+		_build_xr()
+	else:
+		camera = Camera3D.new()
+		camera.name = "FlatCamera"
+		camera.fov = 66.0
+		add_child(camera)
+		camera.position = EYE
+	camera.near = 0.05
+	camera.cull_mask &= ~(1 << 17)       # arrows that only mirrors show
+	camera.far = 1500.0
+	camera.current = true
+	input.vr_on = active or _sim
+
+
+func _start_xr() -> void:
+	# Asked for before the first headset frame is drawn.
+	_xr.render_target_size_multiplier = sharp
+	var vp := get_viewport()
+	vp.use_xr = true
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	var info := _xr.get_system_info()
+	print("VR system info: ", info)
+	runtime = "%s %s" % [info.get("XRRuntimeName", "OpenXR"), info.get("XRRuntimeVersion", "")]
+	headset = str(info.get("OpenXRSystemName", ""))
+	_xr.session_focussed.connect(func():
+		focused = true
+		_read_refresh()
+		status_changed.emit())
+	_xr.session_visible.connect(func():
+		focused = false
+		status_changed.emit())
+	_xr.session_begun.connect(_read_refresh)
+	_xr.session_stopping.connect(func(): get_tree().quit())
+	_xr.pose_recentered.connect(func(): recentre())
+	XRServer.tracker_added.connect(func(_n, _t): _read_profiles())
+	XRServer.tracker_updated.connect(func(_n, _t): _read_profiles())
+
+
+func _read_refresh() -> void:
+	refresh = _xr.get_display_refresh_rate()
+	if refresh >= 60.0:
+		Engine.physics_ticks_per_second = clampi(roundi(refresh), 72, 120)
+	print("VR refresh ", refresh, " physics ", Engine.physics_ticks_per_second)
+
+
+func _build_xr() -> void:
+	origin = XROrigin3D.new()
+	add_child(origin)
+	origin.current = active
+	camera = XRCamera3D.new() if active else Camera3D.new()
+	origin.add_child(camera)
+	if _sim:
+		camera.position = Vector3(0.0, 1.2, 0.0)
+		camera.fov = 80.0
+	for i in 2:
+		var side := "left_hand" if i == 0 else "right_hand"
+		for pose in ["grip_pose", "aim_pose"]:
+			var c := XRController3D.new()
+			if active:
+				c.tracker = side
+				c.pose = pose
+			origin.add_child(c)
+			if pose == "grip_pose":
+				hands.append(c)
+				c.button_pressed.connect(_pressed.bind(i))
+				c.profile_changed.connect(func(_r): _read_profiles())
+			else:
+				aims.append(c)
+		gloves.append(_glove(i))
+		add_child(gloves[i])
+
+
+func _read_profiles() -> void:
+	for i in 2:
+		var t := XRServer.get_tracker("left_hand" if i == 0 else "right_hand") as XRPositionalTracker
+		var p := t.profile if t else ""
+		profile[i] = p.trim_prefix("/interaction_profiles/") if p != "" else "none"
+	print("VR controllers: left ", profile[0], ", right ", profile[1])
+	status_changed.emit()
+
+
+## True when neither controller has ever sent a position or a button in this session.
+func no_controllers() -> bool:
+	return active and not tracked(0) and not tracked(1)
+
+
+## Up to four short lines for the dash screen.
+func status_lines() -> PackedStringArray:
+	if not active:
+		return ["VR: OFF", why_flat, "Playing on the flat screen"]
+	var l: PackedStringArray = ["VR: ON" if focused else "VR: ON, waiting for headset", "Runtime: " + runtime]
+	if profile[0] == "none" and profile[1] == "none":
+		l.append("Controllers: none found. Press PS on both")
+	elif profile[0] == profile[1]:
+		l.append("Controllers: " + profile[0])
+	else:
+		l.append("Left: %s  Right: %s" % profile)
+	l.append("Go %.2f  Brake %.2f  Grip %.1f / %.1f" % [trigger(1), trigger(0), grip(0), grip(1)])
+	l.append("%s  %d fps" % [headset, Engine.get_frames_per_second()])
+	return l
+
+
+## Put the eyes at the driver's eye point, facing straight ahead, whatever the head is doing now.
+func recentre() -> void:
+	if origin == null: return
+	origin.transform = recentre_transform(camera.transform, EYE + seat)
+	_centred = true
+
+
+static func recentre_transform(head: Transform3D, eye: Vector3) -> Transform3D:
+	var f := -head.basis.z
+	if Vector2(f.x, f.z).length() < 0.2:      # looking at the floor or the roof
+		f = head.basis.y * (1.0 if f.y < 0.0 else -1.0)
+	var yaw := atan2(-f.x, -f.z)
+	return Transform3D(Basis.IDENTITY, eye) * Transform3D(Basis(Vector3.UP, yaw), head.origin).affine_inverse()
+
+
+func move_seat(d: Vector3) -> void:
+	var before := seat
+	seat = (seat + d).clamp(Vector3(-0.12, -0.2, -0.2), Vector3(0.12, 0.2, 0.25))
+	if origin: origin.position += seat - before
+
+
+func _pressed(button: String, hand: int) -> void:
+	match button:
+		"ax_button": action.emit("ok" if menu_open else ("ind_left" if hand == 0 else "ind_right"))
+		"by_button":
+			if hand == 0:
+				recentre()
+				action.emit("recentre")
+			else: action.emit("back" if menu_open else "reverse")
+		"primary_click":
+			action.emit("menu" if hand == 0 else "repeat")    # left: spare way in if Options is not passed on
+
+
+func on_stick() -> bool: return stick_only or _on_stick
+func grip(i: int) -> float: return sim_state.get("grip", [0.0, 0.0])[i] if _sim else hands[i].get_float("grip")
+func trigger(i: int) -> float: return sim_state.get("trigger", [0.0, 0.0])[i] if _sim else hands[i].get_float("trigger")
+func stick(i: int) -> Vector2: return sim_state.get("stick", [Vector2.ZERO, Vector2.ZERO])[i] if _sim else hands[i].get_vector2("primary")
+func tracked(i: int) -> bool: return sim_state.get("tracked", [true, true])[i] if _sim else hands[i].get_has_tracking_data()
+
+
+func pulse(i: int, freq: float, amp: float, secs: float) -> void:
+	if active: hands[i].trigger_haptic_pulse("haptic", freq, amp, secs, 0.0)
+
+
+func pulse_both(freq: float, amp: float, secs: float) -> void:
+	pulse(0, freq, amp, secs)
+	pulse(1, freq, amp, secs)
+
+
+func _process(dt: float) -> void:
+	if origin == null: return
+	if active:
+		# Tell the compositor where the car is this very frame, not last physics step.
+		XRServer.world_origin = origin.global_transform
+		if refresh <= 0.0 and focused: _measure_rate(dt)
+		if not focused and _xr.get_session_state() == OpenXRInterface.SESSION_STATE_FOCUSED:
+			focused = true          # the signal came before we were listening
+			_read_refresh()
+			status_changed.emit()
+		if not _centred and focused:
+			# The head can start at exactly zero in seated space, so ask for tracking, not position.
+			var head := XRServer.get_tracker("head") as XRPositionalTracker
+			var pose := head.get_pose("default") if head else null
+			_settle += dt * (1.0 if pose and pose.has_tracking_data else 0.25)
+			if _settle > 0.7:
+				recentre()
+				pose_ready.emit()
+		_menu_hold(dt)
+	_hands(dt)
+
+
+## SteamVR may not tell us the refresh rate, so time the first seconds and pick 90 or 120.
+func _measure_rate(dt: float) -> void:
+	_measure += dt
+	_frames += 1
+	if _measure > 4.0:
+		var fps := _frames / _measure
+		refresh = 120.0 if fps > 105.0 else 90.0
+		Engine.physics_ticks_per_second = int(refresh)
+		print("VR measured ", snappedf(fps, 0.1), " fps, physics ", refresh)
+		status_changed.emit()
+
+
+func _menu_hold(dt: float) -> void:
+	var down := hands[0].is_button_pressed("menu_button") or hands[1].is_button_pressed("menu_button")
+	if down:
+		_menu_down += dt
+		if _menu_down > 0.7 and _menu_down - dt <= 0.7: action.emit("retry")
+	elif _menu_was and _menu_down <= 0.7:
+		action.emit("menu")
+	if not down: _menu_down = 0.0
+	_menu_was = down
+
+
+func _hands(dt: float) -> void:
+	var pos: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+	var grips: Array[float] = [0.0, 0.0]
+	var seen: Array[bool] = [false, false]
+	var to_wheel := wheel_pivot.global_transform.affine_inverse() if wheel_pivot else Transform3D.IDENTITY
+	for i in 2:
+		seen[i] = tracked(i)
+		pos[i] = to_wheel * hands[i].global_position
+		grips[i] = 0.0 if stick_only or menu_open else grip(i)
+	grab.update(pos, grips, seen, dt, absf(car.speed))
+	var stick_x := stick(0).x if absf(stick(0).x) > absf(stick(1).x) else stick(1).x
+	if grab.any_held(): _on_stick = false
+	elif absf(stick_x) > Feel.STICK_DEADZONE and not menu_open: _on_stick = true
+	if stick_only or _on_stick:            # the wheel turns by itself
+		input.vr_wheel_live = false
+		grab.angle = car.steer * Feel.WHEEL_LOCK_DEG
+	else:
+		input.vr_wheel_live = grab.any_held() or absf(grab.angle) > 1.0
+	input.vr_wheel = grab.angle / Feel.WHEEL_LOCK_DEG
+	input.vr_stick = 0.0 if menu_open else stick_x
+	input.vr_go = 0.0 if menu_open else _pedal(trigger(1))
+	input.vr_brake = 0.0 if menu_open else _pedal(trigger(0))
+	for i in 2:
+		if grab.just_grabbed[i]: pulse(i, 160.0, 0.5, 0.04)
+		_place_glove(i, pos[i], seen[i])
+
+
+static func _pedal(x: float) -> float:
+	return clampf((x - 0.04) / 0.92, 0.0, 1.0)
+
+
+func _place_glove(i: int, p: Vector3, seen: bool) -> void:
+	var g := gloves[i]
+	g.visible = seen or grab.held[i]
+	if grab.held[i] and wheel_pivot:
+		# Hold the hand on the rim so it looks like a real grip.
+		var flat := Vector2(p.x, p.y)
+		if flat.length() < 0.01: flat = Vector2.UP
+		flat = flat.normalized() * grab.radius
+		var out := Vector3(flat.x, flat.y, 0.0).normalized()
+		var b := Basis(out.cross(Vector3.BACK) * -1.0, Vector3.BACK, Vector3.ZERO)
+		b.z = b.x.cross(b.y)
+		g.global_transform = wheel_pivot.global_transform * Transform3D(b.orthonormalized(), Vector3(flat.x, flat.y, 0.012))
+	else:
+		g.global_transform = hands[i].global_transform
+
+
+## Simple driving glove: palm, curled fingers, thumb. Fist centre is the origin.
+func _glove(i: int) -> Node3D:
+	var n := Node3D.new()
+	n.name = "Glove%d" % i
+	var mat := StandardMaterial3D.new()
+	# Bright on purpose: the first PSVR2 player could not find dark gloves against a dark dash.
+	mat.albedo_color = Color(1.0, 0.52, 0.10)
+	mat.emission_enabled = true
+	mat.emission = Color(1.0, 0.45, 0.05)
+	mat.emission_energy_multiplier = 0.45
+	mat.roughness = 0.85
+	var side := 1.0 if i == 0 else -1.0
+	for d in [[Vector3(0, 0.012, 0), Vector3(0.036, 0.022, 0.085)], [Vector3(side * 0.02, -0.018, 0), Vector3(0.024, 0.03, 0.08)], [Vector3(side * -0.022, 0.008, -0.045), Vector3(0.02, 0.02, 0.045)]]:
+		var m := MeshInstance3D.new()
+		var s := CapsuleMesh.new()
+		s.radius = 0.5; s.height = 2.0
+		s.radial_segments = 12; s.rings = 4
+		m.mesh = s
+		m.material_override = mat
+		m.layers = 1 << 18
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.transform = Transform3D(Basis.from_scale(Vector3(d[1].x, d[1].y, d[1].z * 0.62)) * Basis(Vector3.RIGHT, PI / 2.0), d[0])
+		n.add_child(m)
+	return n
+
+
+## Pointer for menus: [origin, direction] in world space.
+func pointer(i: int) -> Array:
+	var a := aims[i]
+	return [a.global_position, -a.global_basis.z]

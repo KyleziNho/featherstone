@@ -1,0 +1,56 @@
+# Free assets used by the simulator
+
+All models and textures are CC0 1.0 (public domain dedication: https://creativecommons.org/publicdomain/zero/1.0/). Credit is not required; it is given anyway. Licences were checked on the source pages on 26 December 2026. None of the items has a version number, so the published or file date is given.
+
+## Models
+
+| Item | Author | Source | Licence | Version |
+|---|---|---|---|---|
+| Hatchback, saloon, SUV, van, bus, articulated lorry (`assets/vehicles.glb`), from "Free Low Poly Vehicles Pack" | Raphael Gonçalves (rgsdev) | https://opengameart.org/content/free-low-poly-vehicles-pack | CC0 1.0 (page and License.txt) | 12 July 2022 |
+| Conifer and evergreen tree meshes only (`assets/trees.glb`), from "Trees PSX" / "Ps1 Trees" | Elbolilloduro | https://elbolilloduro.itch.io/trees-psx (downloaded from https://opengameart.org/content/ps1-trees) | CC0 1.0 for the models | 7 March 2024 |
+
+The textures in the "Trees PSX" pack are NOT used: its author says some came from Textures.com, which does not allow redistribution.
+
+## Textures
+
+| Item | Author | Source | Licence | Version |
+|---|---|---|---|---|
+| Leafless trees (`tree_bare.webp`) and evergreen bark (`tree_evergreen.webp`), from "free vegetation asset pack" | rubberduck | https://opengameart.org/content/free-vegetation-asset-pack | CC0 1.0 | 23 January 2015 |
+| Hedge and evergreen leaves (`hedge_atlas.webp`, `hedge_leaves.webp`, `tree_evergreen.webp`), from "Free Hedges" | Yughues / Nobiax | https://opengameart.org/content/free-hedges | CC0 1.0 (page and readme.txt) | 10 May 2014 |
+| Fir twigs and bark (`tree_conifer.webp`), from "Fir Tree 01" | Poly Haven (Rob Tuytel, Rico Cilliers) | https://polyhaven.com/a/fir_tree_01 | CC0 1.0 | published 16 June 2023 |
+| `asphalt.webp`: Clean Asphalt | Dimitrios Savva | https://polyhaven.com/a/clean_asphalt | CC0 1.0 | published 13 January 2026 |
+| `grass.webp`: Leafy Grass | Charlotte Baglioni | https://polyhaven.com/a/leafy_grass | CC0 1.0 | published 27 May 2023 |
+| `brick_red.webp`, `wall_red.webp`: Red Brick | Rob Tuytel | https://polyhaven.com/a/red_brick | CC0 1.0 | published 17 October 2024 |
+| `brick_brown.webp`, `wall_brown.webp`: Brick Wall 10 | Dimitrios Savva | https://polyhaven.com/a/brick_wall_10 | CC0 1.0 | published 31 October 2024 |
+| `wall_render.webp`: White Stucco 02 | Dimitrios Savva | https://polyhaven.com/a/white_stucco_02 | CC0 1.0 | published 5 October 2026 |
+| `roof_grey.webp`: Grey Roof Tiles 02 | Rob Tuytel | https://polyhaven.com/a/grey_roof_tiles_02 | CC0 1.0 | published 25 September 2019 |
+| `roof_clay.webp`: Clay Roof Tiles | Amal Kumar | https://polyhaven.com/a/clay_roof_tiles | CC0 1.0 | published 20 June 2024 |
+| `sky_*.webp`: Kloofendal Overcast (Pure Sky) | Greg Zaal | https://polyhaven.com/a/kloofendal_overcast_puresky | CC0 1.0 | published 28 July 2023 |
+
+Poly Haven licence: https://polyhaven.com/license
+
+## Code
+
+| Item | Author | Source | Licence | Version |
+|---|---|---|---|---|
+| three.js, and `addons/GLTFLoader.js`, `addons/BufferGeometryUtils.js` (import paths changed only) | three.js authors | https://github.com/mrdoob/three.js | MIT, see `three-LICENSE.txt` | 0.170.0 |
+
+## Changes made
+
+Vehicles were rescaled to typical UK sizes, turned to face -z, recoloured and given a yellow rear plate. Textures were resized, tinted and compressed. The windows on the wall textures, the street lamp, the hedge shape and the leafless tree shapes were made for this project.
+
+## Godot game (`game/art/`)
+
+Checked on the source pages on 26 December 2026. All CC0 1.0.
+
+| Item | Author | Source | Licence | Version |
+|---|---|---|---|---|
+| Dash and leather grain (`grain_n`): Leather White | Rob Tuytel | https://polyhaven.com/a/leather_white | CC0 1.0 | published 19 June 2020 |
+| Headlining, carpet and seat cloth (`weave_n`): Bi Stretch | colormass, Rico Cilliers | https://polyhaven.com/a/bi_stretch | CC0 1.0 | published 5 September 2025 |
+| Seat and door inserts (`cloth_n`): Poly Wool Herringbone | colormass, Rico Cilliers | https://polyhaven.com/a/poly_wool_herringbone | CC0 1.0 | published 5 September 2025 |
+| Kerbs and concrete (`concrete`): Concrete Floor Worn 001 | Dimitrios Savva, Rico Cilliers | https://polyhaven.com/a/concrete_floor_worn_001 | CC0 1.0 | published 3 August 2021 |
+| Bare tree bark (`bare`): Pine Bark | Dimitrios Savva | https://polyhaven.com/a/pine_bark | CC0 1.0 | published 5 September 2023 |
+| Sky and daylight (`sky/overcast.hdr`): Kloofendal Overcast (Pure Sky), 2k | Greg Zaal | https://polyhaven.com/a/kloofendal_overcast_puresky | CC0 1.0 | published 28 July 2023 |
+Also reused from the lists above: Clean Asphalt, Leafy Grass, Red Brick, Brick Wall 10, White Stucco 02, Grey Roof Tiles 02, Clay Roof Tiles, Fir Tree 01, Free Hedges and the bark from the free vegetation asset pack. Files were resized, tinted and compressed.
+
+Made for this project in Blender 5.3 (scripts in `game/art/src/`): the cockpit, all six vehicles, trees, lamp column, signal head, bollard and walker. No Kenney, Quaternius or rgsdev models are used in the Godot game. The dial faces, icons, centre screen and bare twigs were drawn for this project.

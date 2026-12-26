@@ -1,0 +1,142 @@
+extends Node3D
+## Headless check of the living world: a stand-in learner drives the route by the rules, and everything is measured.
+## -- --scene=rio-10 --from=0 --to=12000 [--mode=good|rude|wrong] [--speed=8] [--out=file.json] [--film=dir --every=s]
+class Stand extends AnimatableBody3D:
+	var speed := 0.0
+	var reverse := false
+var w: Node3D
+var me := Stand.new()
+var a := {}
+var s := 0.0
+var v := 0.0
+var line: DriveLine
+var stat := {"t": 0.0, "hits": [], "conflicts": [], "waits": [], "worst_ms": 0.0, "reds": 0, "clear_then_blame": 0, "peds": 0, "left": 0, "back": 0, "said": [], "frame_us": 0.0}
+var held := 0.0
+var give := 0
+var last_hit := -9.0
+var n := 0
+var cam: Camera3D
+var shot := 0
+var ped_seen := {}
+var wrong_at := -1.0
+var was_clear := false
+var pause := 0
+var cost := PackedFloat32Array()
+var cost2 := PackedFloat32Array()
+
+func _ready() -> void:
+	for q in OS.get_cmdline_user_args():
+		var kv := q.trim_prefix("--").split("=", true, 1)
+		a[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	w = load("res://world/world.gd").new()
+	add_child(w)
+	var t0 := Time.get_ticks_msec()
+	w.load_scene(a.get("scene", "rio-10"))
+	print("load ms ", Time.get_ticks_msec() - t0)
+	add_child(me)
+	me.sync_to_physics = false
+	me.add_to_group("player_car")
+	line = w.route_line
+	s = maxf(6.0, float(a.get("from", 0)))
+	me.global_transform = w.spawn_at(s)
+	await get_tree().physics_frame
+	w.traffic.player = me
+	w.car_moved(s)
+	while give < line.gives.size() and line.gives[give].s < s + 2.1: give += 1
+	w.track.left_route.connect(func(): stat.left += 1)
+	w.track.rejoined.connect(func(): stat.back += 1; stat.said.append("rejoined at %d" % int(w.track.s)))
+	w.track.direction.connect(func(x): stat.said.append(x))
+	if a.has("film"):
+		cam = Camera3D.new()
+		cam.fov = 75.0; cam.far = 1500.0
+		me.add_child(cam)
+		cam.position = Vector3(0.35, 1.2, 0.1)
+		cam.make_current()
+	n = 1
+
+func _physics_process(dt: float) -> void:
+	if n == 0 or line == null or not w.track: return
+	n += 1
+	stat.t += dt
+	var t: DriveTraffic = w.traffic
+	var t1 := Time.get_ticks_usec()
+	var f: Dictionary = w.coach_frame(me)
+	stat.frame_us = maxf(stat.frame_us, Time.get_ticks_usec() - t1) if n > 90 else 0.0
+	if n > 90: cost.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0); cost2.append((Time.get_ticks_usec() - t1) / 1000.0)
+	if n > 90: stat.worst_ms = maxf(stat.worst_ms, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
+	var mode: String = a.get("mode", "good")
+	var way: DriveLine = line
+	if mode == "wrong" and w.track.off_route and w.track.way_back:
+		if way != w.track.way_back: way = w.track.way_back; s = w.track.back_s
+	elif mode == "wrong" and w.track.s >= 0.0: s = w.track.s
+	if pause > 0:
+		pause -= 1
+		me.speed = 3.0
+		return
+	var top := way.speed(s + v * 0.5)
+	var room := 1e9
+	var nose := s + 2.1
+	if way == line:
+		for q in line.stops:
+			var g: float = q.s - nose
+			if g > -0.5 and g < 60.0 and w.signal_state(q.id) != "green" and not (w.signal_state(q.id) == "amber" and v * v / 5.0 > g): room = minf(room, g)
+			if g <= 0.0 and g > -v * dt and w.signal_state(q.id) == "red": stat.reds += 1
+		for q in w.people.list:
+			var g: float = q.e.sLine - nose
+			if q.state in ["waiting", "crossing"] and not ped_seen.has(q.e.id): ped_seen[q.e.id] = 1; stat.peds += 1
+			if g > -0.5 and g < 40.0 and q.state in ["waiting", "crossing"] and q.e.type == "zebra": room = minf(room, g)
+		if give < line.gives.size():
+			var g: float = line.gives[give].s - nose
+			if g < 0.0:
+				if was_clear and not t.last_entry.is_empty() and not t.last_entry.safe: stat.clear_then_blame += 1
+				if held > 0.5: stat.waits.append([int(line.gives[give].s), line.gives[give].kind, snappedf(held, 0.1)])
+				give += 1; held = 0.0
+			elif g < 25.0 and mode != "rude":
+				was_clear = f.has("gap") and f.gap.clear
+				if not was_clear and (g > 0.6 or v < 0.5):
+					room = minf(room, g - 0.3)
+					if v < 0.3: held += dt
+	for c in t.cars: # follow anything in our way
+		for k in range(2, 14):
+			var p := way.at(s + 1.5 + k * 1.6)
+			for m in [-1.0, -0.5, 0.0, 0.5, 1.0].map(func(z): return z * (c.hl - 0.7)):
+				if Vector2(c.x + sin(c.dir) * m - p.x, c.y + cos(c.dir) * m - p.y).length() < c.hw + 0.92 and (mode != "rude" or cos(angle_difference(c.dir, t.pdir)) > 0.8): room = minf(room, k * 1.6 - 3.0 + (c.v * c.v / 5.0 if cos(angle_difference(c.dir, t.pdir)) > 0.5 else 0.0))
+	var vt := minf(top, sqrt(maxf(0.0, 2.0 * 1.8 * (room - 0.5)))) if room < 1e8 else top
+	v = move_toward(v, vt, (1.7 if vt > v else 5.0) * dt)
+	s += v * dt
+	me.speed = v
+	var p := way.at(s)
+	me.global_transform = DriveWorld.pose(p.x, p.y, p.z, way.dir(s))
+	if mode == "wrong" and way == line and wrong_at < 0.0 and s > float(a.get("wrong_at", 1e9)):
+		# take a different road: teleport onto a side road heading away
+		var e: Dictionary = {}
+		for q in w.data.graph.edges:
+			if e.is_empty() and float(q.L) > 60.0 and Vector2(q.pts[0][0] - p.x, q.pts[0][1] - p.y).length() < 60.0 and line.project(q.pts[-1][0], q.pts[-1][1], s, 200).z > 40.0: e = q
+		if not e.is_empty():
+			wrong_at = s
+			var l := RouteTrack._lane_line(e.pts.map(func(z): return Vector3(z[0], z[1], z[2])), e.pts.map(func(_z): return float(e.off)))
+			var o := l.at(25.0)
+			me.global_transform = DriveWorld.pose(o.x, o.y, o.z, l.dir(25.0))
+			pause = 200
+			v = 0.0
+			stat.said.append("put on another road at %d" % int(s))
+	for c in f.conflicts: stat.conflicts.append([int(s), c.kind, c.by, c.decel, c.hit, c.v, c.room, c.turn, c.mine])
+	for c in t.cars:
+		var r := Vector2(c.x - t.px, c.y - t.py)
+		var fw := Vector2(sin(t.pdir), cos(t.pdir))
+		var cd := absf(cos(angle_difference(c.dir, t.pdir)))
+		if absf(r.dot(fw)) < Feel.HALF_LENGTH + cd * c.hl + (1.0 - cd) * c.hw and absf(r.x * fw.y - r.y * fw.x) < Feel.HALF_WIDTH + cd * c.hw + (1.0 - cd) * c.hl and stat.t - last_hit > 3.0:
+			last_hit = stat.t
+			stat.hits.append([int(s), "id %d v %.1f mine %.1f give %d passed %s heading %.1f" % [c.id, c.v, v, c.give, c.passed, rad_to_deg(angle_difference(t.pdir, c.dir))]])
+	if cam and stat.t > shot * float(a.get("every", 5)) + 1.0:
+		get_viewport().get_texture().get_image().save_png("%s/f%02d.png" % [a.film, shot]); shot += 1
+	stat.still = stat.get("still", 0.0) + dt if v < 0.05 else 0.0
+	if stat.still > 60.0: stat.stuck = "room %.1f gap %s blocked %s give %s nearest %s" % [room, f.get("gap", {}), f.get("blocked"), line.gives[give] if give < line.gives.size() else {}, t.cars.filter(func(c): return Vector2(c.x - t.px, c.y - t.py).length() < 40.0).map(func(c): return [c.id, int(c.x - t.px), int(c.y - t.py), snappedf(c.v, 0.1), c.fixed, c.passed, c.give, snappedf(c.held, 0.1)])]
+	if stat.has("stuck") or s > minf(line.L - 12.0, float(a.get("to", 1e9))) or stat.t > float(a.get("max", 3000)):
+		cost.sort(); cost2.sort()
+		stat.physics_ms = [0.5, 0.95, 0.99, 0.999].map(func(q): return snappedf(cost[int(q * (cost.size() - 1))], 0.01))
+		stat.coach_ms = [0.5, 0.95, 0.99, 0.999].map(func(q): return snappedf(cost2[int(q * (cost2.size() - 1))], 0.01))
+		stat.s = int(s); stat.cars = t.cars.size()
+		print("DRIVE ", JSON.stringify(stat))
+		get_tree().quit()
+		n = 0

@@ -1,0 +1,95 @@
+extends "res://world/drive_test.gd"
+## A careful stand-in learner drives the real route with real traffic, and the examiner marks it. It should get no faults.
+## -- --scene=rio-10 --from=0 --to=2000 [--do=redlight|nolook|nosignal|fast]
+class Learner extends Stand:
+	var accel := 0.0
+	var lateral_accel := 0.0
+	var steer := 0.0
+	var brake := 0.0
+	var throttle := 0.0
+	var indicator := 0
+	var look_target := ""
+	var head_yaw := 0.0
+	var look_ok := true
+	var hands := 2
+	var enabled := true
+var coach: Node
+var faults := []
+var lines := []
+var old_v := 0.0
+var old_dir := 0.0
+var clock := 0.0
+var halt := 0.0
+var bad := ""
+var over := false
+
+func _init() -> void: me = Learner.new()
+
+func _physics_process(dt: float) -> void:
+	if n == 0 or line == null or not w.track or w.track.s < 0.0 and clock == 0.0: return
+	if coach == null:
+		bad = a.get("do", "")
+		coach = load("res://coach/coach.gd").new()
+		add_child(coach)
+		coach.set_physics_process(false)
+		coach.say.connect(func(x): lines.append("%d %s" % [s, x]))
+		coach.fault.connect(func(q): faults.append("%d %s %s/%s %s %s" % [q.s, q.severity, q.heading, q.kind, q.place, q.why]))
+		coach.finished.connect(func(r): over = true; print("RESULT ", r.passed, " ", r.why, " chances ", JSON.stringify(r.headings.map(func(h): return [h.id, h.chances, h.missed, h.unsure] if h is Dictionary else h))))
+		var lv := {"seed": 3, "emergency": a.has("em"), "controls": []}
+		if s > 50.0: lv.from_s = s
+		coach.start(lv, me, w)
+	clock += dt
+	_act()
+	coach.last_frame = coach.adapter.frame(dt)
+	coach.step(coach.last_frame)
+	if a.has("trace"):
+		var q: Dictionary = coach.last_frame
+		if q.get("wheels_up", 0) > 0 and int(clock * 90) % 30 == 0: print("  UP ", s, " wheels ", q.wheels_up, " lat ", q.get("lat"), " kerb ", q.get("kerb_gap"), " ", q.get("kerb_gap_r"), " road ", w.track.road)
+		for c in q.get("conflicts", []): print("  CONF ", s, " ", c, " lat ", q.get("lat"), " wrong ", q.get("wrong_side"), " entry ", w.traffic.last_entry)
+		if int(clock * 90) % 900 == 0: print("  AT t=%d s=%d v=%.1f halt=%.1f parked=%s stop=%s em=%s man=%s blocked=%s lead=%s track=%.1f" % [clock, s, v, halt, coach.detectors.parked, coach.detectors.stopping, coach.examiner._em.get("step", ""), coach.examiner._man.get("step", ""), q.get("blocked"), q.get("lead"), w.track.s])
+	var stopping: bool = coach.running and (not coach.detectors.stopping.is_empty() or (not coach.examiner._man.is_empty() and bad != "leave") or clock < 4.0 or s > line.L - 45.0 or not coach.detectors.estop.is_empty())
+	if stopping: halt = 4.0
+	else: halt -= dt
+	if halt > 0.0:
+		if v < 0.1 and coach.examiner._man.has("step") and coach.examiner._man.step == "go": coach.examiner._man = {}; coach.detectors.man = {}   # parking is tested on its own
+		v = move_toward(v, 0.0, (7.5 if not coach.detectors.estop.is_empty() else 2.0) * dt)
+		s += v * dt
+		me.speed = v
+		var p := line.at(s)
+		me.global_transform = DriveWorld.pose(p.x, p.y, p.z, line.dir(s))
+	else: super(dt)
+	var d := line.dir(s)
+	me.accel = lerpf(me.accel, (v - old_v) / dt, 0.1)
+	me.brake = 0.3 if v < old_v - 0.001 else 0.0
+	me.lateral_accel = lerpf(me.lateral_accel, angle_difference(old_dir, d) / dt * v, 0.03) if clock > 0.5 else 0.0
+	old_v = v
+	old_dir = d
+	if over or (n == 0) or s > float(a.get("to", 1e9)) - 13.0:
+		print("MARKED s=%d t=%d counters=%s" % [s, clock, coach.ledger.counters()])
+		for q in faults: print("  FAULT ", q)
+		for q in lines: print("  SAID ", q)
+		var un := {}
+		for q in coach.ledger.result().couldnt_tell: un[str(q)] = 1
+		print("  UNSURE ", un.keys().filter(func(k): return not k.contains("did not come up")))
+		get_tree().quit()
+		n = 0
+
+## Head and indicator of someone careful.
+func _act() -> void:
+	var beat := int(clock * 1.6) % 5
+	me.look_target = ["rear", "right", "left", "shoulder_r", "shoulder_l"][beat]
+	me.head_yaw = [0.0, 45.0, -45.0, 80.0, -85.0][beat]
+	if bad == "nolook": me.look_target = ""; me.head_yaw = 0.0
+	me.indicator = 1 if coach.detectors.parked else 0
+	var nose := s + 2.1
+	for e in coach.detectors.events:
+		if e.kind not in ["turn", "roundabout"]: continue
+		var at := float(e.sLine)
+		var out := float(e.sExit)
+		if nose < at - 65.0: break
+		if nose > out: continue
+		var on := str(e.get("signalOn", "none"))
+		if e.kind == "roundabout" and on != "left" and nose > float(e.sPrev) + (0.0 if out - float(e.sPrev) > 12.0 else -6.0): on = "left"
+		me.indicator = {"left": -1, "right": 1}.get(on, 0)
+		break
+	if bad == "nosignal": me.indicator = 0

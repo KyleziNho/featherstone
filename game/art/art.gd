@@ -1,0 +1,99 @@
+class_name Art
+extends RefCounted
+## Everything visual. Each call returns something usable even when a file is missing.
+const DIR := "res://art/"
+static var _cache := {}
+static var _mats := {}
+static func res(path: String) -> Resource:
+	if not _cache.has(path): _cache[path] = load(DIR + path) if ResourceLoader.exists(DIR + path) else null
+	return _cache[path]
+static func tex(n: String) -> Texture2D: return res("tex/" + n + ".webp") as Texture2D
+
+## Right-hand-drive cockpit, see cockpit.gd.
+static func cockpit() -> Node3D: return ArtCockpit.new()
+## kind: hatchback, saloon, suv, van, bus, lorry. Returns an ArtVehicle (set_brake, set_indicator, set_headlights, set_reverse, roll).
+static func vehicle(kind: String, colour := Color(0.6, 0.62, 0.65)) -> Node3D: return ArtVehicle.new().setup(kind, colour)
+## A pedestrian that walks when moved.
+static func person() -> Node3D: return ArtPerson.new()
+
+## Meshes, so that they can go straight into a MultiMesh. Origin on the ground.
+## kind: bareLarge (10 m), bareSmall (6 m), conifer (8 m), evergreen (4.5 m).
+static func tree(kind: String) -> Mesh:
+	var m := prop(kind)
+	if m: return m
+	var c := CylinderMesh.new(); c.top_radius = 0.1; c.bottom_radius = 1.5; c.height = 7.0; c.radial_segments = 8; c.rings = 0; c.material = plain(Color(0.25, 0.27, 0.18)); return _raised(c, 3.5)
+## 8 m column, arm and lantern towards +X.
+static func lamp() -> Mesh:
+	var m := prop("lamp")
+	if m: return m
+	var c := CylinderMesh.new(); c.top_radius = 0.04; c.bottom_radius = 0.08; c.height = 8.0; c.radial_segments = 6; c.material = plain(Color(0.5, 0.52, 0.54)); return _raised(c, 4.0)
+## Head, back plate, hoods and post. Lamps go at y 3.05, 2.75, 2.45, z +0.12, facing +Z.
+static func signal_head() -> Mesh:
+	var m := prop("signal_head")
+	if m: return m
+	var b := BoxMesh.new(); b.size = Vector3(0.34, 0.98, 0.2); b.material = plain(Color(0.03, 0.03, 0.035)); return _raised(b, 2.75)
+## Traffic island bollard, 1 m, blank white face on +Z (0.30 x 0.62 m, centre y 0.66, z 0.10) for a sign.
+static func bollard() -> Mesh:
+	var m := prop("bollard")
+	if m: return m
+	var b := BoxMesh.new(); b.size = Vector3(0.35, 1.0, 0.2); b.material = plain(Color(0.85, 0.65, 0.05)); return _raised(b, 0.5)
+
+static func prop(n: String) -> Mesh:
+	if not _cache.has("#props"):
+		var d := {}; var ps := res("models/props.glb") as PackedScene
+		if ps:
+			var r := ps.instantiate()
+			for m: MeshInstance3D in r.find_children("*", "MeshInstance3D", true, false):
+				for i in m.mesh.get_surface_count():
+					var s := m.mesh.surface_get_material(i); m.mesh.surface_set_material(i, _prop_material(s.resource_name if s else ""))
+				d[str(m.name)] = m.mesh
+			r.free()
+		_cache["#props"] = d
+	return _cache["#props"].get(n)
+static func _prop_material(n: String) -> Material:
+	match n:
+		"bare", "conifer", "evergreen":
+			var s := ShaderMaterial.new(); s.shader = res("shaders/foliage.gdshader"); s.set_shader_parameter("atlas", tex(n)); s.set_shader_parameter("saturation", {"bare": 0.8, "conifer": 0.75, "evergreen": 0.6}[n]); s.set_shader_parameter("tint", {"bare": Color(1.5, 1.45, 1.4), "conifer": Color(0.85, 0.9, 0.85), "evergreen": Color(0.8, 0.85, 0.75)}[n]); return s
+		"galv": return plain(Color(0.52, 0.54, 0.56), 0.5, 0.4)
+		"lampgrey": return plain(Color(0.28, 0.29, 0.31), 0.5)
+		"white": return plain(Color(0.88, 0.88, 0.86), 0.5)
+		"yellow": return plain(Color(0.90, 0.68, 0.05), 0.5)
+		"led": return plain(Color(0.9, 0.9, 0.85), 0.3)
+		"black": return plain(Color(0.03, 0.03, 0.034), 0.55)
+	return plain(Color(0.5, 0.5, 0.5))
+static func plain(c: Color, rough := 0.8, metal := 0.0) -> StandardMaterial3D:
+	var s := StandardMaterial3D.new(); s.albedo_color = c; s.roughness = rough; s.metallic = metal; return s
+static func _raised(m: PrimitiveMesh, h: float) -> Mesh:
+	var st := SurfaceTool.new(); st.append_from(m, 0, Transform3D(Basis(), Vector3(0, h, 0))); st.set_material(m.material); return st.commit()
+
+## name: road, pavement, grass, kerb, concrete, paint, metal, hedge, wall_red, wall_brown, wall_render, wall_industrial, roof_grey, roof_clay, roof_industrial.
+## UV in metres; walls use one unit per window bay (3.2 x 2.7 m). metal and wall_* are tinted by vertex colour.
+const LOOK := {   # texture, normal, repeats per unit, tint, saturation, bump, roughness, patchiness, windows
+	"road": ["road", "road_n", 0.40, Color(0.80, 0.80, 0.82), 0.5, 1.0, 0.86, 0.30, 0.0], "pavement": ["road", "road_n", 0.55, Color(1.0, 0.98, 0.95), 0.5, 0.8, 0.95, 0.30, 0.0],
+	"grass": ["grass", "grass_n", 0.42, Color(0.70, 0.78, 0.60), 0.72, 1.0, 1.0, 0.45, 0.0], "kerb": ["concrete", "concrete_n", 0.6, Color(0.92, 0.91, 0.88), 0.5, 0.6, 0.9, 0.2, 0.0],
+	"concrete": ["concrete", "concrete_n", 0.35, Color(0.85, 0.85, 0.83), 0.5, 0.8, 0.9, 0.35, 0.0], "hedge": ["hedge", "", 0.75, Color(0.62, 0.60, 0.48), 0.55, 0.0, 1.0, 0.7, 0.0],
+	"wall_red": ["wall_red", "", 1.0, Color(0.9, 0.9, 0.9), 0.85, 0.0, 0.95, 0.12, 1.0], "wall_brown": ["wall_brown", "", 1.0, Color(0.95, 0.95, 0.95), 0.9, 0.0, 0.95, 0.12, 1.0], "wall_render": ["wall_render", "", 1.0, Color(1.0, 0.98, 0.93), 0.9, 0.0, 0.95, 0.10, 1.0],
+	"roof_grey": ["roof_grey", "roof_grey_n", 0.45, Color(0.8, 0.8, 0.82), 0.8, 1.0, 0.85, 0.25, 0.0], "roof_clay": ["roof_clay", "roof_clay_n", 0.45, Color(0.8, 0.8, 0.8), 0.8, 1.0, 0.9, 0.25, 0.0]}
+static func material(n: String) -> Material:
+	if _mats.has(n): return _mats[n]
+	var m: Material; var sh := res("shaders/surface.gdshader") as Shader
+	if LOOK.has(n) and sh and tex(LOOK[n][0]):
+		var l: Array = LOOK[n]; var s := ShaderMaterial.new(); s.shader = sh; s.set_shader_parameter("albedo_tex", tex(l[0]))
+		if l[1] != "": s.set_shader_parameter("normal_tex", tex(l[1]))
+		s.set_shader_parameter("repeat_per_unit", Vector2(l[2], l[2])); s.set_shader_parameter("tint", l[3]); s.set_shader_parameter("saturation", l[4]); s.set_shader_parameter("bump", l[5]); s.set_shader_parameter("rough", l[6]); s.set_shader_parameter("patchy", l[7]); s.set_shader_parameter("windows", l[8]); m = s
+	else:
+		var p := plain({"road": Color(0.19, 0.195, 0.205), "pavement": Color(0.5, 0.49, 0.47), "grass": Color(0.23, 0.31, 0.14), "kerb": Color(0.62, 0.61, 0.58), "paint": Color(0.86, 0.86, 0.83), "metal": Color.WHITE, "hedge": Color(0.17, 0.2, 0.1), "wall_red": Color(0.5, 0.27, 0.2), "wall_brown": Color(0.45, 0.33, 0.25), "wall_render": Color(0.8, 0.77, 0.7), "wall_industrial": Color(0.60, 0.64, 0.67), "roof_grey": Color(0.27, 0.28, 0.31), "roof_clay": Color(0.42, 0.25, 0.19), "roof_industrial": Color(0.52, 0.54, 0.56)}.get(n, Color(0.55, 0.55, 0.53)), {"metal": 0.5, "paint": 0.65, "wall_industrial": 0.6}.get(n, 0.9))
+		p.vertex_color_use_as_albedo = n == "metal" or n.begins_with("wall"); p.vertex_color_is_srgb = true; m = p
+	_mats[n] = m; return m
+
+## Winter daylight: thin bright cloud with a soft low sun a little west of south. Returns a node holding the WorldEnvironment ("Air") and light ("Sun").
+const SUN_BEARING := 205.0   ## compass degrees, 0 = north
+const SUN_HEIGHT := 23.2     ## where the bright patch sits in the sky picture
+static func sky() -> Node3D:
+	var n := Node3D.new(); n.name = "Daylight"; var we := WorldEnvironment.new(); we.name = "Air"; var e := Environment.new(); e.background_mode = Environment.BG_SKY; e.sky = Sky.new(); var t := res("sky/overcast.hdr") as Texture2D
+	if t: var pm := PanoramaSkyMaterial.new(); pm.panorama = t; e.sky.sky_material = pm; e.sky_rotation = Vector3(0, deg_to_rad(29.53 - SUN_BEARING), 0)
+	else: var ps := ProceduralSkyMaterial.new(); ps.sky_top_color = Color(0.55, 0.62, 0.70); ps.sky_horizon_color = Color(0.78, 0.80, 0.82); ps.ground_horizon_color = Color(0.62, 0.64, 0.64); ps.ground_bottom_color = Color(0.3, 0.31, 0.3); e.sky.sky_material = ps
+	e.sky.process_mode = Sky.PROCESS_MODE_QUALITY; e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; e.tonemap_mode = Environment.TONE_MAPPER_AGX; e.tonemap_exposure = 1.0
+	e.fog_enabled = true; e.fog_mode = Environment.FOG_MODE_DEPTH; e.fog_depth_begin = 160.0; e.fog_depth_end = 900.0; e.fog_light_color = Color(0.74, 0.76, 0.78); e.fog_sky_affect = 0.0; we.environment = e; n.add_child(we)
+	var s := DirectionalLight3D.new(); s.name = "Sun"; s.rotation_degrees = Vector3(-SUN_HEIGHT, 180.0 - SUN_BEARING, 0); s.light_energy = 1.1; s.light_color = Color(1.0, 0.94, 0.85); s.light_angular_distance = 0.0
+	s.shadow_enabled = true; s.shadow_opacity = 0.85; s.shadow_bias = 0.05; s.shadow_normal_bias = 1.6; s.shadow_blur = 1.6; s.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS; s.directional_shadow_split_1 = 0.05; s.directional_shadow_split_2 = 0.16; s.directional_shadow_split_3 = 0.42; s.directional_shadow_max_distance = 110.0; s.directional_shadow_fade_start = 0.8; n.add_child(s); return n

@@ -1,0 +1,1481 @@
+{
+ "checked": "2026-12-26",
+ "source": "https://www.gov.uk/guidance/guidance-for-driving-examiners-carrying-out-driving-tests-dt1/11-guide-to-assessment-and-marking",
+ "source_recording": "https://www.gov.uk/guidance/guidance-for-driving-examiners-carrying-out-driving-tests-dt1/12-finding-and-recording-faults-on-the-digital-test-report",
+ "note": "Practice marking from DVSA public guidance. Not an official result.",
+ "repeat_note": "Game estimate: DVSA gives no fixed number for repeats.",
+ "thresholds": {
+  "pass_max": {
+   "v": 15,
+   "unit": "driving faults",
+   "from": "source",
+   "why": "gov.uk driving test: no more than 15"
+  },
+  "repeat_warn": {
+   "v": 2,
+   "unit": "misses",
+   "from": "estimate",
+   "why": "DVSA gives no number"
+  },
+  "repeat_serious": {
+   "v": 4,
+   "unit": "misses",
+   "from": "estimate",
+   "why": "DVSA gives no number"
+  },
+  "repeat_share": {
+   "v": 0.5,
+   "unit": "of opportunities",
+   "from": "estimate",
+   "why": "DVSA gives no number"
+  },
+  "settle": {
+   "v": 1.5,
+   "unit": "s",
+   "from": "estimate",
+   "why": "wait for the event to finish before judging (DT1 11.02 principle)"
+  },
+  "merge": {
+   "v": 4.0,
+   "unit": "s",
+   "from": "estimate",
+   "why": "same cause within this time is one fault"
+  },
+  "conflict_ignore": {
+   "v": 1.5,
+   "unit": "m/s2",
+   "from": "estimate",
+   "why": "gentler than this is normal traffic"
+  },
+  "conflict_serious": {
+   "v": 3.5,
+   "unit": "m/s2",
+   "from": "estimate",
+   "why": "DT1: \"brake heavily\" is serious; the number is ours"
+  },
+  "mirror_before": {
+   "v": 6.0,
+   "unit": "s",
+   "from": "estimate",
+   "why": "how early a mirror glance still counts"
+  },
+  "mirror_after": {
+   "v": 0.7,
+   "unit": "s",
+   "from": "estimate",
+   "why": "grace so a near-simultaneous glance is not marked"
+  },
+  "brake_start": {
+   "v": 1.2,
+   "unit": "m/s2",
+   "from": "estimate",
+   "why": "slowing that needs a mirror check"
+  },
+  "signal_early_s": {
+   "v": 2.5,
+   "unit": "s",
+   "from": "estimate",
+   "why": "signal on at least this long before turning"
+  },
+  "signal_early_m": {
+   "v": 25.0,
+   "unit": "m",
+   "from": "estimate",
+   "why": "or this far before; either is enough"
+  },
+  "signal_ring_early": {
+   "v": 10.0,
+   "unit": "m",
+   "from": "estimate",
+   "why": "left signal this far before the previous exit misleads"
+  },
+  "cancel_m": {
+   "v": 80.0,
+   "unit": "m",
+   "from": "estimate",
+   "why": "signal still on this far after the exit"
+  },
+  "approach_driving": {
+   "v": 4.5,
+   "unit": "m/s2",
+   "from": "estimate",
+   "why": "braking needed to stop at the line"
+  },
+  "approach_serious": {
+   "v": 6.5,
+   "unit": "m/s2",
+   "from": "estimate",
+   "why": "near the limit of the tyres"
+  },
+  "look_deg": {
+   "v": 22.0,
+   "unit": "deg",
+   "from": "estimate",
+   "why": "smallest head turn that counts as looking"
+  },
+  "look_window": {
+   "v": 30.0,
+   "unit": "m",
+   "from": "estimate",
+   "why": "looks counted from this far before the line"
+  },
+  "stop_mph": {
+   "v": 0.6,
+   "unit": "mph",
+   "from": "estimate",
+   "why": "slower than this is stopped"
+  },
+  "stop_zone": {
+   "v": 6.0,
+   "unit": "m",
+   "from": "estimate",
+   "why": "stopped within this of the line counts at a stop sign"
+  },
+  "hesitate": {
+   "v": 5.0,
+   "unit": "s",
+   "from": "estimate",
+   "why": "stationary while clearly safe to go"
+  },
+  "hesitate_serious": {
+   "v": 12.0,
+   "unit": "s",
+   "from": "estimate",
+   "why": "and with someone held up behind"
+  },
+  "pos_turn": {
+   "v": 1.2,
+   "unit": "m",
+   "from": "estimate",
+   "why": "wrong side of the lane before turning; map is only good to 0.5 m"
+  },
+  "wrong_side": {
+   "v": 0.6,
+   "unit": "m",
+   "from": "estimate",
+   "why": "body over the centre line"
+  },
+  "lane_off": {
+   "v": 1.0,
+   "unit": "m",
+   "from": "estimate",
+   "why": "off the lane path; map is only good to 0.5 m"
+  },
+  "kerb_near": {
+   "v": 0.25,
+   "unit": "m",
+   "from": "estimate",
+   "why": "driving too close to the kerb"
+  },
+  "lat_driving": {
+   "v": 4.0,
+   "unit": "m/s2",
+   "from": "estimate",
+   "why": "cornering faster than comfortable control"
+  },
+  "lat_serious": {
+   "v": 5.5,
+   "unit": "m/s2",
+   "from": "estimate",
+   "why": "close to losing grip"
+  },
+  "speed_over": {
+   "v": 2.0,
+   "unit": "mph",
+   "from": "estimate",
+   "why": "DT1: tolerance \"must be quite small\"; the number is ours"
+  },
+  "speed_hold": {
+   "v": 3.0,
+   "unit": "s",
+   "from": "estimate",
+   "why": "over the limit this long"
+  },
+  "speed_serious": {
+   "v": 5.0,
+   "unit": "mph",
+   "from": "estimate",
+   "why": "over by this for speed_hold"
+  },
+  "speed_way": {
+   "v": 10.0,
+   "unit": "mph",
+   "from": "estimate",
+   "why": "DT1: \"well above speed limit\" breaches the law; the number is ours"
+  },
+  "view_factor": {
+   "v": 1.25,
+   "unit": "x view",
+   "from": "estimate",
+   "why": "HC rule 126: stop well within the distance you can see; margin is ours"
+  },
+  "slow_share": {
+   "v": 0.7,
+   "unit": "of sensible speed",
+   "from": "estimate",
+   "why": "driving too slowly on a clear road"
+  },
+  "slow_hold": {
+   "v": 12.0,
+   "unit": "s",
+   "from": "estimate",
+   "why": "for this long"
+  },
+  "gap_time": {
+   "v": 2.0,
+   "unit": "s",
+   "from": "source",
+   "why": "HC rule 126 two-second gap, doubled when wet"
+  },
+  "gap_driving": {
+   "v": 1.2,
+   "unit": "s",
+   "from": "estimate",
+   "why": "marked only when clearly under two seconds"
+  },
+  "gap_serious": {
+   "v": 0.6,
+   "unit": "s",
+   "from": "estimate",
+   "why": "little margin for error"
+  },
+  "gap_hold": {
+   "v": 3.0,
+   "unit": "s",
+   "from": "estimate",
+   "why": "for this long"
+  },
+  "map_error": {
+   "v": 0.5,
+   "unit": "m",
+   "from": "estimate",
+   "why": "the map is not trusted more finely than this, so nothing about kerbs is marked within it"
+  },
+  "bend_margin": {
+   "v": 2.0,
+   "unit": "mph",
+   "from": "estimate",
+   "why": "above the sensible speed for this spot before a bend is marked"
+  },
+  "clear_driving": {
+   "v": 0.5,
+   "unit": "m",
+   "from": "estimate",
+   "why": "DVSA result guide says 1 m when possible; marked only when clearly less"
+  },
+  "clear_serious": {
+   "v": 0.25,
+   "unit": "m",
+   "from": "estimate",
+   "why": "near miss"
+  },
+  "amber_brake": {
+   "v": 3.0,
+   "unit": "m/s2",
+   "from": "estimate",
+   "why": "could have stopped comfortably"
+  },
+  "react": {
+   "v": 0.8,
+   "unit": "s",
+   "from": "estimate",
+   "why": "reaction allowance"
+  },
+  "green_wait": {
+   "v": 5.0,
+   "unit": "s",
+   "from": "estimate",
+   "why": "sitting at a green light with a clear road"
+  },
+  "stop_kerb": {
+   "v": 0.6,
+   "unit": "m",
+   "from": "estimate",
+   "why": "too far from the kerb"
+  },
+  "estop_react": {
+   "v": 1.0,
+   "unit": "s",
+   "from": "estimate",
+   "why": "slow reaction to the stop signal"
+  },
+  "estop_react_serious": {
+   "v": 2.0,
+   "unit": "s",
+   "from": "estimate",
+   "why": "very slow reaction"
+  },
+  "estop_decel": {
+   "v": 5.0,
+   "unit": "m/s2",
+   "from": "estimate",
+   "why": "HC typical stopping distances assume about 6.6"
+  },
+  "estop_decel_serious": {
+   "v": 3.0,
+   "unit": "m/s2",
+   "from": "estimate",
+   "why": "far too gentle for an emergency"
+  },
+  "shunts_driving": {
+   "v": 2,
+   "unit": "corrections",
+   "from": "estimate",
+   "why": "DT1: re-positioning is a driving fault; one small fix is let go"
+  },
+  "shunts_serious": {
+   "v": 4,
+   "unit": "corrections",
+   "from": "estimate",
+   "why": "DT1: \"excessive re-positioning\"; the number is ours"
+  },
+  "park_lengths": {
+   "v": 2.0,
+   "unit": "car lengths",
+   "from": "source",
+   "why": "DT1 1.27: complete within two car lengths"
+  },
+  "obs_gap": {
+   "v": 8.0,
+   "unit": "s",
+   "from": "estimate",
+   "why": "longest time reversing without a look round"
+  },
+  "harsh_brake": {
+   "v": 6.0,
+   "unit": "m/s2",
+   "from": "estimate",
+   "why": "harsh with nothing to brake for"
+  },
+  "hazard_react": {
+   "v": 2.5,
+   "unit": "s",
+   "from": "estimate",
+   "why": "late reaction to a developing hazard"
+  },
+  "box_hold": {
+   "v": 2.0,
+   "unit": "s",
+   "from": "estimate",
+   "why": "standing in a yellow box"
+  },
+  "hands_off": {
+   "v": 2.5,
+   "unit": "s",
+   "from": "estimate",
+   "why": "no hand on the wheel above 10 mph"
+  },
+  "wrong_hold": {
+   "v": 2.0,
+   "unit": "s",
+   "from": "estimate",
+   "why": "wrong signal held this long, so a fumble is let go"
+  },
+  "slow_serious": {
+   "v": 30.0,
+   "unit": "s",
+   "from": "estimate",
+   "why": "and with someone held up behind"
+  },
+  "clear_slow": {
+   "v": 0.4,
+   "unit": "m",
+   "from": "estimate",
+   "why": "at walking pace a smaller gap is normal"
+  },
+  "right_lane_s": {
+   "v": 20.0,
+   "unit": "s",
+   "from": "estimate",
+   "why": "staying in the right lane with nothing to pass"
+  },
+  "lane_hold": {
+   "v": 4.0,
+   "unit": "s",
+   "from": "estimate",
+   "why": "off the lane path this long"
+  },
+  "move_look": {
+   "v": 8.0,
+   "unit": "s",
+   "from": "estimate",
+   "why": "how early a check before moving off still counts"
+  }
+ },
+ "headings": [
+  {
+   "id": "eyesight",
+   "name": "Eyesight",
+   "dt1": "Eyesight",
+   "detect": "no",
+   "why": "A headset cannot test real eyesight.",
+   "opportunity": "once",
+   "signals": "none",
+   "driving": "Not applicable.",
+   "serious": "Cannot read the plate at 20 m.",
+   "dangerous": "Not applicable.",
+   "kinds": {}
+  },
+  {
+   "id": "vehicle_checks",
+   "name": "Show me, tell me",
+   "dt1": "Vehicle safety check questions",
+   "detect": "yes",
+   "why": "Answers and button presses are exact. Only controls the car has are asked.",
+   "opportunity": "the two questions together",
+   "signals": "answer(i), control_used(name), lat, speed",
+   "driving": "One or both wrong: one driving fault.",
+   "serious": "Serious loss of control during the show-me.",
+   "dangerous": "Loss of control that causes actual danger.",
+   "kinds": {
+    "wrong": {
+     "say": "One safety question was wrong.",
+     "show": "Safety question wrong"
+    },
+    "control": {
+     "say": "You drifted while finding the control.",
+     "show": "Lost control during show-me"
+    }
+   }
+  },
+  {
+   "id": "controlled_stop",
+   "name": "Controlled (emergency) stop",
+   "dt1": "Controlled stop",
+   "detect": "partly",
+   "why": "Reaction, braking and direction are measured. Wheel lock is not: the car has no skid model.",
+   "opportunity": "one stop, on about 1 test in 7",
+   "signals": "say time, brake, accel, yaw",
+   "driving": "DVSA: a short skid, brought back under control. Here: slow reaction or gentle braking.",
+   "serious": "DVSA: harsh braking and an uncontrolled skid. Here: very late or far too weak.",
+   "dangerous": "Any of this that causes actual danger.",
+   "kinds": {
+    "slow": {
+     "say": "React faster when I say stop.",
+     "show": "Slow reaction to stop"
+    },
+    "weak": {
+     "say": "Brake harder in an emergency.",
+     "show": "Emergency braking too gentle"
+    },
+    "swerve": {
+     "say": "Keep the car straight.",
+     "show": "Not straight in emergency stop"
+    }
+   }
+  },
+  {
+   "id": "reverse_right_control",
+   "name": "Pull up on the right: control",
+   "dt1": "Reverse right",
+   "detect": "partly",
+   "why": "Final position, corrections and kerb contact are measured. Kerb brushing without a bump is not.",
+   "opportunity": "the manoeuvre",
+   "signals": "bay, kerb_gap, car_lengths, kerb, reverse, speed",
+   "driving": "Here: touches the kerb or ends far from it.",
+   "serious": "Here: mounts the pavement.",
+   "dangerous": "Examiner must act to prevent a collision, or there is one.",
+   "kinds": {
+    "shunts": {
+     "say": "That took several corrections.",
+     "show": "Too many corrections"
+    },
+    "kerb": {
+     "say": "You touched the kerb.",
+     "show": "Touched the kerb"
+    },
+    "mount": {
+     "say": "You went onto the pavement.",
+     "show": "Mounted the pavement"
+    },
+    "far": {
+     "say": "You finished too far from the kerb.",
+     "show": "Too far from kerb"
+    },
+    "contact": {
+     "say": "You hit something while parking.",
+     "show": "Collision while parking"
+    }
+   }
+  },
+  {
+   "id": "reverse_right_obs",
+   "name": "Pull up on the right: observation",
+   "dt1": "Reverse right",
+   "detect": "partly",
+   "why": "Head direction only, so glances with the eyes alone are not seen.",
+   "opportunity": "the manoeuvre",
+   "signals": "look_target, head_yaw, look_ok, conflicts",
+   "driving": "Misjudges an approaching car when moving over, safely.",
+   "serious": "An approaching driver has to brake heavily.",
+   "dangerous": "Any of this that causes actual danger.",
+   "kinds": {
+    "none": {
+     "say": "You did not look round before moving.",
+     "show": "No look round before moving"
+    },
+    "gaps": {
+     "say": "Keep looking round while moving.",
+     "show": "Not enough looking round"
+    },
+    "late": {
+     "say": "Look round before you move.",
+     "show": "Looked round too late"
+    },
+    "conflict": {
+     "say": "Someone had to avoid you.",
+     "show": "Someone had to avoid you"
+    }
+   }
+  },
+  {
+   "id": "reverse_park_control",
+   "name": "Reverse park (bay or road): control",
+   "dt1": "Reverse park road / car park",
+   "detect": "partly",
+   "why": "Final position, corrections and kerb contact are measured. Kerb brushing without a bump is not.",
+   "opportunity": "the manoeuvre",
+   "signals": "bay, kerb_gap, car_lengths, kerb, reverse, speed",
+   "driving": "Has to re-position to fix a loss of accuracy.",
+   "serious": "Excessive re-positioning, or finishes outside the bay.",
+   "dangerous": "Examiner must act to prevent a collision, or there is one.",
+   "kinds": {
+    "shunts": {
+     "say": "That took several corrections.",
+     "show": "Too many corrections"
+    },
+    "line": {
+     "say": "You finished on the bay line.",
+     "show": "Wheel on the bay line"
+    },
+    "outside": {
+     "say": "You finished outside the bay.",
+     "show": "Finished outside the bay"
+    },
+    "kerb": {
+     "say": "You touched the kerb.",
+     "show": "Touched the kerb"
+    },
+    "mount": {
+     "say": "You went onto the pavement.",
+     "show": "Mounted the pavement"
+    },
+    "far": {
+     "say": "You finished too far from the kerb.",
+     "show": "Too far from kerb"
+    },
+    "long": {
+     "say": "That took more than two car lengths.",
+     "show": "Over two car lengths"
+    },
+    "contact": {
+     "say": "You hit something while parking.",
+     "show": "Collision while parking"
+    }
+   }
+  },
+  {
+   "id": "reverse_park_obs",
+   "name": "Reverse park (bay or road): observation",
+   "dt1": "Reverse park road / car park",
+   "detect": "partly",
+   "why": "Head direction only, so glances with the eyes alone are not seen.",
+   "opportunity": "the manoeuvre",
+   "signals": "look_target, head_yaw, look_ok, conflicts",
+   "driving": "Looks round, but late or with long gaps.",
+   "serious": "No observation at the start, or does not react to someone.",
+   "dangerous": "Any of this that causes actual danger.",
+   "kinds": {
+    "none": {
+     "say": "You did not look round before moving.",
+     "show": "No look round before moving"
+    },
+    "gaps": {
+     "say": "Keep looking round while moving.",
+     "show": "Not enough looking round"
+    },
+    "late": {
+     "say": "Look round before you move.",
+     "show": "Looked round too late"
+    },
+    "conflict": {
+     "say": "Someone had to avoid you.",
+     "show": "Someone had to avoid you"
+    }
+   }
+  },
+  {
+   "id": "forward_park_control",
+   "name": "Forward park: control",
+   "dt1": "Forward park",
+   "detect": "yes",
+   "why": "Final position, corrections and contact are measured.",
+   "opportunity": "the manoeuvre",
+   "signals": "bay, kerb_gap, car_lengths, kerb, reverse, speed",
+   "driving": "One or two wheels finish on the bay line.",
+   "serious": "One or two wheels fully in the next bay.",
+   "dangerous": "Examiner must act to prevent a collision, or there is one.",
+   "kinds": {
+    "shunts": {
+     "say": "That took several corrections.",
+     "show": "Too many corrections"
+    },
+    "line": {
+     "say": "You finished on the bay line.",
+     "show": "Wheel on the bay line"
+    },
+    "outside": {
+     "say": "You finished outside the bay.",
+     "show": "Finished outside the bay"
+    },
+    "kerb": {
+     "say": "You touched the kerb.",
+     "show": "Touched the kerb"
+    },
+    "mount": {
+     "say": "You went onto the pavement.",
+     "show": "Mounted the pavement"
+    },
+    "contact": {
+     "say": "You hit something while parking.",
+     "show": "Collision while parking"
+    }
+   }
+  },
+  {
+   "id": "forward_park_obs",
+   "name": "Forward park: observation",
+   "dt1": "Forward park",
+   "detect": "partly",
+   "why": "Head direction only, so glances with the eyes alone are not seen.",
+   "opportunity": "the manoeuvre",
+   "signals": "look_target, head_yaw, look_ok, conflicts",
+   "driving": "Looks round, but late or with long gaps.",
+   "serious": "No observation at the start, or does not react to someone.",
+   "dangerous": "Any of this that causes actual danger.",
+   "kinds": {
+    "none": {
+     "say": "You did not look round before moving.",
+     "show": "No look round before moving"
+    },
+    "gaps": {
+     "say": "Keep looking round while moving.",
+     "show": "Not enough looking round"
+    },
+    "late": {
+     "say": "Look round before you move.",
+     "show": "Looked round too late"
+    },
+    "conflict": {
+     "say": "Someone had to avoid you.",
+     "show": "Someone had to avoid you"
+    }
+   }
+  },
+  {
+   "id": "control_accelerator",
+   "name": "Control: accelerator",
+   "dt1": "Control",
+   "detect": "no",
+   "why": "The game car limits its own pull and shows no over-revving.",
+   "opportunity": "-",
+   "signals": "none",
+   "driving": "Uncontrolled use.",
+   "serious": "Uncontrolled use affecting others.",
+   "dangerous": "Any of this that causes actual danger.",
+   "kinds": {}
+  },
+  {
+   "id": "control_clutch",
+   "name": "Control: clutch",
+   "dt1": "Control",
+   "detect": "no",
+   "why": "Automatic car: no clutch.",
+   "opportunity": "-",
+   "signals": "none",
+   "driving": "Not down before stopping.",
+   "serious": "-",
+   "dangerous": "Any of this that causes actual danger.",
+   "kinds": {}
+  },
+  {
+   "id": "control_gears",
+   "name": "Control: gears",
+   "dt1": "Control",
+   "detect": "no",
+   "why": "Automatic car: no gears.",
+   "opportunity": "-",
+   "signals": "none",
+   "driving": "Wrong gear slows the car, no risk.",
+   "serious": "Wrong gear makes traffic behind change speed.",
+   "dangerous": "Any of this that causes actual danger.",
+   "kinds": {}
+  },
+  {
+   "id": "control_footbrake",
+   "name": "Control: footbrake",
+   "dt1": "Control",
+   "detect": "yes",
+   "why": "Braking force is exact. Not marked when a hazard explains it.",
+   "opportunity": "each firm use of the brake",
+   "signals": "accel, brake, hazards, conflicts, signals",
+   "driving": "Late or harsh braking.",
+   "serious": "Harsh braking that affects traffic behind.",
+   "dangerous": "Any of this that causes actual danger.",
+   "kinds": {
+    "harsh": {
+     "say": "Brake earlier and more gently.",
+     "show": "Harsh braking"
+    }
+   }
+  },
+  {
+   "id": "control_parking_brake",
+   "name": "Control: parking brake",
+   "dt1": "Control",
+   "detect": "no",
+   "why": "The game car has no parking brake.",
+   "opportunity": "-",
+   "signals": "none",
+   "driving": "Rolls because it was not applied.",
+   "serious": "Rolls towards others.",
+   "dangerous": "Any of this that causes actual danger.",
+   "kinds": {}
+  },
+  {
+   "id": "control_steering",
+   "name": "Control: steering",
+   "dt1": "Control",
+   "detect": "partly",
+   "why": "Bumping a kerb and letting go of the wheel are seen. A light tyre brush is not.",
+   "opportunity": "each two minutes of driving",
+   "signals": "kerb, wheels_up, hands",
+   "driving": "Bumps a kerb at low speed.",
+   "serious": "Mounts the pavement.",
+   "dangerous": "Mounts the pavement beside people.",
+   "kinds": {
+    "kerb": {
+     "say": "You hit the kerb.",
+     "show": "Hit the kerb"
+    },
+    "mount": {
+     "say": "You mounted the pavement.",
+     "show": "Mounted the pavement"
+    },
+    "hands": {
+     "say": "Keep a hand on the wheel.",
+     "show": "No hands on the wheel"
+    }
+   }
+  },
+  {
+   "id": "precautions",
+   "name": "Precautions before starting",
+   "dt1": "Precautions",
+   "detect": "no",
+   "why": "The game starts with the engine ready.",
+   "opportunity": "-",
+   "signals": "none",
+   "driving": "Tries to start in gear after a stall.",
+   "serious": "Starts in gear and lurches into the road.",
+   "dangerous": "Any of this that causes actual danger.",
+   "kinds": {}
+  },
+  {
+   "id": "ancillary",
+   "name": "Ancillary controls",
+   "dt1": "Ancillary controls",
+   "detect": "no",
+   "why": "Wipers, demisters and heater are not needed in the game.",
+   "opportunity": "-",
+   "signals": "none",
+   "driving": "Unsure of a control, no effect on safety.",
+   "serious": "Loses control finding one.",
+   "dangerous": "Any of this that causes actual danger.",
+   "kinds": {}
+  },
+  {
+   "id": "move_off_safely",
+   "name": "Move off: safely",
+   "dt1": "Move off",
+   "detect": "partly",
+   "why": "Shoulder checks need a clear head turn, so they are seen well. Eyes-only glances are not.",
+   "opportunity": "each move off from the roadside",
+   "signals": "look_target, head_yaw, look_ok, conflicts",
+   "driving": "Blind spot check at the wrong time, no risk to others.",
+   "serious": "Moves into the path of traffic, or no observation at all.",
+   "dangerous": "A collision, or the other driver has no way to avoid one.",
+   "kinds": {
+    "none": {
+     "say": "You moved off without looking.",
+     "show": "Moved off without looking"
+    },
+    "blind": {
+     "say": "Check the blind spot before moving.",
+     "show": "No blind spot check"
+    },
+    "late": {
+     "say": "Check the blind spot before moving.",
+     "show": "Blind spot check too late"
+    },
+    "conflict": {
+     "say": "You moved off in front of someone.",
+     "show": "Moved off into traffic"
+    }
+   }
+  },
+  {
+   "id": "move_off_control",
+   "name": "Move off: under control",
+   "dt1": "Move off",
+   "detect": "no",
+   "why": "No stalling or rolling back in the game car.",
+   "opportunity": "-",
+   "signals": "none",
+   "driving": "Stalls or rolls back slightly.",
+   "serious": "Rolls back towards others.",
+   "dangerous": "Any of this that causes actual danger.",
+   "kinds": {}
+  },
+  {
+   "id": "mirrors_signal",
+   "name": "Mirrors: before signalling",
+   "dt1": "Use of mirrors",
+   "detect": "partly",
+   "why": "Head direction only. Marked only when the head never moved towards a mirror.",
+   "opportunity": "each signal you start",
+   "signals": "look_target, head_yaw, look_ok, indicator, accel, lat",
+   "driving": "Checks after or as the signal goes on.",
+   "serious": "DVSA: a missing check can be serious. Here it stays a driving fault, because head direction is weak evidence.",
+   "dangerous": "Any of this that causes actual danger.",
+   "kinds": {
+    "none": {
+     "say": "Check your mirrors before you signal.",
+     "show": "No mirror before signalling"
+    }
+   }
+  },
+  {
+   "id": "mirrors_direction",
+   "name": "Mirrors: changing direction",
+   "dt1": "Use of mirrors",
+   "detect": "partly",
+   "why": "Head direction only. Marked only when the head never moved towards a mirror.",
+   "opportunity": "each turn, lane change, or roundabout exit",
+   "signals": "look_target, head_yaw, look_ok, indicator, accel, lat",
+   "driving": "Late use of the door mirror.",
+   "serious": "DVSA: no door mirror before a significant change of direction. Here it stays a driving fault, because head direction is weak evidence.",
+   "dangerous": "Any of this that causes actual danger.",
+   "kinds": {
+    "none": {
+     "say": "Check the mirror before you move across.",
+     "show": "No mirror before moving across"
+    }
+   }
+  },
+  {
+   "id": "mirrors_speed",
+   "name": "Mirrors: changing speed",
+   "dt1": "Use of mirrors",
+   "detect": "partly",
+   "why": "Head direction only. Marked only when the head never moved towards a mirror.",
+   "opportunity": "each planned slowing",
+   "signals": "look_target, head_yaw, look_ok, indicator, accel, lat",
+   "driving": "Checks late when slowing.",
+   "serious": "DVSA: a missing check can be serious. Here it stays a driving fault, because head direction is weak evidence.",
+   "dangerous": "Any of this that causes actual danger.",
+   "kinds": {
+    "none": {
+     "say": "Check your mirror before you brake.",
+     "show": "No mirror before braking"
+    }
+   }
+  },
+  {
+   "id": "signals_necessary",
+   "name": "Signals: necessary",
+   "dt1": "Signals",
+   "detect": "yes",
+   "why": "The indicator is exact, and the route says what is needed.",
+   "opportunity": "each turn or exit that needs a signal",
+   "signals": "indicator, event, near",
+   "driving": "Signal cancelled before the turn is finished, or missed.",
+   "serious": "Essential signal left out when others needed it.",
+   "dangerous": "Any of this that causes actual danger.",
+   "kinds": {
+    "missing": {
+     "say": "That needed a signal.",
+     "show": "No signal"
+    },
+    "dropped": {
+     "say": "Keep the signal on until you turn.",
+     "show": "Signal cancelled too soon"
+    }
+   }
+  },
+  {
+   "id": "signals_correctly",
+   "name": "Signals: correct",
+   "dt1": "Signals",
+   "detect": "yes",
+   "why": "The indicator is exact.",
+   "opportunity": "each junction or roundabout",
+   "signals": "indicator, event",
+   "driving": "Wrong or misleading signal, or left on.",
+   "serious": "A wrong signal that others act on.",
+   "dangerous": "Any of this that causes actual danger.",
+   "kinds": {
+    "wrong": {
+     "say": "That was the wrong signal.",
+     "show": "Wrong signal"
+    },
+    "left_on": {
+     "say": "Cancel your signal after the turn.",
+     "show": "Signal left on"
+    }
+   }
+  },
+  {
+   "id": "signals_timed",
+   "name": "Signals: timed",
+   "dt1": "Signals",
+   "detect": "yes",
+   "why": "The moment it goes on is exact.",
+   "opportunity": "each turn or exit that needs a signal",
+   "signals": "indicator, s, event",
+   "driving": "Too late to help, or early enough to mislead.",
+   "serious": "Badly timed signal that others act on.",
+   "dangerous": "Any of this that causes actual danger.",
+   "kinds": {
+    "late": {
+     "say": "Signal a little earlier.",
+     "show": "Signalled too late"
+    },
+    "early": {
+     "say": "Signal after the exit before yours.",
+     "show": "Signalled too early"
+    }
+   }
+  },
+  {
+   "id": "junction_speed",
+   "name": "Junctions: approach speed",
+   "dt1": "Junctions",
+   "detect": "yes",
+   "why": "Speed and distance to the line are exact.",
+   "opportunity": "each junction where you may need to stop",
+   "signals": "speed, s, sLine",
+   "driving": "Too fast or too slow, others not affected.",
+   "serious": "Too fast to stop at the line.",
+   "dangerous": "Any of this that causes actual danger.",
+   "kinds": {
+    "fast": {
+     "say": "Slow down earlier for the junction.",
+     "show": "Too fast towards the junction"
+    }
+   }
+  },
+  {
+   "id": "junction_obs",
+   "name": "Junctions: observation",
+   "dt1": "Junctions",
+   "detect": "partly",
+   "why": "Effect on other drivers is exact. Looking is judged by head direction only.",
+   "opportunity": "each time you join or cross a road",
+   "signals": "head_yaw, look_ok, conflicts",
+   "driving": "Misjudges an approaching car, which slows safely.",
+   "serious": "Pulls out so someone must brake hard. DVSA also counts not looking at all as serious; from head direction alone we mark it as driving.",
+   "dangerous": "A collision, or the other driver has no way to avoid one.",
+   "kinds": {
+    "conflict": {
+     "say": "Someone had to slow for you.",
+     "show": "Pulled out on someone"
+    },
+    "nolook": {
+     "say": "Look both ways before you go.",
+     "show": "Did not look at junction"
+    }
+   }
+  },
+  {
+   "id": "junction_right",
+   "name": "Junctions: turning right",
+   "dt1": "Junctions",
+   "detect": "partly",
+   "why": "Position is seen, but road widths are estimates, so only clear errors count.",
+   "opportunity": "each right turn",
+   "signals": "lat, event",
+   "driving": "Too far left before turning right.",
+   "serious": "Position that puts others at risk.",
+   "dangerous": "Any of this that causes actual danger.",
+   "kinds": {
+    "position": {
+     "say": "Move towards the centre to turn right.",
+     "show": "Too far left turning right"
+    }
+   }
+  },
+  {
+   "id": "junction_left",
+   "name": "Junctions: turning left",
+   "dt1": "Junctions",
+   "detect": "partly",
+   "why": "Position is seen, but road widths are estimates, so only clear errors count.",
+   "opportunity": "each left turn",
+   "signals": "lat, event",
+   "driving": "Swings out, or is too far from the kerb.",
+   "serious": "Swings out in front of others.",
+   "dangerous": "Any of this that causes actual danger.",
+   "kinds": {
+    "position": {
+     "say": "Keep left before you turn left.",
+     "show": "Too far right turning left"
+    }
+   }
+  },
+  {
+   "id": "junction_cut",
+   "name": "Junctions: cutting corners",
+   "dt1": "Junctions",
+   "detect": "partly",
+   "why": "Centre lines are estimates, so only clear errors count.",
+   "opportunity": "each right turn into a two-way road",
+   "signals": "wrong_side, oncoming, event",
+   "driving": "Cuts the corner, nobody there.",
+   "serious": "Cuts the corner towards an oncoming vehicle.",
+   "dangerous": "A collision, or the other driver has no way to avoid one.",
+   "kinds": {
+    "cut": {
+     "say": "You cut the corner.",
+     "show": "Cut the corner"
+    }
+   }
+  },
+  {
+   "id": "judge_overtaking",
+   "name": "Judgement: overtaking",
+   "dt1": "Judgement",
+   "detect": "partly",
+   "why": "Only the effect on others is seen. Overtaking is rarely needed on this route.",
+   "opportunity": "each overtake",
+   "signals": "conflicts",
+   "driving": "Overtakes with a small margin.",
+   "serious": "Cuts in, or overtakes where it is unsafe.",
+   "dangerous": "A collision, or the other driver has no way to avoid one.",
+   "kinds": {
+    "conflict": {
+     "say": "That overtake made someone slow.",
+     "show": "Unsafe overtake"
+    }
+   }
+  },
+  {
+   "id": "judge_meeting",
+   "name": "Judgement: meeting traffic",
+   "dt1": "Judgement",
+   "detect": "partly",
+   "why": "The effect on oncoming drivers is seen. Marked only when the game traffic really had to react.",
+   "opportunity": "each time the road is too narrow for two",
+   "signals": "conflicts",
+   "driving": "Late reaction when meeting an approaching vehicle.",
+   "serious": "Drives on when you should clearly give way.",
+   "dangerous": "A collision, or the other driver has no way to avoid one.",
+   "kinds": {
+    "conflict": {
+     "say": "You should have given way there.",
+     "show": "Did not give way"
+    }
+   }
+  },
+  {
+   "id": "judge_crossing",
+   "name": "Judgement: crossing traffic",
+   "dt1": "Judgement",
+   "detect": "yes",
+   "why": "The oncoming driver either had to slow or did not.",
+   "opportunity": "each right turn across traffic",
+   "signals": "conflicts",
+   "driving": "Oncoming vehicle slows slightly.",
+   "serious": "Oncoming vehicle has to brake or swerve.",
+   "dangerous": "A collision, or the other driver has no way to avoid one.",
+   "kinds": {
+    "conflict": {
+     "say": "You turned across someone.",
+     "show": "Turned across traffic"
+    }
+   }
+  },
+  {
+   "id": "position_normal",
+   "name": "Positioning: normal driving",
+   "dt1": "Positioning",
+   "detect": "partly",
+   "why": "Map widths are good to about 0.5 m, so only clear errors count.",
+   "opportunity": "each two minutes of driving",
+   "signals": "lat, kerb_gap, wrong_side, oncoming",
+   "driving": "Too close to the kerb or the centre.",
+   "serious": "Keeps too close, putting others at risk.",
+   "dangerous": "Any of this that causes actual danger.",
+   "kinds": {
+    "off": {
+     "say": "Keep to the middle of your lane.",
+     "show": "Out of position"
+    },
+    "kerb": {
+     "say": "You are too close to the kerb.",
+     "show": "Too close to kerb"
+    },
+    "wrong": {
+     "say": "Keep to your side of the road.",
+     "show": "Over the centre line"
+    },
+    "cutting": {
+     "say": "Follow the curve of the roundabout.",
+     "show": "Straight-lined the roundabout"
+    }
+   }
+  },
+  {
+   "id": "position_lane",
+   "name": "Positioning: lane discipline",
+   "dt1": "Positioning",
+   "detect": "partly",
+   "why": "Lane choice is marked only where the arrows were seen. \"General rule\" lanes are never marked.",
+   "opportunity": "each marked roundabout or two-lane road",
+   "signals": "lane, laneSource, lanes, conflicts",
+   "driving": "Straddles lanes or stays in the wrong one.",
+   "serious": "Changes lane into someone.",
+   "dangerous": "A collision, or the other driver has no way to avoid one.",
+   "kinds": {
+    "choice": {
+     "say": "You were in the wrong lane.",
+     "show": "Wrong lane"
+    },
+    "right": {
+     "say": "Move back to the left lane.",
+     "show": "Stayed in right lane"
+    },
+    "conflict": {
+     "say": "You moved over on someone.",
+     "show": "Moved over on someone"
+    }
+   }
+  },
+  {
+   "id": "pedestrian_crossings",
+   "name": "Pedestrian crossings",
+   "dt1": "Pedestrian crossings",
+   "detect": "yes",
+   "why": "The game knows who is waiting, who is crossing, and when you passed.",
+   "opportunity": "each crossing with someone on or waiting",
+   "signals": "peds, signals, s, speed",
+   "driving": "Late to react to someone at a crossing.",
+   "serious": "Does not give way to someone who has started to cross.",
+   "dangerous": "Someone is hit or has to jump clear.",
+   "kinds": {
+    "crossing": {
+     "say": "Someone was on the crossing.",
+     "show": "Did not stop for pedestrian"
+    },
+    "waiting": {
+     "say": "Someone was waiting to cross.",
+     "show": "Passed a waiting pedestrian"
+    },
+    "stopped_on": {
+     "say": "Do not stop on a crossing.",
+     "show": "Stopped on the crossing"
+    }
+   }
+  },
+  {
+   "id": "normal_stop",
+   "name": "Position: normal stops",
+   "dt1": "Position/normal stops",
+   "detect": "yes",
+   "why": "The game knows where you stopped and what is there.",
+   "opportunity": "each time you are asked to pull up",
+   "signals": "kerb_gap, stop_bad",
+   "driving": "Part-blocks a driveway, or is far from the kerb.",
+   "serious": "Blocks someone, or stops somewhere illegal.",
+   "dangerous": "Any of this that causes actual danger.",
+   "kinds": {
+    "far": {
+     "say": "Stop closer to the kerb.",
+     "show": "Stopped too far from kerb"
+    },
+    "place": {
+     "say": "Choose a safer place to stop.",
+     "show": "Poor place to stop"
+    },
+    "illegal": {
+     "say": "You must not stop there.",
+     "show": "Stopped on crossing zigzags"
+    }
+   }
+  },
+  {
+   "id": "awareness",
+   "name": "Awareness and planning",
+   "dt1": "Awareness / planning",
+   "detect": "partly",
+   "why": "Seen when a game hazard needs a response: cars pulling out, buses, people at side roads.",
+   "opportunity": "each hazard that needs you to slow",
+   "signals": "hazards, peds, accel, brake",
+   "driving": "Late reaction to what others do.",
+   "serious": "Sudden last-minute reaction that puts them at risk.",
+   "dangerous": "Any of this that causes actual danger.",
+   "kinds": {
+    "late": {
+     "say": "Look further ahead and ease off sooner.",
+     "show": "Late reaction to hazard"
+    },
+    "sudden": {
+     "say": "You reacted at the last moment.",
+     "show": "Last-moment reaction"
+    },
+    "ped": {
+     "say": "Give way to people crossing side roads.",
+     "show": "Did not give way to pedestrian"
+    }
+   }
+  },
+  {
+   "id": "clearance",
+   "name": "Clearance to obstructions",
+   "dt1": "Clearance – obstructions",
+   "detect": "yes",
+   "why": "The side gap to game cars is exact.",
+   "opportunity": "each parked vehicle passed",
+   "signals": "parked",
+   "driving": "Too close when there was room.",
+   "serious": "Narrowly misses it.",
+   "dangerous": "Hits it, or dangerously close.",
+   "kinds": {
+    "close": {
+     "say": "Leave more room for parked cars.",
+     "show": "Too close to parked car"
+    },
+    "hit": {
+     "say": "You hit a parked vehicle.",
+     "show": "Hit a parked vehicle"
+    }
+   }
+  },
+  {
+   "id": "following",
+   "name": "Following distance",
+   "dt1": "Following distance",
+   "detect": "yes",
+   "why": "Gap and speed are exact.",
+   "opportunity": "each vehicle followed",
+   "signals": "lead, wet",
+   "driving": "Does not keep the full gap.",
+   "serious": "So close there is little margin for error.",
+   "dangerous": "Dangerously close.",
+   "kinds": {
+    "close": {
+     "say": "Drop back. Leave two seconds.",
+     "show": "Too close to car ahead"
+    }
+   }
+  },
+  {
+   "id": "speed",
+   "name": "Use of speed",
+   "dt1": "Use of speed",
+   "detect": "yes",
+   "why": "Speed is exact. Not marked where the limit is unknown.",
+   "opportunity": "each two minutes, and each bend",
+   "signals": "speed, limit, lateral_accel, view, wet",
+   "driving": "Too fast for the conditions for a short time.",
+   "serious": "Too fast for the conditions, or over the limit.",
+   "dangerous": "Driving far too fast.",
+   "kinds": {
+    "limit": {
+     "say": "Watch your speed.",
+     "show": "Over the speed limit"
+    },
+    "bend": {
+     "say": "Slow down before the bend.",
+     "show": "Too fast in the bend"
+    },
+    "view": {
+     "say": "Slow down until you can see further.",
+     "show": "Too fast for the view"
+    }
+   }
+  },
+  {
+   "id": "progress_speed",
+   "name": "Progress: appropriate speed",
+   "dt1": "Progress",
+   "detect": "yes",
+   "why": "Compared with a sensible speed for that road. Not marked near junctions, bends or traffic.",
+   "opportunity": "each two minutes of clear road",
+   "signals": "speed, sensible, lead, event",
+   "driving": "Too slow for a clear road.",
+   "serious": "Holds others up for a long time.",
+   "dangerous": "Any of this that causes actual danger.",
+   "kinds": {
+    "slow": {
+     "say": "The road is clear. Build up speed.",
+     "show": "Too slow for the road"
+    }
+   }
+  },
+  {
+   "id": "progress_hesitation",
+   "name": "Progress: undue hesitation",
+   "dt1": "Progress",
+   "detect": "yes",
+   "why": "Uses the same clear-gap test as the traffic.",
+   "opportunity": "each time you wait at a line",
+   "signals": "gap, blocked, signals, speed, behind",
+   "driving": "Does not go when it is safe.",
+   "serious": "Stops and waits when it is safe to go.",
+   "dangerous": "Unlikely, unless others take risks to get past.",
+   "kinds": {
+    "wait": {
+     "say": "It was clear. You could go.",
+     "show": "Waited when it was clear"
+    },
+    "green": {
+     "say": "The light is green. You can go.",
+     "show": "Waited at a green light"
+    }
+   }
+  },
+  {
+   "id": "signs",
+   "name": "Response: traffic signs",
+   "dt1": "Response to signs and signals",
+   "detect": "partly",
+   "why": "Stop, no entry and keep left are seen. Speed signs count under speed.",
+   "opportunity": "each stop sign or banned way",
+   "signals": "breach, speed, sLine",
+   "driving": "Late response with no effect.",
+   "serious": "Does not obey: a breach of the law.",
+   "dangerous": "Any of this that causes actual danger.",
+   "kinds": {
+    "stop": {
+     "say": "Stop fully at a stop sign.",
+     "show": "Did not stop at sign"
+    },
+    "breach": {
+     "say": "You passed a sign that says no.",
+     "show": "Ignored a road sign"
+    }
+   }
+  },
+  {
+   "id": "markings",
+   "name": "Response: road markings",
+   "dt1": "Response to signs and signals",
+   "detect": "partly",
+   "why": "Box junctions and solid lines are seen where they are mapped.",
+   "opportunity": "each box junction or solid line",
+   "signals": "box, breach",
+   "driving": "Stops briefly in a box junction.",
+   "serious": "Breaks a marking that is law, and it matters.",
+   "dangerous": "Any of this that causes actual danger.",
+   "kinds": {
+    "box": {
+     "say": "Keep the yellow box clear.",
+     "show": "Stopped in the yellow box"
+    },
+    "solid": {
+     "say": "Do not cross the solid line.",
+     "show": "Crossed a solid line"
+    }
+   }
+  },
+  {
+   "id": "lights",
+   "name": "Response: traffic lights",
+   "dt1": "Response to signs and signals",
+   "detect": "yes",
+   "why": "Light colour and line crossing are exact.",
+   "opportunity": "each set of lights",
+   "signals": "signals, s, sLine",
+   "driving": "Late reaction to amber, no effect on safety.",
+   "serious": "Goes through a red light.",
+   "dangerous": "A collision, or the other driver has no way to avoid one.",
+   "kinds": {
+    "red": {
+     "say": "You went through a red light.",
+     "show": "Went through a red light"
+    },
+    "amber": {
+     "say": "You could have stopped for amber.",
+     "show": "Went through amber"
+    },
+    "over": {
+     "say": "Stop behind the line.",
+     "show": "Stopped over the line"
+    }
+   }
+  },
+  {
+   "id": "controllers",
+   "name": "Response: traffic controllers",
+   "dt1": "Response to signs and signals",
+   "detect": "no",
+   "why": "No police or school crossing patrols in the game.",
+   "opportunity": "-",
+   "signals": "none",
+   "driving": "Late response.",
+   "serious": "Does not obey.",
+   "dangerous": "Any of this that causes actual danger.",
+   "kinds": {}
+  },
+  {
+   "id": "road_users",
+   "name": "Response: other road users",
+   "dt1": "Response to signs and signals",
+   "detect": "partly",
+   "why": "Seen only where the game traffic gives a signal, such as a bus pulling out.",
+   "opportunity": "each signal from another road user",
+   "signals": "hazards",
+   "driving": "Late response to a signal.",
+   "serious": "Ignores a signal and causes risk.",
+   "dangerous": "Any of this that causes actual danger.",
+   "kinds": {
+    "late": {
+     "say": "Watch for signals from others.",
+     "show": "Missed another driver's signal"
+    }
+   }
+  },
+  {
+   "id": "eta",
+   "name": "Examiner took action",
+   "dt1": "Definitions (ETA)",
+   "detect": "partly",
+   "why": "The examiner cannot brake in the game. A collision stands in for it.",
+   "opportunity": "-",
+   "signals": "bumped, conflicts",
+   "driving": "Not applicable.",
+   "serious": "Not applicable.",
+   "dangerous": "Examiner has to act, or there is a collision.",
+   "kinds": {
+    "collision": {
+     "say": "That was a collision.",
+     "show": "Collision"
+    }
+   }
+  },
+  {
+   "id": "eco",
+   "name": "Fuel-efficient driving",
+   "dt1": "Fuel efficient driving",
+   "detect": "no",
+   "why": "Not part of pass or fail.",
+   "opportunity": "-",
+   "signals": "none",
+   "driving": "Not part of the result.",
+   "serious": "Not part of the result.",
+   "dangerous": "Not part of the result.",
+   "kinds": {}
+  }
+ ]
+}
