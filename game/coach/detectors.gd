@@ -486,7 +486,9 @@ func _crossing(j: Dictionary, d: float) -> void:
 	if d < -4.0 and j.get("waited", false):
 		j.waited = false
 		if not led.trouble(id, 1e9): good.emit("gave_way", id)
-	if _held(id + "o", d < -0.5 and d > -6.5 and v < th.stop_mph * MS and st == "none") > 2.0: _mark("pedestrian_crossings", "stopped_on", "driving", id, "ped")
+	# At lights the painted line is about 2 m before the crossing itself. Stopping over the line at red is marked once, as the light.
+	var on_it: bool = (d < -2.0 and d > -8.5) if lit else (d < -0.5 and d > -6.5)
+	if _held(id + "o", on_it and v < th.stop_mph * MS and st == "none") > 2.0: _mark("pedestrian_crossings", "stopped_on", "driving", id, "line" if lit else "ped")
 
 
 ## When someone first needed you to stop, was there room to do it?

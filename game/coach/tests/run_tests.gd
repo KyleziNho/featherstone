@@ -234,6 +234,13 @@ func lights_and_crossings() -> void:
 		a.go(6, 0, {"blocked": true})
 		a.x.peds = {"z": "none"}
 		a.go(8, 25), [ZEBRA])
+	for q in [[0.8, "red", ["lights/over/driving"]], [3.0, "red", ["lights/over/driving"]], [0.8, "green", []], [4.0, "green", ["pedestrian_crossings/stopped_on/driving"]]]:
+		c("lit crossing, stops %.1f m past the line at %s" % [q[0], q[1]], q[2], func(a):
+			a.x.look = "rear"
+			while a.s < 299.9 + q[0] and a.t < 90.0: a.one(clampf((300.0 + q[0] - a.s) * 0.8, 1.0, 20.0), {"signals": {"L": q[1]}})
+			a.brake = 5.0
+			a.go(4, 0, {"signals": {"L": q[1]}, "blocked": true})
+			a.go(8, 20, {"signals": {"L": "green"}}), [{"id": "x", "kind": "crossing", "type": "signal", "s": 300.0, "sLine": 300.0, "stop_id": "L", "turn": "ahead", "control": "signals"}])
 	c("stops on the crossing", ["pedestrian_crossings/stopped_on/driving"], func(a):
 		a.x.look = "rear"
 		a.to(240, 28)
