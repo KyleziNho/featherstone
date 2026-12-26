@@ -14,6 +14,8 @@ signal pose_ready
 signal status_changed
 
 const EYE := Vector3(0.36, 1.20, 0.10)
+const SEAT_MIN := Vector3(-0.12, -0.2, -0.3)
+const SEAT_MAX := Vector3(0.12, 0.2, 0.08)      ## the headrest is 0.30 behind the eyes: any further and the head is in it
 
 var active := false
 var input: DriveInput
@@ -199,7 +201,7 @@ func status_lines() -> PackedStringArray:
 ## Put the eyes at the driver's eye point, facing straight ahead, whatever the head is doing now.
 func recentre() -> void:
 	if origin == null: return
-	origin.transform = recentre_transform(camera.transform, EYE + seat)
+	origin.transform = recentre_transform(camera.transform, eye())
 	seat_watch.done()
 
 
@@ -211,9 +213,13 @@ static func recentre_transform(head: Transform3D, eye: Vector3) -> Transform3D:
 	return Transform3D(Basis.IDENTITY, eye) * Transform3D(Basis(Vector3.UP, yaw), head.origin).affine_inverse()
 
 
+## Where the eyes belong. The flat screen has no seat to move.
+func eye() -> Vector3: return EYE + (seat if origin else Vector3.ZERO)
+
+
 func move_seat(d: Vector3) -> void:
 	var before := seat
-	seat = (seat + d).clamp(Vector3(-0.12, -0.2, -0.2), Vector3(0.12, 0.2, 0.25))
+	seat = (seat + d).clamp(SEAT_MIN, SEAT_MAX)
 	if origin: origin.position += seat - before
 
 
@@ -260,7 +266,7 @@ func _process(dt: float) -> void:
 		var head := XRServer.get_tracker("head") as XRPositionalTracker
 		var pose := head.get_pose("default") if head else null
 		var here := _xr.get_session_state() == OpenXRInterface.SESSION_STATE_FOCUSED
-		if seat_watch.update(camera.transform, pose != null and pose.has_tracking_data, here, menu_open, (origin.transform * camera.position).distance_to(EYE + seat), dt):
+		if seat_watch.update(camera.transform, pose != null and pose.has_tracking_data, here, menu_open, (origin.transform * camera.position).distance_to(eye()), dt):
 			recentre()
 			print("VR recentred by itself, head at ", camera.position.snapped(Vector3.ONE * 0.01))
 			pose_ready.emit()

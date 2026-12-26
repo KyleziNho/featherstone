@@ -114,7 +114,13 @@ func _seat(dt: float) -> void:
 	ok("seat: never while driving, headset off and on", run.call(w, 20.0, still, true, true, false, 0.1) < 0.0)
 	ok("seat: but at the next menu it is", run.call(w, 3.0, still, true, true, true, 0.1) > 0.0); w.done()
 	run.call(w, 1.0, still, true, false, true, 0.0)
-	ok("seat: headset off and on in a menu", run.call(w, 3.0, still, true, true, true, 0.1) > 0.0)
+	ok("seat: headset off and on in a menu", run.call(w, 3.0, still, true, true, true, 0.1) > 0.0); w.done()
+	ok("seat: remembers the headset was off", w.away)
+	w.ask()
+	ok("seat: asked, but the head still moves: waits", run.call(w, 20.0, moving, true, true, true, 0.1) < 0.0)
+	t = run.call(w, 5.0, still, true, true, true, 0.1)
+	ok("seat: asked, then still: centres though it is near", t > 1.4 and t < 1.8, t); w.done()
+	ok("seat: asked only once", run.call(w, 10.0, still, true, true, true, 0.1) < 0.0)
 
 
 ## Lost controllers.

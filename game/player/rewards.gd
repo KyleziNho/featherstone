@@ -164,7 +164,7 @@ func _show_tick(side: String) -> void:
 	var body: Transform3D = main.car.body.global_transform.affine_inverse()
 	var at := body * box.get_center()
 	at.y += (box.size.y * 0.5 + 0.028) * (-1.0 if side == "right" else 1.0)
-	var eye: Vector3 = VRRig.EYE + main.rig.seat
+	var eye: Vector3 = main.rig.eye()
 	at += (eye - at).normalized() * 0.05
 	_tick.position = at
 	_tick.basis = Basis.looking_at(at - eye, Vector3.UP)
