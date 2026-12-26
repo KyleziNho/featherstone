@@ -19,6 +19,7 @@ const LOST_WORDS := ["Left controller lost. Press PS", "Right stick back: brake"
 var lost := 0.0                  ## seconds since the left controller could last be seen
 var quiet := false               ## exam conditions: no tips, only what you need to go on driving
 var taught := false              ## a gear lesson is running and says what to do itself
+var kept := true                 ## settings go to disk
 var _eased := false              ## the clutch works itself only because the left controller is gone
 var _was_help := 0
 var _kept_clutch := 0.0
@@ -60,6 +61,9 @@ func detach() -> void:
 func reset() -> void:
 	super()
 	_resting = false; _ask = 0.0; _kept = 0.0
+
+
+func save() -> void: if kept: super()
 
 
 # --- Standing still ---------------------------------------------------------------------------

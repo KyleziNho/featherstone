@@ -245,6 +245,7 @@ static func open_report(panel: CardPanel, r: Dictionary, worst: Array, tones: Di
 	var rows := []
 	for g in good.slice(1, 4): rows.append(["Also: " + g, ""])
 	rows.append([str(r.get("why", "")), "", GREEN if r.get("passed", false) else tones.serious])
+	if not r.get("full_manual", true): rows.append(["Not a full manual test", str(r.get("drove", "")), tones.driving])
 	var list := []
 	if worst.is_empty(): rows.append(["No faults seen", "Not every fault is checked"])
 	else:

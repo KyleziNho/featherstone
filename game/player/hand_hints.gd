@@ -62,5 +62,5 @@ func update(rig: VRRig, in_menu: bool) -> void:
 			_words[i].text = s
 			_fit(i, s)
 		var wide: float = ((_tags[i].get_child(0) as MeshInstance3D).mesh as QuadMesh).size.x - 0.092
-		var p := rig.gloves[i].position + Vector3((0.085 + 0.5 * wide) * (-1.0 if i == 0 else 1.0), 0.045, 0.02)     # outside the hand, off the road
+		var p := rig.gloves[i].position + Vector3((0.085 + 0.5 * wide) * (-1.0 if i == 0 else 1.0), 0.045 - (0.05 if wide > 0.02 else 0.0), 0.02)     # outside the hand, off the road
 		_tags[i].transform = Transform3D(Basis.looking_at(p - VRRig.EYE - rig.low, Vector3.UP), p)

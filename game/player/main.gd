@@ -44,7 +44,7 @@ var report := {}
 var picked := {}                  ## the fault being looked at
 var page := 0
 var card_open := {}               ## the examiner's tell-me card
-var settings := {"stick": false, "sticky": false, "vignette": 1, "voice": true, "sharp": 1.0, "exam": false, "manual": false, "seat": [0.0, 0.0, 0.0]}
+var settings := {"stick": false, "sticky": false, "vignette": 1, "voice": true, "sharp": 1.0, "exam": false, "manual": false, "car_asked": false, "told": [], "seat": [0.0, 0.0, 0.0]}
 var _save_wait := 0.0
 const CAPTION_WIDE := 0.60        ## metres of words that fit between the pillars from the driver's seat
 const HANDS_SAY := 0.7            ## seconds with no hand on the wheel before "Hold the wheel" is said
@@ -119,6 +119,7 @@ func _ready() -> void:
 	add_child(rewards)
 	rewards.setup(self)
 	add_child(ControllerWatch.new(self))
+	add_child(LostController.new(self))
 	add_child(manual)
 	manual.set_on(settings.manual or args.has("manual"))
 	rig.action.connect(_act)
@@ -171,8 +172,7 @@ func _ready() -> void:
 		if args.get("card") == "report" and not report.is_empty(): _report_open()
 		else:
 			_menu()
-			if args.has("manual"): manual.controls_page()
-			elif FirstMinute.wanted(args): FirstMinute.offer(panel, rig.origin != null)
+			manual.welcome()
 	if xr and rig.active: _note("eye picture size %s" % xr.get_recommended_target_size())
 	_show_status()
 
@@ -415,7 +415,7 @@ func _make_coach() -> void:
 		coach.moved.connect(func(): _fade = 1.0; rig.grab.reset())
 		coach.lesson.connect(_lesson)
 	elif world is TestPad and level.get("mode") == "first":
-		coach = FirstMinute.new()
+		coach = FirstMinuteManual.new() if manual.on() else FirstMinute.new()
 		coach.game = self
 		coach.noted.connect(_note)
 	elif world is TestPad:
@@ -618,6 +618,7 @@ func _headings(n: int) -> void:
 
 func _untested() -> void:
 	var rows := []
+	if str(report.get("car_note", "")) != "": rows.append([str(report.car_note), "", TONE.driving])
 	for h in report.get("not_tested", []): rows.append([h.name, "ask your instructor"])
 	for h in report.get("couldnt_tell", []):
 		if rows.size() < 12: rows.append([h.name, "didn't come up" if str(h.why).begins_with("It did not") else "couldn't tell"])
@@ -741,12 +742,13 @@ func _autosave() -> void:
 	if "examiner" in coach and coach.examiner and coach.examiner.phase != "drive": return
 	var d: Dictionary = coach.save_state()
 	d.rewards = rewards.state()
-	_write(RESUME_FILE, {"route": level.id, "seed": level.seed, "pose": Transform3D(Basis(Vector3.UP, car._yaw), car.global_position), "minutes": float(d.get("t", 0.0)) / 60.0, "coach": d})
+	_write(RESUME_FILE, {"route": level.id, "seed": level.seed, "pose": Transform3D(Basis(Vector3.UP, car._yaw), car.global_position), "minutes": float(d.get("t", 0.0)) / 60.0, "manual": manual.on(), "coach": d})
 
 
 func _resume_test() -> void:
 	var d := _read(RESUME_FILE)
 	if d.is_empty(): return
+	_set_manual(d.get("manual", manual.on()))        # in the car it was started in
 	start_level(d.route, {"resume": d.coach, "pose": d.pose, "seed": d.seed})
 
 
@@ -771,6 +773,7 @@ func _options(at := 0) -> void:
 		{"id": "sharp", "title": "Sharpness", "sub": sharp + " (next start)"},
 		{"id": "exam", "title": "Mode", "sub": "Exam: nothing until the end" if settings.exam else "Practice: sounds and counter"},
 		{"id": "seat", "title": "Seat", "sub": "Closer, further, higher, lower"},
+		{"id": "car_page", "title": "Car", "sub": manual.summary()},
 		{"id": "back", "title": "Back"}], 2, at)
 
 
@@ -835,6 +838,8 @@ func _chosen(id: String) -> void:
 		"fault": _fault_card(bits[1])
 		"headings": _headings(int(bits[1]))
 		"lesson": _pick_mode(bits[1])
+		"car": manual.pick(bits[1])
+		"clutch": manual.clutch(bits[1])
 		"gears": manual.lessons(int(bits[1]) if bits.size() > 1 else 0)
 		"mode": start_level(level.id if state == State.RESULT and is_lesson() else picked.lesson, {"mode": bits[1]})
 	match id:
@@ -846,11 +851,13 @@ func _chosen(id: String) -> void:
 		"learn": start_level("learn")
 		"first", "not_now":
 			if not _testing(): FirstMinute.remember()
-			if manual.on(): manual.controls_page()
-			elif id == "first": start_level("learn", {"mode": "first"})
+			if id == "first": start_level("learn", {"mode": "first"})
 			else: _menu()
-		"how": WhatCounts.choose(panel)
-		"counts": WhatCounts.open(panel)
+		"how": WhatCounts.choose(panel, manual.on())
+		"counts": WhatCounts.open(panel, car.gearbox.settings.help if manual.on() else "")
+		"buttons": manual.buttons()
+		"car_page": manual.page()
+		"clutch_page": manual.clutch_page()
 		"skip":
 			_resume()
 			coach.skip()
@@ -1140,7 +1147,7 @@ func _hands_told(dt: float) -> int:
 	var was := _loose
 	_loose += dt
 	if was <= HANDS_SAY and _loose > HANDS_SAY:
-		say("Hold the wheel. Squeeze L1 or R1.")
+		say("Squeeze L1 or R1")
 		rig.pulse_both(160.0, 0.6, 0.25)
 	return 0 if _loose > HANDS_SAY + HANDS_TIME else -1
 

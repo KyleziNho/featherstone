@@ -6,17 +6,25 @@ const SEES := ["Head turns", "Signals", "Your speed", "Stops and give way", "Gap
 const CANT := ["Eyes-only glances", "Handbrake", "Clutch and gears", "Your eyesight", "Police directing traffic"]
 
 
-static func open(panel: CardPanel) -> void:
+## The manual car can be judged on more, but only on what the learner does there.
+const SEES_MANUAL := ["Head turns", "Signals, speed", "Stops and give way", "Gaps, traffic lights", "Gears, handbrake"]
+
+
+static func open(panel: CardPanel, help := "") -> void:
 	var rows := []
-	for i in SEES.size(): rows.append([SEES[i], CANT[i] if i < CANT.size() else ""])
+	var sees: Array = SEES if help == "" else SEES_MANUAL + (["Clutch and stalling"] if help != "gears" else [])
+	var cant: Array = CANT if help == "" else ["Eyes-only glances"] + (["Clutch and stalling"] if help == "gears" else []) + CANT.slice(3)
+	for i in sees.size(): rows.append([sees[i], cant[i] if i < cant.size() else ""])
 	panel.open("What counts", "A pass here is no guarantee. Some faults are only partly checked.", [
 		{"id": "learn", "title": "Headset check", "sub": "Two minutes"},
 		{"id": "menu", "title": "Menu"}], 2, 0, rows, CardPanel.INK, ["Game sees", "Game can't see"])
 
 
 ## The page behind the menu's "How it works".
-static func choose(panel: CardPanel) -> void:
-	panel.open("How it works", "", [
+static func choose(panel: CardPanel, manual := false) -> void:
+	var list := [
 		{"id": "first", "title": "The controls", "sub": "Two minutes"},
 		{"id": "counts", "title": "What counts", "sub": "What the game sees"},
-		{"id": "menu", "title": "Back"}], 2)
+		{"id": "menu", "title": "Back"}]
+	if manual: list.insert(1, {"id": "buttons", "title": "Buttons", "sub": "One picture"})
+	panel.open("How it works", "", list, 2)

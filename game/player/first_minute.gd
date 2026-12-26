@@ -135,11 +135,14 @@ func _end(good: String, fix: String) -> void:
 	words = ""
 	_clean()
 	if rig.hints: rig.hints.only = labels          # no labels back over the last words; the next level brings them back
-	finished.emit({"good": good, "fix": fix, "cards": [
-		{"id": "learn", "title": "Headset check", "sub": "Next. A gentle drive"},
+	finished.emit({"good": good, "fix": fix, "cards": _cards()})
+
+
+func _cards() -> Array:
+	return [{"id": "learn", "title": "Headset check", "sub": "Next. A gentle drive"},
 		{"id": "counts", "title": "What counts", "sub": "What the game sees"},
 		{"id": "retry", "title": "Again"},
-		{"id": "menu", "title": "Menu"}]})
+		{"id": "menu", "title": "Menu"}]
 
 
 func _exit_tree() -> void:
@@ -174,6 +177,9 @@ func _quiet() -> void:
 # --- Steps -------------------------------------------------------------------------
 
 func _held() -> bool: return not step in [GO, BRAKE]
+func _changed_mind() -> bool: return not _held() and car.gear in ["P", "R"]
+func _slipped() -> bool: return _held() and car.gear != "P" and not _foot()       ## the lever was moved without the brake
+func _parked_words() -> String: return "Good. Parked in P."
 
 
 func _park() -> void:
@@ -223,7 +229,7 @@ func _next() -> void:
 	if parked: _park()
 	_go_to(step + 1, 1.8 if parked else 1.3 if step in [LEFT, RIGHT, SQUARE, CROSS] else 0.4 if LOOKS.has(step) else 0.7)
 	words = ""
-	if parked: say.emit("Good. Parked in P.")
+	if parked: say.emit(_parked_words())
 	else: game.say_caption("Good")
 
 
@@ -249,9 +255,9 @@ func _process(dt: float) -> void:
 	if game.state != game.State.DRIVE:
 		_quiet()
 		return
-	if not _held() and car.gear in ["P", "R"]: _go_to(D)       # paused, or changed their mind: D again
+	if _changed_mind(): _go_to(D)       # paused, or changed their mind: D again
 	car.enabled = not _held()
-	if _held() and car.gear != "P" and not _foot():
+	if _slipped():
 		_park()
 		_no_foot = true
 		_good = 0.0
