@@ -1,8 +1,9 @@
 extends "res://world/drive_test.gd"
 ## A careful stand-in learner drives the real route with real traffic, and the examiner marks it. It should get no faults.
 ## -- --scene=rio-10 --from=0 --to=2000 [--do=redlight|nolook|nosignal|fast]
-## [--seat=usual|high|low|close|back|across --glass=usual|good|bad --car=celica|automatic]: looks with a real head from
-## that seat, judged by the game's own look.gd (needs connect-look.patch). --stuck leaves the patch's place() out.
+## [--seat=usual|high|low|close|back|across --glass=usual|good|bad|old --car=celica|automatic]: looks with a real head from
+## that seat, with the game's own setup.gd, mirrors.gd and look.gd (needs game/setup/connect.patch). usual: "Set them for me";
+## good: a little off; bad: no use; old: set, then the seat moved. --fiddle turns them in the yard. --stuck leaves place() out.
 class Learner extends Stand:
 	var accel := 0.0
 	var lateral_accel := 0.0
@@ -16,6 +17,11 @@ class Learner extends Stand:
 	var look_ok := true
 	var hands := 2
 	var mirrors_bad := {}
+	var adjusting := false
+	var hold := false
+	var body: Node3D
+	var speed_mph: float:
+		get: return absf(speed) * 2.23694
 	var enabled := true
 	var gearbox: Object
 
@@ -45,40 +51,84 @@ class Hands:
 		var down: bool = busy > 0.0 or (me.speed < 2.5 and me.accel < -0.1)
 		return {"help": "real", "learner": {"clutch": true, "gears": true, "handbrake": true, "start": true}, "gear": gear, "gears": 6, "rpm": maxf(800.0, RATE[gear] * me.speed), "clutch": 1.0 if down else 0.0, "handbrake": still > 1.0, "running": true, "hill_hold": false, "lug_rpm": 1100.0, "high_rpm": 5500.0, "sensible": [1, 6]}
 
-## A head in a seat. It turns to where each mirror really is from there, as far as this person turns it and not very exactly.
+## Just enough of main.gd and the headset for the real game/setup/setup.gd to run without a headset.
+class Rig:
+	extends Node3D
+	var seat := Vector3.ZERO
+	var first := Vector3.ZERO
+	var camera := Camera3D.new()
+	var menu_open := false
+	var origin: Node3D
+	func eye() -> Vector3: return first + seat
+	func move_seat(d: Vector3) -> void: seat = (seat + d).clamp(Vector3(-0.12, -0.2, -0.3), Vector3(0.12, 0.12, 0.08))      # vr_rig.gd, with the Celica's roof
+
+class Dash:
+	extends Node
+	var art: Node3D
+	var pivot := Node3D.new()
+	func _init() -> void: add_child(pivot)
+
+class Main:
+	extends Node
+	const State := {"DRIVE": 1}
+	var state := 1
+	var car: Node3D
+	var rig: Node3D
+	var mirrors: Node3D
+	var cockpit := Dash.new()
+	var args := {}
+	func _testing() -> bool: return true
+
+## A head in a seat, with the game's own setup.gd, mirrors.gd and look.gd. It turns to where each mirror really is from
+## there, as far as this person turns it and not very exactly.
 class Head:
 	extends Node3D
 	const SEATS := {"usual": Vector3.ZERO, "high": Vector3(0, 0.1, 0), "low": Vector3(0, -0.2, 0), "close": Vector3(0, 0, -0.3), "back": Vector3(0, 0, 0.08), "across": Vector3(-0.12, 0, -0.1)}
 	const SHARE := {"left": 0.8, "rear": 0.6, "right": 0.75}
 	var look: Object
-	var mirrors: Node3D
-	var eye: Vector3
+	var main := Main.new()
+	var set_up: Node
 	var stuck := false
+	var fiddle := false
 	var clock := 0.0
-	func setup(car: String, seat: String, glass: String) -> void:
-		var art: Node3D = load("res://art/cockpit.gd").new(car)
-		add_child(art)
-		mirrors = load("res://player/mirrors.gd").new()
-		mirrors.set_process(false)
-		add_child(mirrors)
-		for id in ["left", "rear", "right"]: mirrors.glass[id] = art.mirror_glass({"left": "Left", "rear": "Centre", "right": "Right"}[id])
+	var busy := 0.0
+	func setup(me: Node3D, car: String, seat: String, glass: String) -> void:
+		me.body = self
+		main.car = me
+		main.rig = Rig.new()
+		main.rig.add_child(main.rig.camera)
+		main.cockpit.art = load("res://art/cockpit.gd").new(car)
+		main.mirrors = load("res://player/mirrors.gd").new()
+		main.mirrors.set_process(false)
+		add_child(main); add_child(main.cockpit); add_child(main.rig); add_child(main.cockpit.art); add_child(main.mirrors)
+		main.rig.first = main.cockpit.art.eye().origin
+		main.mirrors.setup(main.rig.camera, main.cockpit.art)
 		look = load("res://player/look.gd").new("user://none.json")
 		look.keep = false
-		eye = art.eye().origin
-		var first: Dictionary = mirrors.where(eye)
+		var first: Dictionary = main.mirrors.where(main.rig.eye())
 		for id in first: look.learn(id, first[id].x * SHARE[id], first[id].y * SHARE[id])      # the headset check, in the usual seat
 		look.learn("shoulder_l", -88.0, -4.0); look.learn("shoulder_r", 82.0, -4.0)
 		look.place(first)
-		eye += SEATS[seat]
-		for id in mirrors.glass:
-			var g: Node3D = mirrors.glass[id]
-			var tilt: float = {"usual": 0.0, "good": 4.0, "bad": 28.0}[glass]
-			g.rotate_object_local(Vector3.RIGHT, deg_to_rad(-tilt))
-			g.rotate_object_local(Vector3.UP, deg_to_rad(tilt * 0.5))
-			if tilt > 0.0 and id == "rear": g.position += Vector3(0.02, -0.015, 0.01)               # a pushed mirror also moves on its arm
+		set_up = load("res://setup/setup.gd").new()
+		add_child(set_up)
+		set_up.attach(main)
+		var was := {}
+		if glass == "old": put({"left": Vector2.ZERO, "rear": Vector2.ZERO, "right": Vector2.ZERO})        # set in the usual seat, then the seat moves
+		main.rig.move_seat(SEATS[seat])
+		set_up._process(0.01)
+		if glass == "good": put({"left": Vector2(1.5, -1), "rear": Vector2(-2, 1.5), "right": Vector2(-1.5, 1)})
+		if glass == "bad": put({"left": Vector2(0, 99), "rear": Vector2(20, 12), "right": Vector2(0, -99)})
+		for id in ["left", "rear", "right"]: was[id] = [set_up.angles(id), "good" if set_up.good(id) else set_up.why(id)]
+		print("  GLASS seat ", main.rig.seat, " ", was)
+	## Turned by the driver, so and so many degrees from just right.
+	func put(by: Dictionary) -> void:
+		for id in by: set_up._put(id, set_up.best(id) + by[id])
+		set_up.all[set_up.kind].own = true
 	func turn(me: Object, to: String, dt: float) -> void:
 		clock += dt
-		var there: Dictionary = mirrors.where(eye)
+		if fiddle and clock < 3.5: set_up.nudge("left" if clock < 2.0 else "rear", Vector2(sin(clock * 3.0), 0.0) if clock < 3.0 else Vector2.ZERO, dt)       # still setting them in the yard
+		if fiddle and clock < 6.0 and me.adjusting: busy += dt
+		var there: Dictionary = main.mirrors.where(main.rig.eye())
 		if not stuck: look.place(there)
 		var goal := Vector2(6.0 * sin(clock * 0.9), 3.0 * sin(clock * 0.6))                          # watching the road is never quite still
 		if there.has(to): goal = there[to] * SHARE[to] * (1.0 + 0.1 * sin(clock * 1.7)) + Vector2(0, 2.0 * sin(clock * 2.3))
@@ -124,8 +174,8 @@ func _physics_process(dt: float) -> void:
 			add_child(head)
 			head.global_position = Vector3(0, -500, 0)
 			head.stuck = a.has("stuck")
-			head.setup(a.get("car", "celica"), a.get("seat", "usual"), a.get("glass", "usual"))
-			if a.get("glass", "") == "bad": me.mirrors_bad = {"left": "it shows only sky", "rear": "it shows the roof", "right": "it shows only sky"}
+			head.fiddle = a.has("fiddle")
+			head.setup(me, a.get("car", "celica"), a.get("seat", "usual"), a.get("glass", "usual"))
 		if a.has("rule"):          # --rule=pulls_out: other drivers break this one often. --rule=none: nobody does
 			w.traffic.rule_breakers = a.rule != "none"
 			w.traffic.only_rule = str(a.rule)
@@ -168,7 +218,7 @@ func _physics_process(dt: float) -> void:
 		for q in faults: print("  FAULT ", q)
 		for q in lines: print("  SAID ", q)
 		for q in goods: print("  GOOD ", q)
-		if head: print("  HEAD ", head.hits, " of ", head.tries)
+		if head: print("  HEAD ", head.hits, " of ", head.tries, " bad ", me.mirrors_bad, " adjusting for ", snappedf(head.busy, 0.1), " s")
 		print("  NOTES ", coach.ledger.result().notes.map(func(q): return q.text))
 		print("  BROKEN ", w.traffic.broken.map(func(q): return "%s@%d" % [q.rule, q.s]))
 		print("  SPOTS ", coach.hotspots.spots.map(func(h): return "%s@%d" % [h.id, h.s]))

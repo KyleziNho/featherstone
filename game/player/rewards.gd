@@ -226,13 +226,29 @@ static func result_rows(r: Dictionary, tone: Color) -> Array:
 	var rows := []
 	for q in [["With help on. Now try it with help off." if r.get("with_help", false) else "", CardPanel.INK], [why, tone], ["Car: " + str(r.drove) if known else "Car: not recorded (older report)", CardPanel.INK],
 			[("Not sure: " + str(r.doubt)) if str(r.get("doubt", "")) != "" else "", CardPanel.INK], [str(r.get("car_note", "")) if known else "Not judged: not recorded. Do not count this as a manual test.", CardPanel.INK]]:
-		var line := ""
-		for word in str(q[0]).split(" ", false):
-			if line.length() + word.length() > 56:
-				rows.append([line, "", q[1]])
-				line = "   "
-			line += ("" if line.strip_edges() == "" else " ") + word
-		if line.strip_edges() != "": rows.append([line, "", q[1]])
+		rows.append_array(_wrapped(str(q[0]), q[1]))
+	return rows
+
+
+static func _wrapped(text: String, tone: Color) -> Array:
+	var rows := []
+	var line := ""
+	for word in text.split(" ", false):
+		if line.length() + word.length() > 56:
+			rows.append([line, "", tone])
+			line = "   "
+		line += ("" if line.strip_edges() == "" else " ") + word
+	if line.strip_edges() != "": rows.append([line, "", tone])
+	return rows
+
+
+## What the examiner could not check, and where. Never a fault, so never in a fault colour, and no severity.
+static func note_rows(r: Dictionary) -> Array:
+	var rows := []
+	for n in r.get("notes", []):
+		var at: Array = n.get("places", [])
+		var where := ", ".join(at.slice(0, 2)) + (" and %d more" % (at.size() - 2) if at.size() > 2 else "")
+		rows.append_array(_wrapped(str(n.text) + (" (%s)" % where if where != "" else ""), CardPanel.DIM))
 	return rows
 
 
@@ -247,6 +263,7 @@ static func open_report(panel: CardPanel, r: Dictionary, worst: Array, tones: Di
 		var f: Dictionary = worst[0]
 		list.append({"id": "fault:" + str(f.id), "title": "Fix next: " + str(f.get("show", f.get("name"))), "sub": str(f.get("spot", "See it, then try again"))})
 		list.append({"id": "page:0", "title": "All faults"})
+	rows.append_array(note_rows(r))
 	if r.get("goods", {}).size() > 1: list.append({"id": "well", "title": "What went well"})
 	list.append({"id": "headings:0", "title": "By heading"})
 	list.append({"id": "untested", "title": "Not tested here"})

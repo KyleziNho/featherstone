@@ -106,7 +106,6 @@ func gear_page() -> void:
 	var test: bool = game.state != game.State.MENU and game.is_test()
 	game.panel.open("Clutch and gear stick", "", [
 		{"id": "clutch_page", "title": "Clutch", "sub": "Not during a test" if test else NAMES[box().settings.help], "off": test},
-		{"id": "go:gears-place", "title": "Set up the gear stick", "sub": "From the menu" if game.state != game.State.MENU else "Move it to suit your arm", "off": game.state != game.State.MENU},
 		{"id": "lever:", "title": "Gear stick choices", "sub": "Grip, thumbstick, picture"},
 		{"id": "car_page", "title": "Back"}], 2)
 
@@ -164,17 +163,21 @@ func buttons() -> void:
 	if not on(): return
 	var help: String = box().settings.help
 	var next := next_lesson()
-	var sub := _once(["record"] if next == "place" else ["reverse"] + (["gears"] if help == "gears" else []))
-	game.panel.open("Manual car", sub if sub != "" else NAMES[help], [{"id": "go:gears-" + next, "title": Lessons.TITLES[next], "sub": "Start here" if next == "place" else "Next lesson"}, {"id": "first", "title": "The controls", "sub": "Try each one"}, {"id": "menu", "title": "Menu"}],
+	var sub := _once(["record"] if next == "drill" else ["reverse"] + (["gears"] if help == "gears" else []))
+	game.panel.open("Manual car", sub if sub != "" else NAMES[help], [{"id": "go:gears-" + next, "title": Lessons.TITLES[next], "sub": "Start here" if next == "drill" else "Next lesson"}, {"id": "first", "title": "The controls", "sub": "Try each one"}, {"id": "menu", "title": "Menu"}],
 		3, 0, ControlPicture.blank())
 	ControlPicture.draw(game.panel, ControlPicture.KEYS if game.rig.origin == null else ControlPicture.HANDS if help == "gears" else ControlPicture.CLUTCH)
 
 
 # --- Gear lessons, res://gearbox/gear_lessons.gd ---------------------------------------------------
 
-## The first one not done yet: set up the stick, the drill, moving off...
+## The stick is never moved to the hand, so that lesson is left out.
+static func order() -> Array: return Lessons.ORDER.filter(func(id): return id != "place")
+
+
+## The first one not done yet: the drill, moving off...
 func next_lesson() -> String:
-	for id in Lessons.ORDER: if not _done(id) and not (id in Lessons.NEEDS_CLUTCH and box().settings.help == "gears"): return id
+	for id in order(): if not _done(id) and not (id in Lessons.NEEDS_CLUTCH and box().settings.help == "gears"): return id
 	return "move"
 
 
@@ -189,11 +192,11 @@ func lessons(page: int) -> void:
 	game._save()
 	var g: Node = game.car.gearbox
 
-	var pages := ceili(Lessons.ORDER.size() / 3.0)
+	var pages := ceili(order().size() / 3.0)
 	page = posmod(page, pages)
 	var list := []
 	var at := -1
-	for id in Lessons.ORDER.slice(page * 3, page * 3 + 3):
+	for id in order().slice(page * 3, page * 3 + 3):
 		var done := _done(id)
 		if not done and at < 0: at = list.size()
 		list.append({"id": "go:gears-" + id, "title": Lessons.TITLES[id], "sub": "Done" if done else ""})
@@ -204,10 +207,10 @@ func lessons(page: int) -> void:
 func lesson_done(r: Dictionary) -> void:
 	var list := [{"id": "retry", "title": "Again"}, {"id": "gears", "title": "Other lessons"}, {"id": "menu", "title": "Menu"}]
 	var id := str(r.get("lesson", ""))
-	if id in ["place", "drill"] and not _done(id):
+	if id == "drill" and not _done(id):
 		game.settings.told.append("did:" + id)
 		game._save()
-	if id == "place":
+	if id == "drill":
 		var text := _once(["reverse"])
 		if text != "": r.fix = text
 	if str(r.get("next_help", "")) == "":

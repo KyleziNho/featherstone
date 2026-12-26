@@ -47,7 +47,9 @@ func go() -> void:
 	await glasses("9-before")
 	s.set_for_me()
 	await glasses("9-after")
-	main.car.set_robot({"throttle": 0.6, "accel": 0.6}); look(0, 0, 85.0); await snap("10-driving", 4.0)
+	var gb: Node = main.car.gearbox
+	gb.lever.reset(1); gb.drive.set_gear(1); gb.drive.clutch = 0.0; gb.handbrake = false
+	main.car.set_robot({"throttle": 0.5}); look(0, 0, 85.0); await snap("10-driving", 5.0)
 	print("speed ", main.car.speed)
 	look(-20, -6, 85.0); await snap("10-driving-left", 0.4)
 	quit()

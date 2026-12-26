@@ -48,7 +48,7 @@ func go() -> void:
 		if main.rig.origin: main._chosen("fit:next")
 		else: key(KEY_ENTER, true); await wait(0.05); key(KEY_ENTER, false)
 		await wait(0.5)
-	ok("all steps", steps == (["wheel", "rear", "left", "right"] if s.kind == "celica" and not main.rig.origin else ["seat", "wheel", "stick", "rear", "left", "right"] if s.kind == "celica" else ["seat", "rear", "left", "right"] if main.rig.origin else ["rear", "left", "right"]), steps)
+	ok("all steps", steps == (["wheel", "rear", "left", "right"] if s.kind == "celica" and not main.rig.origin else ["seat", "wheel", "rear", "left", "right"] if s.kind == "celica" else ["seat", "rear", "left", "right"] if main.rig.origin else ["rear", "left", "right"]), steps)
 	await wait(1.0)
 	ok("finished", s.session == null and main.state == main.State.RESULT and main.car.mirrors_bad.is_empty(), [s.session, main.state, main.car.mirrors_bad])
 	print("KEYS %s  %d ok, %d failed" % ["PASS" if bad == 0 else "FAIL", good, bad]); quit(bad)

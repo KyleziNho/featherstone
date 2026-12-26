@@ -1,5 +1,5 @@
 extends Node
-## "Get comfortable": seat, wheel, gear stick, middle mirror, left, right. One thing at a time, parked, nothing marked.
+## "Get comfortable": seat, wheel, middle mirror, left, right. One thing at a time, parked, nothing marked.
 ## Runs as a coach, like the headset check: start_level("learn", {"mode": "comfort"}).
 ## A picture of the mirror set well is live: the same place seen in a perfectly set glass.
 
@@ -7,7 +7,7 @@ signal say(text: String)
 signal finished(result: Dictionary)
 signal moved(step: String)
 
-const STEPS := ["seat", "wheel", "stick", "rear", "left", "right"]
+const STEPS := ["seat", "wheel", "rear", "left", "right"]
 const SCALE := 0.30
 const FAR := 0.60
 const KNOCK := {"rear": Vector2(10, -5), "left": Vector2(-7, 6), "right": Vector2(7, 6)}     ## as if somebody else drove it last
@@ -53,7 +53,6 @@ var _frames := 0
 var _good_for := 0.0
 var _was_good := false
 var _touched := false
-var _squeeze := 0.0
 var _dots: Array = []
 var _follower: Node3D
 var _t := 0.0
@@ -63,7 +62,7 @@ func start(_level: Dictionary, p_car: Node3D, p_world: Node) -> void:
 	car = p_car; world = p_world; rig = game.rig
 	setup.session = self
 	done = false; k = -1
-	order = STEPS.filter(func(s): return (s != "seat" or rig.origin != null) and (s != "wheel" or setup.has_column()) and (s != "stick" or (car.gearbox != null and rig.origin != null)))
+	order = STEPS.filter(func(s): return (s != "seat" or rig.origin != null) and (s != "wheel" or setup.has_column()))
 	if setup.art == null: order = []
 	fresh = setup.art != null and not setup.all[setup.kind].own
 	car.enabled = false
@@ -101,11 +100,10 @@ func next() -> void:
 	if car.gearbox and "placing" in car.gearbox: car.gearbox.placing = false
 	if step() in setup.IDS and not setup.good(step()) and fresh: setup._put(step(), setup.best(step()))
 	k += 1
-	_good_for = 0.0; _was_good = false; _touched = false; _squeeze = 0.0; _t = 0.0
+	_good_for = 0.0; _was_good = false; _touched = false; _t = 0.0
 	if k >= order.size(): return _end()
 	var s := step()
 	setup.asking = s
-	if s == "stick": car.gearbox.placing = true
 	if s in setup.IDS:
 		if fresh: setup._put(s, setup.angles(s) + KNOCK[s])
 		_best = setup.best(s)
@@ -149,7 +147,6 @@ func _words(s: String) -> Array:
 	match s:
 		"seat": return ["Can you see and reach everything?", "Sit back in your real chair first" if hands else "Arrows move the seat"]
 		"wheel": return ["Hold the wheel and move it", "Up, down, closer, further" if hands else "Arrows move it, Shift and arrows tilt"]
-		"stick": return ["Hand where the stick feels right", "Then squeeze L1 for a second"]
 		"rear": return ["Hold the mirror. Turn it." if hands else "Arrows turn the mirror", "Frame the whole back window"]
 	return [("Switch to %s. Press the pad." % s) if switch else "Left thumbstick turns the glass" if hands else "Arrows turn the %s mirror" % s, "Thin strip of car, horizon halfway"]
 
@@ -327,14 +324,6 @@ func _process(dt: float) -> void:
 	elif s == "wheel":
 		if setup.held.has("wheel") or _way() != Vector2.ZERO: _touched = true
 		_told(_touched and not setup.held.has("wheel"))
-	elif s == "stick" and not _touched:
-		_squeeze = _squeeze + dt if rig.grip(0) > 0.5 and rig.tracked(0) else 0.0
-		if _squeeze > 1.0:
-			car.gearbox.place_here()
-			if "told" in game.settings and not game.settings.told.has("did:place"): game.settings.told.append("did:place"); game._save()
-			_touched = true
-			rig.pulse(0, 180.0, 0.7, 0.06)
-			_told(true)
 
 
 func _told(good: bool) -> void:
@@ -355,7 +344,7 @@ func _way() -> Vector2:
 	var w := Vector2(float(Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_LEFT)), float(Input.is_physical_key_pressed(KEY_UP)) - float(Input.is_physical_key_pressed(KEY_DOWN)))
 	for id in Input.get_connected_joypads():
 		w += Vector2(float(Input.is_joy_button_pressed(id, JOY_BUTTON_DPAD_RIGHT)) - float(Input.is_joy_button_pressed(id, JOY_BUTTON_DPAD_LEFT)), float(Input.is_joy_button_pressed(id, JOY_BUTTON_DPAD_UP)) - float(Input.is_joy_button_pressed(id, JOY_BUTTON_DPAD_DOWN)))
-	if rig.origin and step() != "stick":
+	if rig.origin:
 		var t: Vector2 = rig.stick(0)
 		if t.length() > 0.3: w += t
 	return w.clamp(-Vector2.ONE, Vector2.ONE)

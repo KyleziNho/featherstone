@@ -100,10 +100,7 @@ func go() -> void:
 		await move(1, rr + Vector3(0, 0.015, 0.01)); await home(1); await wait(0.2)
 		ok("it moved, card says Next", s.column().x > 0.01 and title() == "Next", [s.column(), title()])
 		await poke(1, "fit:next"); await wait(0.3); await home(1)
-	ok("then the gear stick", step() == "stick", step())
-	var g: Vector3 = car.body.global_transform.affine_inverse() * (car.gearbox._root.global_transform * Vector3(0.0, 0.27, 0.0)) + Vector3(-0.01, 0.03, 0.05)
-	await move(0, g); st.grip[0] = 1.0; await wait(1.3); ok("L1 puts it there", car.gearbox.settings.place != [0.0, 0.0, 0.0] and title() == "Next", car.gearbox.settings.place)
-	await home(0); await poke(1, "fit:next"); await wait(0.3); await home(1)
+	ok("the gear stick is never moved", not "stick" in s.session.order and (car.gearbox == null or car.gearbox.settings.place == [0.0, 0.0, 0.0]))
 	ok("then the middle mirror, knocked out of place", step() == "rear" and not s.good("rear"), s.advice("rear"))
 	await move(0, mirror_at() + Vector3(0, 0, 0.08)); st.grip[0] = 1.0; await wait(0.1); ok("easy to reach: taken from 11 cm", s.held[0] == "rear")
 	# Follow the hints only, as a person would.
@@ -142,7 +139,7 @@ func go() -> void:
 	# Again, and pressed "Set them for me" at once; then left in the middle.
 	main._chosen("fit:start"); await wait(1.5); await poke(1, "fit:auto"); await wait(1.5)
 	ok("one press sets all", s.session == null and s.IDS.all(func(x): return s.good(x)) and s.column() == Vector3.ZERO)
-	main._chosen("fit:start"); await wait(1.5); for k in 3: main._chosen("fit:next")
+	main._chosen("fit:start"); await wait(1.5); while step() != "rear" and s.session != null: main._chosen("fit:next")
 	await wait(0.2); var knocked: bool = not s.good("rear"); main._act("menu"); await wait(0.2)
 	ok("pause card is where it always is", at_home())
 	main._act("menu"); await wait(0.3); ok("carrying on brings the step back", ids().has("fit:auto") and step() == "rear", step())
