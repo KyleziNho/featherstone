@@ -185,7 +185,7 @@ func _help() -> void:
 	if n == 0 and t > 0.8 and not _begun:
 		_begun = true
 		say.emit("Drive on. Pass the parked cars.")
-	if _band: _band.visible = me.nose < plan.blocks[0].x
+	if _band: _band.visible = left > -4.0      # gone once passed, so it is not in the mirrors
 	if _label: _label.visible = _band.visible
 
 
@@ -193,7 +193,7 @@ func _mark_road() -> void:
 	if _band == null and not MeetingRoad.bare:
 		_band = MeshInstance3D.new()
 		var b := BoxMesh.new()
-		b.size = Vector3(2.7, 0.012, 0.6)
+		b.size = Vector3(2.7, 0.012, 1.4)
 		_band.mesh = b
 		var m := StandardMaterial3D.new()
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -201,18 +201,17 @@ func _mark_road() -> void:
 		_band.material_override = m
 		_band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_band)
-		# An arrow over each end of the band.
-		for x in [-1.25, 1.25]:
-			var a := MeshInstance3D.new()
-			var p := PrismMesh.new()
-			p.size = Vector3(0.55, 0.6, 0.06)
-			a.mesh = p
-			a.material_override = m
-			a.rotation.z = PI
-			a.position = Vector3(x, 0.75, 0)
-			a.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			_band.add_child(a)
-		_label = CardPanel.text("Decide", 0.62, Color(1.0, 0.86, 0.1))
+		# One arrow, by the kerb. On the right it would hide a car far down the road.
+		var a := MeshInstance3D.new()
+		var p := PrismMesh.new()
+		p.size = Vector3(1.0, 1.1, 0.06)
+		a.mesh = p
+		a.material_override = m
+		a.rotation.z = PI
+		a.position = Vector3(-1.5, 0.95, 0)
+		a.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_band.add_child(a)
+		_label = CardPanel.text("Decide", 0.9, Color(1.0, 0.86, 0.1))
 		_label.outline_size = 16
 		_label.outline_modulate = Color(0.05, 0.05, 0.05)
 		_label.no_depth_test = false
@@ -222,7 +221,7 @@ func _mark_road() -> void:
 	_label.visible = guided
 	var s: float = plan.blocks[0].x - MeetingRoad.HOLD
 	_band.position = Vector3(MeetingRoad.LEARNER_X, 0.012, -s)
-	_label.position = Vector3(-MeetingRoad.HALF_W - 1.1, 1.75, -s)
+	_label.position = Vector3(-MeetingRoad.HALF_W - 1.6, 2.15, -s)
 
 
 # --- The end of a go --------------------------------------------------------------
@@ -280,7 +279,7 @@ func chosen(id: String) -> bool:
 			if replay == null:
 				replay = MeetingReplay.new()
 				panel.get_parent().add_child(replay)
-			panel.open("From above", "", [{"id": "meet:next", "title": "Next"}, {"id": "meet:card", "title": "Back"}], 2, 1)
+			panel.open("From above", "", [{"id": "meet:next", "title": "Next"}, {"id": "meet:card", "title": "Back"}], 2)
 			# The picture stands on top of the two cards.
 			var tall := 0.0
 			for q in panel.get_children(): if q is MeshInstance3D and q.mesh is QuadMesh: tall = maxf(tall, q.mesh.size.y)

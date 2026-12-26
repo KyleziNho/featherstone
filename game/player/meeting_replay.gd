@@ -98,10 +98,12 @@ func _paint() -> void:
 	# Keep still: one view that holds both cars at the moment that matters.
 	var lo: float = key[2] - 16.0
 	var hi: float = key[2] + 50.0
-	for c in key[4]: if c[1] > key[2] and c[1] < key[2] + 100.0: hi = maxf(hi, c[1] + 10.0)
+	for c in key[4]: if c[1] > key[2] and c[1] < key[2] + 190.0: hi = maxf(hi, c[1] + 10.0)
 	var k := minf(SIZE.x / (hi - lo), 15.0)
+	var ky := maxf(k, 11.0)                      # a long view is drawn a little wide, so the lanes can still be seen
+	var big := clampf(9.0 / k, 1.0, 1.7)        # and the cars that matter a little large
 	var mid := Vector2((lo + hi) * 0.5, 0.0)
-	var to := func(x: float, s: float) -> Vector2: return Vector2(SIZE.x * 0.5 + (s - mid.x) * k, SIZE.y * 0.52 + x * k)
+	var to := func(x: float, s: float) -> Vector2: return Vector2(SIZE.x * 0.5 + (s - mid.x) * k, SIZE.y * 0.52 + x * ky)
 	var f := ThemeDB.fallback_font
 	_board.draw_rect(Rect2(Vector2.ZERO, SIZE), Color(0.17, 0.25, 0.15))
 	var road := Color(0.25, 0.26, 0.28)
@@ -118,13 +120,13 @@ func _paint() -> void:
 	while s < 394.0:
 		if s + 4.0 < J - 4.0 or s > J + 4.0: box.call(-0.08, s, 0.08, s + 4.0, Color(0.85, 0.85, 0.85))
 		s += 6.0
-	for q in plan.cars: _car(to, k, q.x, q.s, 0.0, q.size.x * 0.5, q.size.y * 0.5, Color(0.50, 0.52, 0.55))
+	for q in plan.cars: _car(to, Vector2(k, ky), q.x, q.s, 0.0, q.size.x * 0.5, q.size.y * 0.5, Color(0.50, 0.52, 0.55))
 	for c in now[4]:
 		var on: bool = c[3] > 0.3
-		_car(to, k, c[0], c[1], PI - c[2], c[4], c[5], Color(1.0, 0.36, 0.30) if on else Color(0.95, 0.96, 0.97))
+		_car(to, Vector2(k, ky), c[0], c[1], PI - c[2], c[4] * big, c[5] * minf(big, 1.2), Color(1.0, 0.36, 0.30) if on else Color(0.95, 0.96, 0.97))
 		if c[6]:
 			for d in [-0.6, 0.6]: _board.draw_circle(to.call(c[0] + d, c[1] - c[4] - 0.5), 9.0, Color(1.0, 0.95, 0.55))
-	_car(to, k, now[1], now[2], now[3], Feel.HALF_LENGTH, Feel.HALF_WIDTH, Color(0.25, 0.68, 1.0))
+	_car(to, Vector2(k, ky), now[1], now[2], now[3], Feel.HALF_LENGTH * big, Feel.HALF_WIDTH * minf(big, 1.2), Color(0.25, 0.68, 1.0))
 	var me: Vector2 = to.call(now[1], now[2])
 	_board.draw_string(f, me + Vector2(-60, 62), "You", HORIZONTAL_ALIGNMENT_CENTER, 120, 34, Color(0.55, 0.84, 1.0))
 	# The words for this moment, large, near the top.
@@ -135,7 +137,7 @@ func _paint() -> void:
 
 
 ## h = radians to the right of straight up the road.
-func _car(to: Callable, k: float, x: float, s: float, h: float, hl: float, hw: float, c: Color) -> void:
+func _car(to: Callable, k: Vector2, x: float, s: float, h: float, hl: float, hw: float, c: Color) -> void:
 	var o: Vector2 = to.call(x, s)
 	var f := Vector2(cos(h), sin(h))
 	var r := Vector2(-f.y, f.x)

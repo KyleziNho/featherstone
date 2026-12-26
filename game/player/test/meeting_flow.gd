@@ -51,7 +51,7 @@ func one(who: String, tag: String) -> Dictionary:
 		await physics_frame
 		if c.me.is_empty(): continue
 		var left: float = c.plan.blocks[0].x - c.me.nose
-		if left < 24.0 and not shots.has("a"): shots.a = 1; await snap(tag + "-1-decide")
+		if left < 27.0 and c.t > 1.0 and not shots.has("a"): shots.a = 1; await snap(tag + "-1-decide")
 		if not shots.has("b") and c.rules.moment > 0.0 and c.t > c.rules.moment + 0.9: shots.b = 1; await snap(tag + "-2-moment")
 		if not shots.has("c") and c.kind == "turn" and c.me.nose > MeetingRoad.TURN - 9.0: shots.c = 1; await snap(tag + "-3-turn")
 	main.car.set_robot({"brake": 1.0})

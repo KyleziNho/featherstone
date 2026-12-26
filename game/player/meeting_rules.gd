@@ -49,6 +49,7 @@ const SWING := 8.0                 ## metres after a parked car for my middle to
 const IDLE := 6.0                  ## seconds waiting with nothing there
 const IDLE_WAIT := 9.0             ## the same with someone waiting for you
 const BLOCK := 5.0                 ## seconds stopped in the narrow part while they wait: as in traffic.gd
+const FAST := 8.0                  ## m/s, 18 mph: not slowing for a car coming at me in the narrow part
 const SURE := 2.5                  ## seconds they must have stood still before waiting counts
 const HARD := 3.5                  ## m/s2 they must brake: the examiner's `conflict_serious`
 const LATE := 4.5                  ## m/s2 I brake to give way: the examiner's `meet_late`
@@ -193,6 +194,11 @@ func margin(me: Dictionary, c: MeetingDriver, k: Dictionary, out_s: float) -> fl
 func _mine(dt: float, me: Dictionary, cars: Array) -> void:
 	var now := block(me)
 	clear = true
+	# Still out over the middle at speed, close to a car that has been coming for long enough to react to.
+	if entered[0] and me.v > FAST and me.xmax > 0.3 and me.s < plan.blocks[-1].y + SWING:
+		for c in cars:
+			var gap: float = c.nose() - me.nose
+			if gap > 0.0 and gap < 12.0 and c.mode == "go" and _car[c.id].vis > 0.5 and _car[c.id].mov > SEE + REACT: fail("raced")
 	if now >= plan.blocks.size():
 		_close(plan.blocks.size())
 		meet = {}
@@ -439,7 +445,7 @@ func verdict(missed := "") -> Dictionary:
 	elif goods.has("gave"): good = "You gave way safely."
 	elif goods.has("slowed"): good = "You slowed in good time."
 	elif plan.kind == "turn" and goods.has("mirror") and goods.has("signal"): good = "Mirrors, then signal. Good."
-	elif plan.side < 0 and _side_gap > 0.6 and _side_gap < 9.0: good = "Good room past the cars."
+	elif worst != "touch" and plan.side < 0 and _side_gap > 0.6 and _side_gap < 9.0: good = "Good room past the cars."
 	elif plan.kind == "turn" and goods.has("signal"): good = "Good signal."
 	if worst != "":
 		return {"good": good, "fix": " ".join(ERR[worst]), "verdict": "error", "id": worst, "severity": ERR[worst][1]}

@@ -108,7 +108,7 @@ func one(kind: String, who: String, p_seed: int) -> void:
 	match who:
 		"racer":
 			if must_meet and v.verdict != "error" and truth.brake > 1.5: fail("missed a racer: " + line)
-			if truth.brake >= 3.5 and truth.brake_v > 2.0 and v.verdict != "error" and kind != "committed": fail("hard braking not marked: " + line)
+			if truth.brake >= 3.5 and truth.brake_v > 2.0 and v.verdict != "error": fail("hard braking not marked: " + line)
 			if kind in ["clear", "waits"] and v.verdict == "error": fail("blamed for going when clear: " + line)
 		"dither":
 			if v.id != "waited": fail("missed the waiting: " + line)
