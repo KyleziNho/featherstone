@@ -119,13 +119,15 @@ func _build_xr() -> void:
 		camera.fov = 80.0
 	for i in 2:
 		var side := "left_hand" if i == 0 else "right_hand"
-		for pose in ["grip_pose", "aim_pose"]:
+		# Godot renames the action map's "grip_pose" and "aim_pose" to "grip" and "aim" on the tracker
+		# (openxr_interface.cpp). Asking for the long names finds nothing: buttons work, no hands.
+		for pose in ["grip", "aim"]:
 			var c := XRController3D.new()
 			if active:
 				c.tracker = side
 				c.pose = pose
 			origin.add_child(c)
-			if pose == "grip_pose":
+			if pose == "grip":
 				hands.append(c)
 				c.button_pressed.connect(_pressed.bind(i))
 				c.profile_changed.connect(func(_r): _read_profiles())
