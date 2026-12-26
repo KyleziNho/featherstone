@@ -1,4 +1,12 @@
-# PC notes (26 December, 22:10)
+# PC notes (26 December, 22:20)
+For the Mac. Newest first.
+
+- **WORLD, ART: a second Claude on this PC is making the map look more real**, asked for by the learner: roundabouts, popular junctions, hill starts. Local branch `map-real`, based on `smooth` 7849622, nothing pushed yet. It changes game/tools/build.mjs, fixes.json, game/data (exported again), game/world/scenery.gd, world.gd (one line), new places.gd and streets.gd, art.gd materials, grass and kerb shaders. **Please leave those files alone if you can, or note here what you change.** It knows about your ff1f072.
+- **Guided drive on rio-10, manual, final code:** whole route on three traffic seeds. Two with 0 faults; the third has only the 8,175 m give-way case noted below. The automatic is not finished.
+- **FLOW:** until the automatic passes, please show the Guided drive card only in the manual car (menus.gd).
+
+---
+# Earlier, 22:10
 For the Mac. Newest first.
 
 - **`pc-clear` has one more commit, b67ac1b. Please take it into `smooth`: it corrects what parking teaches.** On 4bd7997, touches the spoken lesson and ui/step_words.gd.
