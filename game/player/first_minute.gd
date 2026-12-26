@@ -543,7 +543,7 @@ func _point(item: String, find_lever: bool) -> void:
 	var knob: Vector3 = game.cockpit.knob()
 	var ahead: Vector3 = car.body.global_basis.inverse() * -rig.camera.global_basis.z
 	if find_lever and not rig.controls.holding("selector") and ahead.angle_to(knob - _eye()) > IN_VIEW:
-		_put_arrow(FIND_LEVER, knob - FIND_LEVER)
+		_put_arrow(FIND_LEVER + rig.low, knob - FIND_LEVER - rig.low)
 	elif item == "selector" and not rig.controls.holding(item): _put_arrow(knob + Vector3(0, 0.075, 0), Vector3.DOWN)
 	elif item == "stalk" and not rig.controls.holding(item): _put_arrow(game.cockpit.stalk_point(1.25), Vector3.UP if step == RIGHT else Vector3.DOWN)
 

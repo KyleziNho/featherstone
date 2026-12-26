@@ -32,9 +32,13 @@ func set_on(yes: bool) -> void:
 	if game.rig.hints:
 		game.rig.hints.drive = [["lever", "brake"], ["hold1", "go", "handbrake"]] if yes else HandHints.DRIVE
 		game.rig.hints.always = ["", ""]
-	if not yes:
-		game.car.gearbox.detach()
-		return
+	if not yes: game.car.gearbox.detach()
+	game.cockpit.use("celica" if yes else "automatic")
+	game.rig.fit()
+	game.mirrors.change(game.cockpit.art)
+	game.mirrors.adjust(game.rig.eye())
+	game._place_ui()
+	if not yes: return
 	var g := ManualGearbox.new()
 	g.attach(game.car, game.rig, game.cockpit, not game._testing())
 	g.settings.help = "gears"

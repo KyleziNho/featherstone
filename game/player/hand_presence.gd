@@ -33,6 +33,7 @@ var _curl: Array[float] = [0.0, 0.0]
 var _sign: Node3D
 var _words: Label3D
 var _sign_t := 0.0
+var _low := Vector3.ZERO         ## a lower seat than the automatic's
 
 
 func _init() -> void:
@@ -58,6 +59,16 @@ func _init() -> void:
 	_sign.add_child(_words)
 
 
+## Resting places for a car whose seat is `low` from the automatic's.
+func fit(low: Vector3) -> void:
+	var d := low - _low
+	_low = low
+	_sign.position += d
+	for i in 2:
+		_last[i].origin += d; _from[i].origin += d; _shown[i].origin += d
+		models[i].position += d
+
+
 ## Follow the controllers' tracking. `count` is false while the headset is not showing the game.
 func watch(seen: Array[bool], dt: float, count: bool, in_menu: bool) -> void:
 	var changed := false
@@ -79,7 +90,7 @@ func watch(seen: Array[bool], dt: float, count: bool, in_menu: bool) -> void:
 		_gone[i] += dt
 		if not asleep[i] and _gone[i] > (ASLEEP_AFTER if ever[i] else NEVER_SEEN):
 			asleep[i] = true
-			if not in_sight(_last[i].origin): _go_home(i)
+			if not in_sight(_last[i].origin - _low): _go_home(i)
 			changed = true
 	if changed:
 		var was := prompt
@@ -98,7 +109,7 @@ static func in_sight(p: Vector3) -> bool:
 
 ## A controller left on the sofa: its hand waits by the wheel instead.
 func _go_home(i: int) -> void:
-	_last[i] = Transform3D(Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN), REST[i])
+	_last[i] = Transform3D(Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN), REST[i] + _low)
 	_from[i] = _shown[i]
 	_k[i] = 0.0
 

@@ -33,6 +33,8 @@ var stick_only: bool:              ## no-grab option
 var menu_open := false
 var sharp := 1.0                   ## picture size multiplier, on top of SteamVR's own setting
 var seat := Vector3.ZERO           ## player's own seat adjustment
+var low := Vector3.ZERO            ## this car's seat against the automatic's: see fit()
+var _headroom := SEAT_MAX.y
 
 var origin: XROrigin3D
 var camera: Camera3D
@@ -214,13 +216,26 @@ static func recentre_transform(head: Transform3D, eye: Vector3) -> Transform3D:
 
 
 ## Where the eyes belong. The flat screen has no seat to move.
-func eye() -> Vector3: return EYE + (seat if origin else Vector3.ZERO)
+func eye() -> Vector3: return EYE + low + (seat.min(_seat_max()) if origin else Vector3.ZERO)
+
+
+func _seat_max() -> Vector3: return Vector3(SEAT_MAX.x, _headroom, SEAT_MAX.z)
+
+
+## After a change of car: the head, the resting hands and the seat's limits move to its driver's seat.
+func fit() -> void:
+	var before := eye()
+	low = cockpit.low()
+	_headroom = cockpit.headroom()
+	if origin: origin.position += eye() - before
+	else: camera.position = eye()
+	if presence: presence.fit(low)
 
 
 func move_seat(d: Vector3) -> void:
-	var before := seat
-	seat = (seat + d).clamp(SEAT_MIN, SEAT_MAX)
-	if origin: origin.position += seat - before
+	var before := eye()
+	seat = (seat + d).clamp(SEAT_MIN, _seat_max())
+	if origin: origin.position += eye() - before
 
 
 func _pressed(button: String, hand: int) -> void:

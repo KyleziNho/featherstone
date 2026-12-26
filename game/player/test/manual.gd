@@ -104,17 +104,59 @@ func go() -> void:
 
 func one_lever() -> void:
 	await begin()
-	var old: Node3D = cockpit.art.model.get_node("Selector") if cockpit.art else null
+	var old: Node3D = cockpit.art.model.get_node_or_null("Selector") if cockpit.art else null
 	ok("one lever: the automatic's is hidden and out of reach", (old == null or not old.is_visible_in_tree()) and cockpit.selector == null and gb._stick.is_visible_in_tree())
+	ok("it is the Celica, with its own lever", cockpit.art == null or cockpit.art.manual and gb.model == null)
+	seated()
 	ok("starts in neutral, handbrake on, engine running, still", gb.gear == 0 and gb.handbrake and gb.running and car.speed == 0.0)
 	await move(0, gate(Vector3(0.02, 0.02, 0.02))); await wait(0.1)
-	ok("a hand near the stick lights it", gb.model._knob.emission_enabled)
+	ok("a hand near the stick lights it", gb.lit)
 	st.grip[0] = 1.0; await wait(0.3)
 	ok("squeeze: the hand has the stick, not the wheel", gb.holds(0) and not rig.grab.held[0] and rig.controls.held[0] == "")
 	var g: Vector3 = rig.gloves[0].global_position
 	ok("the glove sits on the knob", g.distance_to(gb._stick.global_transform * Vector3(0, 0.24, 0)) < 0.03, g.distance_to(gb._stick.global_transform * Vector3(0, 0.24, 0)))
 	st.grip[0] = 0.0; await wait(0.1)
 	ok("open hand lets go", not gb.holds(0))
+
+
+## Eyes at this car's own eye point, and everything the hands need within an arm of it.
+func seated() -> void:
+	if cockpit.art == null: return
+	var e: Vector3 = rig.origin.transform * rig.camera.position
+	var own: Vector3 = cockpit.art.eye().origin
+	ok("eyes at this car's eye point", absf(e.y - own.y - rig.seat.y) < 0.002 and absf(e.x - own.x) < 0.02, [e, own])
+	var reach := {"wheel": cockpit.pivot.position, "stalk": cockpit.stalk_point(0.9), "left hand rest": rig.presence.REST[0] + rig.low}
+	if gb:
+		for g in [-1, 1, 5]: reach["gear %d" % g] = gate(slot(g))
+		reach["handbrake"] = car.body.global_transform.affine_inverse() * gb._brake_node.get_node("GripHandbrake").global_position
+	var shoulder := e + Vector3(-0.17, -0.22, 0.12)
+	var far := {}
+	for k in reach: far[k] = snappedf(shoulder.distance_to(reach[k]), 0.01)
+	ok("all within reach of the left shoulder", far.values().max() < 0.65, far)
+	var ahead: Vector3 = cockpit.pivot.position - e
+	ok("wheel where it is in the automatic", ahead.distance_to(Vector3(0.01, -0.30, -0.455)) < 0.03, ahead)
+	ok("card in front of the eyes", (main.panel.position - e).distance_to((main.PANEL_AT - VRRig.EYE) * main.PANEL_NEAR) < 0.002)
+	for id in ["left", "rear", "right"]:
+		main.mirrors.aim(id)
+		var back: Vector3 = car.body.global_basis.inverse() * -main.mirrors.camera_of(id).global_basis.z
+		ok("mirror %s is this car's and looks back" % id, back.z > 0.8 and main.mirrors.glass[id] == cockpit.art.mirror_glass(main.mirrors.ART_NAMES[id]), back)
+
+
+## The same hand movement on the wheel: quarter turn right, back past the middle, and a small one. Angle and steer each time.
+func steering() -> Array:
+	await begin()
+	car.enabled = false
+	at = [rim(-60), rim(60)]; await wait(0.1); st.grip = [1.0, 1.0]; await wait(0.1)
+	var out := []
+	var now := 0.0
+	for to in [8.0, 90.0, -45.0, 0.0]:
+		for k in 45:
+			var a := lerpf(now, to, (k + 1) / 45.0)
+			at = [rim(-60 + a), rim(60 + a)]; await wait(0.01)
+		now = to
+		await wait(0.2); out.append_array([rig.grab.angle, car.steer])
+	st.grip = [0.0, 0.0]; car.enabled = true; await wait(0.1)
+	return out
 
 
 func drive() -> void:
@@ -242,9 +284,15 @@ func keys() -> void:
 
 
 func switch() -> void:
+	var celica: Array = await steering()
 	await begin()
 	main.manual.set_on(false); gb = null; await wait(0.2)
+	var auto: Array = await steering()
+	var apart := 0.0
+	for k in auto.size(): apart = maxf(apart, absf(auto[k] - celica[k]))
+	ok("steering by hand is the same in both cars", apart < 0.05 and absf(auto[2]) > 60.0, [apart, celica, auto])
 	ok("automatic again: its lever is back", car.gearbox == null and cockpit.selector != null and cockpit.selector.is_visible_in_tree())
+	seated()
 	await begin(); st.trigger[1] = 0.4; await wait(2.0); ok("and it drives as before", car.gear == "D" and car.speed_mph > 4.0, car.speed_mph)
 	rig._pressed("by_button", 1); ok("Circle is reverse again, refused on the move", car.gear == "D")
 	st.trigger[1] = 0.0; main.manual.set_on(true); gb = car.gearbox; await begin()

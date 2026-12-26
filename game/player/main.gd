@@ -72,6 +72,7 @@ var _frame_ms := PackedFloat32Array()
 var _gpu_ms := PackedFloat32Array()
 var _status_wait := 0.0
 var _starting := false
+var _cap: Node3D
 var _notes: FileAccess
 var _last_status := ""
 var _beat := 0.0
@@ -101,12 +102,12 @@ func _ready() -> void:
 	cockpit = Cockpit.new()
 	cockpit.name = "Cockpit"
 	car.body.add_child(cockpit)
-	cockpit.setup()
+	cockpit.setup("celica" if settings.manual or args.has("manual") else "automatic")
 	rig.cockpit = cockpit
 	mirrors = Mirrors.new()
 	car.body.add_child(mirrors)
 	mirrors.setup(rig.camera, cockpit.art)
-	mirrors.adjust(VRRig.EYE)
+	mirrors.adjust(rig.eye())
 	audio = CarAudio.new()
 	add_child(audio)
 	audio.setup(car)
@@ -176,19 +177,23 @@ func _ready() -> void:
 	_show_status()
 
 
+## Cards and captions sit in front of this car's driver.
+func _place_ui() -> void:
+	panel.position = (VRRig.EYE + (PANEL_AT - VRRig.EYE) * PANEL_NEAR if rig.origin else PANEL_AT) + rig.low
+	_cap.position = Vector3(0.36, 1.045, -1.05) + rig.low
+
+
 func _ui() -> void:
 	panel = CardPanel.new()
 	car.body.add_child(panel)
-	panel.position = PANEL_AT
 	panel.basis = Basis.looking_at(PANEL_AT - VRRig.EYE, Vector3.UP).scaled(Vector3.ONE * PANEL_SCALE)
-	if rig.origin:
-		panel.position = VRRig.EYE + (PANEL_AT - VRRig.EYE) * PANEL_NEAR
-		panel.scale = Vector3.ONE * PANEL_SCALE * PANEL_NEAR
+	if rig.origin: panel.scale = Vector3.ONE * PANEL_SCALE * PANEL_NEAR
 	panel.chosen.connect(_chosen)
 	var cap := Node3D.new()
+	_cap = cap
 	car.body.add_child(cap)
-	cap.position = Vector3(0.36, 1.045, -1.05)
-	cap.basis = Basis.looking_at(cap.position - VRRig.EYE, Vector3.UP)
+	_place_ui()
+	cap.basis = Basis.looking_at(cap.position - VRRig.EYE - rig.low, Vector3.UP)
 	caption_back = CardPanel.plate(Vector2(0.74, 0.064), Color(0.03, 0.045, 0.06, 0.82), 0.02, 2)
 	cap.add_child(caption_back)
 	caption = CardPanel.text("", 0.030)

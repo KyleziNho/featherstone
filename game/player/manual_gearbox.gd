@@ -32,6 +32,7 @@ var _warn := 0.0
 var _warned := 0
 var _ask := 0.0
 var _selector: Node3D
+var lit := false                 ## the lever is lit up
 
 
 func attach(p_car: Node3D, p_rig: Node3D = null, p_cockpit: Node3D = null, use_saved := true) -> void:
@@ -147,7 +148,9 @@ func vr_hands(p_rig: Node3D, grips: Array[float], dt: float) -> void:
 	_was_on = on
 	if near or _open_first: grips[0] = 0.0
 	var blink := fmod(Time.get_ticks_msec() * 0.001, 0.9) < 0.55
-	if model: model.glow(not on and (near and far < brake_far or c.hint == "lever" and blink))
+	lit = not on and (near and far < brake_far or c.hint == "lever" and blink)
+	if model: model.glow(lit)
+	elif cockpit: cockpit.glow("lever", lit)
 	_warnings(dt)
 
 
@@ -166,8 +169,10 @@ func _hold_by_being_there(off: Vector3, far: float, dt: float) -> float:
 ## Palm down over the knob, or closed round the handbrake.
 func glove_transform() -> Transform3D:
 	if _hb_hold:
-		var g: Transform3D = (_brake_node.get_node("GripHandbrake") as Node3D).global_transform.orthonormalized()
-		return g * Transform3D(Basis(Vector3.DOWN, Vector3.RIGHT, Vector3.BACK), Vector3(0, 0.004, 0))
+		var grip_at: Node3D = _brake_node.get_node("GripHandbrake")
+		var g: Transform3D = grip_at.global_transform.orthonormalized()
+		var back := -grip_at.position.normalized() if grip_at.position.x == 0.0 else Vector3.BACK      # along the handle
+		return g * Transform3D(Basis(Vector3.RIGHT.cross(back), Vector3.RIGHT, back), Vector3(0, 0.004, 0))
 	return _stick.global_transform.orthonormalized() * Transform3D(Basis(Vector3.DOWN, Vector3.BACK, Vector3.LEFT), Vector3(0, Model.LEN + 0.012, 0.012))
 
 
