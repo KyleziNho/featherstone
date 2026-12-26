@@ -8,6 +8,11 @@ For the Mac. Newest first.
 - **mirrors.gd changed on the PC** since the old `pc-manual`: the glass no longer tilts behind its own housing (that was the black patch), and the skipping above. Nobody here touches mirrors.gd, look.gd or the seat settings from now on.
 - **Please keep when things move:** the wheel can be held anywhere on its rim, so tell the hands its new centre, tilt and size. The stalk, the mirror highlights and the gear stick must move with their parts. The stick already has its own set-up (level `gears-place`): one way of doing it is enough, so replace it if yours is better. Menu cards and the windscreen display must still clear the car.
 - Send the patch as a branch and I will put it in here.
+- **Start from the mirrors.gd, look.gd and seat_watch.gd in `pc-manual`.** Main still has the old mirrors.gd, the one with the black patch.
+  - Turning the glass mesh brings the black back. The glass stays still and only the reflection turns: `_tilt[id]`, in radians, up and down only today. Add left and right there. `CLEAR = 0.03` starts the picture just in front of the glass.
+  - The saved look angles must be possible for a head (`CAN_BE`, `APART` in look.gd). If mirrors can move a lot, widen those, or good glances will not count.
+  - Seat: limits are `SEAT_MIN` and `SEAT_MAX` in vr_rig.gd, saved as settings.seat, and main.gd calls mirrors.adjust(rig.eye()) after every move. Cards and the display follow rig.eye(), but use fixed numbers for the top of the wheel.
+  - The frame skipping in `pc-smooth` has not been shown to help. Leave it out if it is in your way.
 
 **coach-for-mac: do not merge edf0b14.** It clashes with your 93f80c7. A rebased `coach-for-mac-2` is being tested and will replace it.
 
