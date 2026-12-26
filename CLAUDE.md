@@ -2,13 +2,13 @@
 Work moved from the learner's Mac to this Windows PC on 26 December 2026. You are the Claude that continues it.
 
 ## The person
-UK learner with ADHD. Car test **6 January 2027**, Featherstone DVSA, Cat and Kittens Lane, Wolverhampton WV10 7JD.
+UK learner with ADHD. Car test **6 January 2027, in a MANUAL car**, Featherstone DVSA, Cat and Kittens Lane, Wolverhampton WV10 7JD.
 Weak spots: roundabouts, too fast into bends, parking, when to go or let others through, advice that seems to clash.
 Wants short, active, visual practice. **No walls of text**, in the app or in your replies.
 PC: Ryzen 5700X, RTX 3060 Ti, PSVR2 with Sony's PC adapter, SteamVR, Sense controllers.
 
 ## What they asked for (latest wins)
-- A good VR game: **marked mock tests on real Featherstone practice routes only, no free driving**, automatic car.
+- A good VR game: **marked mock tests on real Featherstone practice routes only, no free driving**. Their test is manual (told us 26 December), so the manual car matters most now: Mac builds it in game/gearbox and game/art. The automatic stays as the easy choice and works until then.
 - Count every fault as they drive and mark like a DVSA examiner, including repeated minors. Every fault type must really be detectable.
 - Step-by-step parking lessons with an arrow on the same corner from above and in the mirror (parking.html is done; a VR version is wanted).
 - Rejected: the browser 3D sim in sim/. parking.js still uses sim/assets.js and sim/three.js, so do not delete them.
