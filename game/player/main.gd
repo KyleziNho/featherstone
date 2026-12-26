@@ -1104,7 +1104,7 @@ func _hands_told(dt: float) -> int:
 	var was := _loose
 	_loose += dt
 	if was <= HANDS_SAY and _loose > HANDS_SAY:
-		say("Hold the wheel. Squeeze L1 or R1.")
+		say("Hold the wheel")
 		rig.pulse_both(160.0, 0.6, 0.25)
 	return 0 if _loose > HANDS_SAY + HANDS_TIME else -1
 
