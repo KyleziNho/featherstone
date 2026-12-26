@@ -22,7 +22,7 @@ const CARDS := [
 	["coolant", "Open the bonnet and tell me how you'd check that the engine has sufficient engine coolant.", "Identify high and low level markings on header tank where fitted or radiator filler cap, and describe how to top up to correct level."],
 	["fluid", "Open the bonnet and tell me how you'd check that you have a safe level of hydraulic brake fluid.", "Identify reservoir, check level against high and low markings."]]
 ## Our own few words, where the official answer leaves the rest to you. Fog: Highway Code rule 226.
-const EXTRA := {"fog": "Only when you can't see 100 metres"}
+const EXTRA := {"fog": "Only when you can't see 100 metres. Off when it clears."}
 
 const INK := Color(0.92, 0.96, 1.0)
 const DIM := Color(0.50, 0.58, 0.66)
