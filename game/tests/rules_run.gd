@@ -60,7 +60,7 @@ func one(q: Array, how: String, at: float) -> bool:
 			var r := Vector2(o.x - me.global_position.x, o.y + me.global_position.z)
 			if r.length() < 3.0 and hit[0] == 0:
 				hit[0] = 1
-				if v > 0.3 or absf(o.v) > 0.3: det._bump = {"t": det.t, "kind": "vehicle", "id": str(o.id), "v": v, "at": det._at(), "blame": v > 0.44, "stood": det._stood, "cut": det._cut_up(), "behind": false}
+				if v > 0.3 or absf(o.v) > 0.3: det._bump = {"t": det.t, "kind": "vehicle", "id": str(o.id), "v": v, "at": det._at(), "blame": v > 0.44, "stood": det._stood, "cut": det._cut_up(), "ours": det._ours(), "sure": absf(o.v) < 0.3}
 				v = 0.0
 		gone += 0.1
 	tr.rule_breakers = false
