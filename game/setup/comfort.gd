@@ -91,6 +91,7 @@ func _leave() -> void:
 	_clear()
 	if is_instance_valid(_follower): _follower.queue_free()
 	game.panel.transform = _panel_home
+	if rig.hints: rig.hints.only = []
 	game._place_ui()
 
 
@@ -150,9 +151,9 @@ func _words(s: String) -> Array:
 	var switch: bool = hands and setup.touch_point("Pad/TouchUp") != null
 	match s:
 		"seat": return ["Can you see and reach everything?", "Sit back in your real chair first" if hands else "Arrows move the seat"]
-		"wheel": return ["Hold the wheel and move it", "Up, down, closer, further" if hands else "Arrows move it, Shift and arrows tilt"]
-		"stick": return ["Hand where the stick feels right", "Then squeeze L1 for a second"]
-		"rear": return ["Hold the mirror. Turn it." if hands else "Arrows turn the mirror", "Frame the whole back window"]
+		"wheel": return ["Squeeze L1, move the wheel" if hands else "Move the wheel", "Up, down, closer, further" if hands else "Arrows move it, Shift and arrows tilt"]
+		"stick": return ["Rest your hand on the stick", "Then squeeze L1. The stick stays put"]
+		"rear": return ["Squeeze L1. Turn the mirror." if hands else "Arrows turn the mirror", "Frame the whole back window"]
 	return [("Switch to %s. Press the pad." % s) if switch else "Left thumbstick turns the glass" if hands else "Arrows turn the %s mirror" % s, "Thin strip of car, horizon halfway"]
 
 
@@ -168,6 +169,8 @@ func _card() -> void:
 	var a := _place(s)
 	game.panel.transform = _facing(a.card, FAR, SCALE)
 	_was_good = false
+	# The small labels by the hands: this step's button, not the pedals.
+	if rig.hints: rig.hints.only = {"rear": ["L1  Hold", "R1  Hold"], "wheel": ["L1  Hold", "R1  Hold"], "stick": ["L1  Hold", ""]}.get(s, ["", ""])
 
 
 func _put_title(i: int, text: String) -> void:
@@ -328,8 +331,8 @@ func _process(dt: float) -> void:
 		_told(_touched and not setup.held.has("wheel"))
 	elif s == "stick" and not _touched:
 		_squeeze = _squeeze + dt if rig.grip(0) > 0.5 and rig.tracked(0) else 0.0
-		if _squeeze > 1.0:
-			car.gearbox.place_here()
+		if _squeeze > 0.4:
+			car.gearbox.land_here()              # only the grab area learns; the stick stays where it is
 			if "told" in game.settings and not game.settings.told.has("did:place"): game.settings.told.append("did:place"); game._save()
 			_touched = true
 			rig.pulse(0, 180.0, 0.7, 0.06)

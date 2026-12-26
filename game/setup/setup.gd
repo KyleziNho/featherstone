@@ -26,6 +26,7 @@ const WRIST := 0.7               ## degrees of glass for each degree of wrist
 const MOTOR := 3.5               ## degrees a second: slow enough to stop where you want
 const KEY_TURN := 7.0
 const DIP := 7.0                 ## door mirrors down, parking lessons only
+const WHEEL_LOW := Vector3(-0.02, -0.005, -4.0)      ## lower or further away, fingers on the rim go into the dash (gearbox/test/clear.gd)
 const LEVER_REACH := 0.11
 const FINGER := 0.026            ## metres sideways a fingertip may be off
 const SEAT_STEP := 0.1           ## metres a second with keys
@@ -137,8 +138,7 @@ func _new_car() -> void:
 	var s: Variant = all[kind].get("seat")
 	if s is Array: rig.move_seat(_v3(s) - rig.seat)
 	_seat = rig.seat
-	var c: Array = all[kind].column
-	if art.has_method("set_column"): art.set_column(c[0], c[1], c[2])
+	if art.has_method("set_column"): _move_column(Vector3.ZERO)        # also brings an older, too low setting back up
 	_refit()
 	_back_window()
 	for t in ["MirrorSwitch/TouchLeft", "MirrorSwitch/TouchOff", "MirrorSwitch/TouchRight", "MirrorPad/TouchUp", "MirrorPad/TouchDown", "MirrorPad/TouchLeft", "MirrorPad/TouchRight"]:
@@ -302,7 +302,7 @@ func column() -> Vector3: return _v3(all[kind].column) if art else Vector3.ZERO
 
 func _move_column(d: Vector3) -> void:
 	if not has_column(): return
-	var c := (column() + d).clamp(art.COLUMN_MIN, art.COLUMN_MAX)
+	var c := (column() + d).clamp((art.COLUMN_MIN as Vector3).max(WHEEL_LOW), art.COLUMN_MAX)
 	all[kind].column = [c.x, c.y, c.z]
 	art.set_column(c.x, c.y, c.z)
 	_refit()
@@ -333,7 +333,7 @@ func hands(at: Array[Vector3], grips: Array[float], seen: Array[bool], dt: float
 	var glow := false
 	var to_car: Transform3D = rig.global_transform.affine_inverse()
 	for i in 2:
-		var grip := grips[i]
+		var grip := _grip(i, grips)
 		var squeeze := grip > (Feel.GRAB_OFF if _squeezed[i] else Feel.GRAB_ON)
 		_late[i] = 0.0 if squeeze and not _squeezed[i] else _late[i] + dt
 		_squeezed[i] = squeeze
@@ -341,13 +341,15 @@ func hands(at: Array[Vector3], grips: Array[float], seen: Array[bool], dt: float
 		if held[i] != "":
 			if not squeeze or not can or not _follow(i, now, seen[i], dt): _drop(i)
 			grips[i] = 0.0
+			_off_rim(i)
 			continue
-		if not can or not seen[i] or rig.grab.held[i] or rig.controls.held[i] != "" or (car.gearbox and car.gearbox.holds(i)): continue
+		if not can or not seen[i] or rig.grab.held[i] and not (squeeze and _late[i] == 0.0 and _rests(i)) or rig.controls.held[i] != "" or (car.gearbox and car.gearbox.holds(i)): continue
 		var item := _near(at[i])
 		if item == "rear":
 			glow = true
 			if not _near_was: rig.pulse(i, 220.0, 0.15, 0.012)
 		if item != "" and squeeze and _late[i] < 0.35:
+			_off_rim(i)
 			_take(i, item, now)
 			grips[i] = 0.0
 		elif item == "rear" or item == "lever" or asking == "wheel": grips[i] = 0.0
@@ -355,6 +357,31 @@ func hands(at: Array[Vector3], grips: Array[float], seen: Array[bool], dt: float
 	_light((glow or (asking == "rear" and fmod(Time.get_ticks_msec() / 1000.0, 0.9) < 0.55)) and not held.has("rear"))
 	if has_column(): art.set_tilt_lever(1.0 if column_open() else 0.0)
 	_fingers(can, seen, dt)
+
+
+## Hands may rest on the wheel with no button (rest_hold.gd). Then the rig's grip says "holding" for a hand that
+## squeezes nothing, so here the real button counts: a resting hand never moves the wheel or a mirror.
+func _rests(i: int) -> bool: return "resting" in rig.controls and rig.controls.rest and rig.controls.resting.on[i]
+
+
+func _grip(i: int, grips: Array[float]) -> float:
+	return rig.controls.raw[i] if "resting" in rig.controls and rig.controls.rest and not rig.controls.auto else grips[i]
+
+
+## This hand is wanted here, so it no longer rests on the wheel.
+func _off_rim(i: int, stay_off := false) -> void:
+	if not _rests(i) and not (stay_off and "resting" in rig.controls): return
+	rig.controls.resting.drop(i)
+	rig.grab.let_go_of(i)
+
+
+## Is the real finger near the switch? A hand on the wheel is drawn on the rim, so rig.fingertip() cannot say.
+func _by_switch(i: int) -> bool:
+	var glove: Node3D = rig.gloves[i]
+	var tip: Vector3 = rig.hands[i].global_transform.orthonormalized() * (glove.global_transform.affine_inverse() * rig.fingertip(i))
+	for t in _touch:
+		if (_touch[t] as Node3D).global_position.distance_to(tip) < 0.08: return true
+	return false
 
 
 func column_open() -> bool: return held.has("lever") or asking == "wheel"
@@ -458,7 +485,8 @@ func _fingers(can: bool, seen: Array[bool], dt: float) -> void:
 	for i in 2:
 		var id := ""
 		var z := 1.0
-		if can and seen[i] and held[i] == "" and not rig.grab.held[i]:
+		if can and seen[i] and held[i] == "" and (not rig.grab.held[i] or _rests(i)):
+			if not _squeezed[i] and _by_switch(i): _off_rim(i, true)       # the rim is close by: it must not pull this hand in
 			var tip: Vector3 = rig.fingertip(i)
 			var least := FINGER
 			for t in _touch:
