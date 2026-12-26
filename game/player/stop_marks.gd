@@ -54,7 +54,7 @@ func _exit_tree() -> void: if _probe: _probe.free()
 
 ## How much of the help is left: 1 = all, 0 = none. Settings > Arrows.
 static func strength(settings: Dictionary) -> float:
-	if settings.get("exam", false): return 0.0
+	if settings.get("exam", false) or not settings.get("help", true): return 0.0
 	match int(settings.get("arrows", 2)):
 		0: return 0.0
 		1:

@@ -184,6 +184,11 @@ func fresh() -> void:
 	main._count = 0.0; main._freeze(false); car.enabled = true
 
 func taps() -> void:
+	var heard := []
+	main.help_changed.connect(func(on): heard.append(on))
+	ok("help: what a new player gets", main.help_on() and StopMarks.strength(main.settings) == 1.0)
+	main.set_help(false); ok("help off: no arrows, and the signal says so", heard == [false] and StopMarks.strength(main.settings) == 0.0); main.set_help(true); heard.clear()
+	main._chosen("exam"); ok("exam mode: help is off and cannot be put on", not main.help_on() and heard == [false]); main._chosen("exam"); heard.clear()
 	for manual in [false, true]:
 		main._menu(); main.manual.set_on(manual); st.grip = [0.0, 0.0]
 		await begin({"from_s": 300.0})
@@ -192,10 +197,10 @@ func taps() -> void:
 		for i in 2:
 			var hand: String = who + ["left", "right"][i] + " hand: "
 			await ready_at(i, 0.5, 0.4)
-			ok(hand + "close, the screen lights up and nothing happens", main.state == 1 and main.cockpit.screen.near == "menu", main.cockpit.screen.near)
+			ok(hand + "close, the screen lights up and nothing happens", main.state == 1 and main.cockpit.screen.near == "tap", main.cockpit.screen.near)
 			if i == 0: await snap("tap-near-%s" % manual)
 			await tip_to(i, on(0.5, 0.4, -0.01), 0.08)
-			ok(hand + "touching shows", main.cockpit.screen.near == "menu!" and main.state == 1, [main.cockpit.screen.near, main.cockpit.on_screen(rig.fingertip(i))])
+			ok(hand + "touching shows", main.cockpit.screen.near == "tap!" and main.state == 1, [main.cockpit.screen.near, main.cockpit.on_screen(rig.fingertip(i))])
 			if i == 0: await snap("tap-touch-%s" % manual)
 			await tip_to(i, on(0.5, 0.4, 0.04), 0.10)
 			ok(hand + "a tap opens the menu", main.state == 2 and ids()[0] == "resume", ids())
@@ -230,6 +235,14 @@ func taps() -> void:
 			main.dash_hands.pressed.connect(note)
 			await ready_at(i, 0.5, 0.92); await tip_to(i, on(0.5, 0.92, -0.01), 0.1); await tip_to(i, on(0.5, 0.92, 0.05), 0.1); await wait(0.3)
 			ok(hand + "the row of buttons is not the menu", hits == ["lights"] and main.state == 1, hits)
+			# The two big buttons over it.
+			hits.clear()
+			await ready_at(i, 0.75, 0.70); await tip_to(i, on(0.75, 0.70, -0.01), 0.1); await tip_to(i, on(0.75, 0.70, 0.05), 0.1); await wait(0.1)
+			ok(hand + "Help OFF at once, no pause", hits == ["help"] and main.state == 1 and not main.help_on() and main.cockpit.screen.help == "off" and car.is_physics_processing(), hits)
+			await tip_to(i, on(0.75, 0.70, -0.01), 0.1); await tip_to(i, on(0.75, 0.70, 0.05), 0.1); await wait(0.1)
+			ok(hand + "and ON again", main.help_on() and main.cockpit.screen.help == "on" and heard == [false, true], heard); heard.clear()
+			await ready_at(i, 0.2, 0.70); await tip_to(i, on(0.2, 0.70, -0.01), 0.1); await tip_to(i, on(0.2, 0.70, 0.05), 0.1); await wait(0.1)
+			ok(hand + "the Menu button", main.state == 2); await fresh()
 			main.dash_hands.pressed.disconnect(note)
 			await rest(i)
 			# Pointing, close, standing still.

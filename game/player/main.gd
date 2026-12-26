@@ -45,7 +45,8 @@ var picked := {}                  ## the fault being looked at
 var page := 0
 var card_open := {}               ## the examiner's tell-me card
 var settings := {"stick": false, "sticky": false, "vignette": 1, "voice": true, "sharp": 1.0, "exam": false, "manual": false, "car_asked": false, "told": [], "seat": [0.0, 0.0, 0.0],
-	"arrows": 2, "arrow_good": 0, "learned": {}, "fixed": "", "stop_at_fail": true}      ## see menus.gd and stop_marks.gd
+	"help": true, "arrows": 2, "arrow_good": 0, "learned": {}, "fixed": "", "stop_at_fail": true}      ## see menus.gd and stop_marks.gd
+signal help_changed(on: bool)     ## the Help button on the dash screen, or exam mode: ask help_on()
 var menus: Menus
 var test_over := TestOver.new(self)      ## a fail ends the mock test: test_over.gd
 var _save_wait := 0.0
@@ -339,6 +340,7 @@ func retry() -> void:
 		cockpit.screen.face = "test" if is_test() else "lesson" if is_lesson() or is_gears() else "status"
 		cockpit.screen.strip = is_test()
 		cockpit.screen.hide_counts = settings.exam
+		cockpit.screen.help = help_word()
 		cockpit.screen.nav = {}
 		cockpit.screen.lit = {}
 		cockpit.screen.counts = {"driving": 0, "serious": 0, "dangerous": 0, "last": ""}
@@ -833,6 +835,7 @@ func _chosen(id: String) -> void:
 				cockpit.screen.hide_counts = settings.exam
 				rewards._dash()
 			_save(); _options(3)
+			_help_shown()
 		"quit": get_tree().quit()
 		"retry": retry()
 		"menu": _menu()
@@ -917,6 +920,28 @@ func _act(what: String) -> void:
 		"back": if panel.visible: _back()
 
 
+## THE place to ask whether to help on the way: guide, arrows, tips. settings.help is the Help button, exam mode beats it.
+func help_on() -> bool: return settings.get("help", true) and not settings.exam
+
+
+func help_word() -> String: return "exam" if settings.exam else "on" if settings.help else "off"
+
+
+## At once, with no menu and no pause, and kept for next time.
+func set_help(on: bool) -> void:
+	if settings.help == on: return
+	settings.help = on
+	_save()
+	_help_shown()
+
+
+func _help_shown() -> void:
+	if cockpit.screen:
+		cockpit.screen.help = help_word()
+		cockpit.redraw()
+	help_changed.emit(help_on())
+
+
 ## Car controls: touched on the centre screen, or keys 4 to 9 and H.
 func _control(id: String) -> void:
 	if id == "" or state != State.DRIVE: return
@@ -924,6 +949,10 @@ func _control(id: String) -> void:
 	if id == "menu":              # a tap on the screen itself
 		audio.play("pick")
 		_act("menu")
+		return
+	if id == "help":
+		audio.play("back" if settings.exam else "pick")
+		if not settings.exam: set_help(not settings.help)
 		return
 	audio.play({"horn": "horn", "wash_front": "wash", "wash_rear": "wash", "window": "window"}.get(id, "pick"))
 	if cockpit.screen:
@@ -998,7 +1027,9 @@ func _unhandled_input(e: InputEvent) -> void:
 			JOY_BUTTON_DPAD_DOWN: panel.move(Vector2i(0, 1))
 	elif state == State.DRIVE and not panel.visible and not rig.active and e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 		var spot := cockpit.screen_ray(rig.camera.project_ray_origin(e.position), rig.camera.project_ray_normal(e.position))
-		if spot.z > 0.0 and ScreenTap.over(spot, cockpit.screen != null and cockpit.screen.strip): _control("menu")
+		var id: String = cockpit.screen.at(spot.x, spot.y) if cockpit.screen and spot.z > 0.0 else ""
+		if id != "": _control(id)
+		elif spot.z > 0.0 and ScreenTap.over(spot, cockpit.screen.tap_end() if cockpit.screen else 1.0): _control("menu")
 	elif panel.visible and not rig.active and (e is InputEventMouseMotion or e is InputEventMouseButton):
 		var cam := rig.camera
 		var hit: Variant = panel.point_at(cam.project_ray_origin(e.position), cam.project_ray_normal(e.position))

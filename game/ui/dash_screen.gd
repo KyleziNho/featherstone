@@ -19,7 +19,8 @@ var hide_counts := false       ## exam conditions
 var nav := {}                  ## {turn, exit, metres, name}
 var strip := false
 var lit := {}                  ## controls that are on
-var near := ""                 ## control a fingertip is about to press
+var help := "on"               ## the Help button: on, off or exam (always off then)
+var near := ""                 ## control a fingertip is about to press. tap, tap! = the screen itself, for the menu
 var praise := ""               ## up to three words, for a moment
 var streak := 0                ## clean junctions
 var streak_paused := false
@@ -44,7 +45,42 @@ func _fit(s: String, px: int, w: float) -> int:
 
 func _draw() -> void:
 	_face_now()
-	if near.begins_with("menu"): _menu_lit(near == "menu!")
+	if _row() > 0.0: _buttons(_row())
+	if near.begins_with("tap"): _menu_lit(near == "tap!")
+
+
+## Top of the two big buttons, Menu and Help. 0 where there are none.
+func _row() -> float: return {"test": 262.0, "lesson": 348.0}.get(face, 0.0)
+
+
+## What is under a point (0..1 across and down): one of the small controls, "menu", "help" or "".
+func at(u: float, v: float) -> String:
+	if u < 0.0 or u >= 1.0: return ""
+	var y := v * 432.0
+	if _row() > 0.0 and y >= _row() and y < _row() + STRIP: return "menu" if u < 0.42 else "help"
+	return control_at(u, v) if strip else ""
+
+
+## How far down a tap on the screen itself counts.
+func tap_end() -> float: return (minf(_row() if _row() > 0.0 else 432.0, 432.0 - STRIP if strip else 432.0) - 13.0) / 432.0
+
+
+## Always there, always the same place. Help says its state in words, colour and shape: a filled tick or an empty ring.
+func _buttons(y: float) -> void:
+	var m := Rect2(4, y + 3, 768 * 0.42 - 8, STRIP - 10)
+	var h := Rect2(768 * 0.42 + 4, y + 3, 768 * 0.58 - 8, STRIP - 10)
+	if near == "menu": _plate(m.grow(4), Color(0.30, 0.78, 1.0))
+	if near == "help": _plate(h.grow(4), Color(0.30, 0.78, 1.0))
+	_plate(m, TILE)
+	for i in 3: draw_line(m.position + Vector2(52, 20 + i * 16), m.position + Vector2(94, 20 + i * 16), INK, 7.0)
+	_text(m.position + Vector2(116, 51), "Menu", 42)
+	var on := help == "on"
+	var ink := Color(0.03, 0.08, 0.05) if on else DIM if help == "exam" else INK
+	_plate(h, Color(0.50, 0.95, 0.65) if on else TILE)
+	var c := h.position + Vector2(64, 36)
+	draw_arc(c, 22, 0, TAU, 40, ink, 6.0, true)
+	if on: draw_polyline([c + Vector2(-11, 0), c + Vector2(-2, 9), c + Vector2(13, -10)], ink, 7.0, true)
+	_text(h.position + Vector2(112, 51), {"on": "Help ON", "off": "Help OFF"}.get(help, "Off in exam mode"), 42 if help != "exam" else 34, ink)
 
 
 ## A finger is about to tap the screen itself: what that does, lit. Yellow and filled while it touches.
@@ -74,49 +110,49 @@ func _face_now() -> void:
 		_nav(Rect2(16, 14, 736, 124))
 		y = 136.0
 	if hide_counts:
-		_text(Vector2(34, y + 78), "Exam conditions", 52)
-		_text(Vector2(34, y + 126), "Faults are shown at the end.", 34, DIM)
+		_text(Vector2(34, y + 58), "Exam conditions", 46)
+		_text(Vector2(34, y + 102), "Faults are shown at the end.", 34, DIM)
 	elif nav.is_empty():
 		for i in 3:
-			var r := Rect2(16 + i * 248, 14, 240, 176)
+			var r := Rect2(16 + i * 248, 12, 240, 146)
 			_plate(r, TILE)
 			var n := int([counts.driving, counts.serious, counts.dangerous][i])
 			var c := INK
 			if i == 0: c = RED if n > 15 else AMBER if n > 10 else INK
 			elif n > 0: c = RED
-			_text(r.position + Vector2(0, 100), ("%d/15" % n) if i == 0 else str(n), 88, c, 240, HORIZONTAL_ALIGNMENT_CENTER)
-			_text(r.position + Vector2(0, 152), ["Driving", "Serious", "Dangerous"][i], 36, DIM, 240, HORIZONTAL_ALIGNMENT_CENTER)
+			_text(r.position + Vector2(0, 84), ("%d/15" % n) if i == 0 else str(n), 88, c, 240, HORIZONTAL_ALIGNMENT_CENTER)
+			_text(r.position + Vector2(0, 130), ["Driving", "Serious", "Dangerous"][i], 36, DIM, 240, HORIZONTAL_ALIGNMENT_CENTER)
 	else:
 		var s := "Driving %d/15    Serious %d    Dangerous %d" % [counts.driving, counts.serious, counts.dangerous]
-		_text(Vector2(28, y + 60), s, _fit(s, 40, 710), RED if counts.serious + counts.dangerous > 0 or counts.driving > 15 else INK)
+		_text(Vector2(28, y + 40), s, _fit(s, 40, 710), RED if counts.serious + counts.dangerous > 0 or counts.driving > 15 else INK)
 	if not hide_counts:
 		var l := str(counts.last)
-		var ly := 256.0 if nav.is_empty() else y + 124.0
+		var ly := 188.0 if nav.is_empty() else y + 66.0
 		_text(Vector2(28, ly), "Latest" if l != "" and praise == "" else "", 26, DIM)
-		if praise != "": _text(Vector2(28, ly + 48), praise, 44, Color(0.50, 0.95, 0.65))
-		else: _text(Vector2(28, ly + 48), l if l != "" else "No faults so far", _fit(l, 44, 712), INK if l != "" else DIM)
+		if praise != "": _text(Vector2(28, ly + 45), praise, 42, Color(0.50, 0.95, 0.65))
+		else: _text(Vector2(28, ly + 45), l if l != "" else "No faults so far", _fit(l, 44, 712), INK if l != "" else DIM)
 		if streak > 0: _text(Vector2(340, ly), "Clean junctions: %d%s" % [streak, " (paused)" if streak_paused else ""], 26, DIM if streak_paused else Color(0.50, 0.95, 0.65), 400, HORIZONTAL_ALIGNMENT_RIGHT)
 	if strip: _strip()
 
 
 ## The step in words, with a bar showing where the wheel is and where it should be.
 func _lesson() -> void:
-	_text(Vector2(28, 44), str(lesson.get("title", "")), 30, DIM)
-	draw_multiline_string(_font, Vector2(28, 98), str(lesson.get("do", "")), HORIZONTAL_ALIGNMENT_LEFT, 712, 44, 2, INK)
-	draw_multiline_string(_font, Vector2(28, 208), str(lesson.get("look", "")), HORIZONTAL_ALIGNMENT_LEFT, 712, 31, 2, DIM)
+	_text(Vector2(28, 34), str(lesson.get("title", "")), 26, DIM)
+	draw_multiline_string(_font, Vector2(28, 78), str(lesson.get("do", "")), HORIZONTAL_ALIGNMENT_LEFT, 712, 40, 2, INK)
+	draw_multiline_string(_font, Vector2(28, 168), str(lesson.get("look", "")), HORIZONTAL_ALIGNMENT_LEFT, 712, 29, 2, DIM)
 	var note := str(lesson.get("note", ""))
-	_text(Vector2(28, 302), note, _fit(note, 31, 712), AMBER)
-	var bar := Rect2(110, 352, 548, 26)
+	_text(Vector2(28, 244), note, _fit(note, 30, 712), AMBER)
+	var bar := Rect2(110, 292, 548, 26)
 	_plate(bar, TILE)
-	draw_rect(Rect2(bar.get_center().x - 2, 346, 4, 38), DIM)
-	_text(Vector2(28, 376), "Left", 28, DIM)
-	_text(Vector2(674, 376), "Right", 28, DIM)
+	draw_rect(Rect2(bar.get_center().x - 2, 286, 4, 38), DIM)
+	_text(Vector2(28, 315), "Left", 28, DIM)
+	_text(Vector2(674, 315), "Right", 28, DIM)
 	var reach := bar.size.x * 0.5 - 16
 	if lesson.get("want") != null:
 		var x: float = bar.get_center().x + float(lesson.want) * reach
-		draw_colored_polygon([Vector2(x, 350), Vector2(x - 18, 322), Vector2(x + 18, 322)], AMBER)
-	draw_circle(Vector2(bar.get_center().x + float(lesson.get("steer", 0.0)) * reach, 365), 16, INK)
-	_text(Vector2(0, 418), "Your wheel", 24, DIM, 768, HORIZONTAL_ALIGNMENT_CENTER)
+		draw_colored_polygon([Vector2(x, 291), Vector2(x - 18, 264), Vector2(x + 18, 264)], AMBER)
+	draw_circle(Vector2(bar.get_center().x + float(lesson.get("steer", 0.0)) * reach, 305), 16, INK)
+	_text(Vector2(0, 341), "Your wheel", 20, DIM, 768, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 ## The first minute: how far along, the gear, and Skip under the last three places of the strip.
