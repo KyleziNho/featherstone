@@ -90,7 +90,8 @@ export class Build {
     this.noHedge = []; for (const n of ['roadPolys', 'surfaces', 'high', 'stops', 'signals', 'paint', 'traced', 'islands', 'rail', 'furniture', 'hang', ...(buildings ? ['houses'] : []), 'barriers', 'plants']) T(n, () => this[n]());
   }
   urban(w) { const t = w.tags; if (t.sidewalk === 'no') return false; return t.highway === 'residential' || t.lit === 'yes' || !!t.sidewalk || w.limit === 30 || w.limit === 20; }
-  kerbed(w) { return w.ring || this.urban(w) && !w.service || w.rank >= 4 || w.oneway && !w.service; }
+  // tags.street (fixes.json): a town road by its looks, though the map gives it no limit. Kerbs and no field hedges; the footway comes from world/streets.json.
+  kerbed(w) { return w.ring || !!w.tags.street || this.urban(w) && !w.service || w.rank >= 4 || w.oneway && !w.service; }
   // ---------- ground plan ----------
   fillets() {
     const out = [], { use, pos } = this.map;
@@ -291,7 +292,7 @@ s.dirs = dirs; this.sig.push(s); }
   open(x, y, r) { return this.road.clear(x, y, r) && !this.paveReg.has(x, y) && !(this.highW ||= this.map.ways.filter(w => w.high)).some(w => Math.hypot(w.pts[0][0] - x, w.pts[0][1] - y) < 500 && w.pts.some((p, i) => i && segNear(x, y, w.pts[i - 1], p)[0] < w.half + r)); }
   plants() {
     const map = this.map, r = this.r, T = this.trees, tree = (x, y, m = 2.5, ks = ['bareLarge', 'bareSmall', 'bareLarge', 'bareSmall', 'evergreen', 'conifer']) => { if (!this.near(x, y) || this.onRail(x, y) || !this.open(x, y, m) || this.built(x, y) || this.signs.some(s => Math.hypot(s.x - x, s.y - y) < 5 || inCone(s, x, y))) return; T.push({ k: ks[Math.floor(r() * ks.length)], x, y, h: LAND - .05, s: +(.8 + r() * .5).toFixed(2), r: +(r() * 6.28).toFixed(2) }); }, inCone = (s, x, y) => { const dx = x - s.x, dy = y - s.y, f = -(dx * Math.sin(s.dir) + dy * Math.cos(s.dir)), l = Math.abs(dx * Math.cos(s.dir) - dy * Math.sin(s.dir)); return f > 0 && f < 45 && l < 2.5; };
-    this.hedgeLen = 0; for (const w of map.ways) { if (w.under || w.ring || w.high || w.service) continue; const rural = !this.urban(w) && w.rank <= 4 && !w.oneway;
+    this.hedgeLen = 0; for (const w of map.ways) { if (w.under || w.ring || w.high || w.service) continue; const rural = !this.urban(w) && !w.tags.street && w.rank <= 4 && !w.oneway;
       if (rural && this.opts.hedges) for (const s of [1, -1]) { const L = resample(offsetLine(w.pts, s * (w.half + 1.5)), 3), O = offsetLine(L, s * 1.1); w.hedge = w.half + 1.5; let prev = 0, S = 0; for (let i = 1; i < L.length; i++) { const a = L[i - 1], c = L[i], a2 = O[i - 1], c2 = O[i], mx = (c2[0] + a[0]) / 2, my = (c2[1] + a[1]) / 2; S += 3; if (!this.near(mx, my) || !this.open(mx, my, 1.3) || !this.open(c[0], c[1], .7) || !this.open(a[0], a[1], .7) || this.built(mx, my) || map.rings.some(q => Math.hypot(mx - q.c[0], my - q.c[1]) < q.R + 45) || this.gives.some(q => Math.hypot(mx - q.x, my - q.y) < 14) || (this.noHedge || []).some(q => Math.hypot(mx - q[0], my - q[1]) < 3) || this.signs.some(q => Math.hypot(mx - q.x, my - q.y) < 1.8 + q.w / 2)) { prev = 0; continue; }
           const h1 = LAND + 1.5 + r() * .35, h0 = prev || h1; prev = h1; this.hedgeLen += 3; const f = P => this.L.poly('hedge', s > 0 ? P : P.slice().reverse(), {}); f([[...a.slice(0, 2), 0], [...c.slice(0, 2), 0], [...c.slice(0, 2), h1], [...a.slice(0, 2), h0]]); f([[...a.slice(0, 2), h0], [...c.slice(0, 2), h1], [...c2, h1], [...a2, h0]]); f([[...c2, 0], [...a2, 0], [...a2, h0], [...c2, h1]]); if (this.opts.trees && r() < .05) tree(c2[0], c2[1], 1.5, ['bareLarge', 'bareSmall']); } }
       else if (!rural && this.opts.trees) for (const p of resample(offsetLine(w.pts, w.half + 8), 26)) if (r() < .4) tree(p[0] + (r() - .5) * 6, p[1] + (r() - .5) * 6);
