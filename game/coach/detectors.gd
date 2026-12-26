@@ -1070,7 +1070,7 @@ func _moving_off() -> void:
 	led.close(g.id)
 	var from: float = g.t - th.move_look
 	var road := 1 if g.get("side", parked_side) != "right" else -1
-	if g.ind == -road: _mark("signals_correctly", "wrong", "driving", g.id, "signal")
+	if g.ind == -road and not _signal_ahead(g.ind): _mark("signals_correctly", "wrong", "driving", g.id, "signal")
 	elif int(g.near) > 0:
 		led.chance("signals_necessary", g.id)
 		if g.ind == 0: _mark("signals_necessary", "missing", "driving", g.id, "signal")
@@ -1184,6 +1184,15 @@ func checks_result(wrong: int) -> void:
 	led.chance("vehicle_checks", "checks")
 	if wrong > 0: _mark("vehicle_checks", "wrong", "driving", "checks", "checks", "One or both wrong is one fault.")
 
+
+## Is this signal right for a junction just ahead? Then it says nothing about moving off.
+func _signal_ahead(ind: int) -> bool:
+	if not f.has("s"): return false
+	for e in events:
+		var gap: float = float(e.get("sLine", e.s)) - float(f.s)
+		if e.kind in ["turn", "roundabout"] and gap > -5.0 and gap < 100.0:
+			if str(e.get("signalOn", "") if e.kind == "roundabout" else e.get("turn", "")) == ("left" if ind < 0 else "right"): return true
+	return false
 
 func save_state() -> Dictionary:
 	return {"done": done, "parked": parked, "side": parked_side, "drive_t": _drive_t, "n": _n, "gears": [gears.stalls, gears._n, gears._gear_n, gears._coast_n]}.duplicate(true)

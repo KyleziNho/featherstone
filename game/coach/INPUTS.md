@@ -63,6 +63,7 @@ Signals used: stalled({moving_off}), restarted({in_gear, clutch_down}). The rest
 | revving hard at a stand | accelerator | driving |
 
 A stall caused by starting in gear is one mistake, not two. Skipped at the "gears" help level: anything the clutch does.
+While `gearbox.checking()` is true (controls check) nothing about gears, clutch or handbrake is marked.
 Never a fault: skipping gears, a grind by itself, pulling away in second, clutch down while braking to a stop.
 
 **The report must show the car.** `result()` has drove ("Manual car, no help" / "Manual car, with help" / "Automatic car"), full_manual (bool), not_judged (list), car_note, help. `why` already ends with "Not a full manual test." when it was not. If help was on for any part, it stays not full.

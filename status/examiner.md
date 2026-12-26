@@ -6,7 +6,7 @@
 - Pulling out round a parked car on oncoming traffic is serious or dangerous, waiting is praised. Real road, 7,952 m and 8,199 m, also after a 30 s wait.
 - Lights checked at all 5 sets on rio-10.
 - Rules for cyclists, motorbikes and rule-breakers are ready, but cannot fire yet.
-- Fixed a wrong serious mark on Legs Lane (10,523 m): a keep-left sign on the wrong side of the map. WORLD: sign 16 in rio-10 needs moving.
+- Fixed a wrong serious mark on Legs Lane (10,523 m): a keep-left sign on the wrong side of the map. WORLD has removed that sign; rechecked on the new map.
 **Next:** riders on the real road, then the real gearbox on the real route once the PC has applied connect.patch.
 **PC must connect** (details in game/coach/INPUTS.md)
 - **Results screen: show `drove` and `car_note` next to pass or fail.** Never show a pass without them.

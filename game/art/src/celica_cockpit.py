@@ -10,9 +10,13 @@ def cut(a, b, *subs):
 cut('OUT, PX =', '# ---------------------------------------------------------------- dashboard', ('EYE = (DX, 1.20, .10)', 'EYE = (DX, 1.205, .10)'))
 def oval(a, b, p=3, n=20): return superell(a, b, p, n)
 # ---------------------------------------------------------------- dashboard: low, sweeping, arched over three dials
-cut('def dash(x):', '# satin strip', ('.980 + .052 * d', '.974 + .056 * d * (1 - .30 * ((x - DX) / .178) ** 2) + .012 * win(x, -.17, .17, .10)'))
-cut('# glove box', '# ---------------------------------------------- centre', ("(R + .007, -.012)], 'satin'", "(R + .007, -.012)], 'hard'"), ('vent(.640, .888, -.566, (-4, -6, 0)); vent(-.640, .888, -.566, (-4, 6, 0))', 'vent(.622, .892, -.550, (-6, -8, 0), .036); vent(-.622, .892, -.550, (-6, 8, 0), .036)'))
-for sx in (-1, 1): vent(sx * .158, .948, -.527, (-12, 0, 0), .031)
+def dash(x):   # bulges out round the dials and over the glove box, and comes back towards the doors at both ends
+    d = win(x, DX - .178, DX + .178, .07); r = win(x, DX - .160, DX + .160, .012); q = abs(x) / .74; s = -.055 * q ** 3 + .060 * ss(.58, .76, abs(x)); pas = win(x, -.60, -.17, .02) * .008; p = .034 * win(x, -.62, -.20, .16) + .012 * win(x, -.20, .19, .10); c = 1 - .30 * ((x - DX) / .178) ** 2; hump = .056 * d * c + .012 * win(x, -.17, .17, .10)
+    return [(-1.12, .955, 0), (-.96, .970, .06), (-.74, .968 + hump, .10), (-.545 + .055 * d + s + p * .6, .955 + .076 * d + .010 * p / .034 * (1 - d), .045), (-.530 + .046 * d + s + p, .925 + .080 * d, .020), (-.532 - .112 * r + s + p * (1 - r), .915 + .051 * r, .012), (-.530 - .066 * r + s + p * .7, .862 - .042 * r, .020),
+            (-.526 + .010 * d + s + p * .25, .838 - .026 * d, .015), (-.535 + s, .812 - .010 * d, .010), (-.548 + s - pas, .800, .006), (-.575 + s - pas, .690, .035), (-.66, .575, .05), (-.80, .50, .06), (-1.0, .46, 0)]
+cut('xs = sorted(set([round(x, 4)', '# satin strip')
+cut('# glove box', '# ---------------------------------------------- centre', ("(R + .007, -.012)], 'satin'", "(R + .007, -.012)], 'hard'"), ('vent(.640, .888, -.566, (-4, -6, 0)); vent(-.640, .888, -.566, (-4, 6, 0))', 'vent(.622, .896, -.534, (-6, -16, 0), .036); vent(-.622, .896, -.530, (-6, 16, 0), .036)'))
+for sx in (-1, 1): vent(sx * .158, .948, -.519, (-12, 0, 0), .031)
 # centre: a pointed arch leaning back, with display, lidded box, head unit, heater dials
 def panel(name, w, h, y, z, tilt, m, t=.012, r=.008): plate(name, superell(w / 2, h / 2, 7, 56), t, .003, [m], loc=(0, y, z), rot=(tilt, 0, 0))
 FT = -14; FR = rotm(FT)
@@ -35,8 +39,9 @@ def cy(z): return catm(z, ((-.462, .690), (-.430, .645), (-.385, .614), (-.330, 
 def catm(z, P):
     i = max(k for k in range(len(P) - 1) if P[k][0] <= z or k == 0); (z0, y0), (z1, y1) = P[i], P[i + 1]; t = min(1, (z - z0) / (z1 - z0)); m0 = (P[i + 1][1] - P[max(0, i - 1)][1]) / (P[i + 1][0] - P[max(0, i - 1)][0]) * (z1 - z0); j = min(len(P) - 1, i + 2); m1 = (P[j][1] - y0) / (P[j][0] - z0) * (z1 - z0)
     return (2 * t ** 3 - 3 * t * t + 1) * y0 + (t ** 3 - 2 * t * t + t) * m0 + (3 * t * t - 2 * t ** 3) * y1 + (t ** 3 - t * t) * m1
+hl = lambda z: .084 + .038 * ss(-.31, -.462, z) + .012 * ss(-.04, .10, z)
 zs = lin(-.462, .13, 34); hw = lambda z: .108 + .014 * ss(-.34, -.462, z)
-grid('contop', [[(-hw(z) - .010, .30, z)] + [(-hw(z) - .006, cy(z) - .030, z), (-hw(z), cy(z) - .008, z), (-hw(z) + .008, cy(z), z)] + [(x, cy(z), z) for x in lin(-hw(z) + .016, hw(z) - .016, 9)] + [(hw(z) - .008, cy(z), z), (hw(z), cy(z) - .008, z), (hw(z) + .006, cy(z) - .030, z), (hw(z) + .010, .30, z)] for z in zs], ['silver', 'hard'], away=(0, .35, -.1), mf=lambda i, j, c: 1 if j < 1 or j > 13 else 0, ang=50)
+grid('contop', [[(-hl(z) - .014, .30, z)] + [(-hl(z) - .007, cy(z) - .030, z), (-hl(z), cy(z) - .008, z), (-hl(z) + .008, cy(z), z)] + [(x, cy(z), z) for x in lin(-hl(z) + .016, hw(z) - .016, 9)] + [(hw(z) - .008, cy(z), z), (hw(z), cy(z) - .008, z), (hw(z) + .006, cy(z) - .030, z), (hw(z) + .010, .30, z)] for z in zs], ['silver', 'hard'], away=(0, .35, -.1), mf=lambda i, j, c: 1 if j < 1 or j > 13 else 0, ang=50)
 extrude('conback', [(-.60, .700), (-.466, .690), (-.45, .30), (-.80, .30), (-.80, .82), (-.60, .82)], -.112, .116, .008, ['hard']); extrude('conbox', [(.125, .570), (.150, .600), (.600, .600), (.62, .30), (.125, .30)], -.100, .100, .010, ['hard'], seg=4); rbox('conlid', (.186, .024, .420), .010, (0, .606, .375), 'silver', None, 4)
 def ontop(x, z, d=0): return (x, cy(z) + d, z)
 def rot_at(z): return -90 + math.degrees(math.atan2(cy(z - .01) - cy(z + .01), .02))
@@ -65,7 +70,7 @@ for i in range(31):
         q = 2 * pi * j / 48; c, s_ = math.cos(q), math.sin(q); c, s_ = (math.copysign(abs(k) ** .8, k) for k in (c, s_)); fold = .0028 * math.sin(q * 5 + t * 4) * math.sin(pi * t); r.append(((.0155 + (.047 - .0155) * w + pl + fold) * c, GH * t - (.004 if i == 0 else 0), (.0155 + (.062 - .0155) * w + pl + fold) * s_))
     rows.append(r)
 grid('gaiter', rows, ['leather2'], group='gaiter', closed=True, away=(0, .05, 0), ang=60)
-sweep('gring', [ontop(.056 * math.copysign(abs(math.cos(a)) ** .75, math.cos(a)), P0[2] + .071 * math.copysign(abs(math.sin(a)) ** .75, math.sin(a)), .002) for a in lin(0, 2 * pi, 57)], superell(.0075, .0050, 2.5, 14), ['silver'], caps=False)
+sweep('gring', [ontop(.056 * math.copysign(abs(math.cos(a)) ** .75, math.cos(a)), P0[2] + .071 * math.copysign(abs(math.sin(a)) ** .75, math.sin(a)), .002) for a in lin(0, 2 * pi, 57)], superell(.0095, .0075, 2.5, 14), ['satin'], caps=False)
 H0 = (.082, .575, .11); g = 'hb'; hp = catmull([(0, -.010, .020), (0, .006, -.05), (0, .026, -.13), (0, .046, -.21), (0, .058, -.258)], 7)
 sweep('hbs', hp[:16], superell(.0120, .0110, 4, 16), ['hard'], g); sweep('hbg', hp[9:], superell(1, 1, 2.6, 24), ['leather'], g, scale=lambda t: (.0135 + .0020 * math.sin(pi * t), .0185 + .0010 * math.sin(pi * t) - .003 * t))
 lathe('hbb', [(.0075, -.004), (.0075, .014), (.0062, .0155)], 'satin', 24, (0, .0582, -.259), (-14, 180, 0), g); lathe('hbr', [(.0140, -.004), (.0145, 0), (.0140, .003)], 'satin', 32, (0, .0578, -.2565), (-14, 180, 0), g)
@@ -84,7 +89,7 @@ for key, grp, x, y, L in (('SpeedNeedle', 'needle', 0, -.001, .050), ('RevNeedle
     for o in PARTS[grp]: o.data.transform(M)
 cut('# ------------------------------------------------- steering wheel', '# ----------------------------------------------------------------- doors',
     ("spoke(-pi / 2 - .16, .016, .010, 0); spoke(-pi / 2 + .16, .016, .010, 0)", "spoke(-pi / 2, .036, .026, 0)"), ("0, .027, .014, 0", ".06, .034, .020, 0"), ("spoke(pi, .027, .014, 0)", "spoke(pi - .06, .034, .020, 0)"),
-    ("for s in (0, pi): spoke(s, .0295, .0165", "for s in (): spoke(s, .0265, .0175"), ("lathe('emb', [(.0165, -.002), (.0165, .0012), (.0150, .0022), (.0135, .0010)], ['satin']", "lathe('emb', [(.0310, -.004), (.0310, .0022), (.0296, .0034), (.0280, .0026), (.0001, .0036)], ['gloss']"), ("superell(.080, .066, 3.0, 72)", "superell(.070, .062, 2.5, 72)"), ("for o in PARTS[g]: o.data.transform(Matrix.Translation(V(*WC)) @ WB)", "emblem('badge', .043, 'satin', g, .0016, (0, .003, .0290)); rbox('abag', (.030, .012, .003), .0012, (0, -.044, .0170), 'gloss', (12, 0, 0), 2, g)\nfor o in PARTS[g]: o.data.transform(Matrix.Translation(V(*WC)) @ WB)"), ("for sx in (-1, 1):\n    plate('pod'", "for sx in ():\n    plate('pod'"))
+    ("for s in (0, pi): spoke(s, .0295, .0165", "for s in (): spoke(s, .0265, .0175"), ("lathe('emb', [(.0165, -.002), (.0165, .0012), (.0150, .0022), (.0135, .0010)], ['satin']", "lathe('emb', [(.0310, -.004), (.0310, .0022), (.0296, .0034), (.0280, .0026), (.0001, .0036)], ['gloss']"), ("superell(.080, .066, 3.0, 72)", "superell(.070, .062, 2.5, 72)"), ("grid('hub', hub, ['soft']", "grid('hub', hub, ['leather']"), ("r1=.170, m='hard'", "r1=.170, m='leather'"), ("for o in PARTS[g]: o.data.transform(Matrix.Translation(V(*WC)) @ WB)", "emblem('badge', .046, 'chrome', g, .0016, (0, .003, .0290)); rbox('abag', (.030, .012, .003), .0012, (0, -.044, .0170), 'gloss', (12, 0, 0), 2, g)\nfor o in PARTS[g]: o.data.transform(Matrix.Translation(V(*WC)) @ WB)"), ("for sx in (-1, 1):\n    plate('pod'", "for sx in ():\n    plate('pod'"))
 
 # ----------------------------------------------------------------- one long door each side, fixed panel behind it
 cut('def door(', 'for s in (-1, 1): door(', ("(-.43, .30) if front", "(-.43, .42) if front"), ("(-.53, .36) if front", "(-.53, .50) if front"))
@@ -128,19 +133,19 @@ grid('shelf', [[(x, .975 + .006 * math.cos(x * 4), z) for x in lin(-.66, .66, 12
 # ----------------------------------------------------------------- body seen from inside: falling bonnet, raised wings, scoop
 cut('def side(y, z)', "def bon(x, z)", ("y - .16 * ss(-1.05, -2.05, z) * ss(.4, .95, y)", "y - .25 * ss(-1.00, -2.12, z) * ss(.4, .95, y)"), (".845 -", ".860 -"))
 def bon(x, z): return .966 - .020 * x * x - .215 * ss(-.95, -2.45, z) / ss(-.95, -2.45, -2.10) + .026 * math.exp(-((abs(x) - .60) / .11) ** 2) * ss(-1.0, -1.35, z) - .060 * ss(.68, .82, abs(x)) - .07 * ss(-1.96, -2.12, z)
-grid('bonnet', [[(x * (1 - .16 * ss(-1.35, -2.12, z)), bon(x, z), z) for x in lin(-.82, .82, 45)] for z in lin(-1.10, -2.12, 34)], ['paint'], to=(0, 3, -1.5), group='shell')
+grid('bonnet', [[(x * (1 - .16 * ss(-1.35, -2.12, z)), bon(x, z), z) for x in lin(-.82, .82, 45)] for z in lin(-1.10, -2.12, 34)], ['paint'], to=(0, 3, -1.5), group='own')
 SC = [(-1.600, .040), (-1.585, .048), (-1.55, .050), (-1.48, .046), (-1.40, .034), (-1.32, .016), (-1.26, .002), (-1.24, -.003)]
-grid('scoop', [[(x * (1 - .25 * ss(-1.45, -1.24, z)), bon(x, z) + (h + .002) * (1 - (abs(x) / .19) ** 6) - .002, z) for x in lin(-.19, .19, 21)] for z, h in SC], ['paint'], to=(0, 3, -1.5), group='shell'); grid('scoopin', [[(x, bon(x, -1.60) + k * .038 * (1 - (abs(x) / .19) ** 6), -1.598) for x in lin(-.185, .185, 15)] for k in (0, 1)], ['black'], to=(0, .9, -4), group='shell')
+grid('scoop', [[(x * (1 - .25 * ss(-1.45, -1.24, z)), bon(x, z) + (h + .002) * (1 - (abs(x) / .19) ** 6) - .002, z) for x in lin(-.19, .19, 21)] for z, h in SC], ['paint'], to=(0, 3, -1.5), group='own'); grid('scoopin', [[(x, bon(x, -1.60) + k * .038 * (1 - (abs(x) / .19) ** 6), -1.598) for x in lin(-.185, .185, 15)] for k in (0, 1)], ['black'], to=(0, .9, -4), group='own')
 for s in (-1, 1):
-    for k in range(5): z = -1.52 - .032 * k; grid('louvre', [[(s * x, bon(x, z + d) + h, z + d) for x in lin(.33, .50, 6)] for d, h in ((-.010, .0015), (.010, .0055))], ['black'], to=(0, 3, -1.5), group='shell')
+    for k in range(5): z = -1.52 - .032 * k; grid('louvre', [[(s * x, bon(x, z + d) + h, z + d) for x in lin(.33, .50, 6)] for d, h in ((-.010, .0015), (.010, .0055))], ['black'], to=(0, 3, -1.5), group='own')
 # high rear wing and boot edge: only seen in the mirrors and over the shoulder
-WY = 1.345
-sweep('wing', [(x, WY - .020 * (abs(x) / .64) ** 3, 2.020 - .035 * (x / .64) ** 2) for x in lin(-.64, .64, 21)], [(a, b + .010 * (a / .085)) for a, b in superell(.085, .0125, 2.4, 20)], ['paint'], group='shell')
-for s in (-1, 1): sweep('wpost', catmull([(s * .56, 1.095, 1.985), (s * .575, 1.20, 2.000), (s * .575, WY - .012, 2.010)], 5), superell(.0600, .0130, 3, 16), ['paint'], group='shell', up=(s, 0, 0))
+WY = 1.398
+sweep('wing', [(x, WY - .020 * (abs(x) / .64) ** 3, 2.020 - .035 * (x / .64) ** 2) for x in lin(-.74, .74, 21)], [(a, b + .005 * (a / .085)) for a, b in superell(.085, .0085, 2.4, 20)], ['paint'], group='own')
+for s in (-1, 1): sweep('wpost', catmull([(s * .70, 1.085, 1.985), (s * .72, 1.22, 2.000), (s * .72, WY - .020, 2.005)], 5), superell(.0600, .0080, 3, 16), ['paint'], group='own', up=(s, 0, 0))
 grid('boot', [[(x, 1.105 - .05 * (x / .70) ** 4 - .02 * ss(2.05, 2.20, z), z) for x in lin(-.70, .70, 15)] for z in (1.86, 1.95, 2.05, 2.13, 2.19)], ['paint'], to=(0, 3, 2), group='shell')
 grid('scuttle', [[(x, .955 + .010 * math.sin(k * 1.5), z) for x in lin(-.74, .74, 12)] for k, z in enumerate(lin(-1.135, -1.03, 4))], ['black'], to=(0, 3, -1), group='shell')
 # --------------------------------------------------------------- mirrors
-cut('MIR = {}', "mirror('Centre'", ("(0, 1.318, -.425), (0, 1.345, -.405), (0, 1.362, -.372)", "(0, 1.262, -.378), (0, 1.290, -.372), (0, 1.306, -.350)"))
+cut('MIR = {}', "mirror('Centre'", ("['paint', 'black'], group='shell', closed", "['paint', 'black'], group='own', closed"), ("['black'], 'shell', (0, 0, -.0006)", "['black'], 'own', (0, 0, -.0006)"), ("['black'], group='shell', up=(0, 1, 0))", "['black'], group='own', up=(0, 1, 0))"), ("(0, 1.318, -.425), (0, 1.345, -.405), (0, 1.362, -.372)", "(0, 1.262, -.378), (0, 1.290, -.372), (0, 1.306, -.350)"))
 mirror('Centre', (0, 1.246, -.352), (0, .0, 1), .226, .056, 5, inner)
 mirror('Right', (.925, 1.000, -.575), (.13, -.034, .99), .186, .122, 3.4, outer(1)); mirror('Left', (-.925, 1.000, -.560), (-.13, -.034, .99), .186, .122, 3.4, outer(-1))
 
@@ -149,7 +154,7 @@ down = Matrix.Translation(V(0, -LIFT, 0)); LOCAL = ('lever', 'gaiter', 'hb')
 for g, os_ in PARTS.items():
     if g not in LOCAL: [o.data.transform(down) for o in os_]
 def dn(p): return (p[0], p[1] - LIFT, p[2])
-O = {k: join(g, k) for k, g in (('Cabin', 'static'), ('Shell', 'shell'), ('Decals', 'decals'), ('Glass', 'glass'), ('Screen', 'screen'), ('Cluster', 'cluster'))}
+O = {k: join(g, k) for k, g in (('Cabin', 'static'), ('Shell', 'shell'), ('ShellOwn', 'own'), ('Decals', 'decals'), ('Glass', 'glass'), ('Screen', 'screen'), ('Cluster', 'cluster'))}
 O['SteeringWheel'] = join('wheel', 'SteeringWheel', dn(WC), WB)
 for k, (g, p, B) in ND.items(): O[k] = join(g, k, dn(p), B)
 for k, g in (('IndicatorStalk', 'stalkL'), ('WiperStalk', 'stalkR')): O[k] = join(g, k, dn(tuple(G(V(*WC) + WB @ V(-.04 if g == 'stalkL' else .04, .010, -.066)))), WB)

@@ -15,6 +15,8 @@ const Drive := preload("res://gearbox/drivetrain.gd")
 const Lever := preload("res://gearbox/gear_lever.gd")
 const Model := preload("res://gearbox/stick_model.gd")
 const Sounds := preload("res://gearbox/gear_sounds.gd")
+const Hand := preload("res://gearbox/gear_hand.gd")
+const ShiftLog := preload("res://gearbox/shift_log.gd")
 const FILE := "user://gearbox.json"
 const HELP := ["gears", "helped", "real"]
 const LUG_RPM := 1100.0
@@ -26,7 +28,12 @@ const MPH := 2.23694
 ##   "left_foot": L2 clutch, R2 go, right thumbstick pulled back = brake
 ##   "keep_brake": L2 brake, R2 go, left thumbstick pulled back = clutch
 ## usb: {clutch/brake/go: {device, axis, rest, full}}; used whenever it is set.
-var settings := {"help": "gears", "pedals": "left_foot", "lift_for_reverse": true, "gears": 6, "usb": {}}
+## gate: "5r" = 1 3 5 over 2 4 R; "6" = the old six-speed, R left of 1st with a lift.
+var settings := {"help": "gears", "pedals": "left_foot", "gate": "5r", "lift_for_reverse": true, "usb": {},
+	"hold": "hold", "stick": "hand", "picture": true, "record": true, "place": [0.0, 0.0, 0.0], "lean": 0.10}
+## hold: "hold" the grip, or "press" once to take the lever and again to let go.
+## stick: "hand" = the left hand moves the lever; "flick" = thumbstick forward or back, one gear at a time.
+## place: how far the learner has moved the lever to suit their arm, metres. lean: see gear_lever.gd.
 
 var drive := Drive.new()
 var lever := Lever.new()
@@ -35,6 +42,13 @@ var rig: Node3D
 var cockpit: Node3D
 var sounds: Node3D
 var model: Node3D
+var shown: Node3D                ## gear_hand.gd: hand on the knob, glow, small gate picture
+var rec := ShiftLog.new()
+
+## For the drill and the set-up lesson.
+var asked := 99: set = _set_asked  ## the gear just asked for, 99 = nothing asked
+var drill := false               ## standing still, no clutch needed
+var placing := false             ## the lever is being moved, not used
 var clutch := 0.0                ## pedal 0..1, 1 = down
 var handbrake := true: set = set_handbrake
 var rpm: float: get = _get_rpm
@@ -67,6 +81,12 @@ var _wrong := ""
 var _last_gear := 0
 var _vr_clutch := -1.0
 var _axes := {}
+var _ticks: Array = []           ## buzzes to come: [wait, freq, amp, secs]
+var _near_was := false
+var _held_was := false
+var _told: Array = [99, -1, 99.0]
+var _flick_was := 0
+var _flick_t := 0.0
 
 ## L2 is the brake in one level and the clutch in the others. A change never happens while moving:
 ## the game stops the car, swaps the controls, and waits for a press of each before driving.
@@ -99,10 +119,11 @@ func attach(p_car: Node3D, p_rig: Node3D = null, p_cockpit: Node3D = null, use_s
 	add_child(sounds)
 	car.add_child(self)
 	lever.allow = _allow
+	lever.may_reverse = reverse_open
 	lever.moved_to.connect(_moved)
 	lever.grinding.connect(_ground)
-	lever.click.connect(func(k: float): _pulse(150.0, 0.25 + 0.6 * k, 0.012 + 0.02 * k))
-	lever.locked.connect(func(): _pulse(60.0, 0.4, 0.08); say("Lift your hand for reverse"))
+	lever.click.connect(func(k: float): if k < 0.9: _pulse(150.0, 0.25 + 0.6 * k, 0.012 + 0.02 * k))
+	lever.locked.connect(_locked)
 	drive.stalled.connect(_stalled)
 	drive.restarted.connect(func(): restarted.emit({"in_gear": gear != 0, "clutch_down": clutch > 0.8, "handbrake": handbrake}))
 	if cockpit: _dress()
@@ -113,7 +134,11 @@ func attach(p_car: Node3D, p_rig: Node3D = null, p_cockpit: Node3D = null, use_s
 ## Back to the automatic.
 func detach() -> void:
 	if car: car.set("gearbox", null)
+	rec.end(gear)
 	if model: model.queue_free()
+	if shown:
+		if shown.picture: shown.picture.queue_free()
+		shown.queue_free()
 	if _root: _root.queue_free()
 	var old := _art_node("Selector")
 	if old: old.visible = true
@@ -123,7 +148,14 @@ func detach() -> void:
 func apply() -> void:
 	drive.help = maxi(HELP.find(settings.help), 0) as Drive.Help
 	lever.need_lift = settings.lift_for_reverse
-	lever.top_gear = int(settings.gears)
+	lever.toggle = settings.hold == "press"
+	lever.lean = clampf(float(settings.lean), -0.15, lever.LEAN_MAX)
+	rec.on = settings.record
+	_put()
+	var six: bool = str(settings.gate) == "6"
+	if six != lever.six and lever.gear in [-1, 6]: lever.reset(0); drive.set_gear(0)
+	lever.six = six
+	_show_gate()
 
 
 func set_help(h: String) -> void:
@@ -133,7 +165,8 @@ func set_help(h: String) -> void:
 
 
 func save() -> void:
-	if car and car.input.has_robot(): return
+	if OS.get_cmdline_user_args().has("--nosave") or (car and car.input.has_robot()): return
+	settings.lean = snappedf(lever.lean, 0.001)
 	var f := FileAccess.open(FILE, FileAccess.WRITE)
 	if f: f.store_string(JSON.stringify(settings))
 
@@ -198,6 +231,7 @@ func before(dt: float) -> void:
 func step(dt: float, v: float, brake: float, pitch: float) -> float:
 	if not car.enabled: return move_toward(v, 0.0, 8.0 * dt)
 	if _check_on: return move_toward(v, 0.0, 3.5 * dt)
+	if drill or placing: return move_toward(v, 0.0, 8.0 * dt)
 	_slope = -9.81 * sin(pitch)
 	drive.gear = lever.gear
 	drive.clutch = clutch
@@ -293,10 +327,11 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		KEY_B: lever.send(-1)
 		KEY_J: toggle_handbrake()
 		KEY_G: start()
-		KEY_KP_1, KEY_KP_2, KEY_KP_3, KEY_KP_4, KEY_KP_5, KEY_KP_6: lever.send(mini(k - KEY_KP_0, lever.top_gear))
+		KEY_KP_1, KEY_KP_2, KEY_KP_3, KEY_KP_4, KEY_KP_5, KEY_KP_6:
+			if k - KEY_KP_0 <= lever.top_gear: lever.send(k - KEY_KP_0)
 
 
-## Pad: the right stick is the gate. Up-left 1st, down-left 2nd, up 3rd, down 4th, right 5th, 6th.
+## Pad: the right stick is the gate. Up-left 1st, down-left 2nd, up 3rd, down 4th, up-right 5th, down-right R.
 func _pad() -> void:
 	for id in Input.get_connected_joypads():
 		if settings.usb.values().any(func(a): return int(a.device) == id): continue
@@ -304,7 +339,7 @@ func _pad() -> void:
 		if s.length() < 0.45: _flick = false
 		elif s.length() > 0.8 and absf(s.y) > 0.35 and not _flick:
 			_flick = true
-			lever.send(mini(Lever.gear_at(roundi(clampf(s.x * 1.4, -1.0, 1.0)), s.y < 0.0), lever.top_gear))
+			lever.send(lever.gear_at(roundi(clampf(s.x * 1.4, -1.0, 1.0)), s.y < 0.0))
 		if Input.is_joy_button_pressed(id, JOY_BUTTON_DPAD_DOWN): lever.send(-1)
 		if Input.is_joy_button_pressed(id, JOY_BUTTON_DPAD_UP): lever.send(0)
 		if Input.is_joy_button_pressed(id, JOY_BUTTON_RIGHT_STICK) and not running: start()
@@ -343,9 +378,18 @@ func vr_hands(p_rig: Node3D, grips: Array[float], dt: float) -> void:
 	var hand: Vector3 = _root.global_transform.affine_inverse() * (rig.hands[0] as Node3D).global_position
 	hand.y -= Model.LEN
 	var free: bool = not rig.grab.held[0]
+	# Between the wheel and the lever, the nearer one gets the hand.
+	if free and not lever.held and rig.wheel_pivot and rig.grab.has_method("rim_distance"):
+		var rim: float = rig.grab.rim_distance(rig.wheel_pivot.global_transform.affine_inverse() * (rig.hands[0] as Node3D).global_position)
+		if rim < (hand - Vector3(lever.pos.x, 0, lever.pos.y)).length() * 0.8: free = false
+	var use: bool = free and not _hb_hold and not placing and settings.stick == "hand"
 	if not lever.held and free: _hand_on_brake(grips[0], rig.tracked(0), hand)
-	lever.likely = 0 if drive.help == Drive.Help.REAL else Drive.sensible(car.speed).x
-	lever.update(dt, hand, grips[0] if free and not _hb_hold else 0.0, rig.tracked(0))
+	lever.likely = _guess()
+	lever.update(dt, hand, grips[0] if use or lever.held else 0.0, rig.tracked(0))
+	if not use and not lever.held: lever.glow = false
+	if lever.glow and not _near_was: rig.pulse(0, 120.0, 0.18, 0.02)
+	_near_was = lever.glow
+	_write(dt, hand, grips[0])
 	if model: model.glow(lever.glow and free)
 	if holds(0) or (lever.glow and free): grips[0] = 0.0          # this hand is not for the wheel
 	# The bite: a fine tremble in the left hand, the only feel a trigger can give.
@@ -375,6 +419,7 @@ func _hand_on_brake(grip: float, seen: bool, from_knob: Vector3) -> void:
 func vr_pedals(p_rig: Node3D) -> void:
 	if _map == "l2_brake":
 		_vr_clutch = -1.0
+		if settings.stick == "flick" and not p_rig.menu_open: _flick_stick(p_rig, 0)
 		return
 	if p_rig.menu_open: return
 	var input: Node = car.input
@@ -385,10 +430,100 @@ func vr_pedals(p_rig: Node3D) -> void:
 		_vr_clutch = clampf((p_rig.trigger(0) - 0.04) / 0.92, 0.0, 1.0)
 		input.vr_brake = _back(p_rig.stick(1).y)
 		input.vr_stick = p_rig.stick(0).x
+	if settings.stick == "flick": _flick_stick(p_rig, 1 if _map == "keep_brake" else 0)
+
+
+func _flick_stick(p_rig: Node3D, i: int) -> void:
+	var s: Vector2 = p_rig.stick(i)
+	_flicks(get_process_delta_time(), s.y)
+	if absf(s.y) > 0.4 and absf(s.y) > absf(s.x): car.input.vr_stick = 0.0      # a flick is not steering
 
 
 static func _back(y: float) -> float:
 	return pow(clampf((-y - 0.12) / 0.83, 0.0, 1.0), 1.2)
+
+
+## Real changes only: nothing from robots or tests.
+func _write(dt: float, hand: Vector3, grip: float) -> void:
+	if lever.held and _held_was and rec.full():       # a long hold goes on in a new line
+		rec.end(gear)
+		_held_was = false
+	if lever.held and not _held_was and not car.input.has_robot() and (not rig.get("_sim") or rec.file != ShiftLog.FILE):
+		rec.begin({"kind": "drill" if drill else "drive", "from": gear, "want": asked if asked != 99 else null, "gate": settings.gate, "lean": snappedf(lever.lean, 0.001), "help": settings.help, "place": settings.place, "hold": settings.hold, "mph": roundi(car.speed_mph), "knob": [snappedf(lever.pos.x, 0.0001), snappedf(lever.pos.y, 0.0001)]})
+		_told = [99, -1, 99.0]
+	if lever.held:
+		var b: Basis = _root.global_basis.orthonormalized().inverse() * (rig.hands[0] as Node3D).global_basis.orthonormalized()
+		# What the lever knew, so a replay decides with the same facts.
+		var now := [lever.likely, int(reverse_open()), snappedf(lever.lean, 0.001)]
+		for i in 3: if now[i] != _told[i]: rec.event(["guess", "r_open", "lean"][i], now[i])
+		_told = now
+		rec.sample(dt, hand, lever.pos, grip, Vector2(rad_to_deg(atan2(-b.z.x, -b.z.z)), rad_to_deg(atan2(b.x.y, b.x.x))))
+	elif _held_was: rec.end(gear)
+	_held_was = lever.held
+
+
+func _set_asked(g: int) -> void:
+	asked = g
+	lever.expect = g
+	if g != 99: rec.event("ask", g)
+
+
+## Moves the lever to where the left hand is now.
+func place_here() -> void:
+	if _root == null or rig == null: return
+	var at: Vector3 = _stick.get_parent().global_transform.affine_inverse() * (rig.hands[0] as Node3D).global_position
+	var d: Vector3 = at - (_rest[_stick] as Transform3D).origin - Vector3(0, Model.LEN + 0.03, 0)
+	d = d.clamp(Vector3(-0.08, -0.06, -0.10), Vector3(0.05, 0.12, 0.16))
+	settings.place = [snappedf(d.x, 0.001), snappedf(d.y, 0.001), snappedf(d.z, 0.001)]
+	lever.reset(0); drive.set_gear(0)
+	_put()
+	save()
+
+
+func _put() -> void:
+	if _root == null: return
+	var p: Array = settings.place
+	var d := Vector3(p[0], p[1], p[2])
+	var at: Vector3 = (_rest[_stick] as Transform3D).origin + d
+	_root.position = at
+	_stick.position = at
+	var boot := _art_node("Gaiter")
+	if boot: boot.position = _rest[boot].origin + d
+
+
+## Rows for a menu, so new choices need no change in main.gd: [{id, title, sub}]. Then choose(id).
+func options() -> Array:
+	return [
+		{"id": "stick", "title": "Gear stick", "sub": "Left hand moves it" if settings.stick == "hand" else "Thumbstick flick, one gear at a time"},
+		{"id": "hold", "title": "Grip button", "sub": "Hold it" if settings.hold == "hold" else "Press once, press again to let go"},
+		{"id": "picture", "title": "Small gear picture", "sub": "On" if settings.picture else "Off"},
+		{"id": "gate", "title": "Gears", "sub": "5, reverse right and back" if settings.gate == "5r" else "6, reverse left of 1st, lift the hand"},
+		{"id": "record", "title": "Save my gear changes", "sub": "On this PC, to improve the stick" if settings.record else "Off"},
+		{"id": "place", "title": "Lever place", "sub": "Standard" if settings.place.all(func(x): return absf(x) < 0.001) else "Moved. Choose to put it back"}]
+
+
+func choose(id: String) -> void:
+	match id:
+		"stick": settings.stick = "flick" if settings.stick == "hand" else "hand"
+		"hold": settings.hold = "press" if settings.hold == "hold" else "hold"
+		"picture", "record": settings[id] = not settings[id]
+		"gate": settings.gate = "6" if settings.gate == "5r" else "5r"
+		"place": settings.place = [0.0, 0.0, 0.0]
+	apply()
+	save()
+
+
+## Thumbstick instead of the hand: forward = up a gear, back = down. Reverse needs a long pull back,
+## standing still in neutral.
+func _flicks(dt: float, y: float) -> void:
+	var way := 1 if y > 0.7 else -1 if y < -0.7 else 0 if absf(y) < 0.4 else _flick_was
+	if way != _flick_was:
+		_flick_t = 0.0
+		if way != 0 and not (way < 0 and gear <= 0): shift(way)
+	elif way < 0 and gear == 0:
+		_flick_t += dt
+		if _flick_t > 0.6 and _flick_t - dt <= 0.6: lever.send(-1)
+	_flick_was = way
 
 
 func holds(i: int) -> bool: return i == 0 and (lever.held or _hb_hold)
@@ -399,17 +534,42 @@ func glove_transform() -> Transform3D:
 	if _hb_hold:
 		var g: Transform3D = (_brake_node.get_node("GripHandbrake") as Node3D).global_transform.orthonormalized()
 		return g * Transform3D(Basis.IDENTITY, Vector3(0, 0.02, 0))
-	return _stick.global_transform.orthonormalized() * Transform3D(Basis(Vector3.RIGHT, -0.35), Vector3(0, Model.LEN + 0.03, 0.01))
+	# Our own hand is on the knob, so the plain glove shrinks away under it.
+	return _stick.global_transform.orthonormalized() * Transform3D(Basis.from_scale(Vector3.ONE * (0.001 if shown else 1.0)), Vector3(0, Model.LEN + 0.03, 0.01))
 
 
 # --- what happens -------------------------------------------------------------------------------
 
+## The gear most likely wanted next, from the engine: high means up, low means down. The lever only
+## uses it to settle a close call, because a hand in the air cannot feel the gate.
+func _guess() -> int:
+	if drill: return 0
+	if absf(car.speed) < 0.45: return 1
+	var g: int = lever.gear if lever.gear > 0 else _last_gear
+	if g < 1: return 0
+	var r: float = Drive.S.rpm_at(g, car.speed)
+	return mini(g + 1, lever.top_gear) if r > 1800.0 else maxi(g - 1, 1) if r < 1500.0 else 0
+
+
+## Reverse is shut unless the car has all but stopped: about 1 mph.
+func reverse_open() -> bool:
+	if drill: return asked in [-1, 1, 2] and _last_gear <= 2      # as it would be on the road
+	return car == null or absf(car.speed) < 0.45
+
+
+func _locked(why: String) -> void:
+	_pulse(60.0, 0.4, 0.08)
+	rec.event("shut", -1)
+	say("Lift your hand for reverse" if why == "lift" else "Stop first for reverse")
+
+
 func _allow(g: int) -> bool:
+	if drill: return true
 	var v: float = car.speed if car else 0.0
 	if drive.help != Drive.Help.GEARS and running and drive.hold_at(clutch) > 0.12:
 		say("Clutch down first")
 		return false
-	if (g == -1 and v > 0.45) or (g == 1 and v < -1.5):
+	if g == 1 and v < -1.5:
 		say("Stop first")
 		return false
 	if drive.help != Drive.Help.REAL and drive.too_fast_for(g, v):
@@ -423,6 +583,7 @@ static func gear_name(g: int) -> String: return ["reverse", "neutral", "1st", "2
 
 func _ground(g: int) -> void:
 	sounds.play("grind")
+	rec.event("grind", g)
 	_pulse(38.0, 0.9, 0.16)
 	grind.emit(g)
 
@@ -430,6 +591,10 @@ func _ground(g: int) -> void:
 func _moved(g: int) -> void:
 	drive.set_gear(g)
 	sounds.play("in" if g != 0 else "out")
+	rec.event("in" if g != 0 else "out", g)
+	# Each row feels different: one sharp tick forward, two dull ones back, three long ones for reverse.
+	if g == -1: _ticks = [[0.0, 60.0, 0.9, 0.05], [0.10, 60.0, 0.9, 0.05], [0.10, 60.0, 0.9, 0.05]]
+	elif g != 0: _ticks = [[0.0, 200.0, 0.9, 0.03]] if g % 2 == 1 else [[0.0, 90.0, 0.9, 0.03], [0.07, 90.0, 0.7, 0.03]]
 	if g == 0:
 		_change = 0.0
 		return
@@ -481,7 +646,7 @@ func _watch(dt: float, v: float) -> void:
 func coach_frame() -> Dictionary:
 	var g: bool = drive.help == Drive.Help.GEARS
 	return {"help": settings.help, "gear": gear, "rpm": rpm, "clutch": clutch, "handbrake": handbrake, "running": running,
-		"coasting": maxf(_coast - 2.0, 0.0), "rolled": _rolled, "lugging": _lug, "sensible": Drive.sensible(car.speed),
+		"coasting": maxf(_coast - 2.0, 0.0), "rolled": _rolled, "lugging": _lug, "sensible": Drive.sensible(car.speed, lever.top_gear),
 		"learner": {"clutch": not g, "gears": true, "handbrake": true, "start": drive.help == Drive.Help.REAL},
 		"hill_hold": g and drive.hill_help and gear != 0, "lug_rpm": LUG_RPM, "high_rpm": HIGH_RPM, "gears": lever.top_gear}
 
@@ -500,16 +665,32 @@ func _dress() -> void:
 		model = Model.new()
 		model.name = "PlainLever"
 		cockpit.add_child(model)
-		model.build(int(settings.gears))
+		model.build(lever.pattern())
 		_stick = model.lever
 		_brake_node = model.brake
 		var old := _art_node("Selector")
 		if old: old.visible = false
-	for n in [_stick, _brake_node]: if n: _rest[n] = n.transform
+	for n in [_stick, _brake_node, _art_node("Gaiter")]: if n: _rest[n] = n.transform
 	_root = Node3D.new()
 	_root.name = "GearGate"
 	_stick.get_parent().add_child(_root)
 	_root.transform = _stick.transform
+	shown = Hand.new()
+	_stick.add_child(shown)
+	shown.build()
+	# Low and to the left of the road, about as far down as the rev counter.
+	var eye: Vector3 = rig.eye if rig and rig.get("eye") is Vector3 else Vector3(0.37, 1.085, 0.10)
+	shown.build_picture(cockpit, eye + Vector3(-0.27, -0.17, -0.72), eye)
+	_put()
+	_show_gate()
+
+
+## The pattern on the knob always matches the gate in use.
+func _show_gate() -> void:
+	var art: Variant = cockpit.get("art") if cockpit else null
+	if art and art.has_method("set_gate"): art.set_gate("6" if lever.six else "5r")
+	if model: model.pattern.text = lever.pattern()
+	if shown: shown.draw_gate(lever.six)
 
 
 ## For the dash: R, N, 1 to 6, or ! when stalled.
@@ -520,6 +701,12 @@ func gear_text() -> String:
 
 func _process(dt: float) -> void:
 	if _stick == null: return
+	if not _ticks.is_empty():
+		_ticks[0][0] -= dt
+		if _ticks[0][0] <= 0.0:
+			var k: Array = _ticks.pop_front()
+			_pulse(k[1], k[2], k[3])
+	if shown: shown.update(dt, lever.held, lever.glow, lever.pos, gear, reverse_open(), settings.picture)
 	var art: Variant = cockpit.get("art")
 	_hb_pose = lerpf(_hb_pose, 1.0 if handbrake else 0.0, 1.0 - exp(-dt * 14.0))
 	if art and art.has_method("set_lever"):
@@ -529,4 +716,5 @@ func _process(dt: float) -> void:
 		art.set_handbrake(_hb_pose)
 		return
 	_stick.transform = _rest[_stick] * Transform3D(Basis(Quaternion(Vector3.UP, Vector3(lever.pos.x, Model.LEN, lever.pos.y).normalized())), Vector3.ZERO)
+	_stick.position = _root.position
 	if _brake_node: _brake_node.transform = _rest[_brake_node] * Transform3D(Basis(Vector3.RIGHT, deg_to_rad(28.0) * _hb_pose), Vector3.ZERO)
