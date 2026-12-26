@@ -26,6 +26,8 @@ func _variants() -> Dictionary:
 	return {
 		"base": [func(): pass, func(): pass],
 		"no mirrors": [func(): main.mirrors.set_process(false), func(): main.mirrors.set_process(true)],
+		"huge mirrors": [func(): for id in main.mirrors._views: main.mirrors._views[id].size *= 6, func(): for id in main.mirrors._views: main.mirrors._views[id].size /= 6],
+		"old mirrors": [func(): _glass(false), func(): _glass(true)],
 		"shadow 4 splits": [func(): _splits(4), func(): _splits(2)],
 		"no shadow": [func(): sun.shadow_enabled = false, func(): sun.shadow_enabled = true],
 		"msaa 2x": [func(): view.msaa_3d = Viewport.MSAA_2X, func(): view.msaa_3d = Viewport.MSAA_4X],
@@ -45,6 +47,17 @@ func _riders(on: bool) -> void:
 	for i in _bikes.size():
 		_bikes[i].visible = on
 		_bikes[i].global_transform = main.car.global_transform * Transform3D(Basis(), Vector3(-1.2, 0, [-8.0, -14.0, -22.0][i] - 2.0))
+
+
+## The small mirror pictures from before Get comfortable, against the sharper ones of now.
+var _sizes := {}
+func _glass(sharp: bool) -> void:
+	for id in main.mirrors._views:
+		var v: SubViewport = main.mirrors._views[id]
+		if not _sizes.has(id): _sizes[id] = [v.size, v.msaa_3d]
+		var wide: int = 448 if id == "rear" else 320
+		v.size = _sizes[id][0] if sharp else Vector2i(wide, roundi(wide * float(_sizes[id][0].y) / _sizes[id][0].x))
+		v.msaa_3d = _sizes[id][1] if sharp else Viewport.MSAA_2X
 
 
 ## Four is what art.gd asks for, two is what main.gd makes of it.

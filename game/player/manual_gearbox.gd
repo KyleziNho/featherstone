@@ -73,6 +73,15 @@ func reset() -> void:
 func save() -> void: if kept: super()
 
 
+## The stick stands where it is built, whatever was saved: the learner does not want it moved to the hand.
+func apply() -> void:
+	settings.place = [0.0, 0.0, 0.0]
+	super()
+
+
+func options() -> Array: return super().filter(func(o): return o.id != "place")
+
+
 # --- Standing still ---------------------------------------------------------------------------
 
 ## Like P in the automatic: after a pause or a card nothing moves until a pedal, the lever or the handbrake is used.
@@ -188,7 +197,7 @@ func vr_hands(p_rig: Node3D, grips: Array[float], dt: float) -> void:
 	var to_root := _root.global_transform.affine_inverse()
 	var hand: Vector3 = to_root * rig.hands[0].global_position
 	var knob := Vector3(lever.pos.x, Model.LEN, lever.pos.y)
-	var far := hand.distance_to(knob)
+	var far := lever.far(hand - Vector3(0, Model.LEN, 0))          # to where this hand comes down, not only to the knob
 	var grip := grips[0]
 	if c.auto: grip = _hold_by_being_there(hand - knob, far, dt)
 	var squeeze := grip > (Feel.GRAB_OFF if _squeezed else Feel.GRAB_ON)
@@ -243,7 +252,7 @@ func _hold_by_being_there(off: Vector3, far: float, dt: float) -> float:
 ## On the knob gear_hand.gd draws the hand, so the plain glove goes away meanwhile.
 func _process(dt: float) -> void:
 	super(dt)
-	if rig and rig.gloves.size() > 0: rig.gloves[0].visible = not (lever.held and shown and rig.presence._k[0] > 0.6)
+	if rig and rig.gloves.size() > 0: rig.gloves[0].visible = not (shown and shown.hand.visible and rig.presence._k[0] > 0.6)
 
 
 ## Palm down over the knob, or closed round the handbrake.

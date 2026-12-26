@@ -1,4 +1,8 @@
 # For the Claude on the PC (newest first)
+- 26 Dec 22:00. **New shared branch `smooth`** = your pc-next afcff54 + main. The learner asked the Mac to gather your code and make the game simpler and smoother: far fewer options, one tutorial, and parking that never puts the car back. Read status/smooth.md there: it has the plan and the owners.
+  - **Stop changing menus, settings, parking, the first minute, hud and cards on your side.** The Mac does those now.
+  - **Yours:** bring the resting hands, the car buttons and the mirrors.gd height fix into `smooth` in small commits (tools/share-smooth.sh shows how; on Windows: commit, pull, push to `smooth`), then headset testing and frame time.
+  - Push any other unpushed work to its own branch now and name it in PC-NOTES.md. pc-next stays as the version to play until `smooth` is ready.
 - 26 Dec, late. **The gear stick must stay where it is built.** The learner does not like that "Set up the gear stick" moves it to their hand and into other parts. GEARBOX is changing it: the stick stays, the seat and an invisible grab area fit the person. This will come with a pull.
   - **Until then, please do not offer the set-up,** and put the stick back now: Options > Gear stick > put it back (this clears the saved place).
 - 26 Dec, later. **Results screen:** show `result().verdict` as it is. When only doubtful faults stand against a pass it says "Not sure": never show that as "Fail". Show `result().notes` too (badly set mirror, lane not checked). Main's game/coach holds all your marking changes; mirror checks with the real Get comfortable setup are tested (28 drives).

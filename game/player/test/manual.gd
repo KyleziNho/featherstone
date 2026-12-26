@@ -332,9 +332,9 @@ func doing() -> String: return str(main.cockpit.screen.lesson.get("do", ""))
 ## The Moving off lesson, once, with hands.
 func lesson() -> void:
 	main._menu(); main._chosen("gears"); await wait(0.1)
-	ok("menu: four cards at most, set up, drill, Moving off", main.panel.cards.size() <= 4 and main.panel.cards.slice(0, 3).map(func(c): return c.id) == ["go:gears-place", "go:gears-drill", "go:gears-move"], main.panel.cards.map(func(c): return c.id))
-	main._chosen("gears:1"); ok("second page", main.panel.cards.size() <= 4 and main.panel.cards[0].id == "go:gears-hill")
-	main._chosen("gears:3"); ok("last page ends in Menu", main.panel.cards.size() <= 4 and main.panel.cards[-1].id == "menu")
+	ok("menu: four cards at most, drill, Moving off, hill start", main.panel.cards.size() <= 4 and main.panel.cards.slice(0, 3).map(func(c): return c.id) == ["go:gears-drill", "go:gears-move", "go:gears-hill"], main.panel.cards.map(func(c): return c.id))
+	main._chosen("gears:1"); ok("second page", main.panel.cards.size() <= 4 and main.panel.cards[0].id == "go:gears-stop")
+	main._chosen("gears:2"); ok("last page ends in Menu", main.panel.cards.size() <= 4 and main.panel.cards[-1].id == "menu")
 	rest(); said.clear()
 	await level("gears-move"); gb = car.gearbox; await wait(0.3)
 	ok("lesson: on the dash and as a caption", doing() == "Lever into 1st" and main.caption.text == "Lever into 1st", [doing(), main.caption.text])
@@ -348,15 +348,15 @@ func lesson() -> void:
 	ok("first of three done, clean", main.coach.turn == 1 and main.coach.clean_turns == 1, [main.coach.turn, main.coach.tips])
 
 
-## The first start in the manual: the stick, the drill, moving off. Each message once. No page over four cards.
+## The first start in the manual: the drill, moving off. Each message once. No page over four cards.
 func first_time() -> void:
 	main._menu(); main.settings.told = []; gb.settings.erase("clean")
 	var ids := func() -> Array: return main.panel.cards.map(func(c): return c.id)
-	main._menu(); ok("Carry on is: set up the stick, lit, and moves are saved on this PC only", ids.call()[0] == "go:gears-place" and main.panel.index == 0 and "record" in main.settings.told and main.panel.find_children("*", "Label3D", true, false).any(func(l): return "this PC only" in l.text))
+	main._menu(); ok("the drill first, lit, and moves are saved on this PC only", ids.call()[0] == "go:gears-drill" and main.panel.index == 0 and "record" in main.settings.told and main.panel.find_children("*", "Label3D", true, false).any(func(l): return "this PC only" in l.text))
 	var over := func(id: String) -> void:
 		main.level = {"id": "gears-" + id}; main.manual.lesson_done({"lesson": id, "good": "x", "fix": "y"})
-	over.call("place"); ok("then the drill", ids.call()[0] == "go:gears-drill" and ids.call().size() <= 4 and "reverse" in main.settings.told, ids.call())
-	over.call("drill"); ok("then Moving off", ids.call()[0] == "go:gears-move" and ids.call().size() <= 4, ids.call())
+	gb.settings.place = [0.02, 0.03, 0.01]; gb.apply(); ok("the stick stays where it is built, whatever was saved", gb.settings.place == [0.0, 0.0, 0.0] and not gb.options().any(func(o): return o.id == "place"))
+	over.call("drill"); ok("then Moving off", ids.call()[0] == "go:gears-move" and "reverse" in main.settings.told and ids.call().size() <= 4, ids.call())
 	main._menu(); main.manual.welcome(); ok("a start asks nothing: the menu is still there", "practise" in ids.call()); main._chosen("buttons"); ok("the Buttons page: Moving off next", ids.call()[0] == "go:gears-move", ids.call())
 	var told: int = main.settings.told.size(); main._menu(); main._chosen("buttons"); main._menu(); main._chosen("buttons"); ok("messages come once", main.settings.told.size() == told, main.settings.told)
 	for p in ["car_page", "gear_page", "clutch_page", "lever:", "lever:page1"]:
