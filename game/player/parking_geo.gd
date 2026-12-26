@@ -83,7 +83,7 @@ static func lesson(id: String) -> Dictionary:
 	var r := ParkingPlan.tightest()
 	match id:
 		"reverse-bay":     # bay x -1.25..1.25, y -5..0
-			var y := -BAY_L + TAIL + 0.35
+			var y := -BAY_L + TAIL + 0.48        # in the middle of its length
 			var goals := []
 			for q in [[0.0, 0.0], [0.12, 0.4], [-0.12, 0.4], [0.2, 1.4], [-0.2, 1.4]]: goals.append([pose(q[0], y, up), q[1]])
 			var away := []
@@ -99,7 +99,7 @@ static func lesson(id: String) -> Dictionary:
 			out = {"start": pose(BASE * 0.5 + 6.5, 1.13 + 0.88 + 1.0 + HALF, PI), "cars": [parked(0, 1.13, PI)], "legs": [
 				{"name": id, "kind": "kerb", "back": true, "goals": goals, "runs": [0.9, 0.5, 0.0], "both": true, "beside": 1.13 + 0.88 + 1.0 + HALF, "say": "Park behind the car on the left, please.", "tip": "Pull up beside it, about a metre away."}]}
 		"forward-bay":     # bays either side empty
-			var y := -(BAY_L - BASE - TAIL - 0.35)
+			var y := -(BAY_L - BASE - TAIL - 0.48)
 			var goals := []
 			for q in [[0.0, 0.0], [0.12, 0.4], [-0.12, 0.4], [0.2, 1.4], [-0.2, 1.4]]: goals.append([pose(q[0], y, -up), q[1]])
 			var away := []
@@ -110,7 +110,7 @@ static func lesson(id: String) -> Dictionary:
 		"pull-up-right":   # right kerb is y = ROAD
 			var y1 := ROAD - 0.35 - HALF
 			var there := []
-			for i in 7: there.append_array([[pose(-5.0 - i * 3.0, y1, PI), i * 0.4], [pose(-5.0 - i * 3.0, y1 - 0.2, PI), 1.0 + i * 0.4]])
+			for i in 7: there.append_array([[pose(-5.0 - i * 3.0, y1, PI), i * 0.4], [pose(-5.0 - i * 3.0, y1 - 0.2, PI), 3.0 + i * 0.4]])
 			var home := []
 			for i in 5: home.append([pose(-17.0 - i * 3.0, 1.85, PI), i * 0.3])
 			out = {"start": pose(13.0, 1.6, PI), "cars": [], "legs": [

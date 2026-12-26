@@ -6,9 +6,9 @@ extends Node3D
 ##   --shot=<png>        save a picture (at --shot-at=s)   --quit-after=<s>     stop
 ##   --flat              no headset                        --simvr              headset logic, poses from code
 ##   --log=<csv>         speed, steering, body motion      --view=left|right|rear   hold a look
-##   --from=<s>          start this many metres along the route    --card=menu|report|fault  open that card
-##   --first             offer the first minute, as on the very first start    --mode=first with --level=learn starts it
-##   --manual            the manual car, whatever was saved
+##   --from=<s>          start this many metres along the route    --card=report        open the last result
+##   --mode=first with --level=learn starts the tutorial
+##   --manual            the manual car, whatever was saved. A test without it gets the automatic
 ##   --plain             built-in cockpit instead of the art one     --scale=<x>   load test
 
 enum State { MENU, DRIVE, PAUSE, RESULT }
@@ -26,7 +26,7 @@ var mirrors: Mirrors
 var audio: CarAudio
 var voice: Voice
 var rewards := Rewards.new()
-var guide := Guide.new()          ## Perfect drive: what to do and when, shown on the road and in the car
+var guide := Guide.new()          ## Guided drive: what to do and when, shown on the road and in the car
 var manual := ManualCar.new(self)      ## the car with a gear lever: manual_car.gd
 var look := Look.new()
 var setup: Node                   ## mirrors, wheel and seat, set by the learner: game/setup
@@ -43,10 +43,10 @@ var level := {}
 var report := {}
 var picked := {}                  ## the fault being looked at
 var page := 0
-var card_open := {}               ## the examiner's tell-me card
-var settings := {"stick": false, "sticky": false, "vignette": 1, "voice": true, "sharp": 1.0, "exam": false, "manual": false, "car_asked": false, "told": [], "seat": [0.0, 0.0, 0.0],
-	"help": true, "arrows": 2, "arrow_good": 0, "learned": {}, "fixed": "", "stop_at_fail": true, "progress": true, "traffic": "normal"}      ## see menus.gd and stop_marks.gd
-signal help_changed(on: bool)     ## the Help button on the dash screen, or exam mode: ask help_on()
+var settings := {"version": 2, "guidance": true, "voice": true, "traffic": "normal", "vignette": 1, "manual": true, "told": [], "seat": [0.0, 0.0, 0.0],
+	"did": {}, "fixed": "", "routes": {}, "guide": {"at": 0.0, "places": {}, "streak": 0}}      ## next_step.gd from_file() reads old ones
+signal help_changed(on: bool)     ## Settings > Guidance: ask help_on()
+var step := {}                    ## what the lesson wants now: {icon, main, next}. The small screen and the windscreen both show this
 var menus: Menus
 var test_over := TestOver.new(self)      ## a fail ends the mock test: test_over.gd
 var _save_wait := 0.0
@@ -55,7 +55,6 @@ const HANDS_TIME := 3.0           ## and then before it can start to count
 var _loose := 0.0
 const COUNT := 3.0                ## seconds to take the wheel again after a pause on the move
 var _count := 0.0
-var _card_age := 0.0
 var _last_event := -1
 var menu_hands: MenuHands
 var dash_hands: DashHands
@@ -66,6 +65,8 @@ var clock := 0.0
 var _cap_left := 0.0
 var _voice_kind := ""
 var _fade := 0.0
+var _dark := false                ## the view stays black until this is false again
+var _sign: Node3D                 ## what is starting, seen in the dark
 var _script: Array = []
 var _script_t := 0.0
 var _log: FileAccess
@@ -98,14 +99,11 @@ func _ready() -> void:
 	rig.name = "Rig"
 	car.body.add_child(rig)
 	rig.seat = _saved_seat()
-	rig.sharp = settings.sharp
 	rig.setup(car, args.has("simvr"), args.has("flat") or args.has("simvr"))
-	rig.stick_only = settings.stick
-	rig.drive.sticky = settings.sticky
 	cockpit = Cockpit.new()
 	cockpit.name = "Cockpit"
 	car.body.add_child(cockpit)
-	cockpit.setup("celica" if settings.manual or args.has("manual") else "automatic")
+	cockpit.setup(str(Profile.of("car_model")) if settings.manual else "automatic")
 	rig.cockpit = cockpit
 	mirrors = Mirrors.new()
 	car.body.add_child(mirrors)
@@ -127,7 +125,7 @@ func _ready() -> void:
 	add_child(LostController.new(self))
 	add_child(test_over)
 	add_child(manual)
-	manual.set_on(settings.manual or args.has("manual"))
+	manual.set_on(settings.manual)
 	setup = load("res://setup/setup.gd").new()
 	add_child(setup)
 	setup.attach(self)
@@ -179,9 +177,7 @@ func _ready() -> void:
 		await _load_world("learn")
 		report = _read(REPORT_FILE)
 		if args.get("card") == "report" and not report.is_empty(): _report_open()
-		else:
-			_menu()
-			manual.welcome()
+		else: _menu()
 	if xr and rig.active: _note("eye picture size %s" % xr.get_recommended_target_size())
 	_show_status()
 
@@ -247,14 +243,12 @@ void fragment() {
 
 # --- Starting a drive --------------------------------------------------------
 
-## Mock test routes are the files in game/data that hold a whole route.
+## The test centre's routes that have a road built: [{id, title}], in the profile's order.
 func _find_routes() -> Array:
 	var out := []
-	for f in DirAccess.get_files_at("res://data"):
-		if f.get_extension() != "json": continue
-		var top := FileAccess.open("res://data/" + f, FileAccess.READ).get_buffer(600).get_string_from_ascii()
-		var id := f.get_basename()
-		if not id.begins_with("rio-"): continue
+	for id in Profile.of("routes"):
+		if not FileAccess.file_exists("res://data/%s.json" % id): continue
+		var top := FileAccess.open("res://data/%s.json" % id, FileAccess.READ).get_buffer(600).get_string_from_ascii()
 		var m := RegEx.create_from_string("\"title\":\\s*\"([^\"]*)\"").search(top)
 		out.append({"id": id, "title": m.get_string(1) if m else id})
 	return out
@@ -268,30 +262,84 @@ func _title(id: String) -> String:
 ## extra: {} for a new test, {resume, pose} to carry on, {from_s} to try one bit again.
 func start_level(id: String, extra := {}) -> void:
 	if _starting: return
-	if not _testing() and extra.get("mode") != "first": FirstMinute.remember()      # seen the menu and picked something else: the controls are no longer suggested first
 	if rig.active and (not _seated or rig.seat_watch.away): _sit_quietly()
 	if setup.offer(id, extra, start_level.bind(id, extra)): return
 	_starting = true
 	panel.clear()
-	menus.starting(id, extra)
-	level = {"id": id, "seed": Time.get_ticks_usec() % 100000, "controls": DashScreen.CONTROLS.map(func(c): return c[0])}
-	level.merge(extra, true)
+	_sign_up(menus.starting(id, extra))
+	await _go_dark()
 	_note("level %s %s" % [id, extra.keys()])
-	if id.begins_with("gears-"): _set_manual(true)
-	if world_name != id:
-		say_caption("Loading the road...")
-		await get_tree().process_frame
-		await get_tree().process_frame
+	level = {"id": id, "seed": Time.get_ticks_usec() % 100000, "controls": DashScreen.CONTROLS}
+	level.merge(extra, true)
+	if id.begins_with("gears-"): manual.set_on(true)
+	var began := clock
 	await _load_world(id)
 	_hide_caption()
 	_make_coach()
 	mirrors.dip(is_lesson())
+	if is_mock() and not _testing():
+		settings.routes[id] = Time.get_unix_time_from_system()
+		_save()
+	while clock - began < READ: await get_tree().process_frame       # long enough to read what is starting
 	_starting = false
 	retry()
+	_sign_down()
+
+
+const READ := 0.5
+const FADE := 0.22                ## seconds to black, and back
+
+
+## Black first, then the place changes, so nothing is ever seen to jump, appear or stand empty.
+func _go_dark() -> void:
+	_dark = true
+	while _fade < 1.0: await get_tree().process_frame
+
+
+## The same place once more, or the next situation on it.
+func go_again(what := retry) -> void:
+	if _starting: return
+	_starting = true
+	panel.clear()
+	await _go_dark()
+	_starting = false
+	what.call()
+
+
+## [name, picture, line under it], standing where the driving display is.
+func _sign_up(words: Array) -> void:
+	_sign_down()
+	_sign = Node3D.new()
+	var t := CardPanel.text(words[0], 0.055)
+	var pic := CardIcon.make(words[1], 0.09, Color.WHITE, 121)
+	pic.position.y = 0.10
+	_sign.add_child(t)
+	_sign.add_child(pic)
+	if words[2] != "":
+		var l := CardPanel.text(words[2], 0.028, CardPanel.DIM)
+		l.position.y = -0.065
+		_sign.add_child(l)
+	for l in _sign.get_children():
+		if l is Label3D:
+			l.no_depth_test = true
+			l.render_priority = 121
+		else: l.material_override.no_depth_test = true
+	car.body.add_child(_sign)
+	var eye: Vector3 = rig.eye()
+	_sign.position = eye + Vector3(0, -0.10, -1.2)
+
+
+func _sign_down() -> void:
+	if _sign: _sign.queue_free()
+	_sign = null
 
 
 func is_test() -> bool:
 	return str(level.get("id")) != "learn" and not is_lesson() and not is_gears() and not is_meeting()
+
+
+## A marked test: a whole one, not a bit of it tried again and not the guided drive. Nobody helps here.
+func is_mock() -> bool: return is_test() and not level.has("from_s") and not Guide.is_guide(level)
 
 
 func is_gears() -> bool:
@@ -303,17 +351,12 @@ func is_meeting() -> bool:
 	return str(level.get("id")).begins_with("meet-")
 
 
-## Manual or automatic, with its own cockpit, mirrors and seat height.
-func _set_manual(on: bool) -> void: manual.set_on(on)
-func _pick_gears() -> void: manual.lessons(0)
-
-
 ## Set before the drive starts, never on the move. A guided drive is quiet. Other drivers only break rules in a
 ## whole mock test: never in a lesson, a guided drive or a bit tried again.
 func _set_traffic() -> void:
 	if world == null or not "traffic" in world or world.traffic == null: return
 	var guided: bool = str(level.get("mode", "")) != ""
-	world.traffic.rule_breakers = is_test() and not level.has("from_s") and not guided
+	world.traffic.rule_breakers = is_mock()
 	var to: String = "light" if guided and settings.traffic == "normal" else settings.traffic      # Settings > Traffic: what they chose goes before what we suggest
 	if world.traffic.density != to: world.traffic.set_density(to)
 
@@ -326,14 +369,14 @@ func is_lesson() -> bool:
 func retry() -> void:
 	if level.is_empty() or world == null: return
 	state = State.DRIVE
-	card_open = {}
 	_freeze(false)
 	panel.clear()
 	rig.menu_open = false
+	_dark = false
 	_fade = 1.0
 	voice.hush()
 	_last_event = -1
-	for k in ["serious", "fault", "guide", "praise"]: hud.drop(k)
+	for k in ["safety", "turn", "say", "serious", "fault", "guide", "praise"]: hud.drop(k)
 	test_over.begin()
 	car.reset_to(_start_pose())
 	if world.has_method("car_moved"):      # tells the route tracker where the car went
@@ -349,15 +392,14 @@ func retry() -> void:
 	_script_t = 0.0
 	_save_wait = 0.0
 	if cockpit.screen:
-		cockpit.screen.face = "test" if is_test() else "lesson" if is_lesson() or is_gears() or is_meeting() else "status"
-		cockpit.screen.strip = is_test()
-		cockpit.screen.hide_counts = settings.exam
-		cockpit.screen.help = help_word()
-		cockpit.screen.nav = {}
+		cockpit.screen.strip = false
+		cockpit.screen.share = -1.0
 		cockpit.screen.lit = {}
-		cockpit.screen.counts = {"driving": 0, "serious": 0, "dangerous": 0, "last": ""}
 		cockpit.redraw()
+	_step({})
 	if coach: coach.start(level, car, world)
+	if coach and "hotspots" in coach and not help_on():       # the examiner's tips are guidance too
+		for h in coach.hotspots.spots: coach.hotspots._said[h.id] = true
 	rewards.begin(coach, level.get("resume", {}).get("rewards", {}))
 	guide.begin(coach)
 	if level.has("resume"):
@@ -440,22 +482,19 @@ func _make_coach() -> void:
 	if world is MeetingRoad:
 		coach = MeetingCoach.new()
 		coach.help = help_on
-		coach.lesson.connect(_lesson)
+		coach.pick = func(but: String) -> String: return menus.step.lesson("cars", but)
 		coach.restart.connect(retry)
 	elif world is ParkingLot:
 		coach = ParkingCoach.new()
 		coach.in_vr = rig.active or args.has("simvr")
 		coach.mirrors = mirrors
 		coach.hud = hud
-		coach.help = func() -> float: return 1.0 if help_on() else 0.0
+		coach.help = func() -> float: return 1.0 if help_on() and not panel.visible else 0.0
 		coach.step_in_thread = not args.has("onethread")
-		coach.speak.connect(func(t: String, now: bool): voice.speak(manual.words(t), "now" if now else ""))
-		coach.lesson.connect(_lesson)
 	elif is_gears():
 		coach = load("res://gearbox/gear_lessons.gd").new()
 		coach.in_vr = rig.active or args.has("simvr")
 		coach.moved.connect(func(): _fade = 1.0; rig.grab.reset())
-		coach.lesson.connect(_lesson)
 	elif world is TestPad and level.get("mode") == "comfort": coach = setup.new_session()
 	elif world is TestPad and level.get("mode") == "first":
 		coach = FirstMinuteManual.new() if manual.on() else FirstMinute.new()
@@ -477,8 +516,8 @@ func _make_coach() -> void:
 	add_child(coach)
 	coach.connect("say", func(t: String): say(t, "turn"))
 	coach.connect("finished", _finished)
-	if coach.has_signal("ask") and not Guide.is_guide(level): coach.connect("ask", _ask)
-	if coach.has_signal("counters"): coach.connect("counters", _counters)
+	if coach.has_signal("lesson"): coach.connect("lesson", _step)
+	if coach.has_signal("tell"): coach.connect("tell", func(t: String): voice.speak(manual.words(t)))
 	if coach.has_signal("fault"): coach.connect("fault", _fault)
 
 
@@ -500,47 +539,30 @@ func say(text: String, line := "") -> void:
 	voice.speak(text, _voice_kind)
 
 
-func _lesson(d: Dictionary) -> void:
-	if cockpit.screen == null or cockpit.screen.lesson.hash() == d.hash(): return
-	cockpit.screen.lesson = d
-	cockpit.redraw()
+## What the lesson wants now. The same words go to the small screen and the windscreen (ui/hud.gd reads `step`).
+func _step(d: Dictionary) -> void:
+	if d.has("do"): d = _old_step(d)
+	if not help_on() and d.has("next"): d = d.merged({"next": ""}, true)
+	if step.hash() == d.hash(): return
+	step = d
+	var bad := DashScreen.wrong(d)
+	if bad != "": _note("SMALL SCREEN " + bad)
+	if cockpit.screen and cockpit.screen.put(d): cockpit.redraw()
 
 
-func _counters(c: Dictionary) -> void:
-	if cockpit.screen == null: return
-	cockpit.screen.counts = c
-	cockpit.redraw()
+## Until every lesson sends {icon, main, next} itself.
+static func _old_step(d: Dictionary) -> Dictionary:
+	var w: Array = Array(str(d.do).split(". ")[0].split(",")[0].trim_suffix(".").split(" ", false)).slice(0, 4)
+	return {"icon": "", "main": " ".join(w), "next": ""} if not w.is_empty() else {}
 
 
 ## One soft sound, the words in the windscreen and on the dash.
 func _fault(f: Dictionary) -> void:
 	_note("FAULT %s %s: %s" % [f.get("severity"), f.get("heading"), f.get("show")])
 	test_over.saw(f)
-	if settings.exam: return
+	if not help_on(): return            # as in the real thing: nobody says a word until the end
 	audio.play("mark")
 	if not rewards.has_signal("faulted"): hud.fault(str(f.get("show", f.get("name", ""))), str(f.get("severity", "")), f.get("sure", true) and not f.get("estimate", false))
-
-
-## The examiner's question before moving off.
-func _ask(card: Dictionary) -> void:
-	card_open = card
-	_card_age = 0.0
-	car.hold = true
-	rig.menu_open = true
-	_show_ask()
-
-
-func _show_ask() -> void:
-	var list := []
-	for i in card_open.options.size(): list.append({"id": "answer:%d" % i, "title": card_open.options[i]})
-	panel.open(card_open.get("title", "Tell me"), card_open.q, list, 3 if is_lesson() else 1)
-
-
-func _answer(i: int) -> void:
-	card_open = {}
-	panel.clear()
-	rig.menu_open = false
-	coach.answer(i)
 
 
 func _finished(r: Dictionary) -> void:
@@ -549,7 +571,7 @@ func _finished(r: Dictionary) -> void:
 	car.enabled = false
 	audio.play("good")
 	if guide.finish(): return
-	menus.finished(r)
+	menus.step.finished(r)
 	_note("RESULT " + JSON.stringify(r.duplicate()).left(1500))
 	if not is_test():
 		await get_tree().create_timer(0.7).timeout
@@ -557,9 +579,8 @@ func _finished(r: Dictionary) -> void:
 		_hide_caption()
 		rig.menu_open = true
 		if is_gears(): manual.lesson_done(r)
-		elif is_meeting(): coach.card(panel)
-		elif is_lesson(): menus.lesson_end(r)
-		else: menus.plain_end(r)
+		else: menus.end(str(r.get("good", "Done")), str(r.get("fix", "")))
+		if is_meeting(): coach.above(panel)
 		return
 	var whole := not level.has("from_s")
 	r = r.duplicate(true)
@@ -587,14 +608,10 @@ func _testing() -> bool:
 
 # --- Report -----------------------------------------------------------------
 
-const TONE := {"driving": Color(1.0, 0.80, 0.36), "serious": Color(1.0, 0.48, 0.40), "dangerous": Color(1.0, 0.36, 0.36)}
-const SEVERITY := {"driving": "Driving fault", "serious": "Serious", "dangerous": "Dangerous"}
-
-
 func _ranked() -> Array:
 	var by := {}
 	for f in report.get("faults", []): by[f.id] = f
-	return report.get("worst_first", by.keys()).map(func(i): return by[i])
+	return report.get("worst_first", by.keys()).filter(func(i): return by.has(i)).map(func(i): return by[i])
 
 
 static func _when(f: Dictionary) -> String:
@@ -602,71 +619,23 @@ static func _when(f: Dictionary) -> String:
 	return "%d:%02d" % [t / 60, t % 60]
 
 
-## First page: what went well, then the one thing to fix.
 func _report_open() -> void:
 	state = State.RESULT
 	rig.menu_open = true
 	car.enabled = false
-	Rewards.open_report(panel, report, _ranked(), TONE)
-
-
-func _report_page(n: int) -> void:
-	state = State.RESULT
-	rig.menu_open = true
-	car.enabled = false
-	page = n
-	var word := Rewards.verdict(report)
-	var list := _ranked()
-	var pages := maxi(1, ceili(list.size() / 4.0))
-	page = clampi(page, 0, pages - 1)
-	var cards_ := []
-	for f in list.slice(page * 4, page * 4 + 4):
-		cards_.append({"id": "fault:" + str(f.id), "title": str(f.get("show", f.get("name"))), "tone": TONE.get(f.severity, CardPanel.INK), "sub": "%s, %s" % [SEVERITY.get(f.severity, ""), _when(f)]})
-	if page + 1 < pages: cards_.append(Menus.small("page:%d" % (page + 1), "More faults"))
-	elif page > 0: cards_.append(Menus.small("page:0", "First faults"))
-	cards_.append_array([Menus.small("report", "Report", "back"), Menus.small("menu", "Menu", "menu")])
-	var sub := "%d driving, %d serious, %d dangerous" % [report.get("driving", 0), report.get("serious", 0), report.get("dangerous", 0)]
-	var tone: Color = {"Pass": Rewards.GREEN, "Fail": TONE.serious}.get(word, TONE.driving)
-	panel.open(word, sub + (". Pick a fault to try it again." if not list.is_empty() else ""), cards_, 2, 0, Rewards.result_rows(report, tone) + Rewards.note_rows(report) + [["Practice marking, not an official result.", "", CardPanel.DIM]], tone)
+	menus.report()
 
 
 func _fault_card(id: String) -> void:
 	for f in report.faults: if str(f.id) == id: picked = f
-	var rows := [[SEVERITY.get(picked.severity, ""), _when(picked)], [str(picked.get("name", "")), str(picked.get("place", ""))]]
-	var why := (str(picked.get("why", "")) + (" Not sure: " + str(picked.doubt) if str(picked.get("doubt", "")) != "" else "")).strip_edges()
-	# A known tricky place: what to do there next time.
-	if picked.has("fix"):
-		rows.append([str(picked.get("spot", "")), "next time"])
-		for i in picked.fix.size(): rows.append(["%d. %s" % [i + 1, picked.fix[i]], "", Rewards.GREEN])
-	panel.open(str(picked.get("show", "")), str(picked.get("say", "")) + ((" " + why) if why != "" else ""), [{"id": "bit", "title": "Retry this bit", "sub": "From just before"}, {"id": "page:%d" % page, "title": "Back"}], 2, 0, rows, TONE.get(picked.severity, CardPanel.INK))
+	menus.fault(picked)
 
 
-func _headings(n: int) -> void:
-	var all: Array = report.get("headings", []).duplicate()
-	all.sort_custom(func(a, b): return a.missed > b.missed)
-	var pages := maxi(1, ceili(all.size() / 8.0))
-	n = n % pages
-	var rows := []
-	for h in all.slice(n * 8, n * 8 + 8):
-		var right := "%d of %d missed" % [h.missed, maxi(h.chances, h.missed)] if h.missed > 0 else "all %d fine" % h.chances
-		if h.get("unsure", 0) > 0: right += ", %d unsure" % h.unsure
-		rows.append([h.name, right, TONE.driving if h.missed > 0 else null])
-	if rows.is_empty(): rows = [["Nothing to show yet.", ""]]
-	panel.open("By heading", "", [{"id": "headings:%d" % (n + 1), "title": "More", "off": pages < 2}, {"id": "page:%d" % page, "title": "Back"}], 2, 1, rows)
-
-
-func _untested() -> void:
-	var rows := []
-	if str(report.get("car_note", "")) != "": rows.append([str(report.car_note), "", TONE.driving])
-	for h in report.get("not_tested", []): rows.append([h.name, "ask your instructor"])
-	for h in report.get("couldnt_tell", []):
-		if rows.size() < 12: rows.append([h.name, "didn't come up" if str(h.why).begins_with("It did not") else "couldn't tell"])
-	panel.open("Not tested here", "", [{"id": "page:%d" % page, "title": "Back"}], 1, 0, rows)
-
-
+## The end of a bit tried again: what was marked in it, and all the faults of the test it came from.
 func _bit_done(r: Dictionary) -> void:
 	rig.menu_open = true
-	panel.open("End of this bit", "%d driving, %d serious, %d dangerous" % [r.get("driving", 0), r.get("serious", 0), r.get("dangerous", 0)], [{"id": "retry", "title": "Again"}, {"id": "report", "title": "Full report"}, {"id": "menu", "title": "Menu"}], 3)
+	var n := int(r.get("driving", 0)) + int(r.get("serious", 0)) + int(r.get("dangerous", 0))
+	menus.end("No faults this time" if n == 0 else "1 fault" if n == 1 else "%d faults" % n, "", {}, [Menus.small("page:0", Names.FAULTS, "report")])
 
 
 # --- Cards ----------------------------------------------------------------
@@ -676,19 +645,15 @@ func _menu() -> void:
 	_autosave()
 	state = State.MENU
 	car.enabled = false
-	card_open = {}
+	_dark = false
 	_freeze(true)
 	rig.menu_open = true
 	voice.hush()
 	_hide_caption()
 	hud.clear()
+	_step({})
 	var headset: bool = rig.active or args.has("simvr")
 	menus.home(("No controllers. Press PS on both, or use arrows and Enter. C recentres" if rig.no_controllers() else "Touch a card, or point and pull") if headset else "Arrows and Enter, or the mouse")
-
-
-func _pick_route() -> void:
-	if routes.size() == 1: start_level(routes[0].id)
-	else: menus.routes()
 
 
 func _pause() -> void:
@@ -701,7 +666,7 @@ func _pause() -> void:
 	rig.menu_open = true
 	voice.hush()
 	_hide_caption()
-	var kept := is_test() and not guide.guided and not level.has("from_s") and FileAccess.file_exists(RESUME_FILE)
+	var kept := is_mock() and FileAccess.file_exists(RESUME_FILE)
 	hud.clear()
 	menus.pause(kept)
 
@@ -734,18 +699,19 @@ func _freeze(on: bool) -> void:
 
 ## Keeps the test on disk, so it can be carried on later or after a crash.
 func _autosave() -> void:
-	if state != State.DRIVE or coach == null or not is_test() or guide.guided or level.has("from_s") or not card_open.is_empty(): return
+	if state != State.DRIVE or coach == null or not is_mock(): return
 	if not coach.has_method("save_state") or _testing(): return
 	if "examiner" in coach and coach.examiner and coach.examiner.phase != "drive": return
 	var d: Dictionary = coach.save_state()
 	d.rewards = rewards.state()
+	d.failed = not test_over.over.is_empty()
 	_write(RESUME_FILE, {"route": level.id, "seed": level.seed, "pose": Transform3D(Basis(Vector3.UP, car._yaw), car.global_position), "minutes": float(d.get("t", 0.0)) / 60.0, "manual": manual.on(), "coach": d})
 
 
 func _resume_test() -> void:
 	var d := _read(RESUME_FILE)
 	if d.is_empty(): return
-	_set_manual(d.get("manual", manual.on()))        # in the car it was started in
+	manual.set_on(d.get("manual", manual.on()))        # in the car it was started in
 	start_level(d.route, {"resume": d.coach, "pose": d.pose, "seed": d.seed})
 
 
@@ -758,9 +724,6 @@ static func _read(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path): return {}
 	var v: Variant = FileAccess.open(path, FileAccess.READ).get_var()
 	return v if v is Dictionary else {}
-
-
-func _options(at := 0) -> void: menus.options(at)
 
 
 # --- Seat ---------------------------------------------------------------------
@@ -789,25 +752,6 @@ func _stop_waiting() -> void:
 	rig.seat_watch.asked = false
 
 
-func _seat(at := 0) -> void:
-	var ahead := roundi(-rig.seat.z * 100.0)
-	var up := roundi(rig.seat.y * 100.0)
-	panel.open("Seat", "%d cm %s, %d cm %s" % [absi(ahead), "closer" if ahead >= 0 else "further", absi(up), "higher" if up >= 0 else "lower"], [
-		{"id": "seat_f", "title": "Closer"},
-		{"id": "seat_b", "title": "Further"},
-		{"id": "seat_u", "title": "Higher"},
-		{"id": "seat_d", "title": "Lower"},
-		{"id": "seat_c", "title": "Centre me", "small": true},
-		{"id": "seat_done", "title": "Done", "small": true}], 2, at)
-
-
-func _nudge_seat(d: Vector3, at: int) -> void:
-	rig.move_seat(d)
-	mirrors.adjust(rig.eye())
-	_save()
-	_seat(at)
-
-
 func _saved_seat() -> Vector3:
 	var a: Variant = settings.get("seat")
 	if not (a is Array and a.size() == 3 and a.all(func(x): return x is float or x is int)): return Vector3.ZERO
@@ -815,97 +759,27 @@ func _saved_seat() -> Vector3:
 
 
 func _chosen(id: String) -> void:
+	if _starting: return
 	if rig.hints and menu_hands.used: rig.hints.use("pick0"); rig.hints.use("pick1")
 	if setup.chosen(id): return
-	if coach is MeetingCoach and coach.chosen(id): return
 	var bits := id.split(":", true, 1)
 	match bits[0]:
 		"go": start_level(bits[1])
-		"answer": _answer(int(bits[1]))
-		"page": _report_page(int(bits[1]))
+		"page": menus.faults(int(bits[1]))
 		"fault": _fault_card(bits[1])
-		"headings": _headings(int(bits[1]))
-		"lesson": start_level("park-" + bits[1], {"mode": menus.mode_for(bits[1])})
-		"mode": start_level(level.id, {"mode": bits[1]})
-		"car": manual.pick(bits[1])
-		"clutch": manual.clutch(bits[1])
-		"lever": manual.lever(bits[1])
-		"gears": manual.lessons(int(bits[1]) if bits.size() > 1 else 0)
 	if menus.chosen(id) or guide.chosen(id): return
 	match id:
-		"mock": _pick_route()
-		"park":
-			if state != State.MENU: _menu()
-			menus.lessons()
-		"clutch_next": manual.next_help()
-		"learn": start_level("learn")
-		"meet": start_level("meet-guide")
-		"first", "not_now":
-			if not _testing(): FirstMinute.remember()
-			if id == "first": start_level("learn", {"mode": "first"})
-			else: _menu()
-		"counts": WhatCounts.open(panel, car.gearbox.settings.help if manual.on() else "")
-		"buttons": manual.buttons()
-		"car_page": manual.page()
-		"clutch_page": manual.clutch_page()
-		"gear_page": manual.gear_page()
-		"skip":
-			_resume()
-			coach.skip()
+		"first": start_level("learn", {"mode": "first"})
 		"resume_test": _resume_test()
 		"report": _report_open()
-		"untested": _untested()
-		"well": WentWell.open(panel, report)
-		"progress":
-			settings.progress = not settings.progress
-			rewards.progress.on = settings.progress
-			rewards.progress._tell()
-			_save(); _options(6)
-		"bit": start_level(report.route, {"from_s": float(picked.retry_s)})
-		"parked":
-			_resume()
-			coach.manoeuvre_done()
+		"anyway": test_over.carry_on()
 		"finish":
 			_resume()
 			if coach.has_method("finish_now"): coach.finish_now()
-		"exam":
-			settings.exam = not settings.exam
-			if coach and "exam" in coach: coach.exam = settings.exam
-			if cockpit.screen:
-				cockpit.screen.hide_counts = settings.exam
-				rewards._dash()
-			_save(); _options(3)
-			_help_shown()
-		"quit": get_tree().quit()
-		"retry": retry()
+		"retry": go_again()
 		"menu": _menu()
 		"resume": _resume()
-		"options": _options()
 		"back": _back()
-		"recentre": _act("recentre_now")
-		"seat": _seat()
-		"seat_f": _nudge_seat(Vector3(0, 0, -0.03), 0)
-		"seat_b": _nudge_seat(Vector3(0, 0, 0.03), 1)
-		"seat_u": _nudge_seat(Vector3(0, 0.02, 0), 2)
-		"seat_d": _nudge_seat(Vector3(0, -0.02, 0), 3)
-		"seat_c": _act("recentre_now")
-		"seat_done": mirrors.adjust(rig.eye()); _save(); _options(1)
-		"stick":
-			# Squeeze and hold, then sticky hands, then thumbstick.
-			var was: bool = settings.sticky
-			settings.sticky = not was and not settings.stick
-			settings.stick = was
-			rig.stick_only = settings.stick
-			rig.drive.sticky = settings.sticky
-			_save(); _options(0)
-		"shade": settings.vignette = (settings.vignette + 1) % 3; _save(); menus.options(1, true)
-		"voice":
-			settings.voice = not settings.voice
-			voice.on = settings.voice
-			_save(); menus.options(2, true)
-		"sharp":
-			settings.sharp = {1.0: 0.85, 0.85: 0.7, 0.7: 1.2}.get(settings.sharp, 1.0)
-			_save(); menus.options(5, true)
 
 
 func _resume() -> void:
@@ -918,24 +792,18 @@ func _resume() -> void:
 	else:                          # on the move: time to take the wheel again before anything moves
 		_count = COUNT
 		_freeze(true)
-	if not card_open.is_empty():
-		rig.menu_open = true
-		_show_ask()
 
 
-## One button starts a practice bit again, but never throws away a whole test without asking.
+## One button starts a lesson again. In a test it only opens the pause page, where Start again is.
 func _ask_restart() -> void:
-	if state == State.MENU: return
-	if not is_test() or level.has("from_s") or state == State.RESULT:
-		retry()
-		return
-	if state == State.DRIVE: _pause()
-	panel.open("Start the test again?", "Everything marked so far will be lost.", [{"id": "resume", "title": "Carry on"}, {"id": "retry", "title": "Start again"}], 2)
+	if state == State.MENU or _starting: return
+	if is_mock() and state == State.DRIVE: _pause()
+	elif not is_mock(): go_again()
 
 
 func _back() -> void:
 	if state == State.PAUSE: _pause()
-	elif state == State.RESULT and not report.is_empty() and is_test(): _report_page(page)
+	elif state == State.RESULT and not report.is_empty() and is_mock(): _report_open()
 	else: _menu()
 
 
@@ -949,6 +817,7 @@ func _act(what: String) -> void:
 			if what == "recentre_now": rig.recentre()
 			mirrors.adjust(rig.eye())
 			_seat_found()
+		"menu" when _starting: pass
 		"menu":
 			if state == State.DRIVE: _pause()
 			elif state == State.PAUSE: _resume()
@@ -959,25 +828,15 @@ func _act(what: String) -> void:
 		"back": if panel.visible: _back()
 
 
-## THE place to ask whether to help on the way: guide, arrows, tips. settings.help is the Help button, exam mode beats it.
-func help_on() -> bool: return settings.get("help", true) and not settings.exam
+## THE place to ask whether to help on the way: route, arrows, tips, praise. One switch, Settings > Guidance. Never in a mock test.
+func help_on() -> bool: return settings.guidance and not is_mock()
 
 
-func help_word() -> String: return "exam" if settings.exam else "on" if settings.help else "off"
-
-
-## At once, with no menu and no pause, and kept for next time.
-func set_help(on: bool) -> void:
-	if settings.help == on: return
-	settings.help = on
+## At once, and kept for next time.
+func set_guidance(on: bool) -> void:
+	if settings.guidance == on: return
+	settings.guidance = on
 	_save()
-	_help_shown()
-
-
-func _help_shown() -> void:
-	if cockpit.screen:
-		cockpit.screen.help = help_word()
-		cockpit.redraw()
 	help_changed.emit(help_on())
 
 
@@ -988,10 +847,6 @@ func _control(id: String) -> void:
 	if id == "menu":              # a tap on the screen itself
 		audio.play("pick")
 		_act("menu")
-		return
-	if id == "help":
-		audio.play("back" if settings.exam else "pick")
-		if not settings.exam: set_help(not settings.help)
 		return
 	audio.play({"horn": "horn", "wash_front": "wash", "wash_rear": "wash", "window": "window"}.get(id, "pick"))
 	if cockpit.screen:
@@ -1010,22 +865,38 @@ func _touch(dt: float) -> void:
 	if dash_hands: dash_hands.update(state == State.DRIVE and not panel.visible, dt)
 
 
-## Next turn for the sat-nav face, only while the examiner has asked for it.
+## The next turn on the small screen: in the sat-nav part of a test, and all the way in the guided drive.
 func _navigate() -> void:
-	if cockpit.screen == null or cockpit.screen.face != "test": return
+	if cockpit.screen == null: return
+	if cockpit.screen.tick(): cockpit.redraw()
+	var share := float(coach.share) if is_instance_valid(coach) and "share" in coach and state == State.DRIVE else -1.0
+	if absf(share - cockpit.screen.share) > 0.005:
+		cockpit.screen.share = share
+		cockpit.redraw()
+	if not is_test() or state != State.DRIVE: return
+	var ex: Object = coach.examiner if is_instance_valid(coach) and "examiner" in coach else null
+	var asked: bool = ex != null and ex._show_state == "asked" and ex.phase == "drive"
+	if cockpit.screen.strip != asked:
+		cockpit.screen.strip = asked
+		cockpit.redraw()
 	var now := {}
-	if coach and "examiner" in coach and coach.examiner and coach.examiner.mode == "satnav" and coach.last_frame.has("s"):
+	if ex and (ex.mode == "satnav" or guide.guided and help_on()) and coach.last_frame.has("s"):
 		var s: float = coach.last_frame.s
 		for e in world.data.route.events:
 			if not e.get("kind") in ["turn", "roundabout", "ahead", "loop"] or (e.get("turn") == null and e.get("exitNo") == null): continue
 			var m := float(e.sLine) - s
 			if m < -4.0: continue
 			var shown := roundf(m / 10.0) * 10.0 if m < 180.0 else roundf(m / 45.0) * 45.0
-			now = {"turn": e.turn if e.get("turn") != null else "ahead", "exit": int(e.exitNo) if e.get("exitNo") != null else 0, "metres": maxf(shown, 0.0), "name": e.name if e.get("name") != null else ""}
+			now = _sat_nav(str(e.turn) if e.get("turn") != null else "ahead", int(e.exitNo) if e.get("exitNo") != null else 0, maxf(shown, 0.0) * 1.0936)
 			break
-	if now.hash() != cockpit.screen.nav.hash():
-		cockpit.screen.nav = now
-		cockpit.redraw()
+	_step(now)
+
+
+## As any sat-nav shows it: which way, and how far.
+static func _sat_nav(turn: String, exit: int, yards: float) -> Dictionary:
+	var far := "now" if yards < 20.0 else "%d yards" % (roundi(yards / 10.0) * 10 if yards < 200.0 else roundi(yards / 50.0) * 50) if yards < 880.0 else "%.1f miles" % (yards / 1760.0)
+	if exit > 0: return {"icon": "ring-" + turn, "main": "%s exit, %s" % [["1st", "2nd", "3rd", "4th", "5th", "6th"][clampi(exit, 1, 6) - 1], far], "next": ""}
+	return {"icon": "ahead" if turn == "ahead" else "turn-" + turn, "main": "%s, %s" % [turn.capitalize(), far], "next": ""}
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -1040,7 +911,6 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_C: _act("recentre_now")
 			KEY_F: _act("repeat")
 			KEY_H: _control("horn")
-			KEY_K: _control("help")
 			KEY_4: _control("wash_front")
 			KEY_5: _control("wash_rear")
 			KEY_6: _control("lights")
@@ -1100,9 +970,6 @@ func _process(dt: float) -> void:
 		if _toast <= 0.0 and cockpit.screen:
 			for k in ["horn", "wash_front", "wash_rear", "window"]: cockpit.screen.lit.erase(k)
 			cockpit.redraw()
-	if not card_open.is_empty() and state == State.DRIVE:
-		_card_age += dt
-		if car.input.has_robot() and _card_age > 1.0: _answer(0)      # the test driver has no hands
 	if state == State.DRIVE:
 		_save_wait += dt
 		if _save_wait > 15.0:
@@ -1203,7 +1070,7 @@ func _point() -> void:
 
 
 func _comfort(dt: float) -> void:
-	_fade = move_toward(_fade, 0.0, dt / 0.25)
+	_fade = move_toward(_fade, 1.0 if _dark else 0.0, minf(dt, 0.05) / FADE)
 	var edge := 0.0
 	if rig.active or args.has("simvr"):
 		var push: float = clampf((absf(car.yaw_rate) - 0.12) / 0.5, 0.0, 1.0) * [0.0, 0.55, 1.0][settings.vignette]
@@ -1263,16 +1130,15 @@ func _show_status() -> void:
 	if now != _last_status:
 		_last_status = now
 		_note(now)
-	if cockpit: cockpit.set_status("\n".join(rig.status_lines()))
 
 
 # --- Saving and reports -------------------------------------------------------
 
 func _load() -> void:
 	var j: Variant = JSON.parse_string(FileAccess.get_file_as_string("user://progress.json")) if FileAccess.file_exists("user://progress.json") else null
-	if j is Dictionary:
-		settings.merge(j.get("settings", {}), true)
-		settings.vignette = int(settings.vignette)
+	if j is Dictionary and j.get("settings") is Dictionary: settings = NextStep.from_file(settings, j.settings, ManualGearbox.saved())
+	if args.has("manual"): settings.manual = true
+	elif args.has("nosave") or args.has("simvr") or args.has("robot"): settings.manual = false      # a test says which car
 
 
 func _save() -> void:

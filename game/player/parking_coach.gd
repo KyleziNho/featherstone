@@ -3,14 +3,14 @@ extends Node
 ## A parking lesson, driven in one go from start to finish. The car is never moved: when it strays, the route on the
 ## road bends to where it is now (parking_plan.gd), with a correction if that is what it takes.
 ## Guidance off (help() = 0): the same lesson with no route, no cues and no tips.
-## Drawing: park_marks.gd. Words on the display: cue, through ui/step_words.gd.
+## Drawing: park_marks.gd. Words: `lesson`, for the small screen and the windscreen.
 ##
 ## Sources: gov.uk "Understanding your driving test result" (what is marked), DVSA examiner guidance DT1 1.27 (what is
 ## asked: two car lengths, inside the bay, out to the left or right), Highway Code 202 (look all round, mainly through
 ## the rear window). Ours, not from a source: every number here, and 60 cm as close enough to the kerb.
 
-signal say(text: String)               ## the examiner: spoken and shown
-signal speak(text: String, now: bool)  ## spoken only, the display shows the cue
+signal say(text: String)               ## not used here: what is asked is told, and shown in a few words
+signal tell(text: String)              ## spoken only: the display shows the cue
 signal finished(result: Dictionary)
 signal lesson(d: Dictionary)           ## for the small screen: {icon, main, next}
 signal bent                            ## the route has a new shape
@@ -18,7 +18,8 @@ signal bent                            ## the route has a new shape
 const TITLES := {"reverse-bay": "Reverse into a bay", "parallel": "Parallel park", "forward-bay": "Drive into a bay", "pull-up-right": "Pull up on the right"}
 const STRAY := 0.12                    ## metres off the route before it bends...
 const STRAY_H := 3.5                   ## ...or degrees
-const AHEAD := 1.1                     ## the wheel cue aims at the route this far on
+const AHEAD := 0.9                     ## the wheel cue aims at the route this far on, and a second further when rolling
+const BRISK := 1.1                     ## m/s, 2.5 mph: faster than this is too fast to park
 const FULL := 0.75                     ## share of full lock that is called full lock
 const SOME := 0.20
 const WHEEL_IN := 0.14                 ## the wheel is there
@@ -35,7 +36,6 @@ var marks: ParkMarks
 var in_vr := false
 var help := func() -> float: return 1.0
 var id := ""
-var mode := ""                         ## there is only one way now
 var phase := "idle"                    ## drive, rest (a leg is done), done, idle
 var geo := {}
 var leg := {}
@@ -44,6 +44,7 @@ var parts: Array = []                  ## what is still to drive, see ParkingPla
 var at := 0.0                          ## metres along it
 var want := 0.0                        ## where the wheel should be now, -1 to 1
 var cue := {}                          ## {main, next, icon}
+var share := 0.0                       ## how far through, for the thin line
 var touches := 0
 var bends := 0                         ## for the tests
 var plans := 0
@@ -79,6 +80,8 @@ var _touch_quiet := 0.0
 var _end := {}                         ## how the car stood when the parking itself was done
 var _shunts := 0
 var _way := 0
+var _none := 0                         ## searches in a row that found nothing
+var _out_way := 1                      ## the way with more room, until there is a route again
 var _out: Array[String] = []
 var _say_wait := 0.0
 var _cue_age := 0.0
@@ -86,7 +89,6 @@ var _said := {}                        ## words -> when they were last spoken
 var _clock := 0.0
 var _new := {}
 var _new_for := 0.0
-var _shown := 0
 
 
 func start(level: Dictionary, p_car: PlayerCar, _world: Node) -> void:
@@ -144,10 +146,14 @@ func _leg(k: int) -> void:
 	parts = []
 	at = 0.0
 	phase = "drive"
+	_whole = -1.0; slid = 0.0
 	_still = 0.0; _rest = 0.0; _moved = 0.0; _reversed = 0.0
+	_none = 0
+	_plan.margin = ParkingPlan.MARGIN
 	_part_begins()
 	_out.clear()
-	say.emit(leg.say)
+	tell.emit(leg.say)
+	_asked_for = 6.0
 	_say_wait = 1.2 + str(leg.say).length() * 0.06
 	if helping():
 		_line(leg.tip)
@@ -167,6 +173,7 @@ func _part_begins() -> void:
 
 ## The way the car should go now: -1 back, 1 forward.
 func way() -> int:
+	if parts.is_empty() and _none > 0: return _out_way
 	if parts.is_empty(): return -1 if leg.back and str(leg.kind) != "bay" and str(leg.kind) != "kerb" else 1
 	return -1 if parts[0].back else 1
 
@@ -208,8 +215,11 @@ func _collect() -> void:
 		if _wait > 0: return
 	else: return
 	var found: Array = _plan.found.get("parts", [])
+	_none = _none + 1 if found.is_empty() else 0
+	_plan.margin = maxf(ParkingPlan.MARGIN - 0.07 * _none, 0.08)
 	if found.is_empty():
 		stuck += 1
+		_out_way = 1 if _plan.gap(ParkingGeo.step(pose(), 0.7, 0.0)) >= _plan.gap(ParkingGeo.step(pose(), -0.7, 0.0)) else -1
 		_search_wait = 0.4
 		return
 	# The car has rolled on meanwhile: start from where it is now.
@@ -226,6 +236,7 @@ func _take(p_parts: Array) -> void:
 	var same: bool = not parts.is_empty() and not p_parts.is_empty() and parts[0].back == p_parts[0].back
 	parts = p_parts
 	if not same: marks.fresh()
+	if _whole < 0.0: _whole = _togo()
 	at = clampf(_where(parts[0], pose(), 0.0), 0.0, parts[0].len) if not parts.is_empty() else 0.0
 	if not same: _part_begins()
 	bent.emit()
@@ -270,12 +281,13 @@ func _follow(dt: float) -> void:
 			if _next_part(p): return
 			if togo < 0.15 and _search_wait <= 0.0: _look_again()
 			elif here and togo < 0.45 and togo > 0.15: pass       # a little further, as the line shows
-	elif _still > 1.0 and togo < 0.3 and not verdict()[0] and _search_wait <= 0.0: _look_again()
-	var loose := 1.0 + 1.5 * smoothstep(0.9, 0.3, togo) if parts.size() > 1 else 1.0
+	elif _still > 0.6 and togo < 0.3 and not verdict()[0] and _search_wait <= 0.0: _look_again()
+	var loose := (1.0 + 1.5 * smoothstep(0.9, 0.3, togo) if parts.size() > 1 else 1.0) * (1.0 + 0.7 * maxf(absf(car.speed) - 0.7, 0.0))
+	if parts.size() == 1 and togo < 0.25: return            # as good as there: judged when it stands
 	if (_off > STRAY * loose or _off_h > STRAY_H * loose or at < -0.4) and _bend_wait <= 0.0 and absf(car.speed) > 0.05:
 		_bend_wait = 0.10
 		_bend(p, a, togo)
-	elif togo < -0.35 and rolling == dir and _search_wait <= 0.0: _look_again()
+	elif togo < -0.35 and rolling == dir and parts.size() > 1 and _search_wait <= 0.0: _look_again()
 
 
 func _look_again() -> void:
@@ -292,6 +304,13 @@ func _next_part(p: Vector3) -> bool:
 
 func _bend(p: Vector3, a: Dictionary, togo: float) -> void:
 	var b := _bent(p, a, togo) if togo > 0.25 else {}
+	if b.is_empty() and parts.size() == 1: b = _good_enough(p, a, togo)
+	if b.is_empty() and togo > 0.25 and slid < 9.0:          # along a kerb: a little further on
+		for on in _plan.slides:
+			b = _bent(p, a.merged({"end": ParkingGeo.step(a.end, on * (-1.0 if a.back else 1.0), 0.0)}, true), togo + on)
+			if b.is_empty(): continue
+			slid += on
+			break
 	if b.is_empty():
 		if _search_wait <= 0.0: _look_again()
 		return
@@ -299,6 +318,30 @@ func _bend(p: Vector3, a: Dictionary, togo: float) -> void:
 	at = 0.0
 	bends += 1
 	bent.emit()
+
+
+## Not to the very spot any more, but still inside the lines or close to the kerb, and straight enough: that is parked,
+## and nobody has to go out again for it.
+func _good_enough(p: Vector3, a: Dictionary, togo: float) -> Dictionary:
+	if togo < 0.3: return {}
+	var dir := -1.0 if a.back else 1.0
+	var r := ParkingPlan.tightest()
+	var most := 1e9
+	var best := []
+	for i in range(-4, 5):
+		for share_ in [0.35, 0.65, 1.0]:
+			for j in ([0.0] if share_ == 1.0 else [-1.0, -0.5, 0.0, 0.5, 1.0]):
+				var segs := [Vector2(togo * share_, i * 0.25 / r), Vector2(togo * (1.0 - share_), j / r)]
+				var e := ParkingGeo.step(ParkingGeo.step(p, dir * segs[0].x, segs[0].y), dir * segs[1].x, segs[1].y)
+				var lean := absf(angle_difference(e.z, a.end.z))
+				var off := absf((e.x - a.end.x) * sin(a.end.z) - (e.y - a.end.y) * cos(a.end.z))
+				if lean > 0.10 or off + 2.0 * lean > 0.32: continue
+				var cost := off + 2.0 * lean + 0.02 * (absf(i * 0.25) + absf(j))
+				if cost < most:
+					most = cost
+					best = segs
+	if best.is_empty() or _plan.clear(p, best, dir) < 0.0: return {}
+	return ParkingPlan.part(p, best, a.back)
 
 
 ## The same part from here. The last bit stays straight for as long as it can.
@@ -326,7 +369,7 @@ func _aim() -> void:
 	if parts.is_empty(): return
 	var a: Dictionary = parts[0]
 	var p := pose()
-	var q := ParkingPlan.along(a, maxf(at, 0.0) + AHEAD)
+	var q := ParkingPlan.along(a, maxf(at, 0.0) + AHEAD + absf(car.speed))
 	var d := Vector2(q.x - p.x, q.y - p.y)
 	var side := d.y * cos(p.z) - d.x * sin(p.z)
 	want = wheel_for(2.0 * side / maxf(d.length_squared(), 0.3))
@@ -352,7 +395,7 @@ static func turn_words(w: float) -> Array:
 
 func _go_words() -> Array:
 	if leg.kind in ["right", "rejoin"]: return ["Drive on gently", "ahead"]
-	return ["Reverse slowly", "back"] if way() < 0 else ["Forward slowly", "ahead"]
+	return ["Reverse slowly", "reverse"] if way() < 0 else ["Forward slowly", "ahead"]
 
 
 ## What comes after the turn that is on now.
@@ -399,6 +442,7 @@ func _look_due() -> Array:
 
 func _cue_now() -> Dictionary:
 	if phase == "rest": return {"main": "Parked" if n == 0 else "Good", "next": str(geo.legs[n + 1].get("go", "Reverse slowly")) if n + 1 < geo.legs.size() else "", "icon": "tick"}
+	if parts.is_empty() and _none > 0: return {"main": "Forward a little" if _out_way > 0 else "Back a little", "next": "", "icon": "ahead" if _out_way > 0 else "reverse"}
 	if parts.is_empty(): return {"main": TITLES[id] if n == 0 else leg.get("go", "Reverse slowly"), "next": "", "icon": id if n == 0 else _go_words()[1]}
 	var dir := way()
 	var v := car.speed * dir
@@ -419,15 +463,31 @@ func _cue_now() -> Dictionary:
 	if off < WHEEL_IN: _wheel_ok = true
 	elif off > WHEEL_OUT: _wheel_ok = false
 	var turn := turn_words(_turn(at + (0.15 if v < 0.12 else 0.30 + v * 0.3)))
+	if v > (BRISK if _shunts < 4 else 0.75) and not leg.kind in ["right", "rejoin"]: return {"main": "Slow down", "next": turn[0], "icon": "slow"}
 	if _look_cue > 0.0: return {"main": "Look all round", "next": turn[0], "icon": "look"}
 	# Standing: first the wheel, then go. Rolling: the turn that is due stays up until the wheel is there.
 	if not _wheel_ok: return {"main": turn_words(want)[0] if v < 0.12 else turn[0], "next": go[0], "icon": turn_words(want)[1] if v < 0.12 else turn[1]}
 	return {"main": go[0], "next": _then(), "icon": go[1]}
 
 
+func _togo() -> float:
+	var all := -at
+	for a in parts: all += a.len
+	return all if not parts.is_empty() else 0.0 if phase == "rest" else _whole
+
+
 func _set_cue(dt: float) -> void:
 	_cue_age += dt
-	var c := _cue_now() if helping() else {}
+	var was := cue
+	_pick_cue(dt)
+	if cue.hash() != was.hash():
+		if not cue.is_empty() and DashScreen.wrong(cue) != "": cue = cue.merged({"next": ""}, true)       # the same words twice
+		if cue.hash() != was.hash(): lesson.emit(cue.duplicate())
+
+
+func _pick_cue(dt: float) -> void:
+	_asked_for -= dt
+	var c := _cue_now() if helping() else {"main": TITLES[id] if n == 0 else leg.get("go", "Reverse 2 car lengths"), "next": "", "icon": id if n == 0 else "reverse" if leg.back else "ahead"} if _asked_for > 0.0 and phase == "drive" else {}
 	if c.get("next", "") == c.get("main", "-"): c.next = ""
 	# A new cue must hold for a moment, and the old one be read, except Stop.
 	if c.get("main", "") != cue.get("main", ""):
@@ -440,7 +500,12 @@ func _set_cue(dt: float) -> void:
 		if not c.is_empty(): _speak_cue(c)
 	else:
 		_new = {}
-		if c.get("next", "") != cue.get("next", "") or c.get("icon", "") != cue.get("icon", ""): cue = c
+		if c.get("next", "") != cue.get("next", "") or c.get("icon", "") != cue.get("icon", ""):
+			if _next_was != c.next:
+				_next_was = c.next
+				_next_for = 0.0
+			_next_for += dt
+			if _next_for > 0.25: cue = c
 
 
 ## The voice says the same words, but not over and over.
@@ -454,7 +519,7 @@ func _speak_cue(c: Dictionary) -> void:
 	if c.icon == "gear" and car.gearbox and not _said.has("how " + c.main):          # how, once
 		_said["how " + c.main] = _clock
 		how = ". " + car.gearbox.missing(way() < 0)
-	speak.emit(c.main + how, stop)
+	tell.emit(c.main + how)
 	_say_wait = 0.9 + (c.main + how).length() * 0.05
 
 
@@ -462,7 +527,7 @@ func _line(text: String) -> void: _out.append(text)
 
 
 func repeat_last() -> void:
-	if not cue.is_empty(): speak.emit(cue.main, true)
+	if not cue.is_empty(): tell.emit(cue.main)
 
 
 # --- Every tick -----------------------------------------------------------------------------------------
@@ -475,7 +540,7 @@ func _physics_process(dt: float) -> void:
 	_say_wait -= dt
 	if _say_wait <= 0.0 and not _out.is_empty():
 		var t: String = _out.pop_front()
-		if helping(): speak.emit(t, false)
+		if helping(): tell.emit(t)
 		_say_wait = 1.0 + t.length() * 0.062
 	_collect()
 	var v := absf(car.speed)
@@ -498,10 +563,10 @@ func _physics_process(dt: float) -> void:
 			parts = []
 			bent.emit()
 		_finish_now()
+	if phase == "done": return
 	if car.gearbox: car.gearbox.want = way() if helping() else 0
 	_set_cue(dt)
-	_shown += 1
-	if _shown % 6 == 0: lesson.emit({} if cue.is_empty() else {"icon": cue.icon, "main": cue.main, "next": cue.next})
+	share = (n + clampf(1.0 - _togo() / maxf(_whole, 1.0), 0.0, 1.0)) / geo.legs.size()
 
 
 func _looks(dt: float, v: float) -> void:
@@ -524,7 +589,12 @@ func _looks(dt: float, v: float) -> void:
 
 
 var _was_back := false
+var slid := 0.0                        ## metres the finish has moved on along the kerb
+var _asked_for := 0.0                  ## seconds that what is asked stays in view, also with guidance off
+var _whole := 1.0                      ## metres in this leg when it was first planned
 var _stopping := false
+var _next_was := ""
+var _next_for := 0.0
 
 
 # --- Is it done? ------------------------------------------------------------------------------------------
@@ -570,7 +640,7 @@ func result() -> Dictionary:
 	elif _looks_known and _blind: fix = "Next time: look all round before you reverse."
 	elif _looks_known and _long_blind: fix = "Next time: keep looking round as you reverse."
 	elif _shunts > {"reverse-bay": 2, "parallel": 1, "forward-bay": 1, "pull-up-right": 2}[id]: fix = "Next time: slower, so it needs fewer goes."
-	return {"good": "Parked" if good else "Nearly", "ok": good, "fix": (str(_end.get("words", "")) + " " + fix).strip_edges(), "mode": "show", "touches": touches, "redo": 0}
+	return {"good": "Parked" if good else "Nearly", "ok": good, "fix": (str(_end.get("words", "")) + " " + fix).strip_edges(), "touches": touches}
 
 
 ## Judged from where the car really is. [ok, words]
@@ -578,10 +648,10 @@ func verdict() -> Array:
 	var p := pose()
 	var c := ParkingGeo.corners(p)
 	match str(leg.get("kind", "")):
-		"bay":
+		"bay":                     # between the side lines. The bumper may hang over the end, the wheels may not
 			var mid := (c[0] + c[1] + c[2] + c[3]) * 0.25
 			var bay := roundf(mid.x / ParkingGeo.BAY_W) * ParkingGeo.BAY_W
-			for q in c: if q.y > 0.05 or q.y < -5.05 or absf(q.x - bay) > ParkingGeo.BAY_W * 0.5 - 0.02: return [false, "Not inside the lines."]
+			for q in c: if q.y > 0.1 or q.y < -5.3 or absf(q.x - bay) > ParkingGeo.BAY_W * 0.5 - 0.02: return [false, "Not inside the lines."]
 			var lean := absf(rad_to_deg(angle_difference(p.z, PI / 2 if sin(p.z) > 0.0 else -PI / 2)))
 			return [true, "Inside the lines and straight." if lean < 3.0 else "Inside the lines, a little crooked."]
 		"aisle":
@@ -590,7 +660,8 @@ func verdict() -> Array:
 		"kerb", "right", "right-back":
 			var kerb := 0.0 if leg.kind == "kerb" else ParkingGeo.ROAD
 			var d := 1e9
-			for q in c: d = minf(d, absf(q.y - kerb))
+			for q in c: d = minf(d, q.y if kerb == 0.0 else kerb - q.y)
+			if d < 0.0: return [false, "Over the kerb."]
 			var straight := absf(sin(p.z)) < sin(deg_to_rad(5.0))
 			if d > KERB_CLOSE or not straight and d > KERB_CLOSE * 0.5: return [false, "%d centimetres from the kerb." % (roundi(d * 20.0) * 5)]
 			if not straight: return [false, "Close to the kerb, but not straight."]

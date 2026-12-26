@@ -8,18 +8,18 @@ extends Node3D
 ##   main.hud.progress = 0.4                   0 to 1; -1 = no strip. By itself it follows the test route, until `auto` is false
 ##   main.hud.shown.connect(func(kind, words)) it is really in view now: play its sound here
 ##
-## Kinds, most important first: safety, serious, fault, pick, turn (directions and lesson steps), say (car messages), guide, praise, step (what the lesson wants now, until it is done: step_words.gd), left (how long is left).
-## Help OFF and exam mode: no fault, guide or praise. rewards.gd picks the moment for praise, never near a junction or in a manoeuvre.
+## Kinds, most important first: safety, serious, fault, turn (directions and lesson steps), say (car messages), guide, praise, step step (what the lesson wants now, until it is done: main.gd `step`), left (how long is left).
+## Guidance off, or a mock test: no fault, guide, praise or step. rewards.gd picks the moment for praise, never near a junction or in a manoeuvre.
 ## About 5 words. Longer ones are shown in turns.
 
 signal shown(kind: String, words: String)
 
-const ORDER := ["safety", "serious", "fault", "pick", "turn", "say", "guide", "praise", "step", "left"]
+const ORDER := ["safety", "serious", "fault", "turn", "say", "guide", "praise", "step", "left"]
 const HELP_ONLY := ["fault", "guide", "praise"]
 const WAITS := ["serious", "fault", "turn", "praise", "left"]     ## these keep their time while something else is in view. The rest go stale
 const LOOK := {                    ## picture, its colour, plate
 	"safety": ["warn", Color(1.0, 0.83, 0.0), Color(0.30, 0.03, 0.03)], "serious": ["quit", Color.WHITE, Color(0.62, 0.05, 0.04)],
-	"fault": ["warn", Color(1.0, 0.76, 0.25), Color(0.13, 0.09, 0.02)], "pick": ["tick", Color.WHITE, Color(0.05, 0.42, 0.20)],
+	"fault": ["warn", Color(1.0, 0.76, 0.25), Color(0.13, 0.09, 0.02)],
 	"turn": ["voice", Color(0.45, 0.82, 1.0), Color(0.03, 0.06, 0.10)], "say": ["wheel", Color.WHITE, Color(0.03, 0.045, 0.06)],
 	"guide": ["how", Color(1.0, 0.83, 0.0), Color(0.03, 0.045, 0.06)], "praise": ["tick", Color(0.50, 0.95, 0.65), Color(0.02, 0.13, 0.07)],
 	"step": ["how", Color(0.45, 0.82, 1.0), Color(0.03, 0.06, 0.10)], "left": ["flag", Color(0.45, 0.82, 1.0), Color(0.03, 0.045, 0.06)]}
@@ -122,9 +122,9 @@ func _process(dt: float) -> void:
 	if _due and _calm > 1.0 and _slot.keys().all(func(k): return k == "step") and main.state == main.State.DRIVE and not main._starting:
 		_due = false
 		show_cue("left", str(_left.words), "flag", 3.0)
-	var step := StepWords.now(main) if main.state == main.State.DRIVE else []
-	if step.is_empty(): drop("step")
-	else: show_cue("step", step[0], step[1], 0.0)
+	var d: Dictionary = main.step if main.state == main.State.DRIVE and not main.is_test() and main.car.enabled and main.help_on() else {}
+	if d.is_empty(): drop("step")
+	else: show_cue("step", d.main, d.get("icon", ""), 0.0)
 	for k in _slot.keys():
 		var q: Dictionary = _slot[k]
 		if k in HELP_ONLY and not main.help_on(): _slot.erase(k); continue
@@ -335,7 +335,7 @@ func told(d: Dictionary) -> void:
 
 
 func _strip() -> void:
-	var on: bool = progress >= 0.0 and main.state == main.State.DRIVE and kind != "pick"
+	var on: bool = progress >= 0.0 and main.state == main.State.DRIVE
 	_line.visible = on
 	var now := [snappedf(progress, 0.004), band, marks]
 	if not on or now == _drawn: return
@@ -363,7 +363,7 @@ func _piece(a: float, b: float, high: float, c: Color, order: int, up := 0.0) ->
 # --- Captions ------------------------------------------------------------------------------
 
 const SAFETY := ["Stop!", "Hold the wheel", "Hands on the wheel", "Stalled", "Left controller off", "Right controller off", "Left controller back", "Pull right stick", "Press PS"]
-## Car messages the driver has to act on: these stay with Help OFF. The others (Handbrake off, Good, Change up) are help.
+## Car messages the driver has to act on: these stay with Guidance off. The others (Handbrake off, Good, Change up) are help.
 const ACT := ["Stop first", "Clutch down first", "Lift your hand", "Slide the lever", "Click the right stick", "Handbrake is on", "Handbrake off: press", "Pick a gear first", "Lever to 1st", "Too fast for", "Loading the road"]
 const SHORT := {                   ## what is said in full is shown in a few words
 	"Drive on when you are ready, please.": ["Drive on when ready", "ahead"], "Move off when you are ready, please.": ["Move off when ready", "ahead"], "Drive on when you are ready.": ["Drive on when ready", "ahead"],

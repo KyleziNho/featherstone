@@ -52,7 +52,7 @@ func run(id: String, who: String, seed_: int) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([id, who, seed_])
 	var w: Dictionary = WHO[who]
-	main.settings.help = true
+	main.settings.guidance = true
 	main.start_level("park-" + id, {})
 	while main._starting or main.state != 1: await physics_frame
 	var c: ParkingCoach = main.coach
@@ -70,7 +70,7 @@ func run(id: String, who: String, seed_: int) -> Dictionary:
 	var wrong := {}
 	var leg := -1
 	var ends := []
-	var stop_for := 0.0
+	var slow_until := -1.0
 	var log := []
 	var cue_was := ""
 	while c.phase != "done" and r.t < 240.0:
@@ -84,7 +84,7 @@ func run(id: String, who: String, seed_: int) -> Dictionary:
 			for q in [now.size() - 1, now.size() / 2]: r.jump = maxf(r.jump, now[q].distance_to(pts[q]) - (absf(car.speed) * dt))
 		pts = now.duplicate(); r._b = c.marks._back
 		for l in ["shoulder_l", "shoulder_r"]: if c._asked > 0.8 or c._look_cue > 0.0 and c._look_cue < 1.0: c._seen[l] = true; c._no_look = 0.0
-		no = no + dt if c.phase == "drive" and (c.cue.is_empty() or c.parts.is_empty()) else 0.0
+		no = no + dt if c.phase == "drive" and c.cue.is_empty() else 0.0
 		r.nocue = maxf(r.nocue, no)
 		if str(c.cue.get("main", "")) != cue_was:
 			cue_was = str(c.cue.get("main", ""))
@@ -107,9 +107,10 @@ func run(id: String, who: String, seed_: int) -> Dictionary:
 		var d := {"steer": steer, "reverse": dir < 0}
 		if car.gearbox: d.merge({"gear": dir, "handbrake": false})
 		var v := car.speed * dir
-		var fast := 2.5 if c.leg.kind in ["right", "rejoin"] and c.left() > 5.0 else 1.0
+		if stopping[2] == "Slow down": slow_until = r.t + 6.0
+		var fast := 0.6 if r.t < slow_until else 2.5 if c.leg.kind in ["right", "rejoin"] and c.left() > 5.0 else 1.0
 		var turn_round: bool = v < -0.1
-		if held or turn_round: d.brake = 0.35
+		if (held and not c._none > 0) or turn_round: d.brake = 0.35
 		elif v > w.v * fast: d.brake = 0.10
 		elif v < w.v * fast * 0.85: d.throttle = 0.14
 		car.set_robot(d)
@@ -130,12 +131,12 @@ func run(id: String, who: String, seed_: int) -> Dictionary:
 
 
 func quiet() -> void:
-	main.settings.help = false
+	main.settings.guidance = false
 	for id in ParkingGeo.IDS:
 		main.start_level("park-" + id, {})
 		while main._starting or main.state != 1: await physics_frame
 		var c: ParkingCoach = main.coach
-		await create_timer(2.5).timeout
+		await create_timer(7.0).timeout
 		var none: bool = c.cue.is_empty() and c.parts.is_empty() and main.hud.kind != "step" and c.marks.look.get_children().all(func(x): return not x.visible)
 		if not none: bad += 1
 		print("ok  " if none else "FAIL", " guidance off, nothing shown: ", id)

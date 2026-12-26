@@ -22,10 +22,12 @@ var low := -1e9                    ## kerbs: the body stays between these y
 var high := 1e9
 var wide := 30.0                   ## and within this x
 var back := false                  ## which way the last part goes
+var margin := MARGIN               ## less when there is no other way out
 var goals: Array = []              ## [pose, cost]
 var runs: Array = [0.0]            ## metres driven straight before a goal
 var library: Array = []            ## [pose, segs from there to the goal, cost, goal pose]
 var radii: Array = []              ## widest first
+var slides: Array = []             ## along a kerb the finish may move on by this much
 var leads: Array = [0.0]           ## metres driven straight before the first turn
 
 var found := {}                    ## the best plan so far
@@ -55,6 +57,7 @@ func setup(leg: Dictionary, parked: Array, y0: float, y1: float) -> void:
 	goals = leg.goals
 	runs = leg.runs
 	leads = leg.get("leads", [0.0])
+	slides = [2.0, 4.0, 7.0] if leg.kind in ["right", "rejoin"] else []
 	radii = leg.get("radii", [tightest()])
 	_shelve(leg)
 
@@ -100,15 +103,15 @@ func gap(p: Vector3) -> float:
 ## leave, as long as it gets no closer.
 func clear(p: Vector3, segs: Array, dir: float) -> float:
 	var g0 := gap(p)
-	var tight := g0 < MARGIN
+	var tight := g0 < margin
 	var least := 1e9
 	var gone := 0.0
 	for s in segs:
 		var n := maxi(1, ceili(s.x / SAMPLE))
 		for i in range(1, n + 1):
 			var g := gap(ParkingGeo.step(p, dir * s.x * i / n, s.y))
-			var need := MARGIN
-			if tight: need = minf(MARGIN, g0 - 0.04 + 0.12 * (gone + s.x * i / n))
+			var need := margin
+			if tight: need = minf(margin, g0 - 0.06 + 0.12 * maxf(gone + s.x * i / n - 1.0, 0.0))
 			if g < need: return -1.0
 			least = minf(least, g)
 		gone += s.x
@@ -290,9 +293,10 @@ func home(p: Vector3, most := 1e9) -> Dictionary:
 
 ## This part, from here to the same end. {} when that needs more than a small bend.
 func bend(p: Vector3, a: Dictionary, left: float) -> Dictionary:
+	var dir := -1.0 if a.back else 1.0
 	for r in radii:
 		var d := drive(p, a.end, a.back, r, left + 1.2)
-		if d.is_empty() or clear(p, d[1], -1.0 if a.back else 1.0) < 0.0: continue
+		if d.is_empty() or clear(p, d[1], dir) < 0.0: continue
 		return part(p, d[1], a.back)
 	return {}
 
@@ -347,7 +351,7 @@ func work(n: int) -> bool:
 			var g := clear(p, d[1], 1.0 if back else -1.0)
 			n -= 6
 			if g < 0.0: continue
-			var cost: float = least + _price(d[1], g) + (0.0 if _way == 0 or (_way < 0) != back or _stage > 0 else 1.5)
+			var cost: float = least + _price(d[1], g) + 2.0 * turning(d[1]) + (0.0 if _way == 0 or (_way < 0) != back or _stage > 0 else 1.5)
 			if cost >= _best: continue
 			_keep(_join(job[1], part(p, d[1], not back)) + [part(q, c[1], back)], cost)
 		if _i >= end:
