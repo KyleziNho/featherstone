@@ -43,6 +43,29 @@ Conflicts, bumps and stand-offs with a rule-breaker are never marked. The learne
 
 `riders` (made by route_track.gd): [{id, kind, ahead (centre to centre, + = in front), gap (along), side (+ right), clear (body to body), v mph, way "same"/"oncoming"/"across", moved (metres the rider came towards us by itself)}]
 
+## GEARBOX: the manual car, read by adapter.gd from `car.gearbox`
+`car.gearbox` = null in the automatic: nothing below is marked. `coach_frame()` each tick: help "gears"/"helped"/"real", learner {clutch, gears, handbrake, start} (what the learner really does), gear -1..6, gears, rpm, lug_rpm, high_rpm, clutch 0..1 (1 = down), handbrake, running, hill_hold.
+Signals used: stalled({moving_off}), restarted({in_gear, clutch_down}). The rest I work out from the frame. Slope comes from route_track.gd.
+
+| what | written under (DT1 12.02) | level |
+|---|---|---|
+| stall moving off | move off, control | driving. 4 in a drive (our number), or others had to react or were held up 12 s: serious |
+| stall because the clutch was up when stopping | clutch | driving |
+| stall in a manoeuvre | that manoeuvre, control | driving |
+| stall in the emergency stop | not marked (our choice) | |
+| started in gear, clutch up | precautions | driving. Jumps into the road or at someone: serious |
+| rolled back 0.3 m | move off, control. Parking brake if just standing | driving. Someone within 3 m behind, or 1.5 m rolled: serious |
+| handbrake still on, gas in neutral, third or higher to pull away | move off, control | driving |
+| handbrake pulled while moving | parking brake | driving, serious if it affects someone |
+| coasting 4 s, engine struggling, stuck in a low gear, drifting while looking at the lever | gears | driving |
+| gear that slows the car suddenly | gears | driving, serious if someone behind must slow (DT1) |
+| rough clutch after a change | clutch | driving |
+| revving hard at a stand | accelerator | driving |
+
+Never a fault: skipping gears, a grind by itself, pulling away in second, clutch down while braking to a stop.
+
+**The report must show the car.** `result()` has drove ("Manual car, no help" / "Manual car, with help" / "Automatic car"), full_manual (bool), not_judged (list), car_note, help. `why` already ends with "Not a full manual test." when it was not. If help was on for any part, it stays not full.
+
 **Riders, checked against the Highway Code on gov.uk, 26 December 2026**
 | what | rule | marked as |
 |---|---|---|
@@ -76,6 +99,8 @@ Use this for the chime, buzz, tick and streak. **Do not work out good looks your
 | look_round | looked round before reversing | chime |
 | gave_way | let someone cross at a zebra, or waited behind a parked car for oncoming traffic | warm sound |
 | rider | passed a cyclist or motorbike with enough room, or stayed behind until they had gone | warm sound |
+| hill_start | moved off uphill with no rolling back and no stall (manual) | warm sound |
+| gear_change | smooth change into a gear that suits the speed (manual). At most one per 25 s | chime |
 | hazard | eased off in time for someone who pulled out, stepped out or broke a rule | chime |
 | clean_junction, clean_roundabout | nothing marked from approach to exit. Sent about 2.5 s after | warm sound, streak + 1 |
 - A look counts after 0.15 s in the zone (`look_target`, or more than 22 degrees for left and right), moving or still. Change it with `glance` in tests/make_marking.py.

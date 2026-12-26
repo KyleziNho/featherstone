@@ -1,14 +1,14 @@
 # EXAMINER
-**Now:** waiting for TRAFFIC. **Pulling out on oncoming traffic is mostly NOT marked in the game yet**: near the parked car `meeting.clear` turns true too early. Sent to TRAFFIC with a repeatable test. Then riders and rule-breakers.
+**Now:** waiting for GEARBOX (gearbox.gd) to try the manual marking on the real car, then TRAFFIC's riders and rule-breakers.
 **Done**
-- Pulling out round a parked car and blocking oncoming traffic is now serious; hard braking, swerving or a hit is dangerous. Waiting gets praise. Needs the fix above.
-- "Too far from kerb" no longer appears when held up in traffic.
-- Rules for cyclists and motorbikes, checked on the current Highway Code: passing gap, following, turning left across one, bike boxes, solid lines. Made-up drives only so far.
-- Lights rechecked after WORLD moved the stop lines: all 5 sets on rio-10. Stopping just over the line at a crossing was marked twice, now once.
-- A rule-breaker's mistake is never the learner's fault. Only a late or missing reaction is marked.
-**Next:** real-road cases for riders and rule-breakers.
-**PC must connect** (details: "Praise" in game/coach/INPUTS.md)
-- `coach.good(kind, id)`: chime, buzz, tick and streak. New kinds: `rider`, `hazard`. Do not detect looks separately.
+- Manual car: stalls, clutch, gears, coasting, rolling back, hill starts, handbrake, starting in gear. DVSA's own lists decide where each goes. Only what the learner does at the chosen help level is marked. Made-up drives only so far.
+- Results say which car was used and what was not judged. A pass with help or in the automatic ends with "Not a full manual test."
+- Pulling out round a parked car on oncoming traffic is serious or dangerous, waiting is praised. Real road, 7,952 m and 8,199 m, also after a 30 s wait.
+- Lights checked at all 5 sets on rio-10.
+- Rules for cyclists, motorbikes and rule-breakers are ready, but cannot fire yet.
+**Next:** real-road drives in the manual, then riders.
+**PC must connect** (details in game/coach/INPUTS.md)
+- **Results screen: show `drove` and `car_note` next to pass or fail.** Never show a pass without them.
+- `coach.good(kind, id)`: chime, buzz, tick and streak. New kinds: `rider`, `hazard`, `hill_start`, `gear_change`.
 - `fault` may carry `fix` and `spot`: show them on the report. `result().goods` has the totals for "what went well".
 - `settings.exam` turns off tips and praise too. Its menu text says "Fault counter".
-- Show-me controls: list the ones that work in game/coach/levels.json, "controls".

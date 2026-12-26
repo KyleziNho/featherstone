@@ -28,6 +28,7 @@ var _route_of := {}          ## graph edge -> [route s at its end]
 var _ray := PhysicsRayQueryParameters3D.new()
 var _haz := {}               ## hazard id -> {id, kind, on, event}
 var _view := -1.0
+var _slope := 0.0             ## uphill positive, the way the car points
 var _pass_t := -99.0
 var _over_line := {}
 var _clear_t := -99.0         ## last time the give-way line ahead was clear
@@ -266,6 +267,8 @@ func coach_frame(car: Node3D) -> Dictionary:
 	f.wrong_side = wrong_side
 	_kerbs(car, f)
 	f.wet = false
+	if _tick % 6 == 0: _slope = world.slope_at(t.px, t.py, t.pdir)
+	f.slope = _slope
 	var fw := Vector2(sin(t.pdir), cos(t.pdir))
 	var near := 0
 	var onc := 1e9

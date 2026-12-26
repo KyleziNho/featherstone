@@ -5,7 +5,16 @@
 - `world/route_track.gd` measures everything the examiner reads. Names and praise: INPUTS.md.
 - `marking.json` is made by `tests/make_marking.py`. Edit that, not the JSON.
 
-## Headings in the game on rio-10
+## Headings: which car
+| car | can be marked | never |
+|---|---|---|
+| Automatic | 40 of 50 | 10: eyesight, accelerator, clutch, gears, parking brake, precautions, ancillary controls, moving off under control, traffic controllers, eco |
+| Manual, no help | 46 of 50 | 4: eyesight, ancillary controls, traffic controllers, eco |
+| Manual, clutch done for you | 42 of 50 if the handbrake is done too (gears and moving off are partly judged) | clutch, accelerator, parking brake, precautions and the 4 above |
+
+`manual.gd` does the manual car. It has only run on made-up drives and a stand-in gearbox so far, **not with the real one**.
+
+## Headings in the game on rio-10 (automatic)
 - **Work (13):** footbrake, signals (3), junction speed, crossing traffic, pedestrian crossings, normal stops, clearance, following, progress (2), traffic lights.
 - **Partly (21):** (bays at the test centre are read, but no parking there is on this route) looks (head only), show me (no controls built), speed (no blind bends here), lane choice (only where lanes are known), positions, steering, planning, signs, parallel park, emergency stop, and other judgement headings.
 - **Cannot happen on this route yet (6):** pull up on the right (2), forward park (2), road markings, buses pulling out.
@@ -18,6 +27,7 @@ Vine Island lane choice is still not marked: the lane count is known, the arrows
 
 ## Meeting traffic, riders, rule-breakers (26 Dec, evening)
 - Meeting: DT1 levels. Late = driving, made them wait = serious, hard braking, swerve or hit = dangerous. Traffic decides who should have waited (`meeting`), so cars and marking use one rule. Waiting behind the parked car is praised. Being held up is never judged as pulling up.
+- Stopping to give way is not judged as pulling up, however long, unless they signal left (or 60 s pass).
 - Cyclists, motorbikes, bike boxes, rule-breakers: checks are written and pass made-up drives only. **They cannot fire in the game until traffic.gd sends `kind` and `breaking`**, and bike boxes need `sBox` in the map data.
 
 ## Known limits
@@ -25,7 +35,7 @@ Vine Island lane choice is still not marked: the lane count is known, the arrows
 - Rolling back cannot happen: `player_car.gd` has hill hold. The check is ready. If the car changes, set `move_off_control` to "partly" in make_marking.py.
 - Stopping place only knows roads, entrances and crossings on the map, not house driveways or bus stops.
 - View ahead counts walls, buildings and hills, not hedges.
-- Thresholds: 4 from a source, 70 game estimates. The repeat rule is an estimate: DVSA gives no number.
+- Thresholds: 4 from a source, 88 game estimates. The repeat rule is an estimate: DVSA gives no number.
 - Staying in the wrong lane safely is one driving fault at most. A wrong turn is not a fault.
 - NOT tested: a person driving, the headset, real head tracking, the real car's parking.
 
