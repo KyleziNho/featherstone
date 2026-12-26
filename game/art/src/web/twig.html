@@ -1,0 +1,9 @@
+<script type=module>
+// bare.webp: bark (kept from the old picture, u 0-0.245) and one winter branch that fills its card. Root at the right-hand edge.
+const W=1024,c=new OffscreenCanvas(W,W),g=c.getContext('2d');let s=77;const R=()=>(s=(s*16807)%2147483647)/2147483647;g.lineCap='round';
+const old=await createImageBitmap(await(await fetch('/out/bare.png')).blob());
+const br=(x,y,a,L,w,d)=>{let X=x,Y=y,A=a;const n=Math.max(3,Math.round(L/46));const kids=[];for(let i=0;i<n;i++){const x2=X-Math.cos(A)*L/n,y2=Y-Math.sin(A)*L/n;const v=.85+R()*.3;g.strokeStyle=`rgb(${96*v|0},${86*v|0},${78*v|0})`;g.lineWidth=Math.max(2.3,w*(1-.55*i/n));g.beginPath();g.moveTo(X,Y);g.lineTo(x2,y2);g.stroke();X=x2;Y=y2;A+=(R()-.5)*.16-(A-a)*.1;if(d>0&&i>=(d>2?1:0)&&i<n-1)kids.push([X,Y,A,1-i/n])}
+let k=R()<.5?1:-1;for(const[p,q,b,t]of kids){if(R()<(d>1?.9:.7)){br(p,q,b+k*(.55+R()*.35),L*(.30+.42*t)*(.8+R()*.4),w*.5,d-1);k=-k}}};
+g.save();g.beginPath();g.rect(270,8,W-270,W-16);g.clip();br(W+4,W/2,0,700,12,2);br(W+4,W/2,.40,540,8,2);br(W+4,W/2,-.40,540,8,2);g.restore();
+const d=g.getImageData(0,0,W,W);for(let i=0;i<d.data.length;i+=4){if(d.data[i+3]<8){d.data[i]=92;d.data[i+1]=83;d.data[i+2]=75;d.data[i+3]=1}}let q=0;for(let i=3;i<d.data.length;i+=4)q+=d.data[i]>99;console.log("cover",q/W/774);g.putImageData(d,0,0);g.clearRect(0,0,251,W);g.drawImage(old,0,0,251,1024,0,0,251,1024);
+await fetch('/out/bare_new.png',{method:'POST',body:await c.convertToBlob({type:'image/png'})});window.__done=1</script>

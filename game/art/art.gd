@@ -50,10 +50,35 @@ static func prop(n: String) -> Mesh:
 			r.free()
 		_cache["#props"] = d
 	return _cache["#props"].get(n)
+## House fronts and street furniture from src/street.py, all in one material. Their tint is the MultiMesh custom colour.
+static func street(n: String) -> Mesh:
+	if not _cache.has("#street"):
+		var d := {}; var ps := res("models/street.glb") as PackedScene
+		if ps:
+			var r := ps.instantiate(); var bits := ShaderMaterial.new(); bits.shader = res("shaders/bits.gdshader")
+			for m: MeshInstance3D in r.find_children("*", "MeshInstance3D", true, false): m.mesh.surface_set_material(0, bits); d[str(m.name)] = m.mesh
+			r.free()
+		_cache["#street"] = d
+	return _cache["#street"].get(n)
+## A parked car for MultiMesh (custom colour = paint). lod 1 is near, 2 is far.
+static func parked_car(kind: String, lod: int) -> Mesh:
+	var k := "#%s%d" % [kind, lod]
+	if not _cache.has(k):
+		var m := ArtVehicle.mesh(kind, lod); if m: m = m.duplicate(); var s := special("vehicle_parked"); m.surface_set_material(0, s)
+		_cache[k] = m
+	return _cache[k]
+## One shared material for a shader in shaders/.
+static func special(n: String) -> ShaderMaterial:
+	if not _mats.has("#" + n): var s := ShaderMaterial.new(); s.shader = res("shaders/%s.gdshader" % n); _mats["#" + n] = s
+	return _mats["#" + n]
 static func _prop_material(n: String) -> Material:
 	match n:
 		"bare", "conifer", "evergreen":
-			var s := ShaderMaterial.new(); s.shader = res("shaders/foliage.gdshader"); s.set_shader_parameter("atlas", tex(n)); s.set_shader_parameter("saturation", {"bare": 0.8, "conifer": 0.75, "evergreen": 0.6}[n]); s.set_shader_parameter("tint", {"bare": Color(1.5, 1.45, 1.4), "conifer": Color(0.85, 0.9, 0.85), "evergreen": Color(0.8, 0.85, 0.75)}[n]); return s
+			var s := ShaderMaterial.new(); s.shader = res("shaders/foliage.gdshader"); s.set_shader_parameter("atlas", tex(n)); s.set_shader_parameter("thick", 1.6 if n == "bare" else 3.2); s.set_shader_parameter("saturation", {"bare": 0.55, "conifer": 0.75, "evergreen": 0.6}[n]); s.set_shader_parameter("tint", {"bare": Color(1.38, 1.36, 1.34), "conifer": Color(0.85, 0.9, 0.85), "evergreen": Color(0.8, 0.85, 0.75)}[n]); return s
+		"hedgeleaf", "hedgesolid":
+			var s := ShaderMaterial.new(); s.shader = res("shaders/foliage.gdshader"); s.set_shader_parameter("atlas", tex("evergreen" if n == "hedgeleaf" else "hedge")); s.set_shader_parameter("saturation", 0.45); s.set_shader_parameter("tint", Color(0.56, 0.53, 0.40) if n == "hedgeleaf" else Color(0.75, 0.68, 0.5)); s.set_shader_parameter("bark_edge", 0.2445 if n == "hedgeleaf" else 2.0); s.set_shader_parameter("bark_tint", Color(0.75, 0.68, 0.5)); return s
+		"treeline":
+			var s := ShaderMaterial.new(); s.shader = res("shaders/foliage.gdshader"); s.set_shader_parameter("atlas", tex("treeline")); s.set_shader_parameter("saturation", 0.8); s.set_shader_parameter("bark_edge", -1.0); s.set_shader_parameter("thick", 1.4); return s
 		"galv": return plain(Color(0.52, 0.54, 0.56), 0.5, 0.4)
 		"lampgrey": return plain(Color(0.28, 0.29, 0.31), 0.5)
 		"white": return plain(Color(0.88, 0.88, 0.86), 0.5)
@@ -70,13 +95,19 @@ static func _raised(m: PrimitiveMesh, h: float) -> Mesh:
 ## UV in metres; walls use one unit per window bay (3.2 x 2.7 m). metal and wall_* are tinted by vertex colour.
 const LOOK := {   # texture, normal, repeats per unit, tint, saturation, bump, roughness, patchiness, windows
 	"road": ["road", "road_n", 0.40, Color(0.80, 0.80, 0.82), 0.5, 1.0, 0.86, 0.30, 0.0], "pavement": ["road", "road_n", 0.55, Color(1.0, 0.98, 0.95), 0.5, 0.8, 0.95, 0.30, 0.0],
-	"grass": ["grass", "grass_n", 0.42, Color(0.70, 0.78, 0.60), 0.72, 1.0, 1.0, 0.45, 0.0], "kerb": ["concrete", "concrete_n", 0.6, Color(0.92, 0.91, 0.88), 0.5, 0.6, 0.9, 0.2, 0.0],
+	"grass": ["grass", "grass_n", 0.42, Color(0.70, 0.78, 0.60), 0.72, 1.0, 1.0, 0.45, 0.0], "kerb": ["concrete", "concrete_n", 0.6, Color(0.57, 0.565, 0.55), 0.5, 0.6, 0.9, 0.5, 0.0],
 	"concrete": ["concrete", "concrete_n", 0.35, Color(0.85, 0.85, 0.83), 0.5, 0.8, 0.9, 0.35, 0.0], "hedge": ["hedge", "", 0.75, Color(0.62, 0.60, 0.48), 0.55, 0.0, 1.0, 0.7, 0.0],
 	"wall_red": ["wall_red", "", 1.0, Color(0.9, 0.9, 0.9), 0.85, 0.0, 0.95, 0.12, 1.0], "wall_brown": ["wall_brown", "", 1.0, Color(0.95, 0.95, 0.95), 0.9, 0.0, 0.95, 0.12, 1.0], "wall_render": ["wall_render", "", 1.0, Color(1.0, 0.98, 0.93), 0.9, 0.0, 0.95, 0.10, 1.0],
-	"roof_grey": ["roof_grey", "roof_grey_n", 0.45, Color(0.8, 0.8, 0.82), 0.8, 1.0, 0.85, 0.25, 0.0], "roof_clay": ["roof_clay", "roof_clay_n", 0.45, Color(0.8, 0.8, 0.8), 0.8, 1.0, 0.9, 0.25, 0.0]}
+	"drive": ["concrete", "concrete_n", 0.5, Color(1.75, 1.75, 1.75), 0.4, 0.8, 0.95, 0.5, 0.0], "roof_grey": ["roof_grey", "roof_grey_n", 0.45, Color(0.8, 0.8, 0.82), 0.8, 1.0, 0.85, 0.25, 0.0], "roof_clay": ["roof_clay", "roof_clay_n", 0.45, Color(0.8, 0.8, 0.8), 0.8, 1.0, 0.9, 0.25, 0.0]}
 static func material(n: String) -> Material:
 	if _mats.has(n): return _mats[n]
 	var m: Material; var sh := res("shaders/surface.gdshader") as Shader
+	if n in ["road", "pavement", "grass", "paint"] and tex("road") and tex("grass"):
+		var g := special("grass" if n == "grass" else "paint") if n in ["grass", "paint"] else ShaderMaterial.new()
+		if n in ["road", "pavement"]: g.shader = res("shaders/road.gdshader"); g.set_shader_parameter("tint", Color(1.12, 1.12, 1.13) if n == "road" else Color(1.42, 1.39, 1.33))
+		if n != "paint": var b := "grass" if n == "grass" else "road"; g.set_shader_parameter("albedo_tex", tex(b)); g.set_shader_parameter("normal_tex", tex(b + "_n"))
+		_mats[n] = g; return g
+	if n == "wall_industrial" and res("shaders/shed.gdshader"): _mats[n] = special("shed"); return _mats[n]
 	if LOOK.has(n) and sh and tex(LOOK[n][0]):
 		var l: Array = LOOK[n]; var s := ShaderMaterial.new(); s.shader = sh; s.set_shader_parameter("albedo_tex", tex(l[0]))
 		if l[1] != "": s.set_shader_parameter("normal_tex", tex(l[1]))

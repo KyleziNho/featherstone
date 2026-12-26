@@ -195,7 +195,7 @@ func _entrance() -> void:
 	for e in [[Vector2(-2.3, 5.3), 8.5, 24.6, 3.1, 1.0], [Vector2(-2.3, 5.3), 8.5, 24.6, 3.1, -1.0], [Vector2(-13.4, -0.7), 2.8, 37.6, 2.7, -1.0]]:
 		var m: Vector2 = e[0] + U * e[1] * e[4]
 		var n: Vector2 = U * e[4]
-		_extra("fascia", m, n, e[3], Vector3(e[2] * 2.0 + 0.6, 1, 1))
+		_extra("fascia", m, n, e[3], Vector3(e[2] * 2.0 + 0.1, 1, 1))
 		for k: float in [-0.96, 0.02, 0.96]: _extra("pipe", m + V * e[2] * k, n, 0.0, Vector3(1, e[3], 1))
 	_extra("litter_bin", at.call(-0.4, 0.5), -V, 0.0)
 	for k in 3: _extra("bin1", at.call(-7.6 + k * 0.72, 0.5), -V, 0.0, Vector3.ONE, [Color(0.02, 0.10, 0.045), Color(0.10, 0.10, 0.11), Color(0.02, 0.08, 0.22)][k])
