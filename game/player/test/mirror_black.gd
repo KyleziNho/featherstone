@@ -12,12 +12,29 @@ func _initialize() -> void:
 
 func go() -> void:
 	await create_timer(1.0).timeout
+	for manual in [false, true]:
+		main.manual.set_on(manual)
+		await create_timer(0.2).timeout
+		print("--- ", "manual" if manual else "automatic")
+		await one_car()
+	print("BAD ", bad)
+	quit(1 if bad else 0)
+
+var parts := []                  ## [triangles, to its own space] of everything that is not glass
+func meets(a: Vector3, b: Vector3, seen := 0xFFFFF) -> bool: return parts.any(func(q): return q[2] & seen and not q[0].intersect_segment(q[1] * a, q[1] * b).is_empty())
+
+func one_car() -> void:
 	main.set_process(false); main.rig.set_process(false); main.mirrors.set_process(false)
 	var m: Mirrors = main.mirrors
-	var shell: MeshInstance3D = main.cockpit.art.model.get_node("Shell")
-	var tri := shell.mesh.generate_triangle_mesh()
-	var inv := shell.global_transform.affine_inverse()
-	ok("the shell can be tested", tri != null and tri.get_faces().size() > 3000)
+	parts = []
+	var faces := 0
+	for s: MeshInstance3D in main.cockpit.art.find_children("*", "MeshInstance3D", true, false):
+		if not s.is_visible_in_tree() or s.mesh == null or str(s.name).begins_with("Mirror") or str(s.name) in ["Glass", "Decals"]: continue
+		var tri := s.mesh.generate_triangle_mesh()
+		if tri == null: continue
+		faces += tri.get_faces().size()
+		parts.append([tri, s.global_transform.affine_inverse(), s.layers])
+	ok("the car can be tested", faces > 3000, [parts.size(), faces])
 	var heads: Array[Vector3] = [Vector3.ZERO]
 	for a in 3: for s in [-0.15, 0.15]: heads.append(Vector3.ZERO + Vector3(s if a == 0 else 0.0, s if a == 1 else 0.0, s if a == 2 else 0.0))
 	for x in [-0.12, 0.12]: for y in [-0.2, 0.2]: for z in [-0.3, 0.08]: heads.append(Vector3(x, y, z))      # the seat's own limits
@@ -28,7 +45,7 @@ func go() -> void:
 			var half: Vector2 = main.cockpit.art.MIRROR[Mirrors.ART_NAMES[id]].size * 0.5
 			var hidden := 0; var dark := 0; var n := 0
 			for h in heads:
-				var head: Vector3 = main.car.body.global_transform * (VRRig.EYE + h)
+				var head: Vector3 = main.car.body.global_transform * (main.rig.eye() + h)
 				main.rig.camera.global_position = head
 				m.aim(id)
 				var cam: Camera3D = m.camera_of(id)
@@ -42,18 +59,18 @@ func go() -> void:
 					for e in [-0.0315, 0.0315]:
 						var eye: Vector3 = head + main.car.body.global_basis.x * e
 						var way := (eye - at).normalized()
-						if not tri.intersect_segment(inv * (at + way * 0.03), inv * at).is_empty() and (eye - at).dot(g.basis.z) > 0.0: hidden += 1
-					# In the picture: nothing of the housing in the first 12 cm.
+						if meets(at + way * 0.03, at + way * 0.0003) and (eye - at).dot(g.basis.z) > 0.0: hidden += 1
+					# In the picture: nothing of the housing in the first 12 cm from the glass (the picture starts 3 cm out).
 					var near := Vector3(cam.frustum_offset.x + u.x * ch.x, cam.frustum_offset.y + u.y * ch.y, -cam.near)
 					var from := cam.global_transform * near
-					var to := from + (cam.global_basis * near).normalized() * 0.12
-					if not tri.intersect_segment(inv * from, inv * to).is_empty(): dark += 1
+					var to := from + (cam.global_basis * near).normalized() * 0.09
+					if meets(from, to, cam.cull_mask): dark += 1
 			var what := "%s mirror, %s" % [id, "tilted down" if dip else "normal"]
 			ok(what + ": the glass is not hidden", hidden <= n * 0.002, "%.1f%% of %d" % [100.0 * hidden / (n * 2), n])
 			ok(what + ": no housing in the picture", dark <= n * 0.002, "%.1f%%" % [100.0 * dark / n])
 	# It must still tilt: the middle of the picture meets the road nearer.
 	var near_at := {}
-	main.rig.camera.global_position = main.car.body.global_transform * VRRig.EYE
+	main.rig.camera.global_position = main.car.body.global_transform * main.rig.eye()
 	for dip in [false, true]:
 		m.dip(dip); m.aim("left")
 		var cam: Camera3D = m.camera_of("left")
@@ -65,5 +82,4 @@ func go() -> void:
 	m.set_process(true)
 	for k in 10: await process_frame
 	ok("one redraw a frame at most", m.redraws - was <= 11, m.redraws - was)
-	print("BAD ", bad)
-	quit(1 if bad else 0)
+	main.set_process(true); main.rig.set_process(true)
