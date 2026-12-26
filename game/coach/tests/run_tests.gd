@@ -328,6 +328,9 @@ func meet(a: RefCounted, how: String, m := {}) -> void:
 			q.held = q.by != ""
 			q.held_id = 40
 		var k := {"oncoming": 20.0, "wrong_side": 0.9 if q.entered else 0.0, "look": "rear" if int(a.t * 2.0) % 3 == 0 else "", "kerb_gap": 2.0, "blocked": still > 0.0 and not q.clear and how == "wait"}
+		if m.has("faced"):
+			k.stopped_for = m.faced and absf(a.v) < 0.3
+			q.by = "player" if still > 5.0 else ""      # as the real rule does it: 5 s after stopping
 		if a.s < 330.0: k.meet = q
 		elif not q.has("sent"):
 			q.sent = true
@@ -354,6 +357,8 @@ func meeting() -> void:
 	cs.call("same, while asked to pull up: no kerb mark", S, "poke", with(went, {"stop": 1}))
 	cs.call("same, and traffic reports gentle braking too: one fault", S, "poke", with(went, {"conf": 2.8}))
 	cs.call("same, just after a roundabout: still one fault", S, "poke", with(went, {"conf": 2.8, "kind": "emerge"}))
+	cs.call("went when clear, stopped because a car came nose to nose", [], "poke", {"by": "player", "why": "stopped", "clear": true, "clear_in": true, "faced": true})
+	cs.call("went when clear, stopped there for nothing", S, "poke", {"by": "player", "why": "stopped", "clear": true, "clear_in": true, "faced": false})
 	cs.call("went when clear, then stopped in the gap", S, "poke", {"by": "player", "why": "stopped", "clear": true, "clear_in": true})
 	cs.call("waits behind the parked car", [], "wait", {}, true)
 	cs.call("waits, while asked to pull up", [], "wait", {"stop": 1}, true)
@@ -915,6 +920,15 @@ func asked_for() -> void:
 		r0.go(3, 0, {"near": 2})
 		r0.go(6, 20, {"near": 2})
 		check("start at %d: moving off is judged only from the kerb" % from, [r0.led.faults.any(func(z): return z.heading == "move_off_safely")], [from <= 0.0])
+	# A retry sets off from standing in the lane. Getting up to speed is not driving too slowly, crawling on is.
+	for q in [[28.0, 0], [9.0, 1]]:
+		var r1 = Sim.new([], 500.0)
+		r1.det.setup(r1.led, [], 500.0)
+		r1.go(4, 0)
+		r1.pull = 1.2
+		r1.go(90, q[0])
+		r1.led.finish()
+		check("retry, then drives at %d" % q[0], [mini(1, r1.led.faults.filter(func(z): return z.heading == "progress_speed").size())], [q[1]])
 	# Only the signal for moving off is looked at here, so the drive ends before the turn.
 	for q in [[95.0, "left", 0], [95.0, "right", 1], [300.0, "left", 1]]:
 		var a = Sim.new([with(TURN_L, {"turn": q[1], "s": q[0], "sLine": q[0], "sExit": q[0] + 12.0})])
