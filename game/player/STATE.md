@@ -4,7 +4,7 @@
 - Car, flat controls, three mirrors, cockpit, captions, sounds. All feel numbers are in feel.gd.
 - Headset check (learn_coach.gd), with measured glances.
 - Mock test: tell-me card, dash fault counter, exam conditions option, sat-nav strip, pause, resume after quitting, report, "Retry this bit".
-- Show-me controls: horn, wash_front, wash_rear, lights, demist_front, demist_rear, window. Touch the centre screen, or keys H and 4 to 9. They light a button and make a sound only.
+- Show-me controls are real ones: see "Car controls" below.
 - Parking lessons: parking_geo.gd (paths), parking_lot.gd (place), parking_coach.gd (steps, arrows). Show me, Test me, On my own.
 
 ## Hands (26 December, tested with fake controllers only, not yet in the headset)
@@ -44,6 +44,15 @@
 - Skip: the dash button, Tab, or the pause menu. Nothing is marked.
 - what_counts.gd: "Game sees / Game can't see". The test checks its words against coach/marking.json, so change both together.
 
+## Car controls (26 December, tested with made-up hands, keys and pad only, not yet in the headset)
+- car_controls.gd: horn (wheel centre), washers (right stalk: pull = front, push = rear), light dial (by the door), front and rear demister buttons and hazard (centre), window switch (driver's door). Works on both cockpits. Nothing depends on the gears; either hand can press.
+- symbols.gd draws every symbol and diagram. glass_fx.gd: spray, wipers, warm air, side window; drawn only while in use.
+- dash_hands.gd presses with a fingertip; hand_controls.gd takes hold of the washer stalk (item "wiper").
+- What answers the examiner: lights and demisters switched ON; the window opened AND closed. Hazard is never asked for.
+- Keys: H, 4 to 9, 0 = hazard. Pad: left stick press horn, D-pad up/down washers, left/right demisters, X lights (held: hazard), right stick press window.
+- Menu > How it works > Show me, tell me: find_controls.gd (mode "find") and tell_me.gd. Official words from gov.uk, checked 26 December 2026.
+- **Not like a real car:** the window switch is pressed again to close; real ones are lifted. The rear window is only seen in the middle mirror.
+
 ## One controller off (spare_brake.gd, controller_watch.gd), all levels
 - "Off" = lost, and no button from it for 5 s. The caption then says which one, again and again.
 - Left off: the right thumbstick pulled straight back is the brake. Not when pushed up, sideways, diagonal, flicked, or while the left one is seen or in use.
@@ -52,7 +61,6 @@
 ## Half done
 - "On my own" parking has only been checked for its verdict maths, not driven from start to finish.
 - No full 12 km test has been driven through this menu. Only the first metres and jumps were tested.
-- The window and washers do not move anything you can see.
 
 ## Next
 1. Try the hands in the headset, and read the log for the grip line. 2. Drive a whole mock test. 3. Check text size and panel reach in the headset.
@@ -78,4 +86,5 @@
 - godot --headless --xr-mode off -s res://player/test/rewards_game.gd -- --mute --nosave --flat   (add --pics=<folder>, not headless)
 - godot --headless --xr-mode off --fixed-fps 90 res://player/test/rewards_route.tscn -- --scene=rio-10 --from=6500 --to=8250
 - godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/first_minute.gd -- --simvr --mute --nosave   (--flat: keys and pad. --pics=<folder>: pictures, not headless)
+- godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/controls.gd -- --simvr --mute --nosave   (--plain, --mock, --flat, --pics=<folder>)
 - Pictures go to user://. Start flags are listed at the top of main.gd, for example --level=park-parallel --mode=show.

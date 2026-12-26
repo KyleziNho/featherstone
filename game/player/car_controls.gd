@@ -139,8 +139,8 @@ func setup(cockpit: Cockpit) -> void:
 		var id: String = ["demist_front", "demist_rear"][i]
 		var t := _tilt(Vector3(-0.047 + i * 0.094, 0.7085, -0.4715) if art else Vector3(-0.047 + i * 0.094, 0.772, -0.398), -15.0)
 		_block(t, Vector2(0.084, 0.044), 0.030, FACE, id)
-		_sym(id, t.translated_local(Vector3(0, 0.0035, 0)), 0.031)
-		_block(t.translated_local(Vector3(0, -0.0165, 0.0008)), Vector2(0.046, 0.0045), 0.001, Color(1.0, 0.46, 0.04), id, 0.0004, 2)
+		_sym(id, t.translated_local(Vector3(0, 0.0030, 0)), 0.038)
+		_block(t.translated_local(Vector3(0, -0.0180, 0.0008)), Vector2(0.046, 0.0045), 0.001, Color(1.0, 0.46, 0.04), id, 0.0004, 2)
 		_spot(id, t, Vector2(0.042, 0.022))
 	# Hazard lights.
 	var h := _tilt(Vector3(0, 0.838, -0.4915) if art else Vector3(0, 0.842, -0.422), -8.0)
@@ -148,10 +148,10 @@ func setup(cockpit: Cockpit) -> void:
 	_sym("hazard", h, 0.027, RED)
 	_spot("hazard", h, Vector2(0.020, 0.019))
 	# Headlight dial on its own small panel, where the wheel does not hide it.
-	var d := _tilt(Vector3(0.665, 0.790, -0.505) if art else Vector3(0.665, 0.790, -0.330), -14.0, -14.0)
+	var d := _tilt(Vector3(0.672, 0.790, -0.505) if art else Vector3(0.665, 0.790, -0.330), -14.0, -14.0)
 	_block(d, Vector2(0.064, 0.088), 0.085, DARK, "", 0.005)
 	_sym("lights", d.translated_local(Vector3(0, 0.0275, 0)), 0.026)
-	Symbols.add(_st, [["c", Vector2.ZERO, 0.7, 0.24]], d.translated_local(Vector3(-0.0255, -0.006, 0.0009)), 0.009, WHITE, Vector2(IDS.find("lights"), 1))
+	Symbols.add(_st, [["c", Vector2.ZERO, 0.7, 0.24]], d.translated_local(Vector3(-0.0245, -0.006, 0.0009)), 0.009, WHITE, Vector2(IDS.find("lights"), 1))
 	_spot("lights", d.translated_local(Vector3(0, -0.006, 0.018)), Vector2(0.030, 0.042))
 	# Window switch on the driver's armrest, facing up.
 	var w := _tilt(Vector3(0.690, 0.6885, -0.285), -72.0) if art else _tilt(Vector3(0.700, 0.6925, -0.285), -72.0)
@@ -176,7 +176,7 @@ func setup(cockpit: Cockpit) -> void:
 	# Right-hand stalk: the two washer symbols face the driver through the wheel, and a tip to take hold of.
 	if cockpit.wiper:
 		_begin()
-		var p := Transform3D(Basis.IDENTITY, Vector3(0.090, 0.0375, 0.0165))
+		var p := Transform3D(Basis.IDENTITY, Vector3(0.080, 0.0395, 0.0165))
 		_block(p, Vector2(0.080, 0.037), 0.005, DARK, "wash_front")
 		_sym("wash_front", p.translated_local(Vector3(-0.019, 0, 0)), 0.029)
 		_sym("wash_rear", p.translated_local(Vector3(0.020, 0, 0)), 0.029)

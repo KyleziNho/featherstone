@@ -182,7 +182,7 @@ func offered() -> void:
 
 ## The words on the page against the marking rules themselves.
 func pages() -> void:
-	main._chosen("how"); ok("menu: How it works", main.panel.cards.map(func(c): return c.id) == ["first", "counts", "menu"])
+	main._chosen("how"); ok("menu: How it works", main.panel.cards.map(func(c): return c.id) == ["first", "tell:both", "counts", "menu"])
 	main._chosen("counts"); ok("menu: What counts", main.panel.visible and main.panel.cards[0].id == "learn")
 	var rules := {}
 	for h in JSON.parse_string(FileAccess.get_file_as_string("res://coach/marking.json")).headings: rules[h.id] = h
