@@ -42,9 +42,14 @@ func parking() -> void:
 		var pm: ParkMarks = c.marks
 		var two := 0; var far := 0.0; var wrong_way := 0; var unlawful := 0; var early_green := 0; var green := {}; var stages := {}; var shown := {}; var step_was := -1; var t := 0.0; var last := -1
 		var got_pic := {}
+		var left := false; var words := []
 		while c.phase != "done" and t < 150.0:
 			await process_frame
 			t += 1.0 / 90
+			if c.phase == "leave":
+				if not left: words = [StepWords.now(main)[1]]; main.car.set_robot({"brake": 0.5, "reverse": false}); await wait(2.0); words += StepWords.now(main); await snap("park-leave")
+				left = true
+				main.car.set_robot(load("res://player/test/parking.gd").leave_robot(c, main.car))
 			if c.phase != "move": continue
 			var seg: Vector2 = c.geo.segs[c.k]
 			var steer := -signf(seg.y) * minf(1.0, absf(seg.y) * ParkingGeo.radius())
@@ -93,6 +98,11 @@ func parking() -> void:
 			if c._still > 0.25 and c.stopped_right() and not got_pic.has("g%d" % c.k): got_pic["g%d" % c.k] = true; await snap("park-%s-%d-green" % [id, c.k + 1])
 		var want: Array = range(c.steps.size()).filter(func(k): return ParkMarks.lawful(id, k))
 		ok("%s: done with the arrows up" % id, c.phase == "done", "%d redo, %d touches" % [c.redo, c.touches])
+		if id == "pull-up-right":
+			var p := ParkingGeo.pose_of(main.car.global_transform)
+			ok("  then they move off again, looking first, and end on the left", left and p.y < 2.9 and p.y - ParkingGeo.HALF > 0.2 and c._parked[0] and c._parked[2], [left, p, c._parked])
+			ok("  told the gear first, then the looking", words == ["gear", "Look all round. Signal if needed. Move off", "look"], words)
+		else: ok("  no moving off step", not left)
 		ok("  the wheel arrow turns the coach's way in every step, and goes when the wheel is there", wrong_way == 0, wrong_way)
 		ok("  the box is where the coach ends each step", far < 0.03, "%.3f m" % far)
 		ok("  shown for every step that ends in a lawful place, and no other", shown.keys() == want and unlawful == 0, shown.keys())

@@ -196,7 +196,7 @@ func _help() -> void:
 		if not rules.entered[0] or kind == "committed": say.emit(words)
 	if not _nudged and rules.idle > 3.5:
 		_nudged = true
-		say.emit("Clear now. Off you go.")
+		say.emit("Clear? Mirrors, then go.")
 	if n == 0 and t > 0.8 and not _begun:
 		_begun = true
 		say.emit("Drive on. Pass the parked cars.")
