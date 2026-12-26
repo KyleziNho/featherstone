@@ -114,6 +114,15 @@ func go() -> void:
 			var words: String = " ".join(board.call().split(" ", false))
 			ok("%s report, %s: shows the car and what was not judged" % [q[0], shown], car_words.all(func(w): return w != "" and words.contains(w)) and words.contains("Not a full manual test."), words)
 			await snap("report-%s-%s" % [q[0], shown.replace(" ", "-")])
+	var unclear = led.get_script().new()
+	unclear.report("judge_meeting", "conflict", "serious", "a", "with:meeting", {"t": 5.0, "s": 50.0, "x": 0.0, "y": 0.0, "place": "Bushbury Lane"}, "They had to wait for you.", "You had waited, so it is not clear who should have gone.")
+	unclear.tick(60.0)
+	main.report = unclear.result()
+	main._report_page(0)
+	await process_frame
+	var told_so: String = " ".join(board.call().split(" ", false))
+	ok("a doubtful serious says Not sure, never Fail", told_so.begins_with("Not sure ") and not told_so.contains("Fail") and told_so.contains("You had waited, so it is not clear"), told_so)
+	await snap("report-not-sure")
 	main.report = kept
 	main.rig.menu_open = false
 	main.start_level("rio-10", {"from_s": 4350.0, "seed": 3})

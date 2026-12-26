@@ -249,7 +249,7 @@ static func result_rows(r: Dictionary, tone: Color) -> Array:
 	if not known and not why.contains("Not a full manual test"): why += " Not a full manual test."
 	var rows := []
 	for q in [[why, tone], ["Car: " + str(r.drove) if known else "Car: not recorded (older report)", CardPanel.INK],
-			[str(r.get("car_note", "")) if known else "Not judged: not recorded. Do not count this as a manual test.", CardPanel.INK]]:
+			[("Not sure: " + str(r.doubt)) if str(r.get("doubt", "")) != "" else "", CardPanel.INK], [str(r.get("car_note", "")) if known else "Not judged: not recorded. Do not count this as a manual test.", CardPanel.INK]]:
 		var line := ""
 		for word in str(q[0]).split(" ", false):
 			if line.length() + word.length() > 56:
@@ -264,7 +264,7 @@ static func open_report(panel: CardPanel, r: Dictionary, worst: Array, tones: Di
 	var good := good_things(r)
 	var rows := []
 	for g in good.slice(1, 4): rows.append(["Also: " + g, ""])
-	rows.append_array(result_rows(r, GREEN if r.get("passed", false) else tones.serious))
+	rows.append_array(result_rows(r, GREEN if r.get("passed", false) else tones.driving if r.get("verdict", "") == "unsure" else tones.serious))
 	var list := []
 	if worst.is_empty(): rows.append(["No faults seen", "Not every fault is checked"])
 	else:

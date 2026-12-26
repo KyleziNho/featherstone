@@ -415,6 +415,27 @@ func meeting() -> void:
 	cs.call("same, and traffic reports gentle braking too: one fault", S, "poke", with(went, {"conf": 2.8}))
 	cs.call("same, just after a roundabout: still one fault", S, "poke", with(went, {"conf": 2.8, "kind": "emerge"}))
 	cs.call("went when clear, then stopped in the gap", S, "poke", {"by": "player", "why": "stopped", "clear": true, "clear_in": true})
+	# Certain or not: only a certain one may end a test.
+	var sure := func(how: String, m: Dictionary) -> Array:
+		var a = Sim.new([], 0.0, 20.0)
+		a.s = 200.0
+		meet(a, how, m)
+		a.done()
+		return [[a.led.count("serious") + a.led.count("dangerous"), a.led.verdict(), not a.led.ends_test().is_empty()]]
+	check("meeting: waited, then went, blamed: written down as not sure", sure.call("wait", went), [[1, "unsure", false]])
+	check("meeting: drives straight on: certain, ends the test", sure.call("on", went), [[1, "fail", true]])
+	check("meeting: waited, then went and they braked hard: certain", sure.call("wait", with(went, {"conf": 4.5})), [[1, "fail", true]])
+	check("meeting: went when clear, stopped in the gap: certain", sure.call("poke", {"by": "player", "why": "stopped", "clear": true, "clear_in": true}), [[1, "fail", true]])
+	var touch := func(gap: float) -> Array:
+		var a = Sim.new([], 0.0, 28.0)
+		a.x.look = "rear"
+		a.go(4, 28)
+		a.one(28, {"bump": {"kind": "vehicle", "speed": 6.0}, "lead": {"id": 9, "gap": gap, "v": 0.0}})
+		a.go(2, 0)
+		a.done()
+		return [[a.led.count("dangerous"), a.led.verdict(), not a.led.ends_test().is_empty()]]
+	check("runs into the car in front: certain", touch.call(0.5), [[1, "fail", true]])
+	check("touches a car nobody saw coming: not sure", touch.call(60.0), [[1, "unsure", false]])
 	cs.call("waits behind the parked car", [], "wait", {}, true)
 	cs.call("waits, while asked to pull up", [], "wait", {"stop": 1}, true)
 	cs.call("brakes late, then waits", ["judge_meeting/late/driving"], "late")
@@ -1077,6 +1098,22 @@ func sheet() -> void:
 			l.report("mirrors_signal", "none", "driving", "e%d" % i, "mirror", at.call(i * 60.0))
 			l.tick(i * 60.0 + 10.0)
 		return ["%d,%d,%d" % [l.count("driving"), l.count("serious"), warns[0]]]
+	var ends := func(l: RefCounted) -> Array: return [[l.verdict(), l.ends_test().is_empty()]]
+	check("clean: a pass, nothing ends it", ends.call(fill.call(3, "driving")), [["pass", true]])
+	check("a certain serious ends it", ends.call(fill.call(1, "serious")), [["fail", false]])
+	check("16 driving faults is a fail, not unsure", ends.call(fill.call(16, "driving")), [["fail", true]])
+	var often = Sim.Ledger.new()
+	for i in 6:
+		often.report("mirrors_signal", "none", "driving", "e%d" % i, "mirror", at.call(i * 60.0))
+		often.tick(i * 60.0 + 10.0)
+	check("repeats still fail, but the game estimate does not end the test", ends.call(often), [["fail", true]])
+	var both = Sim.Ledger.new()
+	both.report("judge_meeting", "conflict", "serious", "a", "with:meeting", at.call(5.0), "", "You had waited.")
+	both.tick(60.0)
+	check("a doubtful serious survives saving", ends.call((func(): var z = Sim.Ledger.new(); z.load_state(JSON.parse_string(JSON.stringify(both.save_state()))); return z).call()), [["unsure", true]])
+	both.report("speed", "bend", "serious", "b", "r", at.call(100.0))
+	both.tick(160.0)
+	check("a doubtful one and a certain one: a fail", ends.call(both), [["fail", false]])
 	check("1 miss: no warning", rep.call(1, 8), ["1,0,0"])
 	check("2 misses: warn", rep.call(2, 8), ["2,0,1"])
 	check("3 of 4: still driving", rep.call(3, 4), ["3,0,1"])

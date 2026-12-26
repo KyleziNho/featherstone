@@ -557,14 +557,15 @@ func _report_page(n: int) -> void:
 	elif page > 0: cards_.append({"id": "page:0", "title": "First faults"})
 	cards_.append_array([{"id": "headings:0", "title": "By heading"}, {"id": "untested", "title": "Not tested here"}, {"id": "menu", "title": "Menu"}])
 	var sub := "%d driving, %d serious, %d dangerous" % [report.get("driving", 0), report.get("serious", 0), report.get("dangerous", 0)]
-	var tone: Color = Color(0.50, 0.95, 0.65) if ok else TONE.serious
-	panel.open("Pass" if ok else "Fail", sub + (". Pick a fault to try it again." if not list.is_empty() else ""), cards_, 2, 0, Rewards.result_rows(report, tone) + [["Practice marking, not an official result.", "", CardPanel.DIM]], tone)
+	var unsure: bool = report.get("verdict", "") == "unsure"
+	var tone: Color = Color(0.50, 0.95, 0.65) if ok else TONE.driving if unsure else TONE.serious
+	panel.open("Pass" if ok else "Not sure" if unsure else "Fail", sub + (". Pick a fault to try it again." if not list.is_empty() else ""), cards_, 2, 0, Rewards.result_rows(report, tone) + [["Practice marking, not an official result.", "", CardPanel.DIM]], tone)
 
 
 func _fault_card(id: String) -> void:
 	for f in report.faults: if str(f.id) == id: picked = f
 	var rows := [[SEVERITY.get(picked.severity, ""), _when(picked)], [str(picked.get("name", "")), str(picked.get("place", ""))]]
-	var why := str(picked.get("why", ""))
+	var why := (str(picked.get("why", "")) + (" Not sure: " + str(picked.doubt) if str(picked.get("doubt", "")) != "" else "")).strip_edges()
 	# A known tricky place: what to do there next time.
 	if picked.has("fix"):
 		rows.append([str(picked.get("spot", "")), "next time"])
