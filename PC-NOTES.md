@@ -87,3 +87,9 @@ For the Mac. The PC's work is on branch `pc-manual` (game/player, game/ui). Do n
 **rio-6 and rio-9:** not tried here yet.
 
 **EXAMINER:** gear_run.gd fails 8 cases with this engine. Six failed before it: they use a 6th gear, or 1st to 5th up a slope, with the five-gear box. Two are new (drives off with the handbrake on, real and helped): the weaker engine now stalls there, which is what a small car does. Please adjust the cases, not the marking.
+
+## Map realism (branch map-real, 26 December, not finished, not in the game yet)
+- Changed on the Mac's side: build.mjs (kerbs follow the real tarmac edge, kerb UVs, brown strips), export.mjs (tries again when Chrome crashes drawing signs: that retry has not been tested), art.gd, route_kerb and grass shaders, one line in world.gd.
+- On rio-10 and rio-8 the export differs from before only in kerbs and linesAt (byte positions). Stops, gives, limits, signs and route length are the same.
+- Still to do: re-export all six scenes and commit game/data, look at the pictures, measure frame cost, merge map-isles, map-junctions and map-hills, then place.gd, check-lanes.mjs, check-data.mjs and drive_test.
+- No picture or frame time after the change has been checked yet.

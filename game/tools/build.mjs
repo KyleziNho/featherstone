@@ -30,12 +30,12 @@ class Region {
   clear(x, y, r) { return !this.has(x, y) && this.edge(x, y, r + .01) >= r; }
 }
 // The kerb must follow the tarmac edge exactly, or the background shows through the gap on every curve. Keeps each real
-// corner (to 3 cm), and adds points so that no piece is longer than 3 m.
+// corner (to 3 cm), and adds points so that no piece is longer than 12 m.
 export function edgeLine(R) {
   const n = R.length; if (n < 3) return R; let far = 0, fd = -1; R.forEach((p, i) => { const d = Math.hypot(p[0] - R[0][0], p[1] - R[0][1]); if (d > fd) { fd = d; far = i; } });
   const L = [...R, R[0]], keep = new Uint8Array(n + 1), todo = [[0, far], [far, n]]; keep[0] = keep[far] = keep[n] = 1;
   while (todo.length) { const [a, b] = todo.pop(); let m = 0, k = 0; for (let i = a + 1; i < b; i++) { const d = segNear(L[i][0], L[i][1], L[a], L[b])[0]; if (d > m) { m = d; k = i; } } if (m > .03) { keep[k] = 1; todo.push([a, k], [k, b]); } }
-  const K = L.filter((_, i) => keep[i]), out = []; for (let i = 1; i < K.length; i++) { const a = K[i - 1], b = K[i], q = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 3)); for (let j = 0; j < q; j++) out.push([a[0] + (b[0] - a[0]) * j / q, a[1] + (b[1] - a[1]) * j / q]); } return out;
+  const K = L.filter((_, i) => keep[i]), out = []; for (let i = 1; i < K.length; i++) { const a = K[i - 1], b = K[i], q = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 12)); for (let j = 0; j < q; j++) out.push([a[0] + (b[0] - a[0]) * j / q, a[1] + (b[1] - a[1]) * j / q]); } return out;
 }
 // ---------- mesh layers ----------
 export class Layers {
