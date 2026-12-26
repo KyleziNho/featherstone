@@ -1,5 +1,5 @@
 # EXAMINER
-**Now:** manual car marking is done. Riders and rule-breakers done.
+**Now:** the PC's marking changes are in main, with a test each. Waiting for GEARBOX's setup patch to repeat the mirror drives on the real thing.
 **Done**
 - Manual car: stalls, clutch, gears, coasting, rolling back, hill starts, handbrake, starting in gear. DVSA's own lists decide where each goes. Only what the learner does at the chosen help level is marked. Tested on the real gearbox (straight road, hills). Not yet by a person.
 - Results say which car was used and what was not judged. A pass with help or in the automatic ends with "Not a full manual test."
@@ -15,5 +15,6 @@
 - **Results screen: show `drove` and `car_note` next to pass or fail.** Never show a pass without them.
 - `coach.good(kind, id)`: chime, buzz, tick and streak. New kinds: `rider`, `hazard`, `hill_start`, `gear_change`.
 - `fault` may carry `fix` and `spot`: show them on the report. `result().goods` has the totals for "what went well".
+- `result().verdict`: pass, fail or unsure. Show "Not sure" with `doubt`, never "Fail", when only doubtful faults stand against a pass.
 - `result().notes`: [{text, places}], things not checked. Show them under the faults, not as faults.
 - `settings.exam` turns off tips and praise too. Its menu text says "Fault counter".

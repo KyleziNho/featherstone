@@ -77,30 +77,36 @@ func couldnt_tell(heading: String, event: String, why: String) -> void:
 	if chances.has(heading): chances[heading].erase(event)
 
 
+## doubt: why we cannot be certain it was the learner's fault. It is still written down, but it never ends a test,
+## and on its own it makes the result "not sure", not a fail.
 ## at: {t, s, x, y, place}. root says what caused it: the same root near the same time is one fault.
-func report(heading: String, kind: String, severity: String, event: String, root: String, at: Dictionary, why := "") -> void:
+func report(heading: String, kind: String, severity: String, event: String, root: String, at: Dictionary, why := "", doubt := "") -> void:
 	assert(heads.has(heading) and heads[heading].detect != "no" and heads[heading].kinds.has(kind), "unknown fault %s/%s" % [heading, kind])
 	chance(heading, event)
 	for w in _wait:
 		if w.root == root and (w.event == event or absf(at.t - w.t) < th.merge or absf(at.t - w.last) < th.merge):
 			w.last = at.t
+			if doubt != "" and w.get("sure", true) and w.severity != "driving": return      # a certain one is never made doubtful
 			if RANK[severity] > RANK[w.severity]:
-				w.merge({"heading": heading, "kind": kind, "severity": severity, "why": why}, true)
+				w.merge({"heading": heading, "kind": kind, "severity": severity, "why": why, "doubt": doubt, "sure": doubt == ""}, true)
+			elif severity == w.severity and doubt == "": w.merge({"doubt": "", "sure": true}, true)
 			return
 	# Already written: a continuing cause is not marked again, but it may turn out worse.
 	for f in faults:
 		if f.root == root and not f.estimate and (f.event == event or at.t - f.last < th.merge):
 			f.last = at.t
+			if doubt != "" and f.get("sure", true) and f.severity != "driving": return
+			if severity == f.severity and doubt == "": f.merge({"doubt": "", "sure": true}, true)
 			if RANK[severity] > RANK[f.severity]:
 				faults.erase(f)
 				_uncount(f)
-				_wait.append(_make(heading, kind, severity, event, root, at, why))
+				_wait.append(_make(heading, kind, severity, event, root, at, why, doubt))
 			return
-	_wait.append(_make(heading, kind, severity, event, root, at, why))
+	_wait.append(_make(heading, kind, severity, event, root, at, why, doubt))
 
 
-func _make(heading: String, kind: String, severity: String, event: String, root: String, at: Dictionary, why: String) -> Dictionary:
-	var f := {"heading": heading, "kind": kind, "severity": severity, "event": event, "root": root, "why": why, "estimate": false, "last": at.t}
+func _make(heading: String, kind: String, severity: String, event: String, root: String, at: Dictionary, why: String, doubt := "") -> Dictionary:
+	var f := {"heading": heading, "kind": kind, "severity": severity, "event": event, "root": root, "why": why, "estimate": false, "last": at.t, "doubt": doubt, "sure": doubt == ""}
 	f.merge(at)
 	return f
 
@@ -147,7 +153,7 @@ func _repeat(f: Dictionary) -> void:
 	if m >= int(th.repeat_serious) and float(m) / n >= th.repeat_share and not repeated.has(h):
 		repeated[h] = {"missed": m, "of": n}
 		var r := f.duplicate()
-		r.merge({"severity": "serious", "estimate": true, "root": "repeat:" + h, "id": "f%d" % (_serial + 1000),
+		r.merge({"severity": "serious", "estimate": true, "sure": false, "doubt": "Repeats are a game estimate.", "root": "repeat:" + h, "id": "f%d" % (_serial + 1000),
 			"why": "Missed %d of %d. Game estimate: DVSA gives no fixed number for repeats." % [m, n],
 			"say": "That keeps happening. It could be serious.", "show": "Repeated: could be serious"}, true)
 		faults.append(r)
@@ -163,8 +169,25 @@ func count(severity: String) -> int:
 	return n
 
 
+## Serious or dangerous, and not certain that it was the learner. Repeats are a rule of the game and counted apart.
+func doubtful() -> Array: return faults.filter(func(f): return f.severity != "driving" and not f.estimate and not f.get("sure", true))
+
+
+## The first fault that is certain and bad enough to end a test. {} for none.
+func ends_test() -> Dictionary:
+	for f in faults: if f.severity != "driving" and f.get("sure", true) and not f.estimate: return f
+	return {}
+
+
+## "pass", "fail", or "unsure" when nothing but doubtful faults stands against a pass.
+func verdict() -> String:
+	if passed(): return "pass"
+	var bad := faults.filter(func(f): return f.severity != "driving")
+	return "unsure" if count("driving") <= int(th.pass_max) and doubtful().size() == bad.size() else "fail"
+
+
 func counters() -> Dictionary:
-	return {"driving": count("driving"), "serious": count("serious"), "dangerous": count("dangerous"), "last": faults[-1].show if faults else ""}
+	return {"driving": count("driving"), "serious": count("serious"), "dangerous": count("dangerous"), "unsure": doubtful().size(), "last": faults[-1].show if faults else ""}
 
 
 func passed() -> bool:
@@ -206,6 +229,7 @@ func result() -> Dictionary:
 	if c.dangerous > 0: why = "Fail: a dangerous fault."
 	elif c.serious > 0: why = "Fail: a serious fault."
 	elif c.driving > int(th.pass_max): why = "Fail: %d driving faults. The limit is 15." % c.driving
+	if verdict() == "unsure": why = "Not sure: we cannot tell if a serious fault was yours."
 	var best := ""
 	var top := 0
 	for b in by:
@@ -222,7 +246,7 @@ func result() -> Dictionary:
 		for p in notes[k].values(): if p != "" and p not in at: at.append(p)
 		said.append({"text": k, "places": at})
 	return {"notes": said, "car": car.kind, "help": car.help, "drove": drove, "full_manual": full, "not_judged": left, "car_note": "" if full else "The clutch was made easier." if left.is_empty() else "Not judged: %s." % ", ".join(left).to_lower(),
-		"passed": ok, "why": why, "driving": c.driving, "serious": c.serious, "dangerous": c.dangerous,
+		"passed": ok, "verdict": verdict(), "doubt": str(doubtful()[0].doubt) if verdict() == "unsure" else "", "why": why, "driving": c.driving, "serious": c.serious, "dangerous": c.dangerous,
 		"score": clampi(100 - c.driving * 3 - c.serious * 30 - c.dangerous * 50, 0, 100), "stars": 0 if not ok else 3 if c.driving <= 4 else 2 if c.driving <= 9 else 1,
 		"good": ("Strongest: " + best) if best != "" else "You finished the drive.", "fix": order[0].say if order else "Nothing to fix. Do it again.",
 		"faults": faults.duplicate(true), "worst_first": order.map(func(f): return f.id), "headings": by, "not_tested": no, "couldnt_tell": maybe,

@@ -147,7 +147,7 @@ func done(name: String, want: Array, ignore := []) -> void:
 
 func cases() -> void:
 	var P := ["position_normal", "mirrors", "signals", "junction", "move_off", "progress", "control_footbrake"]     # not what these cases are about
-	for q in [["hazard", _hazard], ["wrongway", _wrong_way], ["stop", _stop], ["view", _look_ahead], ["lane", _lane], ["choice", _choice], ["parallel", _par], ["pullout", _pull_out], ["overtake", _over], ["keepleft", _keep], ["pretend", _pretend], ["basics", _basics], ["emerge", _emerge], ["meet", _meet], ["riders", _bikes], ["breakers", _breakers], ["signals", _signals]]:
+	for q in [["hazard", _hazard], ["wrongway", _wrong_way], ["stop", _stop], ["view", _look_ahead], ["lane", _lane], ["choice", _choice], ["parallel", _par], ["pullout", _pull_out], ["overtake", _over], ["keepleft", _keep], ["pretend", _pretend], ["basics", _basics], ["emerge", _emerge], ["meet", _meet], ["riders", _bikes], ["breakers", _breakers], ["signals", _signals], ["zebra", _zebra], ["traffic", _traffic], ["strays", _strays]]:
 		if only == "" or q[0].contains(only): await q[1].call(P)
 
 func _hazard(P: Array) -> void:
@@ -374,7 +374,7 @@ func _pretend(P: Array) -> void:
 	for wrong in [false, true]:
 		await begin(e.sLine - 85.0, 20.0)
 		await go(30.0, 15, -3.0 if wrong else 0.0, 2.0, e.sLine + 2.0)
-		done("PRETEND lanes at Vine Island, %s lane" % ("left" if wrong else "right"), ["position_lane/choice/driving"] if wrong else [], P)
+		done("PRETEND lanes at Vine Island, %s lane" % ("left" if wrong else "right"), ["position_lane/choice/driving"] if wrong else [], P + ["lights"])          # whatever the lights happen to show
 	e.erase("approach")
 	e.merge(was, true)
 	var j: Dictionary = D.route.events.filter(func(z): return z.kind == "turn" and z.sLine > 8300.0)[0]
@@ -431,6 +431,85 @@ func _emerge(P: Array) -> void:
 				print("     entry ", w.traffic.last_entry)
 				done("%s, %s" % [g.id, ["lets it pass first", "pulls out on a car", "creeps over the line, then pulls out on a car"][how]], ["junction_obs/conflict/" + _sev()] if go_out and logf.has("conflicts") else [], P.filter(func(a): return a != "junction") + ["junction_speed", "junction_right", "junction_left", "junction_cut", "following", "awareness", "eta", "lights"])
 				break
+
+
+## The zebra 16 m after Three Tuns Island (rio-10, 6595 m), reached the way the learner reaches it: round the island.
+func _zebra(_P: Array) -> void:
+	var z: Dictionary = w.data.route.events.filter(func(a): return a.get("type", "") == "zebra" and absf(a.sLine - 6595.0) < 5.0)[0]
+	var who: Dictionary = w.people.list.filter(func(a): return a.e.id == z.id)[0]
+	signals = true
+	for how in ["waits for them", "nobody there", "steps up when you are already at the line", "drives past someone waiting", "drives at someone crossing"]:
+		await begin(z.sLine - 105.0, 24.0)
+		for ped in w.people.list: ped.rolled = true
+		var show := func() -> void:
+			who.state = "waiting"; who.t = 0.0; who.side = 1
+			who.node = w.people._figure(); w.people.add_child(who.node); w.people._place(who, 0.0)
+		if how in ["waits for them", "drives past someone waiting"]: show.call()
+		await go(20.0, 13, 0.0, 2.0, z.sLine - 27.0)          # to the give-way line and round
+		await go(20.0, 13, 0.0, 2.0, z.sLine - 9.0)
+		match how:
+			"waits for them":
+				await go(4.0, 0, 0.0, 2.6)
+				while who.state in ["waiting", "crossing"]: await go(0.5, 0)
+			"drives at someone crossing":
+				show.call()
+				who.state = "crossing"; who.t = 1.2
+			"steps up when you are already at the line":
+				await go(20.0, 13, 0.0, 2.0, z.sLine - 4.0)
+				show.call()
+		await go(7.0, 20)
+		done("zebra after Three Tuns: %s" % how, {"drives past someone waiting": ["pedestrian_crossings/waiting/driving"], "drives at someone crossing": ["pedestrian_crossings/crossing/serious"]}.get(how, []))
+		if who.node: w.people._gone(who)
+	signals = false
+
+
+## What the traffic does by itself: nobody turns round in the road, nobody rolls over a give-way line uncleared.
+func _traffic(_P: Array) -> void:
+	if not w.traffic.has_method("_turns_back"): print("skip traffic: this traffic.gd has no _turns_back yet (it comes with pc-manual)"); return
+	total += 3
+	# Redhurst Drive (rio-10, 5294 m): the side road must wait. Asking again finds nothing left without a line.
+	var lines := func() -> int: return w.traffic.lines.reduce(func(n, l): return n + l.gives.size(), 0)
+	var near: int = w.traffic.lines.filter(func(l): return l.gives.any(func(g): var q: Vector3 = l.at(g.s); var r: Vector3 = line.project(q.x, q.y); return r.z < 14.0 and absf(r.x - 5294.0) < 12.0)).size()
+	var had: int = lines.call()
+	w.traffic._side_roads_give_way(w.data)
+	var safe: bool = near > 0 and lines.call() == had
+	if not safe: bad += 1
+	print("%s side roads across the route wait (%d lines at 5294 m, %d still without)" % ["ok  " if safe else "FAIL", near, lines.call() - had])
+	var turns := 0
+	for k in w.traffic._cells: for q in w.traffic._cells[k]: if w.traffic._turns_back(w.traffic.lines[q[0]]): turns += 1
+	if turns > 0: bad += 1
+	print("%s no traffic line in use turns back in the road (%d left out of use)" % ["ok  " if turns == 0 else "FAIL", w.traffic.lines.filter(func(l): return w.traffic._turns_back(l)).size()])
+	var rolled := 0
+	var held := 0
+	for at in [1400.0, 5850.0, 6500.0, 9000.0]:
+		await begin(at, 0.0, false)
+		var was := {}
+		for i in 90 * Engine.physics_ticks_per_second:
+			await get_tree().physics_frame
+			for c in w.traffic.cars:
+				if c.give >= c.line.gives.size(): continue
+				var d: float = float(c.line.gives[c.give].s) - c.s - c.hl
+				var key := "%d:%d" % [c.id, c.give]
+				if d < 6.0 and not c.passed: was[key] = d
+				if was.has(key) and was[key] >= -0.3 and d < -0.3 and not c.passed: rolled += 1; was[key] = d
+		held += was.size()
+	if rolled > 0 or held == 0: bad += 1
+	print("%s cars at give-way lines: %d waited, %d rolled over" % ["ok  " if rolled == 0 and held > 0 else "FAIL", held, rolled])
+	w.traffic.cars.clear()
+
+
+## The tarmac under the wheels on Bee Lane, and the pavement beside it.
+func _strays(_P: Array) -> void:
+	for q in [[0.0, []], [-0.5, []], [-1.6, ["up"]]]:
+		await begin(3015.0, 15.0)
+		var up := 0
+		while s < 3080.0:
+			await go(0.1, 15, q[0])
+			if absf(off - q[0]) < 0.05: up = maxi(up, int(w.coach_frame(me).get("wheels_up", 0)))
+		total += 1
+		var ok: bool = (up == 0) if q[1].is_empty() else up > 0
+		if not ok: bad += 1
+		print("%s Bee Lane, %.1f m from the lane middle: %d wheels up at %d" % ["ok  " if ok else "FAIL", q[0], up, s])
 
 
 func _basics(P: Array) -> void:
@@ -662,6 +741,8 @@ func _signals(P: Array) -> void:
 	for q in line.stops:
 		for how in ["stops just behind", "stops over", "red, drives through", "green"]:
 			await begin(float(q.s) - 60.0, 18.0)
+			w.people.reset()
+			for ped in w.people.list: ped.rolled = true          # nobody crossing: only the lights matter here
 			w.clock = 0.0
 			var n := 0
 			var want := "green" if how == "green" else "red"

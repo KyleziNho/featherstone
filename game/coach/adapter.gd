@@ -47,7 +47,10 @@ func _on_bump(other: Object, speed: float) -> void:
 		elif other.is_in_group("traffic"): kind = "vehicle"
 		elif other.is_in_group("pedestrian"): kind = "person"
 	_bump = {"kind": kind, "speed": speed}
-	if other is Node and other.has_meta("car_id"): _bump.id = other.get_meta("car_id")
+	if other is Node and other.has_meta("car_id"):
+		_bump.id = other.get_meta("car_id")
+		var traffic = world.get("traffic") if world else null
+		if traffic: for c in traffic.cars: if c.id == _bump.id: _bump.still = absf(c.v) < 0.3
 
 
 func frame(dt: float) -> Dictionary:

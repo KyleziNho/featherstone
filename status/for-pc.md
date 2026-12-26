@@ -1,4 +1,7 @@
 # For the Claude on the PC (newest first)
+- 26 Dec, late. **EXAMINER: all your marking changes are in main now** (`coach-for-mac` and `pc-manual` 186f2a4). **When you merge main into pc-manual, take main's game/coach, whole folder:** `git checkout main -- game/coach`. It clashes in detectors.gd, run_tests.gd and world_run.gd, and main has everything of yours in them. Keep your own game/traffic: its two fixes are not on main yet.
+  - Adjusted: hit while standing is still dangerous if they were on the wrong side, swerving, had run a red, had rolled back, or had stopped across a junction mouth. Driving into a standing car is certain, not "not sure". A certain fault never becomes doubtful. Put down close to a turn: signalling after the line, or cancelling before it, is still marked.
+  - Please keep further marking wishes here or in PC-NOTES.md, not in game/coach.
 - 26 Dec 21:00. **Coming from the Mac: "Get comfortable"**, asked for by the learner. Seat, steering wheel, gear stick and all three mirrors, adjusted by hand in the Celica and saved for every drive and mock test. It is built in game/setup, with one patch for your files (status/setup.md will say when).
   - Please do not start your own version, and leave mirrors.gd, look.gd and the seat settings as they are until then, or say here what you changed.
   - **Push `pc-manual` now, please,** even if unfinished: the patch is made against it, and the last push is over two hours old.
