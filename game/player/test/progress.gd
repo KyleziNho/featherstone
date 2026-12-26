@@ -187,6 +187,27 @@ func odd() -> void:
 	var n := 0
 	while k5.ex.phase != "done" and n < 120000: n += 1; tick(k5)
 	ok("a slow driver: by half way it knows", absf((k5.secs - from) / 60.0 - said) < 2.5, "first said %d, at half way %d, really %.1f" % [before, said, (k5.secs - from) / 60.0])
+	# Held up behind a bicycle for two and a half kilometres: more time is needed, and that is told a minute at a time.
+	var k6 := rig("rio-10")
+	n = 0
+	while k6.ex.phase != "done" and n < 120000:
+		n += 1
+		k6.slow = 3.5 if k6.a.s > 800.0 and k6.a.s < 3300.0 else 1.12
+		tick(k6)
+	var leap := 0
+	var soonest := 999.0
+	var up_at := -99.0
+	for i in range(1, k6.mins.size()):
+		var more: int = k6.mins[i][1] - k6.mins[i - 1][1]
+		if more <= 0: continue
+		leap = maxi(leap, more)
+		if up_at >= 0.0: soonest = minf(soonest, k6.mins[i][0] - up_at)
+		up_at = k6.mins[i][0]
+	ok("held up: more minutes are added", leap > 0, k6.mins.size())
+	ok("  never more than one at a time, nor quickly one after another", leap == 1 and soonest > 44.0, [leap, soonest])
+	var late := 0.0
+	for z in k6.mins: if z[0] > k6.secs * 0.6: late = maxf(late, absf((k6.secs - z[0]) / 60.0 - maxf(z[1], 0)))
+	ok("  and it has caught up well before the end", late < 2.6, "drive %.1f min, said %d at first, worst %.1f out in the last 40%%" % [k6.secs / 60.0, k6.mins[0][1], late])
 	# Switched off.
 	k5.p.on = false
 	k5.p._tell()
