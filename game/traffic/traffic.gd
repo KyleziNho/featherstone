@@ -43,7 +43,7 @@ class Car:
 	var broke := ""           ## the last one, and when: a conflict just after is still down to that
 	var broke_t := -99.0
 	var staged := false       ## waits at its line for the learner to come near, then pulls out
-	var cheek: Variant = null ## the light it means to jump
+	var cheek := ""          ## the light it means to jump
 	var kind := "car"         ## "cycle" and "motorbike" are the ones the examiner reads
 	var cruise := 99.0        ## fastest it ever goes, m/s
 	var passing := 0.0        ## metres right it wants to be to pass a cyclist, 0 = staying behind
@@ -74,6 +74,8 @@ var vanished: Array = []      ## tests: cars that ran out of road in view, [lear
 var broken: Array = []        ## what happened: {t, id, rule, s, room, v}
 var _rule_t := 40.0
 var _breaker: Car
+var _light := ""
+var _lights := {}             ## light -> [state, when it changed, when last looked]
 var _rule := ""
 var _rule_s := 0.0
 var _rule_rng := RandomNumberGenerator.new()   ## its own dice, so switching them off changes nothing else
@@ -384,7 +386,9 @@ func _physics_process(dt: float) -> void:
 	if _tick % 6 == 3: _rules()
 	for i in range(cars.size() - 1, -1, -1):
 		var c := cars[i]
-		if (c.id + _tick) % 6 == 0: _think(c)
+		if (c.id + _tick) % 6 == 0:
+			if c.s > c.line.L - 50.0 and not c.fixed: _carry_on(c, true)       # early, to see the lights and lines beyond in time
+			_think(c)
 		if c.back or c.v < 0.0: c.v = move_toward(c.v, -1.4 if c.back else 0.0, 1.2 * dt)
 		else: c.v = maxf(0.0, c.v + c.a * dt)
 		c.s = maxf(c.hl, c.s + c.v * dt)
@@ -427,9 +431,9 @@ func _left_behind(c: Car) -> bool:
 
 
 ## At the end of its line a car joins another one that runs through the same place.
-func _carry_on(c: Car) -> bool:
+func _carry_on(c: Car, early := false) -> bool:
 	var best: DriveLine
-	var at := Vector3(0, 0, 3.0)
+	var at := Vector3(0, 0, 3.0 if not early else 0.9)
 	for i in range(-1, 2):
 		for j in range(-1, 2):
 			for q in _cells.get(Vector2i(floori(c.x / 120.0) + i, floori(c.y / 120.0) + j), []):
@@ -437,8 +441,12 @@ func _carry_on(c: Car) -> bool:
 				var near := l.at(q[1])
 				if l == c.line or absf(near.x - c.x) > 32.0 or absf(near.y - c.y) > 32.0: continue
 				var p := l.project(c.x, c.y, q[1], 34)
-				if p.z < at.z and p.x < l.L - 60.0 and absf(l.at(p.x).z - c.h) < 2.0 and absf(angle_difference(l.dir(p.x), c.dir)) < 0.15 + 0.1 * (3.0 - p.z): best = l; at = p
+				if p.z < at.z and p.x < l.L - 60.0 and absf(l.at(p.x).z - c.h) < 2.0 and absf(angle_difference(l.dir(p.x), c.dir)) < (0.15 + 0.1 * (3.0 - p.z) if not early else 0.08): best = l; at = p
+	if best == null and route and c.line != route and ps >= 0.0:      # the learner's own road goes on
+		var p := route.project(c.x, c.y, ps + Vector2(c.x - px, c.y - py).length() * 0.7, 160)
+		if p.z < at.z and p.x < route.L - 60.0 and absf(route.at(p.x).z - c.h) < 2.0 and absf(angle_difference(route.dir(p.x), c.dir)) < 0.2: best = route; at = p
 	if best == null:
+		if early: return false
 		if _seen_now(c): vanished.append([int(ps), c.id, roundi(Vector2(c.x - px, c.y - py).length())])
 		return false
 	c.line = best; c.s = at.x; c.give = 0; c.passed = false
@@ -486,7 +494,7 @@ func _think(c: Car) -> void:
 		var g: float = q.s - nose
 		if g < -1.0 or g > 70.0: continue
 		var st: String = world.signal_state(q.id)
-		if q.id == c.cheek and (st == "amber" or st == "red" and g < c.v * 1.2): continue
+		if c.cheek != "" and str(q.id) == c.cheek and (st == "amber" or st == "red" and g < c.v * 1.7): continue
 		if st == "green" or (st == "amber" and c.v * c.v / 7.0 > g): continue     # amber means stop, unless it is too late to (3.5 m/s2)
 		stop_at.call(q.s)
 		c.fixed = g < 25.0
@@ -646,13 +654,16 @@ func _rules() -> void:
 		var c := _breaker
 		if c.breaking: c.broke = c.breaking; c.broke_t = clock
 		if not _rule_over(c): return
-		c.breaking = ""; c.cheek = null; _rule = ""
+		if c.broke_t < _rule_t - 1.0 or c.broke == "":          # it did not come to it: wait for another chance
+			c.cheek = ""; _breaker = null
+			return
+		c.breaking = ""; c.cheek = ""; _rule = ""
 		_breaker = null
 		_rule_t = clock + _rule_rng.randf_range(rule_every.x, rule_every.y)
 		return
 	if not rule_breakers or clock < _rule_t or route == null or ps < 0.0 or cars.is_empty(): return
-	# Pick a rule, then wait for a car in the right place for it. After 40 s without one, try another.
-	if _rule == "" or clock - _rule_t > 40.0:
+	# Pick a rule, then wait for a car in the right place for it. After 25 s without one, try another.
+	if _rule == "" or clock - _rule_t > 25.0:
 		_rule = only_rule if only_rule else RULES[_rule_rng.randi() % RULES.size()]; _rule_t = clock
 		for c in cars: c.staged = false
 	if _rule == "pulls_out":
@@ -665,7 +676,8 @@ func _rules() -> void:
 		_breaker = c
 		_rule_t = clock
 		_rule_s = c.s
-		if _rule != "runs_red": _break(c, _rule)           # that one counts once it really crosses on red
+		if _rule == "runs_red": c.cheek = _light
+		else: _break(c, _rule)           # that one counts once it really crosses on red
 		return
 
 
@@ -747,10 +759,21 @@ func _may_break(c: Car, rule: String) -> bool:
 			if not others.clear: return false
 			return gap(c.line, g.s, c.v, c.id, c.s).need > 0.8     # else it is a fair gap, not a mistake
 		"runs_red":
-			if c.v < 3.0 or not (pv < 0.5 or _time_enough(r.length() - 22.0)): return false
+			# Crossing up to a second and a half after it turned red.
 			for q in c.line.stops:
 				var g: float = q.s - c.s - c.hl
-				if g > c.v * 0.8 and g < c.v * 3.5 and world.signal_state(q.id) == "amber" and c.v * c.v / 7.0 < g: c.cheek = q.id; return true
+				if g < 0.0 or g > 80.0: continue
+				var id := str(q.id)
+				var st: String = world.signal_state(q.id)
+				var was: Array = _lights.get(id, ["", -99.0, -99.0])
+				if was[0] != st: was = [st, clock if clock - was[2] < 0.3 else -99.0, clock]
+				else: was = [st, was[1], clock]
+				_lights[id] = was
+				if st != "amber" or was[1] < 0.0 or c.v < 4.0: continue
+				var late: float = g / c.v - (float(world.data.signalCycle.amber[1]) - float(world.data.signalCycle.amber[0]) - (clock - was[1]))
+				if late < 0.2 or late > 1.6: continue
+				# The learner is standing, far enough away, or simply behind it.
+				if pv < 0.5 or _time_enough(r.length() - 22.0) or same > 0.7 and al > 0.0: _light = id; return true
 	return false
 
 
@@ -758,10 +781,11 @@ func _may_break(c: Car, rule: String) -> bool:
 func _rule_over(c: Car) -> bool:
 	var t := clock - _rule_t
 	var d := Vector2(c.x - px, c.y - py).length()
-	if c.cheek != null and c.breaking == "":
+	if c.cheek != "" and c.breaking == "":
 		for q in c.line.stops:
-			if q.id != c.cheek: continue
+			if str(q.id) != c.cheek: continue
 			var g: float = q.s - c.s - c.hl
+			if absf(g) > 80.0: continue                        # a long line can pass the same lights twice
 			if g < 1.0 and g > -3.0 and world.signal_state(q.id) == "red": _break(c, "runs_red"); return false
 			return g < -3.0 or t > 9.0 or c.v < 1.0
 		return true
@@ -1440,7 +1464,7 @@ func gap(line: DriveLine, s_line: float, v0: float, me := 0, start_from := -1.0)
 			var rel := Vector2(c.x - p.x, c.y - p.y)
 			if rel.length_squared() > 900.0 or absf(c.z - p.z) > 4.2: continue   # up to 4.2 m is a hill, more is a bridge
 			var od := ol.dir(minf(os[i], ol.L))
-			var ov: float = minf(q[2], ol.speed(os[i]) * float(q[7]) + 1.0) if os[i] < q[3] else 0.0
+			var ov: float = minf(q[2] + _pick_up(q, t, me), ol.speed(os[i]) * float(q[7]) + 1.0) if os[i] < q[3] else 0.0
 			var same := cos(angle_difference(od, d))
 			var spare: bool = q[2] > 0.3 or (q[4] == 0 and still < 3.0)      # a learner who has stopped is not about to hit us
 			out.near += 1
@@ -1471,8 +1495,11 @@ func gap(line: DriveLine, s_line: float, v0: float, me := 0, start_from := -1.0)
 		s += v * DT
 		for i in list.size():
 			var q: Array = list[i]
-			if os[i] < q[3]: os[i] = minf(q[3], os[i] + minf(q[2] if q[2] > 0.5 or q[3] < 1e8 else 0.0, q[0].speed(os[i]) * float(q[7]) + 1.0) * DT)
+			if os[i] < q[3]: os[i] = minf(q[3], os[i] + minf(q[2] + _pick_up(q, t, me) if q[2] > 0.5 or q[3] < 1e8 else 0.0, q[0].speed(os[i]) * float(q[7]) + 1.0) * DT)
 	return out
+
+## Traffic also allows for the others still speeding up. Not when the learner is judged: they go by what they could see.
+static func _pick_up(q: Array, t: float, me: int) -> float: return 1.3 * t if me != 0 and q[4] != 0 and q[2] > 0.5 else 0.0
 
 func _worst(out: Dictionary, need: float, id: int) -> void:
 	if need > out.need: out.need = need; out.id = id

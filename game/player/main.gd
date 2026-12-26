@@ -601,7 +601,7 @@ func _report_page(n: int) -> void:
 	rig.menu_open = true
 	car.enabled = false
 	page = n
-	var ok: bool = report.get("passed", false)
+	var word := Rewards.verdict(report)
 	var list := _ranked()
 	var pages := maxi(1, ceili(list.size() / 4.0))
 	page = clampi(page, 0, pages - 1)
@@ -612,9 +612,8 @@ func _report_page(n: int) -> void:
 	elif page > 0: cards_.append(Menus.small("page:0", "First faults"))
 	cards_.append_array([Menus.small("report", "Report", "back"), Menus.small("menu", "Menu", "menu")])
 	var sub := "%d driving, %d serious, %d dangerous" % [report.get("driving", 0), report.get("serious", 0), report.get("dangerous", 0)]
-	var unsure: bool = report.get("verdict", "") == "unsure"
-	var tone: Color = Color(0.50, 0.95, 0.65) if ok else TONE.driving if unsure else TONE.serious
-	panel.open("Pass" if ok else "Not sure" if unsure else "Fail", sub + (". Pick a fault to try it again." if not list.is_empty() else ""), cards_, 2, 0, Rewards.result_rows(report, tone) + [["Practice marking, not an official result.", "", CardPanel.DIM]], tone)
+	var tone: Color = {"Pass": Rewards.GREEN, "Fail": TONE.serious}.get(word, TONE.driving)
+	panel.open(word, sub + (". Pick a fault to try it again." if not list.is_empty() else ""), cards_, 2, 0, Rewards.result_rows(report, tone) + [["Practice marking, not an official result.", "", CardPanel.DIM]], tone)
 
 
 func _fault_card(id: String) -> void:

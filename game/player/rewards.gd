@@ -206,11 +206,22 @@ static func good_things(r: Dictionary) -> Array:
 		out.append("No faults: " + str(best.name).to_lower() if not best.is_empty() else "You got some practice in")
 	return out
 
+## A pass is only a pass if the report says which car it was and what was not judged.
+static func passed(r: Dictionary) -> bool: return r.get("passed", false) and str(r.get("drove", "")) != "" and r.has("car_note")
+
+
+static func verdict(r: Dictionary) -> String:
+	if passed(r): return "Pass"
+	if r.get("passed", false): return "Not a full result"
+	return "Not sure" if r.get("verdict", "") == "unsure" else "Fail"
+
+
 ## Pass or fail never stands alone: which car it was, and what this drive did not judge.
 ## Reports saved before the examiner recorded the car say so.
 static func result_rows(r: Dictionary, tone: Color) -> Array:
 	var why := str(r.get("why", ""))
-	var known: bool = str(r.get("drove", "")) != ""
+	var known: bool = str(r.get("drove", "")) != "" and r.has("car_note")
+	if r.get("passed", false) and not known: why = "Few enough faults, but the car was not recorded, so this is not a pass."
 	if not known and not why.contains("Not a full manual test"): why += " Not a full manual test."
 	var rows := []
 	for q in [["With help on. Now try it with help off." if r.get("with_help", false) else "", CardPanel.INK], [why, tone], ["Car: " + str(r.drove) if known else "Car: not recorded (older report)", CardPanel.INK],
@@ -229,7 +240,7 @@ static func open_report(panel: CardPanel, r: Dictionary, worst: Array, tones: Di
 	var good := good_things(r)
 	var rows := []
 	for g in good.slice(1, 4): rows.append(["Also: " + g, ""])
-	rows.append_array(result_rows(r, GREEN if r.get("passed", false) else tones.driving if r.get("verdict", "") == "unsure" else tones.serious))
+	rows.append_array(result_rows(r, GREEN if passed(r) else tones.serious if verdict(r) == "Fail" else tones.driving))
 	var list := []
 	if worst.is_empty(): rows.append(["No faults seen", "Not every fault is checked"])
 	else:

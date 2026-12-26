@@ -22,6 +22,7 @@ var off_max := 0.0; var up_t := 0.0; var up_at := []; var tight := []
 var did_pause := false; var over := false; var res := {}; var asked := 0
 var last_st := 0.0; var max_mph := 0.0; var waits := []; var wait_t := 0.0
 var left := 0; var said_wait := {}; var off_t := 0.0; var was_clear := false; var flips := []; var shown := 0.0; var box := []; var boxed := -99.0; var wrong_t := -1.0; var other = null; var back := false
+var out := 0.0; var out_to := 0.0      # metres right of the lane, to give a cyclist room
 var bar := []; var bar_back := 0.0; var pops := []; var pop_bad := []
 const LOOKS := ["rear", "right", "left", "shoulder_r", "shoulder_l"]
 const YAWS := [-20.0, 45.0, -45.0, 85.0, -88.0]
@@ -255,6 +256,10 @@ func _tick() -> void:
 			if not (not tr._gap.is_empty() and tr._gap.clear) and (g > v * v / 9.0 + 0.1 or v < 0.5):
 				room = minf(room, g - 0.5)
 				if v < 0.3: wait_t += dt
+	# a parked car on our side: wait for whoever is coming
+	if style != "nogap": room = minf(room, w.traffic.meet_room(line, s, v))
+	out_to = w.traffic.pass_rider(line, s, v, Feel.HALF_LENGTH, Feel.HALF_WIDTH, out_to, 0) if style != "nogap" else 0.0
+	out = move_toward(out, out_to, v * 0.16 * dt)
 	# anyone in the way
 	for c in w.traffic.cars:
 		if absf(c.x - x) > 75.0 or absf(c.y - y) > 75.0: continue
@@ -270,9 +275,13 @@ func _tick() -> void:
 		var same := cos(angle_difference(c.dir, yaw))
 		for k in range(0, 40):
 			var q: Vector3 = line.at(s + 2.0 + k * 1.6)
+			var aside: float = minf(out, out_to) if c.kind == "cycle" else maxf(out, out_to)
+			var qd: float = line.dir(s + 2.0 + k * 1.6)
+			q.x += cos(qd) * aside; q.y -= sin(qd) * aside
+			var wide: float = 0.45 if c.kind == "cycle" and same > 0.6 else 0.0      # 1.5 m of room, or stay behind
 			var hit := false
 			for m in [-1.0, -0.5, 0.0, 0.5, 1.0]:
-				if Vector2(c.x + sin(c.dir) * m * (c.hl - 0.7) - q.x, c.y + cos(c.dir) * m * (c.hl - 0.7) - q.y).length() < c.hw + 1.0: hit = true
+				if Vector2(c.x + sin(c.dir) * m * (c.hl - 0.7) - q.x, c.y + cos(c.dir) * m * (c.hl - 0.7) - q.y).length() < c.hw + 1.0 + wide: hit = true
 			if hit:
 				room = minf(room, k * 1.6 - 3.0 + (c.v * c.v / 3.2 - v * 1.5 if same > 0.5 and c.v > 2.0 else 0.0))
 				break
@@ -305,7 +314,7 @@ func _tick() -> void:
 	else: gas = _hold(v)
 	if not det.estop.is_empty(): gas = 0.0; br = 1.0
 	# steering: aim at the lane line a little ahead of the rear axle
-	var side := float(a.get("lift", 0.0))
+	var side := float(a.get("lift", 0.0)) + out
 	if pull > 0.0: side = clampf(float(tr.lat) - float(coach.last_frame.get("kerb_gap", 0.35)) + 0.35, -1.6, 0.6)
 	var ld := clampf(2.6 + 0.55 * v, 3.4, 11.0)
 	var aim: Vector3 = line.at(s - 1.27 + ld)
@@ -336,6 +345,7 @@ func _tick() -> void:
 		if ev.kind == "roundabout" and on != "left" and nose > float(ev.sPrev) + (0.0 if out - float(ev.sPrev) > 12.0 else -6.0): on = "left"
 		ind = {"left": -1, "right": 1}.get(on, 0)
 		break
+	if ind == 0 and out_to > 0.5 and out < 0.5: ind = 1
 	if style == "nosignal": ind = 0
 	car.set_robot({"steer": st, "throttle": gas, "brake": br, "indicator": ind, "reverse": false} if not backing else {"steer": 0.0, "throttle": 0.0 if v > 0.8 else 0.2, "brake": 0.0, "indicator": -1, "reverse": true})
 	# head
@@ -410,6 +420,10 @@ func _done(how: String) -> void:
 	if not bar.is_empty():
 		var out := bar.map(func(q): return absf((t - q[0]) / 60.0 - maxf(q[2], 0)))
 		print("BAR ended at %.3f (%s), went back %.4f, minutes: said %d at first, drive took %.1f, worst %.1f out, marks %s" % [main.rewards.progress.fraction, main.rewards.progress.words, bar_back, bar[0][2], t / 60.0, out.max() if how == "finished" else -1.0, main.rewards.progress.marks.map(func(q): return [q.id, q.state])])
+		if how == "finished":
+			for q in [0.25, 0.5, 0.75]:
+				var z: Array = bar.filter(func(u): return u[1] >= q)[0]
+				print("BAR at %d%%: said %d min left, really %.1f" % [q * 100, z[2], (t - z[0]) / 60.0])
 		var by := {}
 		for q in pops: by[q[1]] = by.get(q[1], 0) + 1
 		print("POPS ", pops.size(), " ", by, " at a bad moment ", pop_bad, " | counted ", coach.goods)

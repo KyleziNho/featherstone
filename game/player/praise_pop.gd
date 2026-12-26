@@ -11,6 +11,7 @@ const SHOW := 2.6
 const GAP := 7.0                 ## seconds between two
 const AGAIN := 45.0              ## everyday things are not said again before this
 const HELD := 30.0               ## the longest that praise earned in a junction is kept for the way out
+const VERDICT := 3.0             ## seconds after a junction: the examiner may be about to call the whole of it clean
 const PATIENCE := 4.0            ## a meeting is praised once the other car has gone by, so it may wait longer
 ## picture, how much it matters, and one to three words
 const KINDS := {
@@ -61,7 +62,7 @@ func offer(kind: String, id: String) -> void:
 	kind = kind_of(kind, id)
 	if not KINDS.has(kind) or not allowed.call(): return
 	if _t - _said.get(kind, -999.0) < AGAIN and KINDS[kind][1] < 7: return
-	if _want.is_empty() or KINDS[kind][1] > KINDS[_want.kind][1]: _want = {"kind": kind, "at": _t, "inside": during.call(), "from": _t}
+	if _want.is_empty() or KINDS[kind][1] > KINDS[_want.kind][1] or (KINDS[kind][1] >= 3 and KINDS[_want.kind][1] < 3): _want = {"kind": kind, "at": _t, "inside": during.call(), "from": _t}
 
 
 ## A fault has been written: nothing cheerful for a while.
@@ -83,7 +84,9 @@ func tick(dt: float) -> void:
 	if _want.is_empty(): return
 	if during.call():
 		# Earned in this junction: keep it until the way out. Earned before it: too late now.
-		if _want.inside: _want.at = _t
+		if _want.inside:
+			_want.at = _t
+			_want.out = _t
 		if _t - _want.from > (HELD if _want.inside else PATIENCE): _want = {}
 		return
 	if not allowed.call() or _t - _want.at > PATIENCE * (3.0 if _want.kind == "meeting" else 1.0):
@@ -91,6 +94,7 @@ func tick(dt: float) -> void:
 		return
 	# A moment's wait lets the best of several come first.
 	if _t - _want.at < 0.15 or _t < _next or busy.call(): return
+	if _want.has("out") and _t - _want.out < VERDICT and KINDS[_want.kind][1] < 3: return
 	var list: Array = KINDS[_want.kind][2].duplicate()
 	if list.size() > 1: list.erase(_last)
 	_last = list[_rng.randi_range(0, list.size() - 1)]
