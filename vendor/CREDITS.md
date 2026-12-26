@@ -61,3 +61,5 @@ The bicycles, motorbikes and their riders (`models/riders.glb`, `game/art/src/ri
 
 ## Ground heights
 - Environment Agency LIDAR Composite DTM (1 m, read at 5 m), Open Government Licence v3.0. Contains public sector information licensed under the Open Government Licence v3.0. File: `game/tools/heights.bin.gz`, fetched by `game/tools/get-heights.mjs`.
+
+The Celica cockpit (`models/celica_cockpit.glb`, `tex/celica*.webp`, `game/art/src/celica_cockpit.py`, `src/web/celica.html`) was made for this project, by eye from photos used as reference only; no photo or outside model is in it. The Toyota emblem is our own drawing of Toyota's trademark, for private use only.
