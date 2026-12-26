@@ -401,7 +401,15 @@ func _emerge(P: Array) -> void:
 
 ## What the traffic does by itself: nobody turns round in the road, nobody rolls over a give-way line uncleared.
 func _traffic(_P: Array) -> void:
-	total += 2
+	total += 3
+	# Redhurst Drive (rio-10, 5294 m): the side road must wait. Asking again finds nothing left without a line.
+	var lines := func() -> int: return w.traffic.lines.reduce(func(n, l): return n + l.gives.size(), 0)
+	var near: int = w.traffic.lines.filter(func(l): return l.gives.any(func(g): var q: Vector3 = l.at(g.s); var r: Vector3 = line.project(q.x, q.y); return r.z < 14.0 and absf(r.x - 5294.0) < 12.0)).size()
+	var had: int = lines.call()
+	w.traffic._side_roads_give_way(w.data)
+	var safe: bool = near > 0 and lines.call() == had
+	if not safe: bad += 1
+	print("%s side roads across the route wait (%d lines at 5294 m, %d still without)" % ["ok  " if safe else "FAIL", near, lines.call() - had])
 	var turns := 0
 	for k in w.traffic._cells: for q in w.traffic._cells[k]: if w.traffic._turns_back(w.traffic.lines[q[0]]): turns += 1
 	if turns > 0: bad += 1
