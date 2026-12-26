@@ -113,6 +113,7 @@ func setup(w: Node) -> void:
 		l.stops = q.stops
 		l.winks = q.get("winks", [])
 		lines.append(l)
+	_side_roads_give_way(d)
 	for i in lines.size():
 		var l := lines[i]
 		if _turns_back(l): continue
@@ -132,6 +133,49 @@ func setup(w: Node) -> void:
 
 
 const RIDERS := ["cyclist_hivis", "motorbike", "cyclist", "cyclist_hivis", "motorbike_large", "cyclist"]
+
+
+## Some side roads across the practice route have no give-way line in the export, so cars shot straight over in front
+## of a learner who has priority (Redhurst Drive, 5294 m). Where neither side has a line or lights, the side road waits.
+func _side_roads_give_way(d: Dictionary) -> void:
+	if not d.has("route"): return
+	var r := DriveLine.from_points(d.paths[0].P, d.route.v)
+	var near := {}
+	for k in range(0, int(r.L), 3):
+		var p := r.at(k)
+		var key := Vector2i(floori(p.x / 20.0), floori(p.y / 20.0))
+		if not near.has(key): near[key] = []
+		near[key].append(k)
+	var rules: Array = d.route.gives + d.route.stops
+	for l in lines:
+		var u := 30.0
+		while u < l.L - 10.0:
+			u += 2.0
+			var p := l.at(u)
+			var at := -1.0
+			for k in near.get(Vector2i(floori(p.x / 20.0), floori(p.y / 20.0)), []):
+				var q := r.at(k)
+				if Vector2(q.x - p.x, q.y - p.y).length() < 2.5 and absf(q.z - p.z) < 2.6 and absf(cos(angle_difference(r.dir(k), l.dir(u)))) < 0.5: at = k
+			if at < 0.0: continue
+			if (l.gives + l.stops).any(func(g): return g.s > u - 45.0 and g.s < u + 6.0): continue
+			if rules.any(func(g): return g.s > at - 45.0 and g.s < at + 6.0): continue
+			if d.route.events.any(func(e): return e.kind in ["turn", "roundabout"] and at > float(e.get("sLine", e.s)) - 6.0 and at < float(e.get("sExit", e.s)) + 25.0): continue
+			var side := func(z: float) -> float:
+				var w := l.at(z)
+				return r.project(w.x, w.y, at, 40).y      # right of the route is positive
+			var from: float = side.call(u - 16.0)
+			var back := u
+			var kind := "giveway"
+			if from > 2.5 and from < 6.2:                # coming the other way and turning across us
+				kind = "oncoming"
+				back = u - 16.0
+				while back < u and side.call(back) > from - 0.6: back += 0.5
+			elif from >= 6.2 or from < -2.8:             # out of the side road: wait at the edge of the main road
+				while back > u - 16.0 and absf(side.call(back)) < (6.2 if from > 0.0 else 2.8): back -= 0.5
+			else: continue                               # was on our road already, turning off it
+			l.gives = l.gives + [{"s": back, "kind": kind, "node": -1}]
+			l.gives.sort_custom(func(a, b): return a.s < b.s)
+			u += 20.0
 
 
 ## A few exported lines swing round in the road just before a junction. Nobody drives those.
