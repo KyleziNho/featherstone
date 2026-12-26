@@ -57,10 +57,10 @@ func _tick() -> void:
 		d.handbrake = false
 		if not own: d.throttle = 0.35
 	elif s.begins_with("Clutch slowly up"): cl.call(0.0, 0.35); d.throttle = 0.3; d.brake = 0.0
-	elif " gear at " in s or s in ["Clutch, second gear", "Clutch, third gear"]:
+	elif " gear at " in s or s == "Third gear" or s == "Second gear" and c.steps[c.k].has("gear"):
 		var g := 2 if "econd" in s else 3
 		if gb.gear != g:
-			if mph < (9.0 if g == 2 else 19.0) and d.gear != g: d.throttle = 0.4; d.clutch = 0.0
+			if mph < (9.0 if g == 2 else 17.0) and d.gear != g: d.throttle = 0.4; d.clutch = 0.0
 			else:
 				d.throttle = 0.0; cl.call(1.0, 6.0)
 				if d.clutch > 0.9 or not own: d.gear = g
@@ -73,7 +73,7 @@ func _tick() -> void:
 		if mph < 7.0: cl.call(1.0, 6.0)
 	elif s == "Neutral": d.gear = 0; d.brake = 0.2
 	elif s == "Clutch down": d.throttle = 0.0; cl.call(1.0, 5.0)
-	elif s.begins_with("Mirrors, then") or s.begins_with("Brake "):
+	elif s.begins_with("Mirrors, brake") or s.begins_with("Brake "):
 		look = "rear"
 		d.throttle = 0.0
 		if not (clumsy and c.turn == 0): d.brake = 0.35
@@ -105,7 +105,6 @@ func _tick() -> void:
 	elif s == "Gentle gas": d.throttle = 0.35
 	elif s.begins_with("Gentle"): hold.call(20.0)
 	elif s.begins_with("Keep going"): d.throttle = 0.35
-	elif s.begins_with("Clutch down again"): cl.call(1.0, 3.0)
 	elif s.begins_with("Let the"): d.handbrake = false; d.clutch = 0.0
 	elif s.begins_with("Handbrake on"): d.handbrake = true; d.brake = 0.2
 	elif s.begins_with("Click") or s.begins_with("G:"):

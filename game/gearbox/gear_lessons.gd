@@ -142,16 +142,16 @@ func _build() -> Array:
 			return start + [_go(3, 19.0), _s_("Up to 30", func(): return car.speed_mph > 27.0), _s_("Brake to about 15", func(): return car.speed_mph < 17.0, "Slow first, then the gear."), _s_("Second gear", func(): return gb.gear == 2 and _clutch_up()), _go(3, 19.0)]
 		"roundabout": return _off() + [_go(2, 9.0), _go(3, 19.0),
 			_s_("Hold about 30", func(): return world.to_line(car) < 100.0, "Roundabout ahead."),
-			_s_("Mirrors, then brake", func(): return car.speed_mph < 18.0 or world.to_line(car) < 25.0, "About 15 by the signs."),
+			_s_("Mirrors, brake", func(): return car.speed_mph < 18.0 or world.to_line(car) < 25.0, "About 15 by the signs."),
 			_s_("Second, clutch up", func(): return (gb.gear in [1, 2] and _clutch_up()) or world.to_line(car) < 8.0, "Gear done before the line."),
 			_s_("Look right: clear?", func(): return world.to_line(car) < -3.0, "Clear: go. A car: wait. If you stop, first gear.")]
 		"bend": return _off() + [_go(2, 9.0), _go(3, 19.0),
 			_s_("Hold about 30", func(): return _to_bend() < 45.0, "Right bend ahead."),
-			_s_("Brake before bend", func(): return car.speed_mph < _bend_mph() + 1.0 or _to_bend() < 0.0, "About %d here." % roundi(_bend_mph())),
+			_s_("Brake for bend", func(): return car.speed_mph < _bend_mph() + 1.0 or _to_bend() < 0.0, "About %d here." % roundi(_bend_mph())),
 			_s_("Gear in, clutch up", func(): return _to_bend() < 2.0 and _clutch_up(), "Second or third, whichever pulls smoothly. Then turn."),
 			_s_("Gentle gas all round", func(): return _to_bend() < -45.0, "No brake, no clutch.")]
 		"bite": return _first() + [_s_("Clutch up slowly", func(): return gb.drive.grip > 0.04 and gb.drive.grip < 0.4, "Stop when it trembles."),
-			_s_("Hold it there", func(): return gb.drive.grip > 0.03 and gb.drive.grip < 0.45, "This is the bite.", 2.0, "gear"), _s_("Clutch down again", func(): return gb.clutch > 0.9)]
+			_s_("Hold it there", func(): return gb.drive.grip > 0.03 and gb.drive.grip < 0.45, "This is the bite.", 2.0, "gear"), _s_("Clutch down", func(): return gb.clutch > 0.9)]
 		"restart": return _first() + [_s_("Let the clutch go", func(): return not gb.running, "To stall it, on purpose, this once."), _s_("Handbrake on", func(): return gb.handbrake),
 			_s_("Clutch down", func(): return gb.clutch > 0.9), _s_("Neutral", func(): return gb.gear == 0), _s_("Click right stick" if in_vr else "G: start", func(): return gb.running, "That starts the engine.", 0.0, "again")] + _off()
 	return []
@@ -160,8 +160,8 @@ func _build() -> Array:
 func _go(g: int, mph: float) -> Dictionary:
 	var name_: String = {2: "second", 3: "third"}[g]
 	var about := roundi(mph / 5.0) * 5
-	var s := _s_("%s gear at %d" % [name_.capitalize(), about] if not own_clutch() else "Clutch, %s gear" % name_, func(): return gb.gear == g and _clutch_up() and car.speed_mph > mph - 4.0,
-		("" if not own_clutch() else "At about %d. Gas off first. " % about) + {2: "Straight back.", 3: "Forward, let it centre."}[g])
+	var s := _s_("%s gear at %d" % [name_.capitalize(), about] if not own_clutch() else "%s gear" % name_.capitalize(), func(): return gb.gear == g and _clutch_up() and car.speed_mph > mph - 4.0,
+		("" if not own_clutch() else "At about %d. Gas off, clutch down. " % about) + {2: "Straight back.", 3: "Forward, let it centre."}[g])
 	s["gear"] = g
 	return s
 

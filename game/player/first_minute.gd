@@ -36,10 +36,10 @@ const ROAD_END := 118.0           ## metres along the practice road where the st
 const IN_VIEW := 0.6              ## radians from where the head points
 const HOLD := TouchAreas.HOLD
 const NOW := TouchAreas.NOW
-const KEYS := {"Hold the wheel": "A and D steer", "Move it to suit": "Arrows move it", "Frame back window": "Arrows turn it", "first": "Full stop: first", "second": "Full stop: second", "neutral": "N: neutral", "reverse": "B: reverse gear",
+const KEYS := {"Hold the wheel": "A and D steer", "Move it to suit": "Arrows move it", "See back window": "Arrows turn it", "first": "Full stop: first", "second": "Full stop: second", "neutral": "N: neutral", "reverse": "B: reverse gear",
 	"off": "J: handbrake", "on": "J: handbrake", "go": "Hold W: go", "back": "Hold W: go back", "brake": "Hold S: stop", "up": "E: right", "down": "Q: left", "clutch": "Shift: clutch", "start": "G: start",
 	"rear": "Hold 2: middle", "left": "Hold 1: left", "right": "Hold 3: right", "shoulder_r": "Shift 3: look right", "shoulder_l": "Shift 1: look left", "drive": "R: drive", "back_gear": "R: reverse"}
-const PAD := {"Hold the wheel": "Left stick steers", "Move it to suit": "D-pad moves it", "Frame back window": "D-pad turns it", "first": "Right stick up-left", "second": "Right stick down-left", "neutral": "D-pad up: neutral", "reverse": "D-pad down: R",
+const PAD := {"Hold the wheel": "Left stick steers", "Move it to suit": "D-pad moves it", "See back window": "D-pad turns it", "first": "Right stick up-left", "second": "Right stick down-left", "neutral": "D-pad up: neutral", "reverse": "D-pad down: R",
 	"off": "B: handbrake", "on": "B: handbrake", "go": "Hold RT: go", "back": "Hold RT: go back", "brake": "Hold LT: stop", "up": "RB: right", "down": "LB: left", "clutch": "Clutch down", "start": "Click right stick",
 	"rear": "Look: rear mirror", "left": "Look: left mirror", "right": "Look: right mirror", "shoulder_r": "Look: right shoulder", "shoulder_l": "Look: left shoulder", "drive": "B: drive", "back_gear": "B: reverse"}
 
@@ -273,7 +273,7 @@ func _someone_behind() -> void:
 func _now() -> Dictionary:
 	var s := step()
 	if s in SIT: return _sit(s)
-	if s.begins_with("shoulder"): return _look(s, "Check %s shoulder" % ("right" if s == "shoulder_r" else "left"), "shoulder-right" if s == "shoulder_r" else "shoulder-left", "Bikes hide there" if s == "shoulder_r" else "Always, before you reverse")
+	if s.begins_with("shoulder"): return _look(s, "Right shoulder" if s == "shoulder_r" else "Left shoulder", "shoulder-right" if s == "shoulder_r" else "shoulder-left", "Bikes hide there" if s == "shoulder_r" else "Always, before you reverse")
 	if gb and not gb.running and not s in ["up", "down"]: return _restart()
 	match s:
 		"first": return {"ok": true} if _in(1) else _gear(1)
@@ -339,16 +339,16 @@ func _sit(s: String) -> Dictionary:
 			return c
 		"rear":
 			if setup.good(s) and not (fit_only and not _touched): return _seen_mirror(s)
-			if not hands_on(): return {"id": s, "main": "Frame back window", "icon": "mirror"}
+			if not hands_on(): return {"id": s, "main": "See back window", "icon": "mirror"}
 			if not setup.held.has("rear"):
 				var c := {"id": s, "main": "Hold the mirror", "icon": "mirror", "ask": [["rear", HOLD]], "left": _grip(0, "Hold")}
 				if _off(0): c.left = ""; c.right = _grip(1, "Hold")
 				return c
 			_touched = true
-			return {"id": "turn", "main": "Frame back window", "icon": "mirror", "ask": [["rear", NOW]], "why": "Like the small picture."}
+			return {"id": "turn", "main": "See back window", "icon": "mirror", "ask": [["rear", NOW]], "why": "Like the small picture."}
 	# The door mirrors.
 	if setup.good(s) and not (fit_only and not _touched): return _seen_mirror(s)
-	if not hands_on(): return {"id": s, "main": "Frame back window", "icon": "mirror"}
+	if not hands_on(): return {"id": s, "main": "See back window", "icon": "mirror"}
 	var side: int = -1 if s == "left" else 1
 	_by_stick = _by_stick or _cue_t > MORE and _shown.get("id") in ["pad", s] and setup.moving == "" and not _off(0)
 	if setup.touch_point("Pad/TouchUp") == null or _by_stick:
@@ -364,7 +364,7 @@ func _sit(s: String) -> Dictionary:
 func _seen_mirror(s: String) -> Dictionary:
 	if fit_only: return {"ok": true, "id": "good", "main": words, "icon": "mirror"} if not setup.held.has(s) and setup.moving == "" else {"id": "good", "main": words if words != "" else "Let go", "icon": "tick"}
 	if meter.found.has(s) or not hands_on() and rig.origin == null: return {"ok": true}
-	return _look(s, "Look at %s mirror" % {"rear": "middle"}.get(s, s), "mirror", "")
+	return _look(s, "See %s mirror" % {"rear": "middle"}.get(s, s), "mirror", "")
 
 
 func _look(s: String, main: String, icon: String, why: String) -> Dictionary:
@@ -472,7 +472,7 @@ func _stop() -> Dictionary:
 	# Brake first, the clutch only just before it stops. The other way round is coasting.
 	if own_clutch() and car.speed_mph < 6.0 and gb.gear != 0 and gb.clutch < 0.5: return _pedal("clutch", "Clutch down", "clutch", 0, "L2  Clutch").merged({"right": "Stick  Keep back"})
 	if hands_on() and (_off(0) or gb and gb._map == "left_foot"):
-		return {"id": "brake", "main": "Right stick back: brake", "icon": "stop", "left": _foot().strip_edges() if own_clutch() and gb.clutch > 0.5 else "", "right": "Stick back"}
+		return {"id": "brake", "main": "Stick back: brake", "icon": "stop", "left": _foot().strip_edges() if own_clutch() and gb.clutch > 0.5 else "", "right": "Stick back"}
 	return _pedal("brake", "Brake to a stop", "brake", 0, "L2  Brake", "stop")
 
 
@@ -493,7 +493,7 @@ func _signal(s: String) -> Dictionary:
 		c.way = _stalk_way(want)
 	var hand := 1 if want > 0 else 0
 	if hands_on() and (_off(0) or _cue_t > MORE) and not _off(hand):
-		c.main = "Press %s: %s" % [other, "right" if want > 0 else "left"]
+		c.main = "%s: %s" % [other, "right" if want > 0 else "left"]
 		c.ask = []; c.erase("way"); c.erase("left"); c.erase("right"); c[["left", "right"][hand]] = other
 	return c
 
