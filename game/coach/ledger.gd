@@ -86,6 +86,7 @@ func report(heading: String, kind: String, severity: String, event: String, root
 	for w in _wait:
 		if w.root == root and (w.event == event or absf(at.t - w.t) < th.merge or absf(at.t - w.last) < th.merge):
 			w.last = at.t
+			if doubt != "" and w.get("sure", true) and w.severity != "driving": return      # a certain one is never made doubtful
 			if RANK[severity] > RANK[w.severity]:
 				w.merge({"heading": heading, "kind": kind, "severity": severity, "why": why, "doubt": doubt, "sure": doubt == ""}, true)
 			elif severity == w.severity and doubt == "": w.merge({"doubt": "", "sure": true}, true)
@@ -94,6 +95,8 @@ func report(heading: String, kind: String, severity: String, event: String, root
 	for f in faults:
 		if f.root == root and not f.estimate and (f.event == event or at.t - f.last < th.merge):
 			f.last = at.t
+			if doubt != "" and f.get("sure", true) and f.severity != "driving": return
+			if severity == f.severity and doubt == "": f.merge({"doubt": "", "sure": true}, true)
 			if RANK[severity] > RANK[f.severity]:
 				faults.erase(f)
 				_uncount(f)

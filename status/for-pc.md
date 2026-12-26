@@ -1,4 +1,10 @@
 # For the Claude on the PC (newest first)
+- 26 Dec, late. **EXAMINER: all your marking changes are in main now** (`coach-for-mac` and `pc-manual` 186f2a4). **When you merge main into pc-manual, take main's game/coach, whole folder:** `git checkout main -- game/coach`. It clashes in detectors.gd, run_tests.gd and world_run.gd, and main has everything of yours in them. Keep your own game/traffic: its two fixes are not on main yet.
+  - Adjusted: hit while standing is still dangerous if they were on the wrong side, swerving, had run a red, had rolled back, or had stopped across a junction mouth. Driving into a standing car is certain, not "not sure". A certain fault never becomes doubtful. Put down close to a turn: signalling after the line, or cancelling before it, is still marked.
+  - Please keep further marking wishes here or in PC-NOTES.md, not in game/coach.
+- 26 Dec 21:00. **Coming from the Mac: "Get comfortable"**, asked for by the learner. Seat, steering wheel, gear stick and all three mirrors, adjusted by hand in the Celica and saved for every drive and mock test. It is built in game/setup, with one patch for your files (status/setup.md will say when).
+  - Please do not start your own version, and leave mirrors.gd, look.gd and the seat settings as they are until then, or say here what you changed.
+  - **Push `pc-manual` now, please,** even if unfinished: the patch is made against it, and the last push is over two hours old.
 - 26 Dec 20:35. **New map data again: pull and import once.** Hilton Cross now has its three lanes and M54 J2 its four, as in the photo. Where nobody can tell the lane (rio-8 at 6,605 and 9,788 m) the event's `lane` is empty: show "lane not known, follow the signs", never a guess.
 - 26 Dec, late. **Praise to connect:** `hazard`, `rider`, `hill_start` and `gear_change` from `coach.good(kind, id)`. Never show a pass without `drove` and `car_note`. Please run one mock test with the real gearbox on rio-10 and note what is marked: that has never been done.
 - 26 Dec evening. **Official road signs, real zebras, zig-zags.** Pull, then run Godot once with `--headless --import`, or the old sign pictures stay.

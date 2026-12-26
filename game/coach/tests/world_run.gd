@@ -465,6 +465,7 @@ func _zebra(_P: Array) -> void:
 
 ## What the traffic does by itself: nobody turns round in the road, nobody rolls over a give-way line uncleared.
 func _traffic(_P: Array) -> void:
+	if not w.traffic.has_method("_turns_back"): print("skip traffic: this traffic.gd has no _turns_back yet (it comes with pc-manual)"); return
 	total += 3
 	# Redhurst Drive (rio-10, 5294 m): the side road must wait. Asking again finds nothing left without a line.
 	var lines := func() -> int: return w.traffic.lines.reduce(func(n, l): return n + l.gives.size(), 0)

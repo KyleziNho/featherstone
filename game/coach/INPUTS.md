@@ -115,10 +115,13 @@ Use this for the chime, buzz, tick and streak. **Do not work out good looks your
 - A fault at a known tricky place also has `fix` (up to 3 short steps) and `spot` (its name).
 
 ## PLAYER: read from the car
+(A bump in the frame is {kind, id, speed, still}: `still` true when the other car was standing, so the learner drove into it.)
 speed_mph, speed, accel, lateral_accel, steer, throttle, brake, reverse, indicator, look_target; signals kerb(strength), bumped(other, speed).
 Please add on the car:
 - head_yaw, head_pitch (degrees, + = right/up, car-relative)
 - look_ok (bool: headset check done, or flat keys in use). false = observation is never marked
+- mirrors_bad ({"left"/"rear"/"right": why in a few words}, only the badly set ones). Never a fault; the results say so in `notes`
+- adjusting (true while the seat, wheel or a mirror is being set in a drive, only when stopped). Standing still then costs nothing
 - hands (0..2 on the wheel, or -1 when the thumbstick or flat controls steer)
 Please call on the coach: `answer(i)` for the tell-me card, `control_used(name)` for show-me, `repeat_last()`, `save_state()` / `load_state(d)`.
 Coach signals: say(text), finished(result), ask(card {q, options}), fault(f {severity, show, heading, t, s}), counters(c {driving, serious, dangerous, last}), mode(m "examiner"/"satnav"/"signs").

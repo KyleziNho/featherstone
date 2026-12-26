@@ -9,6 +9,7 @@ extends Node3D
 ##   Selector, IndicatorStalk, WiperStalk
 ##   Screen         centre screen, 0.244 x 0.137 m, UV 0-1: use set_screen_texture() for the level cards
 ##   MirrorCentre, MirrorLeft, MirrorRight   glass only, facing +Z in their own space. See mirror_* below.
+##   Manual car: MirrorCentre carries MirrorCentreHousing; MirrorSwitch and MirrorPad (door) with touch points, +Z towards the driver; Column, TiltLever/Grip
 ##   Cabin, Shell (bonnet, door skins, mirror housings, roof), Glass
 ## Manual only (no Selector): GearLever (pivot at its foot, child GearKnob), Gaiter (follows the lever by itself), Handbrake (child GripHandbrake),
 ##   PedalClutch, PedalBrake, PedalAccelerator (origin at the top hinge), RevNeedle. Turn them yourself or use set_lever, set_pedals, set_handbrake, set_revs.
@@ -18,6 +19,13 @@ const MIRROR := {                           ## glass size in metres, and curve r
 	"Left": {"size": Vector2(0.186, 0.122), "radius": 1.4},
 	"Right": {"size": Vector2(0.186, 0.122), "radius": 1.4},
 }
+const CENTRE_GLASS := Vector2(0.248, 0.060)  ## middle mirror glass of the manual car
+const DOOR_GLASS := Vector2(0.168, 0.095)   ## door mirror glass of the manual car
+const MIRROR_RANGE := {"Centre": Vector2(30, 20), "Left": Vector2(14, 12), "Right": Vector2(14, 12)}   ## most degrees of yaw and pitch from the starting position
+const COLUMN_MIN := Vector3(-0.03, -0.02, -4.0)   ## height m, reach m (towards the driver), tilt degrees (wheel facing up)
+const COLUMN_MAX := Vector3(0.03, 0.04, 4.0)
+const MIRROR_ONLY := 1 << 17                ## render layer 18: drawn in mirrors, never for the driver
+const HEADROOM := 3.0                       ## mirror pictures are stored this much darker, so that the sky does not burn out
 const WHEEL_TURN := 200.0                   ## degrees of wheel turn at full steer (kept low so arms never cross in VR)
 const TRIM := {"seatmid": Color(0.40, 0.40, 0.41), "trimcloth": Color(0.20, 0.203, 0.21), "liner": Color(0.60, 0.60, 0.58), "deep": Color(0.30, 0.305, 0.315), "satin": Color(0.66, 0.67, 0.68), "soft": Color(0.245, 0.25, 0.26), "hard": Color(0.205, 0.208, 0.216), "fabric": Color(0.12, 0.12, 0.125), "leather": Color(0.050, 0.050, 0.053), "leather2": Color(0.060, 0.060, 0.063)}
 const GATES := {   ## knob offset in metres, x right, z back. "5r": five gears, reverse where sixth would be; "6": six gears, reverse left of first
@@ -37,6 +45,12 @@ var _digits: Label3D
 var _gear: Label3D
 var _arrows: Array[MeshInstance3D] = []
 var _ind := 0
+var _turn := {}
+var _col := Transform3D.IDENTITY
+var _col_set := Vector3.ZERO
+var _wheel := 0.0
+var _side := 0
+static var _mirror_air := {}
 var _t := 0.0
 
 static func _surface(name: String) -> Array:
@@ -57,18 +71,18 @@ static func _surface(name: String) -> Array:
 
 func _init(k := "automatic") -> void:
 	name = "Cockpit"; kind = k; manual = k == "celica"
-	if manual: paint = Color("#9c1418")
+	if manual: paint = Color("#5c5e60")
 	var ps: PackedScene = Art.res("models/celica_cockpit.glb" if manual else "models/cockpit.glb")
 	if ps == null: return
 	model = ps.instantiate(); model.name = "Model"; add_child(model)
-	if manual: _real_shell()
+	if manual: _real_shell(); _name_points()
 	if not manual: var mc := model.get_node("MirrorCentre") as Node3D; mc.rotate_object_local(Vector3.RIGHT, deg_to_rad(-1.8)); mc.translate_object_local(Vector3(0, 0, 0.0015))    # horizon across the middle of the glass
 	for m: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-		_base[m.name] = m.transform; m.layers = (LAYER | 1) if m.name == &"Shell" else LAYER; m.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		_base[m.name] = m.transform; m.layers = (LAYER | 1) if m.name == &"Shell" and not model.has_node("Flank") else (MIRROR_ONLY if m.name in [&"MirrorCabin", &"Flank"] else LAYER); m.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		for i in m.mesh.get_surface_count():
 			var n := m.mesh.surface_get_material(i).resource_name if m.mesh.surface_get_material(i) else ""
-			m.set_surface_override_material(i, _material(n, ("celica_wheel_ao" if manual else "wheel_ao") if m.name == &"SteeringWheel" else (("celica_ao" if manual else "cabin_ao") if m.name == &"Cabin" else "")))
-	for n in ["Decals", "Glass", "Cluster", "Screen", "SpeedNeedle"] + (["RevNeedle"] if manual else []): _node(n).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			m.set_surface_override_material(i, _material(n, ("celica_wheel_ao" if manual else "wheel_ao") if m.name == &"SteeringWheel" else (("celica_ao" if manual else "cabin_ao") if m.name == &"Cabin" else ("shade" if m.name in [&"Column", &"TiltLever"] else ""))))
+	for n in ["Decals", "Glass", "Cluster", "Screen", "SpeedNeedle"] + (["RevNeedle", "MirrorCabin", "MirrorCentre/MirrorCentreHousing", "MirrorLampLeft", "MirrorLampRight", "MirrorSwitchKnob", "MirrorPadKey"] if manual else []): _node(n).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var proxy := model.get_node_or_null("CabinShadow") as MeshInstance3D   # light stand-in, so shadows stay cheap
 	if proxy: proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; _node("Cabin").cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_dials()
@@ -85,13 +99,18 @@ func _real_shell() -> void:
 
 func _node(n: String) -> MeshInstance3D: return model.get_node(n)
 
+func _name_points() -> void:      # node names have to differ in the model file
+	for q in [["STouchLeft", "MirrorSwitch", "TouchLeft"], ["STouchOff", "MirrorSwitch", "TouchOff"], ["STouchRight", "MirrorSwitch", "TouchRight"], ["PTouchUp", "MirrorPad", "TouchUp"], ["PTouchDown", "MirrorPad", "TouchDown"], ["PTouchLeft", "MirrorPad", "TouchLeft"], ["PTouchRight", "MirrorPad", "TouchRight"]]: model.get_node(q[1] + "/" + q[0]).name = q[2]
+func _shade() -> Texture2D:       # even half-light under the dashboard
+	var i := Image.create(4, 4, false, Image.FORMAT_RGB8); i.fill(Color(0.42, 0.42, 0.42)); return ImageTexture.create_from_image(i)
+
 func _material(n: String, ao: String) -> Material:
 	var key := n + ao
 	if _mats.has(key): return _mats[key]
 	var m: Material
 	match n:
 		"paint":
-			var s := StandardMaterial3D.new(); s.roughness = 0.22; s.metallic = 0.35; s.clearcoat_enabled = false; m = s
+			var s := StandardMaterial3D.new(); s.roughness = 0.30 if manual else 0.22; s.metallic = 0.20 if manual else 0.35; s.metallic_specular = 0.32 if manual else 0.5; s.clearcoat_enabled = false; m = s
 		"decal":
 			var s := ShaderMaterial.new(); s.shader = Art.res("shaders/decal.gdshader"); s.set_shader_parameter("ink", Art.tex("decals")); s.render_priority = 1; m = s
 		"pattern":
@@ -100,6 +119,12 @@ func _material(n: String, ao: String) -> Material:
 			var s := StandardMaterial3D.new(); s.albedo_color = Color(0.02, 0.02, 0.02); s.roughness = 0.2; s.metallic_specular = 0.12; s.emission_enabled = true; s.emission_texture = Art.tex("celica" if manual and n == "cluster" else n); s.emission_energy_multiplier = 0.95; m = s
 		"needle":
 			var s := StandardMaterial3D.new(); s.albedo_color = Color(1.0, 0.18, 0.05); s.emission_enabled = true; s.emission = Color(1.0, 0.16, 0.04); s.emission_energy_multiplier = 0.9; m = s
+		"mark":
+			var s := StandardMaterial3D.new(); s.albedo_color = Color(0.92, 0.94, 0.95); s.roughness = 0.6; s.emission_enabled = true; s.emission = Color(0.9, 0.95, 1.0); s.emission_energy_multiplier = 0.35; m = s
+		"mlamp":
+			var s := StandardMaterial3D.new(); s.albedo_color = Color(0.10, 0.07, 0.03); s.roughness = 0.35; m = s
+		"mirrorcabin":
+			var s := ShaderMaterial.new(); s.shader = Art.res("shaders/mirror_cabin.gdshader"); m = s
 		"mirror":
 			var s := StandardMaterial3D.new(); s.metallic = 1.0; s.roughness = 0.03; s.albedo_color = Color(0.85, 0.88, 0.9); m = s
 		"glass":
@@ -111,7 +136,8 @@ func _material(n: String, ao: String) -> Material:
 			s.set_shader_parameter("colour", d[0]); s.set_shader_parameter("rough", d[1]); s.set_shader_parameter("metal", d[2]); s.set_shader_parameter("spec", d[3])
 			if d[4] != "": s.set_shader_parameter("grain", Art.tex(d[4])); s.set_shader_parameter("grain_scale", d[5]); s.set_shader_parameter("grain_depth", d[6])
 			else: s.set_shader_parameter("grain_depth", 0.0)
-			if ao != "": s.set_shader_parameter("daylight", Art.tex(ao))
+			if ao == "shade": s.set_shader_parameter("daylight", _shade())
+			elif ao != "": s.set_shader_parameter("daylight", Art.tex(ao))
 			m = s
 	_mats[key] = m; return m
 
@@ -151,12 +177,13 @@ func set_speed(mph: float) -> void:
 func set_steer(s: float) -> void: set_wheel_angle(clampf(s, -1.0, 1.0) * WHEEL_TURN)
 ## Wheel angle in degrees, clockwise (right) positive.
 func set_wheel_angle(deg: float) -> void:
-	if model: _node("SteeringWheel").transform = (_base[&"SteeringWheel"] as Transform3D) * Transform3D(Basis(Vector3.BACK, deg_to_rad(-deg)), Vector3.ZERO)
+	_wheel = deg
+	if model: _node("SteeringWheel").transform = _col * (_base[&"SteeringWheel"] as Transform3D) * Transform3D(Basis(Vector3.BACK, deg_to_rad(-deg)), Vector3.ZERO)
 ## -1 left, 0 off, 1 right. The arrow blinks by itself and the stalk moves.
 func set_indicator(dir: int) -> void:
 	if dir != _ind: _t = 0.0
 	_ind = signi(dir)
-	if model: _node("IndicatorStalk").transform = (_base[&"IndicatorStalk"] as Transform3D) * Transform3D(Basis(Vector3.BACK, deg_to_rad(-7.0 * _ind)), Vector3.ZERO)
+	if model: _node("IndicatorStalk").transform = _col * (_base[&"IndicatorStalk"] as Transform3D) * Transform3D(Basis(Vector3.BACK, deg_to_rad(-7.0 * _ind)), Vector3.ZERO)
 func is_indicator_lit() -> bool: return _ind != 0 and fmod(_t, 0.72) < 0.38
 ## "P", "R", "N" or "D"
 func set_gear(g: String) -> void:
@@ -200,14 +227,76 @@ func set_handbrake(on: float) -> void:
 ## 2. mirror_show(which, viewport.get_texture())
 ## 3. Before each mirror render: mirror_aim(which, camera, head position in world space).
 func mirror_glass(which: String) -> MeshInstance3D: return _node("Mirror" + which) if model else null
-func mirror_aspect(which: String) -> float: return MIRROR[which].size.x / MIRROR[which].size.y
+func mirror_size(which: String) -> Vector2: return (CENTRE_GLASS if which == "Centre" else DOOR_GLASS) if manual else MIRROR[which].size
+func mirror_aspect(which: String) -> float: var s := mirror_size(which); return s.x / s.y
+## What a well set mirror shows of our own car, in cockpit space. window: opening of the back window (left, bottom, width, height), a flat hole at window_z.
+## flank: outermost line of the right side at the height of the horizon in a door mirror (the left side is its mirror image).
+func mirror_view() -> Dictionary: return {"window": Rect2(-0.435, 0.979, 0.870, 0.222), "window_z": 1.43, "flank": PackedVector3Array([Vector3(0.759, 0.88, 0.5), Vector3(0.773, 0.88, 0.8), Vector3(0.783, 0.88, 1.1), Vector3(0.769, 0.88, 1.4), Vector3(0.724, 0.88, 1.7)])}
+## The point a mirror turns about, in cockpit space: the ball joint for "Centre" (manual car), otherwise the glass itself.
+func mirror_joint(which: String) -> Vector3: return (model.get_node("MirrorJoint") as Node3D).position if manual and which == "Centre" else (_base[StringName("Mirror" + which)] as Transform3D).origin
+## Turns a mirror from its starting position: first yaw about the car's up axis (+ faces the car's right), then pitch about the glass's own X (+ faces up). Degrees.
+func set_mirror(which: String, yaw: float, pitch: float) -> void:
+	if model == null: return
+	var m: Vector2 = MIRROR_RANGE[which]; var v := Vector2(clampf(yaw, -m.x, m.x), clampf(pitch, -m.y, m.y)); _turn[which] = v
+	var b := _base[StringName("Mirror" + which)] as Transform3D; var j := mirror_joint(which); var q := Basis(Vector3.UP, deg_to_rad(v.x)) * b.basis * Basis(Vector3.RIGHT, deg_to_rad(-v.y))
+	mirror_glass(which).transform = Transform3D(q, j + q * (b.basis.inverse() * (b.origin - j)))
+func get_mirror(which: String) -> Vector2: return _turn.get(which, Vector2.ZERO)
+## Mirror control on the driver's door (manual car): -1 left, 0 off, 1 right. Turns the selector and lights the lamp of that side.
+func set_mirror_switch(side: int) -> void:
+	_side = signi(side); if not manual or model == null: return
+	_node("MirrorSwitchKnob").transform = (_base[&"MirrorSwitchKnob"] as Transform3D) * Transform3D(Basis(Vector3.BACK, deg_to_rad(-42.0 * _side)), Vector3.ZERO)
+	for s in [-1, 1]:
+		var l := StandardMaterial3D.new(); l.roughness = 0.35; l.albedo_color = Color(0.10, 0.07, 0.03)
+		if s == _side: l.albedo_color = Color(1.0, 0.62, 0.12); l.emission_enabled = true; l.emission = Color(1.0, 0.55, 0.08); l.emission_energy_multiplier = 2.2
+		_node("MirrorLampLeft" if s < 0 else "MirrorLampRight").set_surface_override_material(0, l)
+func get_mirror_switch() -> int: return _side
+## Tips the four-way pad: x right, y up, -1 to 1.
+func set_mirror_pad(v: Vector2) -> void:
+	if not manual or model == null: return
+	v = v.limit_length(1.0); _node("MirrorPadKey").transform = (_base[&"MirrorPadKey"] as Transform3D) * Transform3D(Basis(Vector3.UP, deg_to_rad(7.0 * v.x)) * Basis(Vector3.RIGHT, deg_to_rad(-7.0 * v.y)), Vector3(0, 0, -0.0016 * v.length()))
+## Steering column (manual car): height in metres, reach in metres towards the driver, tilt in degrees (+ turns the face of the wheel up). Wheel, stalks, cover and lever move together.
+func set_column(height: float, reach: float, tilt: float) -> void:
+	if not manual or model == null: return
+	_col_set = Vector3(height, reach, tilt).clamp(COLUMN_MIN, COLUMN_MAX); var w := _base[&"SteeringWheel"] as Transform3D; var axis := w.basis.z.normalized(); var foot := w.origin - axis * 0.33
+	_col = Transform3D(Basis.IDENTITY, Vector3.UP * _col_set.x + axis * _col_set.y + foot) * Transform3D(Basis(Vector3.RIGHT, deg_to_rad(-_col_set.z)), Vector3.ZERO) * Transform3D(Basis.IDENTITY, -foot)
+	set_wheel_angle(_wheel); set_indicator(_ind)
+	for n in ["WiperStalk", "Column"]: _node(n).transform = _col * (_base[StringName(n)] as Transform3D)
+	set_tilt_lever(_tilt)
+func get_column() -> Vector3: return _col_set
+var _tilt := 0.0
+## Lever under the column: 0 locked, 1 open (pushed down).
+func set_tilt_lever(open: float) -> void:
+	_tilt = clampf(open, 0.0, 1.0)
+	if manual and model: _node("TiltLever").transform = _col * (_base[&"TiltLever"] as Transform3D) * Transform3D(Basis(Vector3.RIGHT, deg_to_rad(38.0 * _tilt)), Vector3.ZERO)
 func mirror_show(which: String, t: Texture2D) -> void:
 	if model == null: return
 	var m := ShaderMaterial.new(); m.shader = Art.res("shaders/mirror.gdshader"); m.set_shader_parameter("view", t); mirror_glass(which).set_surface_override_material(0, m)
+## The camera's own copy of the daylight, without the film-like colour curve: the driver's view adds that once for everything, the mirror picture included.
+func _plain_air(cam: Camera3D) -> void:
+	var e := cam.environment; if e != null: return
+	var world := cam.get_world_3d(); var src: Environment = world.environment if world and world.environment else (world.fallback_environment if world else null)
+	if src == null: return
+	if not _mirror_air.has(src): var d := src.duplicate() as Environment; d.tonemap_mode = Environment.TONE_MAPPER_LINEAR; d.tonemap_exposure = 1.0 / HEADROOM; d.glow_enabled = false; d.adjustment_enabled = false; _mirror_air = {src: d}
+	cam.environment = _mirror_air[src]
+## The mirrors get a sun of their own with one near shadow instead of the main sun's set: shadows were nearly half the cost of a mirror picture.
+## The main sun moves to the cockpit's layer, which mirror cameras leave out and every other camera has; its twin is on the layer that only mirrors draw.
+static var _sun: DirectionalLight3D
+static var _sun_wait := 0
+static func mirror_sun(cam: Camera3D) -> void:
+	if is_instance_valid(_sun) or cam.cull_mask & LAYER: return
+	_sun_wait -= 1; if _sun_wait > 0: return
+	_sun_wait = 60
+	for l: DirectionalLight3D in cam.get_tree().root.find_children("*", "DirectionalLight3D", true, false):
+		if l.get_world_3d() != cam.get_world_3d() or not l.shadow_enabled or not l.visible: continue
+		var t := l.duplicate(0) as DirectionalLight3D; for c in t.get_children(): t.remove_child(c); c.free()
+		t.name = "MirrorSun"; t.transform = Transform3D.IDENTITY; t.layers = MIRROR_ONLY; t.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL; t.directional_shadow_max_distance = 45.0
+		l.layers = LAYER; l.add_child(t); _sun = l; return
 ## Places the camera at the reflected eye, looking out through the glass. Door mirrors are gently convex, like real ones.
 func mirror_aim(which: String, cam: Camera3D, head: Vector3, far := 400.0) -> void:
 	if model == null: return
+	_plain_air(cam); mirror_sun(cam); var mm := mirror_glass(which).get_surface_override_material(0) as ShaderMaterial
+	if mm and cam.environment: mm.set_shader_parameter("gain", HEADROOM)
 	var g := mirror_glass(which).global_transform.orthonormalized(); var e := g.affine_inverse() * head; var d := maxf(e.z, 0.05); var r: float = MIRROR[which].radius
 	var k := 1.0 if r <= 0.0 else 1.0 / (1.0 + 2.0 * d / r); var v := Vector3(e.x, e.y, -d) * k          # virtual eye behind the glass
 	cam.global_transform = Transform3D(Basis(-g.basis.x, g.basis.y, -g.basis.z), g * v); cam.keep_aspect = Camera3D.KEEP_HEIGHT
-	cam.set_frustum(MIRROR[which].size.y, Vector2(v.x, -v.y), d * k, far)
+	cam.set_frustum(mirror_size(which).y, Vector2(v.x, -v.y), d * k, far)

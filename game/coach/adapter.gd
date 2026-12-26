@@ -47,7 +47,10 @@ func _on_bump(other: Object, speed: float) -> void:
 		elif other.is_in_group("traffic"): kind = "vehicle"
 		elif other.is_in_group("pedestrian"): kind = "person"
 	_bump = {"kind": kind, "speed": speed}
-	if other is Node and other.has_meta("car_id"): _bump.id = other.get_meta("car_id")
+	if other is Node and other.has_meta("car_id"):
+		_bump.id = other.get_meta("car_id")
+		var traffic = world.get("traffic") if world else null
+		if traffic: for c in traffic.cars: if c.id == _bump.id: _bump.still = absf(c.v) < 0.3
 
 
 func frame(dt: float) -> Dictionary:
@@ -62,8 +65,10 @@ func frame(dt: float) -> Dictionary:
 	if not g.is_empty(): f.manual = g
 	f.look_ok = car.look_ok if "look_ok" in car else false
 	if "hands" in car: f.hands = car.hands
+	if "mirrors_bad" in car: f.mirrors_bad = car.mirrors_bad
+	if car.get("adjusting"): f.adjusting = true
 	if world and world.has_method("coach_frame"): f.merge(world.coach_frame(car), true)
-	if f.get("manual", {}).get("checking", false): f.blocked = true      # not the learner's stop
+	if f.get("manual", {}).get("checking", false) or f.has("adjusting"): f.blocked = true      # not the learner's stop
 	if world and not f.has("limit") and world.has_method("road_at"): f.limit = int(world.road_at(p.x, -p.z, p.y).get("limit", 0))
 	if not f.has("place") and world and world.has_method("road_at") and int(_t * 2.0) != int((_t - dt) * 2.0): _place = str(world.road_at(p.x, -p.z, p.y).get("name", ""))
 	if not f.has("place"): f.place = _place

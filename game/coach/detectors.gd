@@ -38,6 +38,8 @@ var show_lat := 0.0
 var _conf := {}
 var _them := -99.0                ## last time someone had to brake for us and it was not our doing
 var _stood := 0.0                 ## seconds we have been standing still
+var _rolled := 0.0                ## metres rolled back since last going forwards
+var _rolled_t := -99.0            ## last time we were rolling back
 var _red_t := -99.0               ## last time we went through a red light
 var _haz := {}
 var _pass := {}
@@ -149,6 +151,7 @@ func step(frame: Dictionary) -> void:
 	s = float(f.get("s", -1.0))
 	if s < 0.0 or (was >= 0.0 and absf(s - was) > 30.0): _lost()
 	_looks()
+	_mirrors_set()
 	_indicator()
 	if f.get("parked", []): _parked_t = t
 	for k in f.get("signals", {}): if f.signals[k] == "amber": _amber_t = t
@@ -189,6 +192,16 @@ func _lost() -> void:
 		done[id] = true
 	act.clear()
 	_left_on = -1.0
+
+
+const MIRROR := {"left": "Left mirror", "rear": "Middle mirror", "right": "Right mirror"}
+
+## A badly set mirror is never a fault here: the look still counts. The results say so, once for each mirror.
+## DVSA: mirrors are set before the engine is started ("Precautions"); its listed fault is adjusting them while driving, which the game does not allow.
+func _mirrors_set() -> void:
+	if v < 2.0: return
+	var bad: Dictionary = f.get("mirrors_bad", {})
+	for id in bad: if MIRROR.has(id): led.note("%s badly set: %s. Set it before you start the engine." % [MIRROR[id], bad[id]], "", "mirror:" + str(id))
 
 
 func _looks() -> void:
@@ -491,9 +504,9 @@ func _leave(j: Dictionary) -> void:
 		var on: Dictionary = j.on.get(want, {})
 		if j.on.get(other[want], {}).get("secs_near", 0.0) > th.wrong_hold and (not tight or j.at_line == (1 if want == "left" else -1)): _mark("signals_correctly", "wrong", "driving", id, "signal_in")
 		elif on.is_empty(): _mark("signals_necessary", "missing", "driving", id, "signal_in")
-		elif float(j.d0) < 60.0: led.couldnt_tell("signals_timed", id, "You were put down close to it, with no time for a long signal.")
 		elif on.s > line: _mark("signals_timed", "late", "driving", id, "signal_in")
 		elif on.last_s < line - 6.0: _mark("signals_necessary", "dropped", "driving", id, "signal_in")
+		elif float(j.d0) < 60.0: led.couldnt_tell("signals_timed", id, "You were put down close to it, with no time for a long signal.")
 		elif not tight and j.cross_t - on.t < th.signal_early_s and line - on.s < th.signal_early_m: _mark("signals_timed", "late", "driving", id, "signal_in")
 	elif j.at_line != 0 and j.on.get("left" if j.at_line < 0 else "right", {}).get("secs_near", 0.0) > th.wrong_hold:
 		_mark("signals_correctly", "wrong", "driving", id, "signal_in")
@@ -812,8 +825,13 @@ func _spotted(k: String) -> void:
 func _bumps() -> void:
 	var b: Dictionary = f.get("bump", {})
 	if not b.is_empty(): _hit_t = t
-	if not b.is_empty(): _bump = {"t": t, "kind": b.kind, "id": b.get("id", ""), "v": b.speed, "at": _at(), "blame": mph > 1.0 or b.speed > 1.0, "stood": _stood, "cut": _cut_up(), "behind": float(f.get("lead", {}).get("gap", 99.0)) < 4.0}
+	if not b.is_empty(): _bump = {"t": t, "kind": b.kind, "id": b.get("id", ""), "v": b.speed, "at": _at(), "blame": mph > 1.0 or b.speed > 1.0 or t - _rolled_t < 3.0, "stood": _stood, "cut": _cut_up(),
+		"ours": _ours(), "sure": b.get("still", false) or float(f.get("lead", {}).get("gap", 99.0)) < 4.0}
 	_stood = _stood + f.dt if v < 0.3 else 0.0
+	if f.v < -0.05 and not f.get("reverse", false) and man.is_empty():
+		_rolled += v * f.dt
+		if _rolled > 0.3: _rolled_t = t
+	elif f.v > 0.3: _rolled = 0.0
 	if _bump.is_empty() or t - _bump.t < 0.4: return
 	var m := _bump
 	_bump = {}
@@ -834,7 +852,7 @@ func _bumps() -> void:
 				led.report("eta", "collision", "dangerous", "hazard:car:" + who, "hazard", m.at)
 			return
 		var ours: bool = _conf.values().any(func(c): return c.hit)
-		if not ours and (m.stood > 1.0 or m.cut):
+		if not ours and not m.ours and (m.stood > 1.0 or m.cut):
 			led.couldnt_tell("eta", "hit:%d" % int(m.t), "Someone drove into you, or cut across you. Not clearly your fault.")
 			return
 		for h in _haz.values():
@@ -845,14 +863,27 @@ func _bumps() -> void:
 			if c.get("hit", false): return            # that entry already says who was to blame
 		for c in _conf.values():
 			if c.hit: return
-		if m.blame: led.report("eta", "collision", "dangerous", "hit:%d" % int(m.t), "emerge", m.at, "", "" if m.behind else "You touched, but we did not see who caused it.")
+		if m.blame: led.report("eta", "collision", "dangerous", "hit:%d" % int(m.t), "emerge", m.at, "", "" if m.sure or m.ours else "You touched, but we did not see who caused it.")
 	elif m.v > 1.5: led.report("eta", "collision", "dangerous", "hit:%d" % int(m.t), "impact", m.at)
+
+
+## Were we somewhere, or doing something, that makes a crash ours even if we were hardly moving?
+func _ours() -> bool:
+	# Out round parked cars, who should have waited is judged as a meeting.
+	if float(f.get("wrong_side", 0.0)) > 0.4 and f.get("meet", {}).is_empty() and t - _parked_t > 4.0: return true
+	if float(f.get("sideways", 0.0)) > 1.4 or t - _red_t < 10.0 or t - _rolled_t < 3.0: return true
+	# Stopped past a give-way line, in the way, with no queue in front to explain it.
+	if v > 0.3 or float(f.get("lead", {}).get("gap", 99.0)) < 8.0: return false
+	for id in act:
+		var j: Dictionary = act[id]
+		if j.crossed and (j.e.kind == "roundabout" or j.e.get("control", "") in ["giveway", "stop"]) and s > float(j.e.get("sLine", j.e.s)) + 1.5 and s < float(j.e.get("sExit", j.e.s)): return true
+	return false
 
 
 ## Someone came across us, and we did what could be done: braked at once and hard, or were nearly stopped.
 ## Never when we were on the wrong side, cutting across, or had just gone through a red light.
 func _cut_up() -> bool:
-	if float(f.get("wrong_side", 0.0)) > 0.4 or float(f.get("sideways", 0.0)) > 1.4 or t - _red_t < 10.0: return false
+	if _ours(): return false
 	var quick := false
 	for h in _haz.values():
 		if h.kind != "pullout" or t - h.t > 12.0: continue
