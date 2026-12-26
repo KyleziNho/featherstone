@@ -126,7 +126,8 @@ func _physics_process(dt: float) -> void:
 	s += v * dt
 	me.speed = v
 	var p := way.at(s)
-	me.global_transform = DriveWorld.pose(p.x, p.y, p.z, way.dir(s))
+	var off := _side()
+	me.global_transform = DriveWorld.pose(p.x + cos(way.dir(s)) * off, p.y - sin(way.dir(s)) * off, p.z, way.dir(s))
 	if mode == "wrong" and way == line and wrong_at < 0.0 and s > float(a.get("wrong_at", 1e9)):
 		# take a different road: teleport onto a side road heading away
 		var e: Dictionary = {}
@@ -174,6 +175,10 @@ func _who() -> String:
 
 ## For tests: metres this learner may still go, whatever the road says.
 func _hook() -> float: return 1e9
+
+
+## For tests: metres right of the line.
+func _side() -> float: return 0.0
 
 
 func _done() -> void:

@@ -568,12 +568,12 @@ func _users(k: int) -> Array:
 	var out: Array = []
 	var p: Dictionary = pins[k]
 	for c in cars:
-		if absf(c.x - p.x) > 170.0 or absf(c.y - p.y) > 170.0: continue
+		if absf(c.x - p.x) > 230.0 or absf(c.y - p.y) > 230.0: continue
 		for e in c.line.pins:
-			if e.pin == k and c.s - c.hl < e.b and c.s + c.hl > e.a - 160.0: out.append([c.id, e.own, e.a - c.s - c.hl, e.b - c.s + c.hl, c.v, c.owes == k or c.meet.get("yield", false) and c.meet.get("pin", -1) == k, c.fixed, _held_inside(c, e)])
+			if e.pin == k and c.s - c.hl < e.b and c.s + c.hl > e.a - 220.0: out.append([c.id, e.own, e.a - c.s - c.hl, e.b - c.s + c.hl, c.v, c.owes == k or c.meet.get("yield", false) and c.meet.get("pin", -1) == k, c.fixed, _held_inside(c, e)])
 	if route and ps >= 0.0:
 		for e in route.pins:
-			if e.pin == k and ps - NOSE < e.b and ps + NOSE > e.a - 160.0:
+			if e.pin == k and ps - NOSE < e.b and ps + NOSE > e.a - 220.0:
 				var d: float = e.a - ps - NOSE
 				# In their own lane they are not in the way yet, even close behind the parked car.
 				if d < 0.5 and e.own and not _learner_out(e): d = 0.5
@@ -591,8 +591,20 @@ func _held_inside(c: Car, e: Dictionary) -> bool:
 
 ## The learner is, or is about to be, in the part where nobody can pass.
 func _learner_out(e: Dictionary) -> bool:
+	# An oncoming car keeps about half a metre from the centre line, so less than 0.3 m over it stops nobody.
 	var rear: float = e.at - 5.0 - ps - NOSE                    # from their nose to just behind the parked car
-	return rear < 0.0 or (world.track and world.track.wrong_side > 0.05) or pv * pv / 7.0 > rear
+	return rear < 0.0 or _over_centre() > 0.3 or pv * pv / 7.0 > rear
+
+
+## Metres the learner's car is over the centre line, counting a front corner that points across it.
+func _over_centre() -> float:
+	if world.track == null or world.track.road.is_empty(): return 0.0
+	var r: Dictionary = world.track.road
+	var turn := angle_difference(float(r.dir), pdir)
+	if cos(turn) < 0.0: turn = angle_difference(float(r.dir) + PI, pdir)
+	if r.oneway or r.ring or cos(turn) < 0.9: return 0.0
+	var off: float = float(r.off) * float(r.side) * signf(cos(angle_difference(float(r.dir), pdir)))      # car centre left of the middle
+	return Feel.HALF_WIDTH - off + maxf(0.0, sin(turn)) * Feel.HALF_LENGTH if world.track.wrong_side > 0.0 or off < 2.2 else 0.0
 
 
 ## Can this vehicle go through the next narrow place on its line?  Returns {} when there is none near, else
@@ -604,7 +616,7 @@ func _at_pin(l: DriveLine, s: float, v: float, hl: float, id: int, c: Car = null
 		if s - hl > e.b: continue
 		var w: float = d - e.back          # to the waiting place
 		var out := {"pin": e.pin, "own": e.own, "d": d, "clear": true, "hold": 1e9, "by": [], "yield": false}
-		if d < -0.6 and (c == null or not c.meet.get("hold", 1e9) < 9.0 or d < -3.0) and not (id == 0 and e.own and not _learner_out(e)): return out   # already in: keep going
+		if d < -0.6 and (c == null or not c.meet.get("hold", 1e9) < 9.0 or d < -3.0) and not (id == 0 and e.own): return out   # already in: keep going
 		var us := _users(e.pin)
 		var top := minf(l.speed(e.at), 11.0)
 		var t_in := maxf(d, 0.0) / maxf(v, 3.0)
@@ -621,10 +633,10 @@ func _at_pin(l: DriveLine, s: float, v: float, hl: float, id: int, c: Car = null
 				if u[7] or u[4] < 1.0 or u[3] / u[4] > t_in - 0.7: out.clear = false; out.by.append(u[0])
 			elif e.own:
 				if u[2] >= kind_d: continue                      # they are letting us through
-				var t_them: float = _time_for(u[2], u[4], maxf(u[4], 9.0)) + (1.5 if u[4] < 0.5 else 0.0)
-				if t_them < t_out + 1.5: out.clear = false; out.by.append(u[0])
+				var t_them: float = _time_for(u[2], u[4], maxf(u[4], 12.0)) + (1.5 if u[4] < 0.5 else 0.0)
+				if t_them < t_out + (1.5 if w > -1.0 else -0.5): out.clear = false; out.by.append(u[0])
 		if c and not e.own and w > 0.0: _be_kind(c, w, us, out)
-		if out.clear: return out
+		if out.clear or id == 0 and d < -0.6 and _learner_out(e): return out       # once in, keep going
 		if w > -1.0 and (v * v / 6.0 < w + 1.0 or v < 1.0): out.hold = maxf(0.0, w + 0.6)
 		elif v * v / 6.0 < d + 1.0 or v < 1.0: out.hold = maxf(0.0, d + 0.6)
 		return out
