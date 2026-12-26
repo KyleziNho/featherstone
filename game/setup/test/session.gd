@@ -90,6 +90,8 @@ func go() -> void:
 	ok("set them for me is always there", ids().has("fit:auto"))
 	var z: float = rig.seat.z
 	await poke(1, "fit:closer"); await wait(0.2); ok("closer, by finger", rig.seat.z < z - 0.02, rig.seat)
+	var stood: Transform3D = main.panel.transform; await wait(0.3)
+	ok("the card stays beside what it is about", main.panel.transform.is_equal_approx(stood) and not main.panel_place.mine)
 	await poke(1, "fit:next"); await wait(0.3); await home(1)
 	if s.has_column():
 		ok("then the wheel", step() == "wheel", step())

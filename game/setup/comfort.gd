@@ -42,7 +42,6 @@ var order: Array = []
 var k := -1
 var done := false
 var fresh := true                ## the mirrors were never set by hand
-var _panel_home := Transform3D.IDENTITY
 var _board: Node3D
 var _hint: Label3D
 var _tick: Node3D
@@ -62,7 +61,6 @@ var _t := 0.0
 
 func start(_level: Dictionary, p_car: Node3D, p_world: Node) -> void:
 	car = p_car; world = p_world; rig = game.rig
-	if setup.session != self: _panel_home = game.panel.transform
 	setup.session = self
 	done = false; k = -1
 	order = STEPS.filter(func(s): return (s != "seat" or rig.origin != null) and (s != "wheel" or setup.has_column()) and (s != "stick" or (car.gearbox != null and rig.origin != null)))
@@ -90,7 +88,7 @@ func _leave() -> void:
 		setup._saved("all")
 	_clear()
 	if is_instance_valid(_follower): _follower.queue_free()
-	game.panel.transform = _panel_home
+	game.panel_place.mine = true
 	game._place_ui()
 
 
@@ -166,6 +164,7 @@ func _card() -> void:
 	if s == "seat": list = [{"id": "fit:next", "title": "Next"}, {"id": "fit:auto", "title": "Set them for me"}, {"id": "fit:closer", "title": "Closer"}, {"id": "fit:further", "title": "Further"}, {"id": "fit:higher", "title": "Higher"}, {"id": "fit:lower", "title": "Lower"}]
 	game.panel.open(w[0], "%s   %d of %d" % [w[1], k + 1, order.size()], list, 2)
 	var a := _place(s)
+	game.panel_place.mine = false
 	game.panel.transform = _facing(a.card, FAR, SCALE)
 	_was_good = false
 
@@ -303,7 +302,9 @@ func _someone_behind() -> void:
 func _process(dt: float) -> void:
 	if done or setup == null or setup.session != self: return
 	if game.state != game.State.DRIVE:
-		if game.panel.transform != _panel_home: game.panel.transform = _panel_home; game._place_ui()
+		if not game.panel_place.mine:
+			game.panel_place.mine = true
+			game._place_ui()
 		if _board: _board.visible = false
 		return
 	if k < 0: return

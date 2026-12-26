@@ -314,7 +314,7 @@ func _set_traffic() -> void:
 	if world == null or not "traffic" in world or world.traffic == null: return
 	var guided: bool = str(level.get("mode", "")) != ""
 	world.traffic.rule_breakers = is_test() and not level.has("from_s") and not guided
-	var to: String = "light" if guided else settings.traffic      # Settings > Traffic
+	var to: String = "light" if guided and settings.traffic == "normal" else settings.traffic      # Settings > Traffic: what they chose goes before what we suggest
 	if world.traffic.density != to: world.traffic.set_density(to)
 
 
