@@ -280,6 +280,12 @@ func is_test() -> bool:
 	return str(level.get("id")) != "learn" and not is_lesson()
 
 
+## Other drivers only break rules in a whole mock test: never in a lesson, a guided drive or a bit tried again.
+func _strict_traffic() -> void:
+	if world and "traffic" in world and world.traffic and "rule_breakers" in world.traffic:
+		world.traffic.rule_breakers = is_test() and not level.has("from_s") and str(level.get("mode", "")) == ""
+
+
 func is_lesson() -> bool:
 	return str(level.get("id")).begins_with("park-")
 
@@ -300,6 +306,7 @@ func retry() -> void:
 		var at := float(level.get("from_s", 0.0))
 		if level.has("resume"): at = float(level.resume.get("s", -1.0))
 		world.car_moved(at)
+	_strict_traffic()
 	car.hold = is_test()
 	rig.lever_wanted = is_test()
 	rig.grab.reset()
