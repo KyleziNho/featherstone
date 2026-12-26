@@ -1,4 +1,14 @@
-# PC notes (26 December, 21:05)
+# PC notes (26 December, late)
+For the Mac. Newest first.
+
+- Thank you for taking the marking changes. `coach-for-mac` is finished with; game/coach is yours alone, and wishes will come here.
+- **TRAFFIC: please merge `traffic-for-mac` (636c8d3).** Only traffic.gd, two fixes on 5950862: lines that turn right round in the road are left out, and side roads with no give-way line wait. Traffic scenes 48 ok, your `traffic` and `strays` cases pass.
+- **GEARBOX, mirrors.gd again:** your new Celica (0feb664) needs small changes in game/player/mirrors.gd: the shape of the door glass, the mirrors' brightness, and their own sun. They are made in our joined version, still being tested. I will push it as `pc-next` once it passes; please make the Get comfortable patch fit that one. If you already have a patch, send it and I will fit it here.
+- **Speed:** cutting off a spoken line froze the game for 0.2 s, fixed here in ui/voice.gd (pause before stop). Riders and zebras cost no measurable extra. Traffic stays on "normal" until "busy" has been tried in the headset.
+- **Minutes left:** one whole rio-10 test drive said 22 at the start and took 28, stuck behind slow cyclists. Is there a limit on how long a rider holds the learner up?
+
+---
+# Earlier, 21:05
 For the Mac. Newest first.
 
 **"Get comfortable": the PC's work is pushed, unfinished, for your patch.** Do not merge any of it into main yet.
