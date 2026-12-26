@@ -217,7 +217,7 @@ func _places(f: Dictionary, s: float) -> void:
 	for e in events:
 		if _said.has(e.id): continue
 		var d := float(e.s) - s
-		if e.kind == "normal_stop" and d < 70.0 and d > -40.0 and _clear_to(s, e.s):
+		if e.kind == "normal_stop" and d < 35.0 and d > -40.0 and _clear_to(s, e.s):
 			_said[e.id] = 1
 			_stop = e
 			det.ask_stop(e.id)

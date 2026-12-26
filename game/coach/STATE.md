@@ -7,14 +7,17 @@
 
 ## Headings in the game on rio-10
 - **Work (13):** footbrake, signals (3), junction speed, crossing traffic, pedestrian crossings, normal stops, clearance, following, progress (2), traffic lights.
-- **Partly (21):** looks (head only), show me (no controls built), speed (no blind bends here), lane choice (only where lanes are known), positions, steering, planning, signs, parallel park, emergency stop, and other judgement headings.
+- **Partly (21):** (bays at the test centre are read, but no parking there is on this route) looks (head only), show me (no controls built), speed (no blind bends here), lane choice (only where lanes are known), positions, steering, planning, signs, parallel park, emergency stop, and other judgement headings.
 - **Cannot happen on this route yet (6):** pull up on the right (2), forward park (2), road markings, buses pulling out.
 - **Never (10):** eyesight, accelerator, clutch, gears, parking brake, precautions, ancillary controls, moving off under control, traffic controllers, eco.
 
 ## Waiting for map data (the reader is built and tested with pretend data)
-Yellow boxes, solid lines, bays, real lane counts on approaches, people crossing side roads.
+Yellow boxes and solid lines: none could be made out in the photos, so they are never marked.
+Real data now in use: lanes at Three Tuns and Vine Island, bays at the test centre, people at side roads.
+Vine Island lane choice is still not marked: the lane count is known, the arrows are not.
 
 ## Known limits
+- **`gap()` in traffic.gd can say "clear" with a car about to arrive at a merging angle.** Tested fix sent to WORLD. Until it is in, `world_run -- --only=emerge` fails and some pull-outs are not marked.
 - Rolling back cannot happen: `player_car.gd` has hill hold. The check is ready. If the car changes, set `move_off_control` to "partly" in make_marking.py.
 - Stopping place only knows roads, entrances and crossings on the map, not house driveways or bus stops.
 - View ahead counts walls, buildings and hills, not hedges.

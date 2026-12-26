@@ -12,5 +12,5 @@
 - Show-me controls: list the ones that work in game/coach/levels.json, "controls".
 
 **TIPS:** any text in `conflicts` keeps a spot silent. When a conflict is settled, add `"resolved": true`.
-**WORLD:** still useful: `approach` lanes, `boxes`, `solid`, `bays`, people at side roads. Move `normal_stop` to about 7123 m: a side road joins at 7107.
-**Next:** retest when that data lands.
+**WORLD:** please fix `gap()` in traffic.gd: it can say "clear" with a car about to arrive. The tested change was sent by message. Your lanes, bays and side-road people are in use.
+**Next:** run `world_run -- --only=emerge` once `gap()` is fixed.

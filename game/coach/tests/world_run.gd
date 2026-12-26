@@ -120,7 +120,7 @@ func done(name: String, want: Array, ignore := []) -> void:
 
 func cases() -> void:
 	var P := ["position_normal", "mirrors", "signals", "junction", "move_off", "progress", "control_footbrake"]     # not what these cases are about
-	for q in [["hazard", _hazard], ["wrongway", _wrong_way], ["stop", _stop], ["view", _look_ahead], ["lane", _lane], ["parallel", _par], ["pullout", _pull_out], ["overtake", _over], ["keepleft", _keep], ["pretend", _pretend], ["basics", _basics]]:
+	for q in [["hazard", _hazard], ["wrongway", _wrong_way], ["stop", _stop], ["view", _look_ahead], ["lane", _lane], ["parallel", _par], ["pullout", _pull_out], ["overtake", _over], ["keepleft", _keep], ["pretend", _pretend], ["basics", _basics], ["emerge", _emerge]]:
 		if only == "" or q[0].contains(only): await q[1].call(P)
 
 func _hazard(P: Array) -> void:
@@ -281,6 +281,7 @@ func _pretend(P: Array) -> void:
 		await go(6.0, 25, 2.4 if over else 0.0)
 		done("PRETEND solid line, %s" % ("crossed" if over else "kept left of"), ["markings/solid/serious"] if over else [], P)
 	D.erase("solid")
+	var real: Array = D.get("bays", [])
 	for q in [[0.0, []], [0.42, ["forward_park_control/line/driving"]], [0.9, ["forward_park_control/outside/serious"]]]:
 		var p := line.at(9400.0)
 		D.bays = [{"x": p.x + cos(line.dir(9400.0)) * q[0], "y": p.y - sin(line.dir(9400.0)) * q[0], "dir": line.dir(9400.0), "w": 2.4, "l": 4.8}]
@@ -290,6 +291,20 @@ func _pretend(P: Array) -> void:
 		det.end_manoeuvre()
 		done("PRETEND bay, %.1f m to one side" % q[0], q[1], P)
 	D.erase("bays")
+	if real:
+		D.bays = real
+		for q in [[0.0, []], [0.42, ["forward_park_control/line/driving"]], [1.0, ["forward_park_control/outside/serious"]]]:
+			var b: Dictionary = real[real.size() / 2]
+			await begin(20.0)
+			var h := float(b.dir)
+			me.global_transform = DriveWorld.pose(b.x + cos(h) * q[0], b.y - sin(h) * q[0], w.height_at(Vector3(b.x, 60.0, -b.y)), h)
+			me.speed = 0.0
+			for i in 3: await get_tree().physics_frame
+			det.begin_manoeuvre("forward_bay", "m")
+			det.step(ad.frame(1.0 / 90.0))
+			det.end_manoeuvre()
+			done("REAL bay at the test centre, %.1f m to one side" % q[0], q[1], P)
+	if not real: D.erase("bays")
 	var e: Dictionary = D.route.events.filter(func(z): return z.id.begins_with("roundabout@57"))[0]
 	var was := e.duplicate()
 	e.merge({"approach": {"from": e.sLine - 90.0, "n": 2, "width": 3.2, "mine": 1, "source": "test"}, "laneSource": "markings seen in imagery", "lane": "right"}, true)
@@ -302,7 +317,7 @@ func _pretend(P: Array) -> void:
 	var j: Dictionary = D.route.events.filter(func(z): return z.kind == "turn" and z.sLine > 8300.0)[0]
 	for wait in [true, false]:
 		await begin(j.sLine - 50.0, 20.0)
-		var q := {"e": j, "state": "crossing", "t": -99.0, "node": Node3D.new(), "rolled": true, "side": 1, "chance": 0.0}
+		var q := {"e": j, "state": "crossing", "t": -99.0, "node": Node3D.new(), "rolled": true, "side": 1, "chance": 0.0, "line": j.sLine, "at": Vector2.ZERO, "dir": 0.0, "half": 3.0}
 		add_child(q.node)
 		w.people.list.append(q)
 		await go(20.0, 8, 0.0, 2.0, j.sLine - 5.0)
@@ -314,6 +329,36 @@ func _pretend(P: Array) -> void:
 			await go(4.0, 10)
 			w.people.list.erase(q)
 		done("PRETEND person crossing the side road, %s" % ("waits" if wait else "drives at them"), [] if wait else ["awareness/ped/serious"], P)
+
+
+## Pulling out at a give-way line with a car coming along the road being joined.
+func _emerge(P: Array) -> void:
+	var tried := 0
+	for g in w.data.route.events:
+		if g.kind != "turn" or g.control != "giveway" or tried >= 9: continue
+		var probe := line.at(g.sExit + 10.0)
+		for how in [0, 1, 2]:
+			var go_out: bool = how > 0
+			await begin(g.sLine - 22.0, 9.0)
+			await go(20.0, 9, 0.0, 2.2, g.sLine - (5.0 if how == 2 else 7.5))
+			await go(2.5, 0, 0.0, 2.2)
+			var c: Object = put(g.sExit + 10.0)
+			c.line = null
+			for l in w.traffic.lines:
+				var q: Vector3 = l.project(probe.x, probe.y)
+				if q.z < 1.5 and q.x > 60.0 and q.x < l.L - 90.0 and cos(angle_difference(l.dir(q.x), line.dir(g.sExit + 10.0))) > 0.95 and cos(angle_difference(l.dir(q.x - 25.0), line.dir(g.sLine - 5.0))) < 0.6: c.line = l; c.s = q.x - 45.0
+			if c.line == null:
+				print("     no traffic along the road at ", g.id)
+				w.traffic.cars.clear()
+				break
+			c.v = 11.0; c.give = 0
+			while c.give < c.line.gives.size() and c.line.gives[c.give].s < c.s + c.hl: c.give += 1
+			w.traffic._pose(c)
+			if not go_out: await go(9.0, 0)
+			await go(7.0, 12)
+			tried += 1
+			print("     entry ", w.traffic.last_entry)
+			done("%s, %s" % [g.id, ["lets it pass first", "pulls out on a car", "creeps over the line, then pulls out on a car"][how]], ["junction_obs/conflict/" + _sev()] if go_out and logf.has("conflicts") else [], P.filter(func(a): return a != "junction") + ["junction_speed", "junction_right", "junction_left", "junction_cut", "following", "awareness", "eta", "lights"])
 
 
 func _basics(P: Array) -> void:
