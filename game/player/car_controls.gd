@@ -38,13 +38,13 @@ void vertex() {
 void fragment() {
 	vec3 cyan = vec3(0.05, 0.55, 0.85);
 	ALBEDO = COLOR.rgb;
-	ROUGHNESS = 0.55;
-	SPECULAR = 0.35;
-	if (kind < 0.5) EMISSION = COLOR.rgb * 0.45 + cyan * s.y * 0.55;
+	ROUGHNESS = 0.85;
+	SPECULAR = 0.12;
+	if (kind < 0.5) EMISSION = COLOR.rgb * 0.45 + cyan * s.y * 0.38;
 	else if (kind < 1.5) { ALBEDO = vec3(0.0); EMISSION = COLOR.rgb * 0.9 + cyan * s.y * 0.4; }
 	else if (kind < 2.5) { ALBEDO = COLOR.rgb * 0.06; EMISSION = COLOR.rgb * s.x * 1.4; }
 	else if (kind < 3.5) { ALBEDO = COLOR.rgb * 0.03; EMISSION = COLOR.rgb * mix(0.02, 1.5, s.x); }
-	else { if (s.y < 0.02) discard; EMISSION = cyan * s.y; }
+	else { if (s.y < 0.02) discard; ALBEDO = vec3(0.0); EMISSION = cyan * s.y; }
 }"
 
 signal hazard_tick(on: bool)
@@ -143,13 +143,13 @@ func setup(cockpit: Cockpit) -> void:
 		_block(t.translated_local(Vector3(0, -0.0180, 0.0008)), Vector2(0.046, 0.0045), 0.001, Color(1.0, 0.46, 0.04), id, 0.0004, 2)
 		_spot(id, t, Vector2(0.042, 0.022))
 	# Hazard lights.
-	var h := _tilt(Vector3(0, 0.838, -0.4915) if art else Vector3(0, 0.842, -0.422), -8.0)
-	_block(h, Vector2(0.040, 0.038), 0.014 if art else 0.05, FACE, "hazard")
+	var h := _tilt(Vector3(0, 0.838, -0.4845) if art else Vector3(0, 0.842, -0.422), -8.0)
+	_block(h, Vector2(0.040, 0.038), 0.022 if art else 0.05, FACE, "hazard")
 	_sym("hazard", h, 0.027, RED)
 	_spot("hazard", h, Vector2(0.020, 0.019))
 	# Headlight dial on its own small panel, where the wheel does not hide it.
 	var d := _tilt(Vector3(0.672, 0.790, -0.505) if art else Vector3(0.665, 0.790, -0.330), -14.0, -14.0)
-	_block(d, Vector2(0.064, 0.088), 0.085, DARK, "", 0.005)
+	_block(d, Vector2(0.064, 0.088), 0.085, DARK, "lights", 0.005)
 	_sym("lights", d.translated_local(Vector3(0, 0.0275, 0)), 0.026)
 	Symbols.add(_st, [["c", Vector2.ZERO, 0.7, 0.24]], d.translated_local(Vector3(-0.0245, -0.006, 0.0009)), 0.009, WHITE, Vector2(IDS.find("lights"), 1))
 	_spot("lights", d.translated_local(Vector3(0, -0.006, 0.018)), Vector2(0.030, 0.042))
@@ -234,7 +234,7 @@ func clear_near() -> void:
 ## A free fingertip: controls it comes close to glow softly.
 func warm_up(tip: Vector3) -> void:
 	for id in spots:
-		if tip.distance_to(spots[id].t.origin) < CLOSE: _near[id] = maxf(_near[id], 0.35)
+		if tip.distance_to(spots[id].t.origin) < CLOSE: _near[id] = maxf(_near[id], 0.18)
 
 
 func over(id: String, depth: float) -> void:

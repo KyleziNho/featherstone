@@ -64,6 +64,7 @@ func go() -> void:
 	ok("cockpit as asked", (cockpit.art == null) == OS.get_cmdline_user_args().has("--plain"))
 	if OS.get_cmdline_user_args().has("--mock"): await mock(); return
 	watch(); await start()
+	if pics != "": await look(); print("BAD ", bad); quit(bad); return
 	if flat: await by_keys("keys"); await by_keys("pad"); await practice_flat()
 	else:
 		await each(); await washers(); await rolling(); await accidents(); await practice(); await cards()
@@ -71,6 +72,26 @@ func go() -> void:
 ## Everything goes through main._control, so listen to what it writes in the log.
 func watch() -> void:
 	if main.dash_hands: main.dash_hands.pressed.connect(func(id): got.append(id))
+## Pictures of every control idle, near, pressed and what it does, and every card. Needs --pics.
+func look() -> void:
+	car.hold = true; var E := Vector3(0.30, 0.90, -0.6); aim(E, 75.0); await snap("idle")
+	var ours: Array = cockpit.find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.is_visible_in_tree() and (m.material_override == box._mat or m.get_parent() is GlassFx))
+	for show in [true, false, true]:
+		for m in ours: m.visible = show
+		await wait(0.4); print("COST ours ", "shown" if show else "hidden", ": draw calls ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), ", gpu ms ", snappedf(RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid()), 0.01), ", pieces ", ours.size())
+	for id in ["demist_front", "demist_rear", "hazard", "lights", "window"]:
+		var i := 1 if id in ["lights", "window"] else 0; aim(box.spots[id].t.origin, 38.0)
+		await tip_to(i, spot(id, 0.05)); await snap(id + "-near"); await tip_to(i, spot(id, -0.006), 0.12); await snap(id + "-pressed", 0.1); await move(i, OUT[i], 0.2); await snap(id + "-on")
+	box.reset(); aim(cockpit.pivot.position + Vector3(0.05, 0, 0), 48.0); await snap("wheel")
+	await tip_to(1, cockpit.pivot.transform * Vector3(0, 0, 0.06)); await snap("horn-near"); await move(1, OUT[1])
+	var home := await hold_wiper(); await snap("stalk-near"); st.grip[1] = 1.0; await wait(0.1); await move(1, home + cockpit.wiper_pull() * 0.03, 0.12); await snap("stalk-pulled", 0.1); aim(Vector3(0.3, 1.1, -0.8), 75.0)
+	for k in 5: await snap("wash-front-%d" % k, 0.5)
+	st.grip[1] = 0.0; await move(1, OUT[1]); aim(Vector3(0, 1.30, -0.405), 30.0); await wait(2.0); box.use("wash_rear")
+	for k in 5: await snap("wash-rear-%d" % k, 0.5)
+	await wait(2.0); box.glass.fog(1, 0.7); await snap("mist-rear"); box.use("demist_rear"); for k in 3: await snap("heat-rear-%d" % k, 0.6)
+	aim(Vector3(0.3, 1.1, -0.8), 75.0); await wait(1.5); box.glass.fog(0, 0.7); await snap("mist-front"); box.use("demist_front"); for k in 3: await snap("heat-front-%d" % k, 0.6)
+	aim(Vector3(0.70, 1.05, -0.35), 75.0); await snap("window-shut"); box.use("window"); await snap("window-half", 0.8); await wait(1.5); await snap("window-open")
+	box.reset(); aim(E, 75.0); await practice(); await cards()
 # --- by hand -----------------------------------------------------------------------
 func each() -> void:
 	car.hold = true; car.enabled = true

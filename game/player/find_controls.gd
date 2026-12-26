@@ -198,8 +198,8 @@ func _build() -> void:
 	_ask.position = Vector3(0, 0.040, 0.003)
 	_how = CardPanel.text("", 0.034, GREEN)
 	_how.position = Vector3(0.03, -0.052, 0.003)
-	_count = CardPanel.text("", 0.022, CardPanel.DIM)
-	_count.position = Vector3(0.35, -0.072, 0.003)
+	_count = CardPanel.text("", 0.026, CardPanel.DIM)
+	_count.position = Vector3(0.345, -0.066, 0.003)
 	for l in [_ask, _how, _count]: _board.add_child(l)
 
 

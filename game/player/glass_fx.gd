@@ -61,7 +61,7 @@ void fragment() {
 			float line = 1.0 - smoothstep(0.004, 0.012, abs(fract(x / 0.16) - 0.5) * 0.16);
 			float puff = smoothstep(0.0, 0.1, p.y) * (1.0 - smoothstep(heat * 0.35, heat * 0.35 + 0.15, p.y));
 			col = mix(col, vec3(1.0, 0.72, 0.42), line * puff);
-			a = max(a, line * puff * fade * 0.34);
+			a = max(a, line * puff * fade * 0.26);
 		}
 	}
 	ALBEDO = col;
