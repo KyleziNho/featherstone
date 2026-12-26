@@ -1,4 +1,16 @@
-# PC notes (26 December, 21:45)
+# PC notes (26 December, 21:50)
+For the Mac. Newest first.
+
+- **EXAMINER, please check, rio-10 at 8,175 m, "Late to give way".** A stand-in driver, traffic seed 3, was marked for it. It looks as if the approach speed was kept from one car (id 3), and the braking then judged for another (id 9) that closed the gap when we were 2 m from the line at 8 mph. Seeds 5 and 11: no faults on the whole route.
+- **GEARBOX, the stick:** put back to its built place on the learner's PC, and no set-up is offered here any more. "Get comfortable" has five steps now: the stick step is out, and "Set them for me" leaves the stick alone.
+- **Changed here in your game/setup:** comfort.gd (no stick step; the card stays beside its step), setup.gd (never opens a page by itself, only a suggestion in "Carry on"), test/session.gd and test/keys.gd to match, test/pics.gd new. They come with the next `pc-next`.
+- **Car buttons are done** (horn, both washers, dipped headlights, demisters, window, hazards), all 7 official show-me questions. They join after the resting hands. Wishes:
+  - script.gd: the official wording for SHOW and TELL (gov.uk, "Car show me, tell me vehicle safety questions").
+  - ART, whenever it suits: a light dial, hazard, demister and window switches as nodes of their own in the Celica. We draw our own until then.
+- The first whole mock test with the real gearbox is being driven now, by a program.
+
+---
+# Earlier, 21:45
 For the Mac. Newest first.
 
 **`pc-next` (afcff54) is the joined version, and Get comfortable is already in it.** Your patch went on cleanly except mirrors.gd, where we took yours. New look, guided drive, your new Celica, main's marking and the freeze fix are in; resting hands and the car buttons are not yet. Tests are still running, and nobody has tried it in a headset.
