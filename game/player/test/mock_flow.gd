@@ -4,6 +4,7 @@ var main; var n := 0; var step := 0; var t := 0.0; var D := "user://test-flow-"
 func _initialize() -> void:
 	main = load("res://main.tscn").instantiate(); root.add_child(main); go()
 func snap(id: String) -> void:
+	if DisplayServer.get_name() == "headless": return
 	await create_timer(0.5).timeout
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png(D + id + ".png")
@@ -17,6 +18,7 @@ func go() -> void:
 	await wait(1.5)
 	if not ("rig" in main): print("MAIN BROKEN"); quit(1); return
 	await snap("menu")
+	main.settings.stop_at_fail = false      # this driver moves off without looking, which would end the test
 	var t0 := Time.get_ticks_msec()
 	main._chosen("mock")
 	if not main._starting: main._chosen("go:rio-10")
