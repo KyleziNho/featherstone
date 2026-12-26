@@ -457,7 +457,7 @@ func _go(g: int) -> Dictionary:
 	if car.input.brake > 0.1 and car.speed_mph < 1.0 and hands_on() and (not _off(0) or rig.stick(1).y < -0.3):
 		return {"id": "lift", "main": "Let the brake go", "icon": "go", "left": "L2  Let go" if not own_clutch() and not _off(0) else _foot().strip_edges(), "right": "Stick  Let go" if own_clutch() or _off(0) else ""}
 	var key := "go" if g > 0 else "back"
-	if g > 0 and hands_on() and not rig.on_stick() and not _off(1) and game.hands_on_wheel() != -1 and not (rig.grab.held[0] or rig.grab.held[1]):
+	if g > 0 and hands_on() and not rig.on_stick() and not _off(1) and not (rig.grab.held[0] or rig.grab.held[1]):
 		return {"id": "hold", "main": "Hold the wheel", "icon": "hands", "ask": [["wheel", HOLD]], "left": _foot().strip_edges(), "right": "" if _rests() else _grip(1, "Hold")}
 	if own_clutch() and gb.clutch > 0.05:
 		if car.input.throttle < 0.10: return _pedal("gas", "A little gas", key, 1, "R2  Go", "go").merged({"left": _foot().strip_edges()})

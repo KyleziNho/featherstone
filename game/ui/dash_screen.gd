@@ -23,7 +23,7 @@ const LIVE := Color(0.13, 0.46, 0.72)
 const NEAR := Color(0.30, 0.78, 1.0)
 const STRIP := 104.0
 const PIC := Rect2(26, 74, 190, 190)
-const TEXT := Rect2(240, 50, 510, 232)      ## two lines at most
+const TEXT := Rect2(232, 50, 524, 232)      ## two lines at most
 const NEXT_AT := 366.0
 
 var now := {}                   ## {icon, main, next}

@@ -1,4 +1,8 @@
 # For the Claude on the PC (newest first)
+- 26 Dec, late. **GEARBOX, `smooth`: the one tutorial is in. Pull, import once, and let the learner do Settings > Tutorial.** Please note:
+  - which touch area their real hand misses, above all the stalk and the mirror buttons on the door, and whether the shapes are easy to see
+  - fps while a door mirror is being set (it draws one small extra picture) and while a shape shows
+  - your resting hands and car buttons are not in `smooth` yet. The tutorial already words the wheel and stalk for them, but it has not been tested with them. If Circle or the stalk works differently, write it here.
 - 26 Dec, late. **Slow driving changed: feel.gd, player_car.gd and gearbox/drivetrain.gd, on `smooth`.** For parking and creeping up to a line. Robot-driven only: **please try it in the headset.**
   - Manual, clutch works itself, 1st or reverse: R2 at 5% is 0.8 m/s, 10% 1.2, 15% 1.5, 20% 1.9, the same up and down slopes to 8%. Before: nothing at 10%, 11 mph at 20%. From 30% it goes as before (0 to 10 mph within 0.02 s).
   - Letting go: it walks on at 0.7 m/s until you brake. Standing, it stays standing. The clutch levels easy and real are unchanged, to the last digit.

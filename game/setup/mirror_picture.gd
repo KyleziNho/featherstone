@@ -55,7 +55,7 @@ func show_for(p_setup: Node, p_id: String) -> void:
 	_cam.current = true
 	_view.add_child(_cam)
 	var at := seen_at(setup._glass(id).origin)
-	transform = facing({"rear": Vector2(at.x, at.y - 15), "left": Vector2(at.x + 19, at.y - 1), "right": Vector2(at.x - 17, at.y + 14)}[id], 0.58)
+	transform = facing({"rear": Vector2(at.x, at.y - 15), "left": Vector2(at.x + 19, at.y - 1), "right": Vector2(at.x - 30, at.y + 17)}[id], 0.58)
 	var pic := size * (1.0 if id == "rear" else 1.1)
 	add_child(CardPanel.plate(Vector2(pic.x + 0.024, pic.y + 0.048), CardPanel.BASE, 0.014, 0))
 	var q := MeshInstance3D.new()
