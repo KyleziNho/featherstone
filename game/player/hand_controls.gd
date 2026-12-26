@@ -51,6 +51,7 @@ var rest := false                ## a hand resting on the wheel or the gear stic
 var resting := RestHold.new()
 var raw: Array[float] = [0.0, 0.0]           ## what the grip buttons really say
 var knob := Vector3.INF          ## the manual's gear stick, in the car's space: it wants the left hand too
+const LAP := [Vector3(0.28, 0.60, 0.0), Vector3(0.44, 0.60, 0.0), Vector3(0.68, 0.70, -0.20)]      ## left, right, and the right door
 const AT_KNOB := 0.10
 var poking: Array[bool] = [false, false]      ## a finger is on the centre screen: that hand is not resting on the rim
 var _firm: Array[bool] = [false, false]
@@ -151,6 +152,16 @@ func let_go() -> void:
 	resting.reset()
 
 
+## What a hand on the wheel may set off for: the stick, the screen, the stalk, the lap or the door.
+func aim_at(to_wheel: Transform3D) -> void:
+	if not rest or cockpit == null: return
+	var left: Array = [LAP[0], cockpit.stalk_point(1.0)]
+	if knob.is_finite(): left.append(knob)
+	elif cockpit.selector: left.append(cockpit.knob())
+	if cockpit.glass: left.append(cockpit.global_transform.affine_inverse() * cockpit.glass.global_position)
+	resting.aims = [left.map(func(p): return to_wheel * p), LAP.slice(1).map(func(p): return to_wheel * p)]
+
+
 ## A hand at rest on the rim counts as holding it. The stalk and the automatic's lever still want a squeeze:
 ## a fresh one beside them takes the hand off the rim.
 func _rest_hands(at: Array[Vector3], on_rim: Array[Vector3], grips: Array[float], seen: Array[bool], dt: float, use_wheel: bool) -> void:
@@ -160,13 +171,13 @@ func _rest_hands(at: Array[Vector3], on_rim: Array[Vector3], grips: Array[float]
 		_firm[i] = firm
 		var item := _pick(i, at[i], on_rim[i], use_wheel) if seen[i] else ""
 		if fresh and resting.on[i] and item in ["selector", "stalk", "wiper"]:
-			resting.drop(i)
+			resting.leave(i, grab)
 			grab.let_go_of(i)
 			_squeezed[i] = false             # it counts as a new squeeze
 		var far := at[i].distance_to(knob) if i == 0 and seen[i] else 9.0
 		var to_stick := far < AT_KNOB and far < 0.8 * grab.rim_distance(on_rim[i])
 		if to_stick and not firm and resting.on[i]:
-			resting.drop(i)
+			resting.leave(i, grab)
 			grab.let_go_of(i)
 		grab.firm[i] = firm
 		if held[i] != "" or not use_wheel and not grab.held[i]: resting.drop(i)

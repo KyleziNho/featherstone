@@ -18,7 +18,7 @@ const OUT_ALONE := 0.15
 const FORWARD := 0.07            ## away from the driver, to the dash or the screen
 const FORWARD_ALONE := 0.10
 const IN := 0.09                 ## and inwards, to the horn. Hands in the air cut the circle by 5 or 6 cm when they steer
-const IN_ALONE := 0.125
+const IN_ALONE := 0.10
 const FAR := 0.27                ## this far from the rim is not on it, however slowly it went
 const MOVING := 0.10             ## m/s away. Drifting is not lifting
 const SETTLE := 1.2              ## seconds in which "where it settled" follows a drifting hand
@@ -38,6 +38,10 @@ const LIES := 0.05
 const CUT_IN := 0.012            ## metres inside the circle it steered on: the only hand has gone to the stalk
 const CAME_CLOSE := 0.062        ## or this near, and less than half as far as when it held the rim
 const FROM := 0.20               ## metres from the stalk at which going there can begin
+const REACH := 0.7               ## seconds a reach from the wheel takes at most until it is let go
+const SETS_OFF := 0.45           ## m/s...
+const SUDDEN := 0.09             ## ...reached this soon after lying still
+const DOUBTS := 0.25
 const TO_STALK := 0.08           ## m/s towards the stalk...
 
 const WHILE := 0.5               ## seconds its steering is kept back at most, until it is plain where it goes
@@ -56,6 +60,17 @@ var _going := false              ## the left hand alone is on its way to the sta
 var _kept := 0.0                 ## degrees of steering kept back meanwhile
 var _kept_t := 0.0
 var _other_still := 0.0
+var _calm: Array[float] = [0.0, 0.0]     ## where the wheel was before this hand began to come off
+var aims: Array = [[], []]       ## what each hand reaches for, in the wheel's space
+var _doubt: Array[bool] = [false, false]
+var _back: Array[float] = [0.0, 0.0]     ## degrees kept back meanwhile
+var _clock_was: Array[float] = [0.0, 0.0]
+var _slow_start: Array[bool] = [false, false]
+var _still_calm := 0.0          ## the wheel, the other hand, and seconds since the left hand last lay still on the rim
+var _still_with := 0.0
+var _still_t := 9.0
+var _stroke: Array[float] = [9.0, 9.0]   ## seconds this hand has been moving
+var _with: Array[float] = [0.0, 0.0]     ## and where the other hand was then
 var _turned := 9.0               ## seconds since the right hand turned the wheel
 var _clock := 0.0
 var _wheel := 0.0                ## where the wheel was a moment ago
@@ -73,6 +88,7 @@ var _blind: Array[bool] = [true, true]
 func drop(i: int) -> void:
 	if i == 0: _going = false
 	on[i] = false
+	_doubt[i] = false
 	ease[i] = 1.0
 	_t[i] = 0.0
 	_rest[i] = 0.0
@@ -83,6 +99,26 @@ func _turning(_grab: WheelGrab) -> bool: return _turned < TURNED
 
 
 func pace(i: int) -> float: return _v[i].length()
+
+
+## Off the wheel to somewhere else. What the wheel did meanwhile by this hand was not steering: it is given back.
+func leave(i: int, grab: WheelGrab) -> void:
+	var o := 1 - i
+	if on[i] and grab.held[i]:
+		if not grab.held[o]:
+			grab.undo = _calm[i] - grab._raw
+			grab.speed = 0.0
+		else:                           # to where the other hand alone would have it
+			var put := _calm[i] + grab._clock[o] - _with[i] - grab._raw
+			if absf(put) < 70.0: grab._catch[o] = put
+	drop(i)
+
+
+## It slid along the rim to the stalk and stopped there: all of that was the way to the stalk.
+func _from_rest() -> void:
+	if _still_t > 1.2: return
+	_calm[0] = _still_calm
+	_with[0] = _still_with
 
 
 func reset() -> void:
@@ -109,7 +145,7 @@ func update(i: int, p: Vector3, seen: bool, squeeze: bool, free: bool, grab: Whe
 		_closing = lerpf(_closing, (_gap_was - stalk_gap) / maxf(dt, 0.001), 1.0 - exp(-dt / 0.04)) if absf(_gap_was - stalk_gap) < 0.1 else 0.0
 		_gap_was = stalk_gap
 		_by_stalk = stalk_gap < AT_STALK + (0.010 if _by_stalk else 0.0) or (stalk_gap < CAME_CLOSE and stalk_gap < 0.5 * _home_gap and (on[0] or _rest[0] < 2.0))
-		if on[0] and not _going: _home_gap = lerpf(_home_gap, stalk_gap, 1.0 - exp(-dt / 0.5))
+		if on[0] and not _going and not _by_stalk: _home_gap = lerpf(_home_gap, stalk_gap, 1.0 - exp(-dt / 0.5))
 	if i == 0:
 		_turned = 0.0 if absf(grab.speed) > TURNING and _v[1].length() > 0.06 else _turned + dt
 		var opened := firm0 and not squeeze
@@ -162,26 +198,32 @@ func _to_stalk(p: Vector3, grab: WheelGrab, dt: float) -> bool:
 		var cut_in := grab.radius + _base[0].y - Vector2(p.x, p.y).length()
 		if _by_stalk and stalk_gap < 0.5 * _home_gap and pace < STOPPED and cut_in > CUT_IN:
 			to_stalk = true
-			drop(0)
+			_from_rest()
+			leave(0, grab)
 			return true
 		return false
-	var other_moves := _v[1].length() > maxf(0.05, 0.35 * pace)
+	if _by_stalk and not _going and pace < STOPPED and stalk_gap < 0.5 * _home_gap and not _turning(grab):       # it went there during a turn
+		to_stalk = true
+		_from_rest()
+		leave(0, grab)
+		return true
+	var other_moves := _v[1].length() > clampf(0.35 * pace, 0.05, 0.12)
 	_other_still = 0.0 if other_moves else _other_still + dt
 	if other_moves: _wheel = grab._raw
 	if not _going:
 		if _other_still < STEADY or stalk_gap > FROM or _by_stalk or _closing < TO_STALK or other_moves: return false
 		_going = true
 		_slip = grab._raw - _wheel
+		for k in 2: grab._catch[k] -= _slip       # back to where the wheel was before that hand set off
 		_kept = 0.0
 		_kept_t = 0.0
 		d = 0.0
 	_kept_t += dt
 	if other_moves or (_kept_t > WHILE and not (_by_stalk and pace < STOPPED)) or (_closing < -0.05 and not _by_stalk):
 		_going = false
-		for k in 2: grab._catch[k] += _kept       # the rim slides through the still hand
+		for k in 2: grab._catch[k] += _kept + _slip       # it was steering: the rim slides through the still hand
 		return false
 	if _by_stalk and pace < STOPPED:
-		grab._catch[1] -= _slip
 		to_stalk = true
 		drop(0)
 		return true
@@ -190,8 +232,47 @@ func _to_stalk(p: Vector3, grab: WheelGrab, dt: float) -> bool:
 	return false
 
 
+## Down the rim is also the way to the stick, the screen and the lap. A hand that sets off that way from rest, quicker
+## than people steer, does not turn the wheel until it is plain which it is: forgotten if it leaves, caught up if not.
+func _wait_and_see(i: int, p: Vector3, quick: float, sure: float, alone: bool, grab: WheelGrab) -> void:
+	var o := 1 - i
+	var c := WheelGrab.clock(p)
+	var d := wrapf(c - _clock_was[i], -180.0, 180.0)
+	_clock_was[i] = c
+	if _stroke[i] == 0.0: _slow_start[i] = false
+	elif quick < SETS_OFF and _stroke[i] > SUDDEN: _slow_start[i] = true
+	var with_other := not alone and _along(i) * _along(o) > 0.0 and absf(_along(o)) > 0.4 * absf(_along(i))
+	if not _doubt[i]:
+		if quick < SETS_OFF or _slow_start[i] or _stroke[i] > DOUBTS or with_other or (i == 0 and _going) or not _aimed(i, p): return
+		_doubt[i] = true
+		_back[i] = 0.0
+		d = 0.0
+	_back[i] += d
+	ease[i] = 0.0
+	var at_it := i == 0 and stalk_gap < 0.5 * _home_gap and stalk_gap < 0.10      # nearly at the stalk: does it stop there?
+	if at_it and _stroke[i] < REACH and not with_other: return
+	if (_stroke[i] > DOUBTS and sure < 0.5) or _stroke[i] > REACH or quick < 0.3 or with_other:
+		_doubt[i] = false
+		grab._catch[i] += _back[i]
+		if not alone: grab._catch[o] += _back[i]
+
+
+func _aimed(i: int, p: Vector3) -> bool:
+	var way := _v[i].normalized()
+	for a in aims[i]:
+		var to: Vector3 = a - p
+		var far := to.dot(way)
+		if far > 0.10 and (to - way * far).length() < 0.10 + 0.25 * far: return true
+	return false
+
+
+## m/s along the rim, + clockwise
+func _along(i: int) -> float: return _v[i].dot(Vector3(_last[i].y, -_last[i].x, 0.0).normalized())
+
+
 func _hold(i: int, p: Vector3, here: Vector2, grab: WheelGrab, dt: float) -> void:
-	var alone := not grab.held[1 - i]
+	var o := 1 - i
+	var alone := not grab.held[o]
 	var lift := here - _base[i]
 	var outwards := _v[i].dot(Vector3(p.x, p.y, 0.0).normalized())
 	var share := -1.0
@@ -201,10 +282,32 @@ func _hold(i: int, p: Vector3, here: Vector2, grab: WheelGrab, dt: float) -> voi
 		if w[0] > share:
 			share = w[0]
 			going_ = w[1]
-	ease[i] = 1.0 - (smoothstep(0.45, 1.0, share) if alone else smoothstep(0.15, 0.55, share))
+	ease[i] = 1.0 - (smoothstep(0.6, 1.0, share) if alone else smoothstep(0.15, 0.55, share))
+	# Steering goes round the rim. A hand that goes off it is leaving, however little it is off yet: the quicker, the surer.
+	var quick := _v[i].length()
+	var parting := _v[i].z * lift.x + outwards * lift.y
+	parting = parting / maxf(lift.length(), 0.004)       # m/s away from where it settled
+	var part := parting / maxf(quick, 0.01)
+	var brisk := smoothstep(0.3, 1.0, quick)
+	var against := not alone and _along(i) * _along(o) < 0.0 and minf(absf(_along(i)), absf(_along(o))) > 0.06      # the rim cannot go both ways
+	var sure := smoothstep(lerpf(0.35, 0.12, brisk), lerpf(0.60, 0.30, brisk), part * (1.6 if against else 1.0))
+	ease[i] *= 1.0 - sure * smoothstep(0.15, 0.30, quick) * smoothstep(0.004, 0.012, lift.length())
 	var away := going_ > MOVING
+	# Where the wheel was when it began to leave. The only hand: one quick movement from rest that ends off the wheel
+	# was a reach from its start.
+	if quick < 0.10 and not (i == 0 and _by_stalk):
+		_still_calm = grab._raw + grab._catch[o] if i == 0 else _still_calm
+		_still_with = grab._clock[o] if i == 0 else _still_with
+		_still_t = 0.0 if i == 0 else _still_t
+	elif i == 0: _still_t += dt
+	_stroke[i] = 0.0 if quick < 0.10 else _stroke[i] + dt
+	_wait_and_see(i, p, quick, sure, alone, grab)
+	var leaving := (parting > 0.08 and lift.length() > 0.008) or share > 0.5
+	if not _doubt[i] and ((_stroke[i] == 0.0 or _stroke[i] > REACH) if alone else (not leaving and not (i == 0 and _going))):
+		_calm[i] = grab._raw + grab._catch[o]
+		_with[i] = grab._clock[o]
 	if here.length() > FAR or (share > 1.0 and away):
-		drop(i)
+		leave(i, grab)
 		return
 	if i == 0 and _to_stalk(p, grab, dt): return
 	if share < 0.45 or not away: _base[i] = _base[i].lerp(here, 1.0 - exp(-dt / SETTLE))

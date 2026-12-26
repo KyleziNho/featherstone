@@ -343,6 +343,7 @@ func _hands(dt: float) -> void:
 	if menu_open: controls.let_go()
 	else:
 		controls.resting.stalk_gap = StalkTouch.gap_of(self)
+		controls.aim_at(to_wheel)
 		controls.fallback(at, pos, grips, seen, dt, not stick_only and not drive.thumb_busy(sticks))
 		if car.gearbox: car.gearbox.vr_hands(self, grips, dt)        # left hand on the gear lever or the handbrake
 		controls.update(at, pos, grips, seen, dt, not stick_only)
