@@ -245,7 +245,7 @@ func _pins() -> void:
 		if places.any(func(p): return at > p.line - 12.0 and at < p.to + 4.0): continue
 		var id := "parked@%d" % int(q.at)
 		_place(id, "Parked car", at - 60.0, at, float(q.b))
-		if at - _out_before(at) > 20.0: _step(id, "mirror", "mirror", at, at - 6.0, {"zones": ["rear", "right"], "lead": 5.0, "lo": 32.0, "floor": _out_before(at), "words": "Mirrors: move out", "src": "parked"})
+		if at - _out_before(at) > 20.0: _step(id, "mirror", "mirror", at, at - 6.0, {"zones": ["rear", "right"], "lead": 5.0, "lo": 32.0, "floor": _out_before(at), "words": "Mirrors: parked car", "src": "parked"})
 		for w in slows: if w.place == "" and w.s > at - 20.0 and w.s < float(q.b): _slow_step(w, id, "", "mirror")
 
 

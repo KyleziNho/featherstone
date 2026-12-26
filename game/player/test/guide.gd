@@ -61,6 +61,7 @@ func _go() -> void:
 	_hook()
 	ok("starts at once: no card, no question", not main.panel.visible and main.card_open.is_empty())
 	ok("help is on", main.help_on() and g.on and g.guided)
+	ok("nobody breaks the rules on purpose here", not w.traffic.rule_breakers)
 	s = float(a.get("from", 6.0))
 	g.cue_changed.connect(_cue)
 	going = true
@@ -310,6 +311,7 @@ func _rules() -> void:
 	var c4: Array = await count.call(4)
 	ok("after 4 there are none", c4.is_empty(), c4)
 	ok("without cues this driver slips, so they come back", g.good(id) == 0, [g.stars.get(id), g._miss])
+	ok("the plan that can be read is the plan that is driven", FileAccess.get_file_as_string("res://player/guide_plan_%s.txt" % route).replace("\r", "") == g.plan.text(route))
 	# The page at the end.
 	g.page()
 	await wait(0.3)

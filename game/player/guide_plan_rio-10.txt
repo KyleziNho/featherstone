@@ -2,21 +2,19 @@ Perfect drive of rio-10. Made by player/guide_plan.gd from the route data and th
 Speeds and gears are about right, not rules. Lanes are the general rule unless marked as seen. Unofficial route.
 Metres along the route: opens > due, at the usual speed.
 
-   178  Turn left, Cat and Kittens Lane  [turn@178]
-       104 >    120  slow    Slow to about 10         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
+   120  Bend  [bend@120]
+        84 >    110  mirror  Mirror: bend ahead       Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
+       104 >    120  slow    Bend: about 10           Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
        108 >    125  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
-       100 >    148  mirror  Mirrors: left            Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
+
+   178  Turn left, Cat and Kittens Lane  [turn@178]
+       109 >    148  mirror  Mirrors: left            Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
        130 >    151  signal  Signal left              Highway Code 103: in plenty of time, not misleading, cancel after use
        161 >    177  slow    Slow to about 10         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
        151 >    178  look    Look right               Highway Code 170, 172, 185
        151 >    178  look    Look left                Highway Code 170, 172, 185
        165 >    182  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
-       174 >    258  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
-
-   370  Slow place  [slow@370]
-       234 >    360  mirror  Mirror                   Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
-       313 >    370  slow    Slow to about 50         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
-       358 >    375  gear    Gear about 5             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
+       200 >    258  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
 
    661  30 limit  [limit@661]
        554 >    647  mirror  Mirror: 30 ahead         Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
@@ -26,12 +24,14 @@ Metres along the route: opens > due, at the usual speed.
   1479  Roundabout 1, exit 2  [roundabout@1480]
       1385 >   1449  mirror  Mirrors: right           Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
       1419 >   1452  signal  Signal right             Highway Code 103: in plenty of time, not misleading, cancel after use
+      1432 >   1476  slow    Slow to about 10         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
       1452 >   1479  look    Look right               Highway Code 170, 172, 185
+      1464 >   1481  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
       1449 >   1490  slow    Slow to about 10         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
       1478 >   1495  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
       1480 >   1495  mirror  Left mirror              Highway Code 184-187: give way to the right, signal left after the exit before yours
       1486 >   1498  signal  Signal left              Highway Code 184-187: give way to the right, signal left after the exit before yours
-      1483 >   1571  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
+      1513 >   1571  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
 
   1924  Roundabout 2, exit 2  [roundabout@1925]
       1849 >   1899  mirror  Mirror: roundabout       Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
@@ -42,7 +42,7 @@ Metres along the route: opens > due, at the usual speed.
       1949 >   1974  signal  Signal left              Highway Code 184-187: give way to the right, signal left after the exit before yours
       1961 >   1976  slow    Slow to about 10         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
       1964 >   1981  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
-      1967 >   2047  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
+      1989 >   2047  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
 
   2704  Turn right, Fairfax Road  [turn@2705]
       2615 >   2674  mirror  Mirrors: right           Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
@@ -50,27 +50,27 @@ Metres along the route: opens > due, at the usual speed.
       2680 >   2704  note    Give way: oncoming       Highway Code 170, 172, 185
       2668 >   2706  slow    Slow to about 10         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
       2694 >   2711  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
-      2699 >   2787  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
+      2729 >   2787  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
 
   2761  Slow place  [slow@2761]
       2721 >   2751  mirror  Mirror                   Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
       2746 >   2761  slow    Slow to about 15         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
-      2749 >   2766  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
+      2749 >   2766  gear    Gear about 3             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
 
   3001  Slow place  [slow@3001]
       2917 >   2991  mirror  Mirror                   Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
       2955 >   3001  slow    Slow to about 15         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
-      2989 >   3006  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
+      2989 >   3006  gear    Gear about 3             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
 
   3045  Slow place  [slow@3045]
       3013 >   3035  mirror  Mirror                   Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
       2999 >   3045  slow    Slow to about 15         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
-      3033 >   3050  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
+      3033 >   3050  gear    Gear about 3             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
 
   3107  Slow place  [slow@3107]
       3057 >   3097  mirror  Mirror                   Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
       3061 >   3107  slow    Slow to about 15         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
-      3095 >   3112  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
+      3095 >   3112  gear    Gear about 3             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
 
   3231  Turn left, Stafford Road  [turn@3232]
       3144 >   3201  mirror  Mirrors: left            Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
@@ -79,25 +79,24 @@ Metres along the route: opens > due, at the usual speed.
       3204 >   3231  look    Look left                Highway Code 170, 172, 185
       3196 >   3232  slow    Slow to about 10         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
       3220 >   3237  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
-      3233 >   3314  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
-
-  3244  Traffic lights  [crossing@3245]
-      3244 >   3238  mirror  Mirror: lights ahead     Highway Code 195: look out for people waiting, be ready to stop
+      3256 >   3314  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
 
   3933  Roundabout 3, exit 3  [roundabout@3934]
       3819 >   3903  mirror  Mirrors: right           Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
       3860 >   3906  signal  Signal right             Highway Code 103: in plenty of time, not misleading, cancel after use
+      3865 >   3930  slow    Slow to about 10         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
       3906 >   3933  look    Look right               Highway Code 170, 172, 185
+      3918 >   3935  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
       3951 >   3982  mirror  Left mirror              Highway Code 184-187: give way to the right, signal left after the exit before yours
       3963 >   3984  signal  Signal left              Highway Code 184-187: give way to the right, signal left after the exit before yours
       3976 >   3987  slow    Slow to about 10         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
       3975 >   3992  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
-      3982 >   4058  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
+      4000 >   4058  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
 
   4051  Slow place  [slow@4051]
       3988 >   4041  mirror  Mirror                   Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
       4005 >   4051  slow    Slow to about 15         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
-      4039 >   4056  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
+      4039 >   4056  gear    Gear about 3             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
 
   4114  Turn right, Winchester Road  [turn@4115]
       4015 >   4084  mirror  Mirrors: right           Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
@@ -105,13 +104,12 @@ Metres along the route: opens > due, at the usual speed.
       4090 >   4114  note    Give way: oncoming       Highway Code 170, 172, 185
       4074 >   4118  slow    Slow to about 10         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
       4106 >   4123  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
-      4110 >   4199  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
+      4141 >   4199  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
 
   4149  Parked car  [parked@4174]
       4129 >   4143  mirror  Mirrors: move out        Highway Code 163: give way to oncoming before passing something parked on your side
 
   4200  Slow place  [slow@4200]
-      4198 >   4190  mirror  Mirror                   Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
       4180 >   4200  slow    Slow to about 20         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
       4188 >   4205  gear    Gear about 3             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
 
@@ -120,7 +118,7 @@ Metres along the route: opens > due, at the usual speed.
       4183 >   4218  signal  Signal left              Highway Code 103: in plenty of time, not misleading, cancel after use
       4202 >   4247  slow    Slow to about 10         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
       4235 >   4252  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
-      4239 >   4327  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
+      4269 >   4327  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
 
   4799  Turn right, Patshull Avenue  [turn@4800]
       4703 >   4769  mirror  Mirrors: right           Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
@@ -129,7 +127,7 @@ Metres along the route: opens > due, at the usual speed.
       4772 >   4799  look    Look left                Highway Code 170, 172, 185
       4755 >   4800  slow    Slow to about 10         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
       4788 >   4805  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
-      4792 >   4881  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
+      4823 >   4881  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
 
   4936  Bend  [bend@4936]
       4861 >   4926  mirror  Mirror: bend ahead       Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
@@ -137,40 +135,47 @@ Metres along the route: opens > due, at the usual speed.
       4924 >   4941  gear    Gear about 3             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
 
   4975  Bend  [bend@4975]
-      4948 >   4965  mirror  Mirror: bend ahead       Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
       4960 >   4975  slow    Bend: about 20           Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
       4963 >   4980  gear    Gear about 3             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
 
-  5100  Parked car  [parked@5125]
+  5065  Slow place  [slow@5065]
+      4987 >   5055  mirror  Mirror                   Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
       5019 >   5065  slow    Slow to about 15         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
-      5053 >   5070  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
+      5053 >   5070  gear    Gear about 3             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
+
+  5100  Parked car  [parked@5125]
       5074 >   5093  slow    Slow to about 15         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
       5063 >   5094  mirror  Mirrors: move out        Highway Code 163: give way to oncoming before passing something parked on your side
-      5081 >   5098  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
+      5081 >   5098  gear    Gear about 3             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
 
   5320  Lights, right, Wobaston Road  [turn@5320]
-      5250 >   5290  mirror  Mirrors: right           Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
-      5288 >   5293  signal  Signal right             Highway Code 103: in plenty of time, not misleading, cancel after use
+      5246 >   5290  mirror  Mirrors: right           Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
+      5286 >   5300  signal  Signal right             Highway Code 103: in plenty of time, not misleading, cancel after use
       5296 >   5320  note    Give way: oncoming       Highway Code 170, 172, 185
       5292 >   5336  slow    Slow to about 10         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
       5324 >   5341  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
-      5330 >   5418  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
+      5360 >   5418  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
+
+  5648  Slow place  [slow@5648]
+      5564 >   5638  mirror  Mirror                   Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
+      5602 >   5648  slow    Slow to about 15         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
+      5636 >   5653  gear    Gear about 3             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
 
   5706  Traffic lights  [crossing@5707]
-      5602 >   5648  slow    Slow to about 15         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
-      5636 >   5653  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
       5643 >   5700  mirror  Mirror: lights ahead     Highway Code 195: look out for people waiting, be ready to stop
 
   5746  Roundabout 4, exit 2  [roundabout@5747]
       5638 >   5716  mirror  Mirrors: right           Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
       5638 >   5718  note    Lane: read the signs     Highway Code 184-187: give way to the right, signal left after the exit before yours
       5677 >   5719  signal  Signal right             Highway Code 103: in plenty of time, not misleading, cancel after use
+      5686 >   5743  slow    Slow to about 10         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
       5719 >   5746  look    Look right               Highway Code 170, 172, 185
+      5731 >   5748  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
       5755 >   5776  slow    Slow to about 15         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
       5764 >   5781  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
       5757 >   5807  mirror  Left mirror              Highway Code 184-187: give way to the right, signal left after the exit before yours
       5769 >   5810  signal  Signal left              Highway Code 184-187: give way to the right, signal left after the exit before yours
-      5802 >   5883  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
+      5825 >   5883  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
 
   5878  Traffic lights  [light@5878]
       5815 >   5872  mirror  Mirror: lights ahead     Highway Code 195: look out for people waiting, be ready to stop
@@ -178,19 +183,25 @@ Metres along the route: opens > due, at the usual speed.
   6569  Roundabout 5, exit 1  [roundabout@6570]
       6463 >   6539  mirror  Mirrors: left            Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
       6502 >   6542  signal  Signal left              Highway Code 103: in plenty of time, not misleading, cancel after use
+      6511 >   6566  slow    Slow to about 10         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
       6542 >   6569  look    Look right               Highway Code 170, 172, 185
+      6554 >   6571  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
       6533 >   6577  slow    Slow to about 10         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
       6565 >   6582  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
-      6553 >   6649  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
+      6591 >   6649  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
 
   6595  Zebra crossing  [crossing@6595]
-      6579 >   6589  mirror  Mirror: zebra ahead      Highway Code 195: look out for people waiting, be ready to stop
+      6567 >   6590  note    Zig-zags: don't overtake Highway Code 191: do not overtake the vehicle nearest a crossing
+      6566 >   6592  look    Look both sides          Highway Code 195: look out for people waiting, be ready to stop
 
   6751  Zebra crossing  [crossing@6752]
+      6705 >   6743  slow    Zebra: ease off          Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
       6688 >   6745  mirror  Mirror: zebra ahead      Highway Code 195: look out for people waiting, be ready to stop
+      6723 >   6746  note    Zig-zags: don't overtake Highway Code 191: do not overtake the vehicle nearest a crossing
+      6731 >   6748  gear    Gear about 3             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
+      6722 >   6748  look    Look both sides          Highway Code 195: look out for people waiting, be ready to stop
 
   6768  Slow place  [slow@6768]
-      6757 >   6758  mirror  Mirror                   Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
       6726 >   6768  slow    Slow to about 20         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
       6756 >   6773  gear    Gear about 3             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
 
@@ -210,7 +221,11 @@ Metres along the route: opens > due, at the usual speed.
       7352 >   7369  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
 
   7515  Zebra crossing  [crossing@7515]
+      7468 >   7507  slow    Zebra: ease off          Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
       7454 >   7509  mirror  Mirror: zebra ahead      Highway Code 195: look out for people waiting, be ready to stop
+      7487 >   7510  note    Zig-zags: don't overtake Highway Code 191: do not overtake the vehicle nearest a crossing
+      7495 >   7512  gear    Gear about 3             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
+      7486 >   7512  look    Look both sides          Highway Code 195: look out for people waiting, be ready to stop
 
   7527  Roundabout 6, exit 3  [roundabout@7528]
       7432 >   7497  mirror  Mirrors: right           Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
@@ -222,17 +237,16 @@ Metres along the route: opens > due, at the usual speed.
       7570 >   7588  signal  Signal left              Highway Code 184-187: give way to the right, signal left after the exit before yours
       7581 >   7592  slow    Slow to about 10         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
       7580 >   7597  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
-      7582 >   7662  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
+      7604 >   7662  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
 
-  7668  Zebra crossing  [crossing@7668]
+  7658  Slow place  [slow@7658]
+      7592 >   7648  mirror  Mirror                   Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
       7612 >   7658  slow    Slow to about 15         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
-      7613 >   7662  mirror  Mirror: zebra ahead      Highway Code 195: look out for people waiting, be ready to stop
-      7646 >   7663  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
+      7646 >   7663  gear    Gear about 3             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
 
   7700  Slow place  [slow@7700]
-      7674 >   7690  mirror  Mirror                   Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
       7654 >   7700  slow    Slow to about 15         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
-      7688 >   7705  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
+      7688 >   7705  gear    Gear about 3             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
 
   7920  Mini roundabout 7, exit 1  [roundabout@7921]
       7826 >   7890  mirror  Mirrors: left            Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
@@ -240,7 +254,7 @@ Metres along the route: opens > due, at the usual speed.
       7893 >   7920  look    Look right               Highway Code 170, 172, 185
       7881 >   7922  slow    Slow to about 10         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
       7910 >   7927  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
-      7905 >   7996  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
+      7938 >   7996  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
 
   8140  Roundabout 8, exit 2  [roundabout@8141]
       8063 >   8115  mirror  Mirror: roundabout       Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
@@ -249,13 +263,9 @@ Metres along the route: opens > due, at the usual speed.
       8128 >   8145  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
       8141 >   8162  mirror  Left mirror              Highway Code 184-187: give way to the right, signal left after the exit before yours
       8148 >   8165  signal  Signal left              Highway Code 184-187: give way to the right, signal left after the exit before yours
-      8163 >   8238  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
-
-  8174  Parked car  [parked@8199]
-      8168 >   8168  mirror  Mirrors: move out        Highway Code 163: give way to oncoming before passing something parked on your side
+      8180 >   8238  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
 
   8225  Slow place  [slow@8225]
-      8223 >   8215  mirror  Mirror                   Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
       8204 >   8225  slow    Slow to about 20         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
       8213 >   8230  gear    Gear about 3             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
 
@@ -264,7 +274,7 @@ Metres along the route: opens > due, at the usual speed.
       8324 >   8361  signal  Signal left              Highway Code 103: in plenty of time, not misleading, cancel after use
       8346 >   8391  slow    Slow to about 10         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
       8379 >   8396  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
-      8381 >   8471  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
+      8413 >   8471  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
 
   8571  Turn left, Sandy Lane  [turn@8572]
       8478 >   8541  mirror  Mirrors: left            Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
@@ -273,14 +283,14 @@ Metres along the route: opens > due, at the usual speed.
       8544 >   8571  look    Look right               Highway Code 170, 172, 185
       8544 >   8571  look    Look left                Highway Code 170, 172, 185
       8558 >   8575  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
-      8564 >   8651  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
+      8593 >   8651  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
 
   8649  Parked car  [parked@8674]
       8578 >   8624  slow    Slow to about 15         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
       8612 >   8629  gear    Gear about 3             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
       8602 >   8643  mirror  Mirrors: move out        Highway Code 163: give way to oncoming before passing something parked on your side
       8629 >   8651  slow    Slow to about 15         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
-      8639 >   8656  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
+      8639 >   8656  gear    Gear about 3             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
       8679 >   8696  slow    Slow to about 15         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
       8684 >   8701  gear    Gear about 3             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
 
@@ -291,35 +301,39 @@ Metres along the route: opens > due, at the usual speed.
       8964 >   8991  look    Look left                Highway Code 170, 172, 185
       8948 >   8992  slow    Slow to about 10         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
       8980 >   8997  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
-      8985 >   9073  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
+      9015 >   9073  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
 
  10211  Mini roundabout 9, exit 1  [roundabout@10212]
      10108 >  10181  mirror  Mirrors: left            Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
      10145 >  10184  signal  Signal left              Highway Code 103: in plenty of time, not misleading, cancel after use
+     10156 >  10208  slow    Slow to about 10         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
      10184 >  10211  look    Look right               Highway Code 170, 172, 185
+     10196 >  10213  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
      10192 >  10226  slow    Slow to about 10         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
      10214 >  10231  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
-     10199 >  10292  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
+     10234 >  10292  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
 
  10523  Roundabout 10, exit 2  [roundabout@10524]
      10419 >  10493  mirror  Mirrors: right           Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
      10457 >  10496  signal  Signal right             Highway Code 103: in plenty of time, not misleading, cancel after use
+     10467 >  10520  slow    Slow to about 10         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
      10496 >  10523  look    Look right               Highway Code 170, 172, 185
+     10508 >  10525  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
      10490 >  10533  slow    Slow to about 10         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
      10524 >  10536  mirror  Left mirror              Highway Code 184-187: give way to the right, signal left after the exit before yours
      10521 >  10538  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
      10527 >  10539  signal  Signal left              Highway Code 184-187: give way to the right, signal left after the exit before yours
-     10522 >  10612  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
+     10554 >  10612  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
 
  11298  Slow place  [slow@11298]
      11214 >  11288  mirror  Mirror                   Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
      11252 >  11298  slow    Slow to about 15         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
-     11286 >  11303  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
+     11286 >  11303  gear    Gear about 3             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
 
  11567  Slow place  [slow@11567]
      11483 >  11557  mirror  Mirror                   Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
      11521 >  11567  slow    Slow to about 15         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
-     11555 >  11572  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
+     11555 >  11572  gear    Gear about 3             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
 
  11840  Turn right  [turn@11841]
      11743 >  11810  mirror  Mirrors: right           Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
@@ -327,10 +341,9 @@ Metres along the route: opens > due, at the usual speed.
      11816 >  11840  note    Give way: oncoming       Highway Code 170, 172, 185
      11800 >  11844  slow    Slow to about 10         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
      11832 >  11849  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
-     11836 >  11924  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
+     11866 >  11924  off     Signal off               Highway Code 103: in plenty of time, not misleading, cancel after use
 
  11879  Bend  [bend@11879]
-     11855 >  11869  mirror  Mirror: bend ahead       Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
      11870 >  11879  slow    Bend: about 10           Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
      11867 >  11884  gear    Gear about 2             Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule
 

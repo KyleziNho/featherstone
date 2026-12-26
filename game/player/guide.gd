@@ -61,6 +61,7 @@ var _people_last := -99.0
 var _asked := PackedByteArray()  ## 1 = its cue has been on show
 var _last_gear := 1
 var _mirror_t := -99.0
+var _out_t := -99.0             ## when the last junction was left behind
 var _look_cue := {"id": "mirror", "act": "mirror", "words": "Mirror", "side": 0, "zones": ["rear"], "icon": "look", "t": 0.0}
 var _ended := false
 var _over_cue := {"id": "over", "act": "note", "words": "Ease off: limit %d", "side": 0, "zones": [], "icon": "slow"}
@@ -460,6 +461,13 @@ func _speed() -> void:
 func _crossed() -> bool: return _coach.detectors._junction().get("crossed", false)
 
 
+## Does the road ask for a little less speed in the next few seconds, too little for a step of its own? A mirror first all the same.
+func _easing() -> bool:
+	var at := _nose - GuidePlan.NOSE
+	for k in 4: if plan.line.speed(at + _v * (1.0 + k)) < _v - 1.2: return true
+	return false
+
+
 ## Is there a line to give way at before this far ahead? Then that comes first.
 func _line_before(far: float) -> bool:
 	for e in _coach.detectors.events:
@@ -493,6 +501,7 @@ func _places() -> void:
 			if state[i] == DONE: done += 1
 			if state[i] in [DONE, MISSED]: all += 1
 		if all > 0: _give(p.id, done, all)
+		if str(p.id).begins_with("turn") or str(p.id).begins_with("round"): _out_t = _t
 		saved().at = p.to
 
 
@@ -607,7 +616,9 @@ func _choose(f: Dictionary, dt: float) -> Dictionary:
 	var last: float = _coach.detectors.seen.get("any", -99.0)
 	var l: Dictionary = f.get("lead", NONE)
 	var closing: bool = not l.is_empty() and (l.v < _v / MS - 1.5 and l.gap < _v * 7.0 or l.gap < _v * 1.8) and _v > 6.0
-	if _v > 4.0 and _t - last > (3.0 if closing else 20.0) or cue.get("id") == "mirror" and _t - last > 0.3 and _t - _cue_t < 4.0:
+	# On a new road: who is behind now?
+	var new_road: bool = _t - _out_t < 5.0 and _t - _out_t > 0.5
+	if _v > 4.0 and _t - last > (3.0 if closing or new_road or _easing() else 15.0) or cue.get("id") == "mirror" and _t - last > 0.3 and _t - _cue_t < 4.0:
 		if cue.get("id") != "mirror": _look_cue.t = _t + GRACE
 		return _look_cue
 	if float(_coach.detectors.hold.get("crawl", 0.0)) > 4.0 and speed_to_be < 41.0 * MS:
