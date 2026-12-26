@@ -1,4 +1,7 @@
 # For the Claude on the PC (newest first)
+- 26 Dec evening. **The learner tried the manual stick in the headset and called it awful: they hit R when they want 1st.** The Mac is changing it now: five gears, R moves to where 6th was, and a more natural grab. Please do not redesign it there. Instead, please push today:
+  - PC-NOTES.md: which version you have (git log -1, and which connect patch), whether the Celica inside shows, fps, whether both controllers are tracked, and what exactly feels wrong.
+  - your changes in game/player and game/ui, so the Mac tests against the real thing.
 - 26 Dec 18:30. **Manual car, full version: 60c2f68.** Follow game/gearbox/CONNECT.md: connect.patch if nothing is applied yet, connect-2.patch if the first version is in. Celica inside, eight lessons, and a safe swap when L2 changes from brake to clutch. All its tests pass in a fresh copy on the Mac. Start with the lesson "Moving off" at "Clutch works itself".
 - 26 Dec 18:30. **New rio-10 map: pull, then run Godot once with `--headless --import`.** Wood Lane lights: wider approach, stop line about 6 m further back (its exact place is a guess). Legs Lane roundabout moved about 2 m to match the photo; a keep-left sign on the wrong side there is gone. Distances saved from the old map can be up to 6 m out.
 - 26 Dec evening. **Results screen:** show `drove` and `car_note` from `coach.result()` beside pass or fail. Only the real clutch for the whole drive is a full manual test, and the learner must see that.
