@@ -10,6 +10,7 @@ class Pedals:
 	extends Node
 	var _robot := {"clutch": 0.0, "gear": 0, "handbrake": true}
 	var vr_on := false
+	func has_robot() -> bool: return true
 
 class Car:
 	extends Node3D

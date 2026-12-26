@@ -677,6 +677,11 @@ func manual() -> void:
 	mc("gas in neutral", ["move_off_control/nogear/driving"], func(a, g):
 		a.go(2, 0, g.call({"gear": 0}))
 		a.go(2.5, 0, g.call({"gear": 0, "rpm": 3000.0}, {"throttle": 0.5})), 0.0, ["move_off_control/nogear/driving"])
+	mc("squeezes go in neutral because the controls check asks", [], func(a, g):
+		a.go(2, 10, g.call())
+		a.go(3, 0, g.call({"gear": 0, "handbrake": true, "checking": true}))
+		a.go(3, 0, g.call({"gear": 0, "handbrake": true, "rpm": 5800.0, "checking": true}, {"throttle": 1.0}))
+		a.go(2, 0, g.call({"gear": 0, "handbrake": true})), 10.0)
 	mc("a short rev in neutral", [], func(a, g):
 		a.go(2, 0, g.call({"gear": 0}))
 		a.go(0.7, 0, g.call({"gear": 0, "rpm": 3000.0}, {"throttle": 0.5})))
