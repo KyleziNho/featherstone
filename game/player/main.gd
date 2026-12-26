@@ -43,6 +43,8 @@ var page := 0
 var card_open := {}               ## the examiner's tell-me card
 var settings := {"stick": false, "sticky": false, "vignette": 1, "voice": true, "sharp": 1.0, "exam": false}
 var _save_wait := 0.0
+const COUNT := 3.0                ## seconds to take the wheel again after a pause on the move
+var _count := 0.0
 var _card_age := 0.0
 var _last_event := -1
 var menu_hands: MenuHands
@@ -629,6 +631,7 @@ func _pause() -> void:
 	_autosave()
 	if state == State.DRIVE and car.gear != "P": rig.lever_wanted = false      # carrying on needs no lever
 	state = State.PAUSE
+	_count = 0.0
 	car.enabled = false
 	_freeze(true)
 	rig.menu_open = true
@@ -648,8 +651,23 @@ func _pause() -> void:
 	panel.open("Paused", "Your test is saved. Pausing is not a fault." if kept else "", list, 2)
 
 
-## Stops everything outside the car while a menu is up.
+## After a pause on the move. Everything stays still, steering as it was, until this has run out.
+func _count_down(dt: float) -> void:
+	if _count <= 0.0: return
+	var was := ceili(_count)
+	if not rig.grab.any_held(): rig.grab.follow(Feel.steer_to_wheel(car.steer, car.speed))
+	_count -= dt
+	if _count <= 0.0:
+		_hide_caption()
+		_freeze(false)
+		car.enabled = true
+	elif ceili(_count) != was or caption.text == "": say_caption("Hands on the wheel. %d" % ceili(_count))
+
+
+## Stops everything while a menu is up, the car as well, so a pause at speed loses no road.
 func _freeze(on: bool) -> void:
+	car.set_physics_process(not on)
+	if not on: _count = 0.0
 	if world == null or world is TestPad: return
 	world.set_physics_process(not on)
 	world.set_process(not on)
@@ -761,11 +779,24 @@ func _resume() -> void:
 	_freeze(false)
 	panel.clear()
 	rig.menu_open = false
-	car.enabled = true
 	car.hold = car.hold or car.speed_mph < 0.5
+	if car.speed_mph < 0.5: car.enabled = true
+	else:                          # on the move: time to take the wheel again before anything moves
+		_count = COUNT
+		_freeze(true)
 	if not card_open.is_empty():
 		rig.menu_open = true
 		_show_ask()
+
+
+## One button starts a practice bit again, but never throws away a whole test without asking.
+func _ask_restart() -> void:
+	if state == State.MENU: return
+	if not is_test() or level.has("from_s") or state == State.RESULT:
+		retry()
+		return
+	if state == State.DRIVE: _pause()
+	panel.open("Start the test again?", "Everything marked so far will be lost.", [{"id": "resume", "title": "Carry on"}, {"id": "retry", "title": "Start again"}], 2)
 
 
 func _back() -> void:
@@ -786,7 +817,7 @@ func _act(what: String) -> void:
 		"menu":
 			if state == State.DRIVE: _pause()
 			elif state == State.PAUSE: _resume()
-		"retry": if state != State.MENU: retry()
+		"retry": _ask_restart()
 		"repeat": if state == State.DRIVE and coach and coach.has_method("repeat_last"): coach.repeat_last()
 		"ok": if panel.visible: panel.press()
 		"back": if panel.visible: _back()
@@ -883,6 +914,7 @@ func _process(dt: float) -> void:
 	_look(dt)
 	_point()
 	_comfort(dt)
+	_count_down(dt)
 	cockpit.update(car, rig.grab.angle if rig.origin else Feel.steer_to_wheel(car.steer, car.speed), dt)
 	if _cap_left > 0.0:
 		_cap_left -= dt
@@ -962,8 +994,14 @@ func _look(dt: float) -> void:
 	car.head_pitch = rad_to_deg(asin(clampf(f.y, -1.0, 1.0)))
 	var headset: bool = rig.active or args.has("simvr")
 	car.look_ok = look.complete() if headset else true
-	car.hands = int(rig.grab.held[0]) + int(rig.grab.held[1]) if headset and not rig.on_stick() else -1
+	car.hands = hands_on_wheel() if headset else -1
 	if not car.input.has_robot(): car.look_target = look.target(car.head_yaw, car.head_pitch)
+
+
+## 0 to 2, or -1 when it cannot be marked: keys, a pad or the thumbstick are driving, or no controller is seen.
+func hands_on_wheel() -> int:
+	if car.input.source != "vr" or rig.on_stick() or not (rig.tracked(0) or rig.tracked(1)): return -1
+	return int(rig.grab.held[0]) + int(rig.grab.held[1])
 
 
 func _point() -> void:
