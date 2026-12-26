@@ -263,7 +263,7 @@ func start_level(id: String, extra := {}) -> void:
 
 
 func is_test() -> bool:
-	return str(level.get("id")) != "learn" and not is_lesson()
+	return str(level.get("id")) != "learn" and not is_lesson() and not str(level.get("id")).begins_with("meet-")
 
 
 func is_lesson() -> bool:
@@ -293,7 +293,7 @@ func retry() -> void:
 	_script_t = 0.0
 	_save_wait = 0.0
 	if cockpit.screen:
-		cockpit.screen.face = "test" if is_test() else "lesson" if is_lesson() else "status"
+		cockpit.screen.face = "test" if is_test() else "lesson" if is_lesson() or coach is MeetingCoach else "status"
 		cockpit.screen.strip = is_test()
 		cockpit.screen.hide_counts = settings.exam
 		cockpit.screen.nav = {}
@@ -339,6 +339,7 @@ func _load_world(want: String) -> void:
 		world = null
 	world_name = want
 	if want.begins_with("park-"): world = ParkingLot.new()
+	elif want.begins_with("meet-"): world = MeetingRoad.new()
 	elif want != "learn":
 		for path in ["res://world/world.tscn", "res://world/world.gd"]:
 			if world == null and ResourceLoader.exists(path):
@@ -367,7 +368,11 @@ func _make_coach() -> void:
 		remove_child(coach)
 		coach.queue_free()
 		coach = null
-	if world is ParkingLot:
+	if world is MeetingRoad:
+		coach = MeetingCoach.new()
+		coach.lesson.connect(_lesson)
+		coach.restart.connect(retry)
+	elif world is ParkingLot:
 		coach = ParkingCoach.new()
 		coach.in_vr = rig.active or args.has("simvr")
 		coach.mirrors = mirrors
@@ -465,6 +470,9 @@ func _finished(r: Dictionary) -> void:
 		if state != State.RESULT: return
 		_hide_caption()
 		rig.menu_open = true
+		if coach is MeetingCoach:
+			coach.card(panel)
+			return
 		if is_lesson():
 			var next: Array = {"show": ["quiz", "Now test me"], "quiz": ["drive", "Now on your own"]}.get(r.mode, ["show", "Show me again"])
 			panel.open(r.good, r.fix, [{"id": "mode:" + next[0], "title": next[1]}, {"id": "retry", "title": "Again"}, {"id": "park", "title": "Other lessons"}, {"id": "menu", "title": "Menu"}], 2, 0, [["Set your own reference points with your instructor.", "", CardPanel.DIM]])
@@ -590,6 +598,7 @@ func _menu() -> void:
 		{"id": "resume_test", "title": "Resume", "sub": "%d minutes in" % int(saved.minutes) if not saved.is_empty() else "Nothing saved", "off": saved.is_empty()},
 		{"id": "park", "title": "Parking lesson", "sub": "Four ways to park, step by step"},
 		{"id": "learn", "title": "Headset check", "sub": "Two minutes"},
+		{"id": "meet", "title": "Parked cars", "sub": "Go or wait?"},
 		{"id": "report", "title": "Last report", "sub": "" if not report.is_empty() else "None yet", "off": report.is_empty()},
 		{"id": "options", "title": "Options"},
 		{"id": "quit", "title": "Quit"}]
@@ -696,8 +705,10 @@ func _options(at := 0) -> void:
 func _chosen(id: String) -> void:
 	audio.play("pick")
 	if rig.hints and menu_hands.used: rig.hints.use("pick0"); rig.hints.use("pick1")
+	if coach is MeetingCoach and coach.chosen(id): return
 	var bits := id.split(":", true, 1)
 	match bits[0]:
+		"meet": panel.open(MeetingCoach.TITLE, "A made-up road, not a real place", MeetingCoach.MODES, 2)
 		"go": start_level(bits[1])
 		"answer": _answer(int(bits[1]))
 		"page": _report_page(int(bits[1]))
