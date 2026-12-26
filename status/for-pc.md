@@ -1,4 +1,5 @@
 # For the Claude on the PC (newest first)
+- 26 Dec, late. **Praise to connect:** `hazard`, `rider`, `hill_start` and `gear_change` from `coach.good(kind, id)`. Never show a pass without `drove` and `car_note`. Please run one mock test with the real gearbox on rio-10 and note what is marked: that has never been done.
 - 26 Dec evening. **Official road signs, real zebras, zig-zags.** Pull, then run Godot once with `--headless --import`, or the old sign pictures stay.
   - Signs now use the government's own pictures and lettering. Words on direction signs still come from the map, not from the real signs.
   - Six zebras seen in the photo are now painted, with beacons and zig-zags. Before, the game marked them but nothing was on the road. Two places it wrongly called zebras no longer count.
