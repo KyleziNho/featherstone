@@ -52,13 +52,14 @@
 
 ## Car controls (26 December, tested with made-up hands, keys and pad only, not yet in the headset)
 - car_controls.gd: horn (wheel centre), washers (right stalk: pull = front, push = rear), light dial (by the door), front and rear demister buttons and hazard (centre), window switch (driver's door). Works on both cockpits. Nothing depends on the gears; either hand can press.
-- Places: `PLACES` in car_controls.gd and `PANES` in glass_fx.gd, one line per cockpit (automatic, celica, plain), chosen by `art.kind`. Wheel, right stalk and dials are found by node. The Celica also needs its own eye height (1.085) in vr_rig.gd.
+- Places: `PLACES` in car_controls.gd and `PANES` in glass_fx.gd, one line per cockpit (automatic, celica, plain), chosen by `art.kind`. Wheel, right stalk and dials are found by node. setup() can run again, so the controls follow when the cockpit is swapped.
 - A press is a push (dash_hands.gd): sideways movement is ignored, and the horn also wants 0.08 s or in and out. In real sessions a passing hand had sounded it.
 - symbols.gd draws every symbol and diagram. glass_fx.gd: spray, wipers, warm air, side window; drawn only while in use.
 - dash_hands.gd presses with a fingertip; hand_controls.gd takes hold of the washer stalk (item "wiper").
 - What answers the examiner: lights and demisters switched ON; the window opened AND closed. Hazard is never asked for.
 - Keys: H, 4 to 9, 0 = hazard. Pad: left stick press horn, D-pad up/down washers, left/right demisters, X lights (held: hazard), right stick press window.
-- Menu > How it works > Show me, tell me: find_controls.gd (mode "find") and tell_me.gd. Official words from gov.uk, checked 26 December 2026.
+- "Show me, tell me" is OFF in the mock test unless switched on (settings.checks, or --checks): no card, no question, nothing marked, and the report says "not included". Switched on: one tell-me card before driving, then one show-me done by working the real control.
+- Menu > How it works > More: that switch, find_controls.gd (mode "find", each control once, no quiz) and tell_me.gd. Never offered anywhere else: the learner finds "where is it" questions useless. Official words from gov.uk, checked 26 December 2026.
 - **Not like a real car:** the window switch is pressed again to close; real ones are lifted. The rear window is only seen in the middle mirror.
 
 ## One controller off (spare_brake.gd, controller_watch.gd), all levels
@@ -96,5 +97,5 @@
 - godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/signal.gd -- --simvr --mute --nosave   (--manual, --seed=2, --only=push,pass,rim,both,cancel)
 - godot --headless --xr-mode off --fixed-fps 90 res://player/test/signal_route.tscn -- --scene=rio-10 --from=0 --to=6000 --exam   (the examiner and the self-cancel on the real route)
 - godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/first_minute.gd -- --simvr --mute --nosave   (--flat: keys and pad. --pics=<folder>: pictures, not headless)
-- godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/controls.gd -- --simvr --mute --nosave   (--plain, --mock, --flat, --pics=<folder>)
+- godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/controls.gd -- --simvr --mute --nosave   (--manual, --plain, --mock, --flat, --pics=<folder>)
 - Pictures go to user://. Start flags are listed at the top of main.gd, for example --level=park-parallel --mode=show.
