@@ -17,7 +17,8 @@ const GRACE := 3.0                ## a look this long before the cue still count
 const LATE := 2.0                 ## once a place goes well, its cues come this much later...
 const LATER := 2                  ## ...after this many good goes in a row
 const GONE := 4                   ## and not at all after this many
-const ALONE := {"act": "note", "side": 0, "zones": []}
+const NONE := {}                  ## so nothing new is made each frame just to look something up
+const NO := []
 
 var main: Node
 var show: GuideShow
@@ -59,6 +60,7 @@ var _people_t := -99.0
 var _people_last := -99.0
 var _asked := PackedByteArray()  ## 1 = its cue has been on show
 var _last_gear := 1
+var _mirror_t := -99.0
 var _look_cue := {"id": "mirror", "act": "mirror", "words": "Mirror", "side": 0, "zones": ["rear"], "icon": "look", "t": 0.0}
 var _ended := false
 var _over_cue := {"id": "over", "act": "note", "words": "Ease off: limit %d", "side": 0, "zones": [], "icon": "slow"}
@@ -149,7 +151,7 @@ func begin(coach: Node) -> void:
 	_pop = 0.0
 	_dyn = []
 	_dyn_kind = ""
-	var from := float(main.level.get("from_s", main.level.get("resume", {}).get("s", 0.0)))
+	var from := float(main.level.get("from_s", main.level.get("resume", NONE).get("s", 0.0)))
 	_nose = from
 	_to = float(main.level.get("to_s", 0.0))
 	while _place < plan.places.size() and float(plan.places[_place].from) < from - 5.0: _place += 1
@@ -159,6 +161,8 @@ func begin(coach: Node) -> void:
 		var ex: Object = coach.examiner
 		for e in coach.detectors.events: if e.kind == "manoeuvre": ex._said[e.id] = 1
 		ex._said["independent"] = 1
+		# The cues say it when it is due. A tip on top would be two things to read at once.
+		for h in coach.hotspots.spots: coach.hotspots._said[h.id] = true
 	on = true
 	_dash()
 
@@ -235,7 +239,8 @@ func _open(i: int, st: Dictionary, f: Dictionary) -> void:
 	state[i] = OPEN
 	early.append([st.id, (st.due - _nose) / maxf(_v, 1.0)])
 	if st.act == "look" and st.at - _nose > 13.0 and _slowing_for(st.place): state[i] = WAIT; early.pop_back(); return     # one thing at a time: speed first
-	# Nothing to slow for, nothing to switch off: never asked.
+	# Nothing to slow for, nothing to switch off, nobody to overtake: never asked.
+	if st.tag == "zigzag" and float(f.get("lead", NONE).get("gap", 99.0)) > 25.0: _close(i, st, SKIPPED); return
 	if st.act == "slow" and _v < st.v + 1.0: _close(i, st, SKIPPED)
 	elif st.act == "off" and (int(f.get("ind", 0)) == 0 or _next_signal() == int(f.get("ind", 0))): _close(i, st, SKIPPED)
 
@@ -257,9 +262,10 @@ func _is_done(st: Dictionary, from: float, f: Dictionary) -> bool:
 			return true
 		"look":
 			# The examiner's own window: from 30 m before the line.
-			var j: Dictionary = _coach.detectors.act.get(st.place, {})
+			var j: Dictionary = _coach.detectors.act.get(st.place, NONE)
 			var t30: float = j.get("t30", -1.0)
-			return _saw(st.zones[0], t30 if t30 >= 0.0 else from)
+			for z in st.zones: if not _saw(z, t30 if t30 >= 0.0 else from): return false
+			return true
 		"signal": return int(f.get("ind", 0)) == st.side
 		"off": return int(f.get("ind", 0)) == 0
 		"slow": return _v <= st.v + 0.9
@@ -444,11 +450,23 @@ func _speed() -> void:
 		var st: Dictionary = plan.steps[i]
 		if st.act != "slow" or st.at < _nose: continue
 		if state[i] == WAIT:       # keep the speed up until it is time to brake
-			if _nose > st.from: u = maxf(u, st.was)
+			if _nose > st.from and not _crossed(): u = maxf(u, st.was)          # not in the middle of a roundabout
 		elif state[i] == OPEN: cap = st.v
 		else: cap = sqrt(st.v * st.v + 2.0 * GuidePlan.EASY * maxf(0.0, st.at - _nose - _v))      # down to it early: do not speed up again
 		break
 	speed_to_be = minf(minf(u, cap), plan.limit_at(_nose) * MS)
+
+
+func _crossed() -> bool: return _coach.detectors._junction().get("crossed", false)
+
+
+## Is there a line to give way at before this far ahead? Then that comes first.
+func _line_before(far: float) -> bool:
+	for e in _coach.detectors.events:
+		var d := float(e.get("sLine", -1.0)) - _nose
+		if d > far: break
+		if d > -1.0 and (e.kind == "roundabout" or str(e.get("control", "")) in ["giveway", "stop"]): return true
+	return false
 
 
 # --- Places and stars ----------------------------------------------------------------
@@ -507,7 +525,7 @@ func _give(id: String, done: int, all: int) -> void:
 
 
 ## How many good goes in a row at this place.
-func good(id: String) -> int: return int(saved().places.get(id, {}).get("good", 0))
+func good(id: String) -> int: return int(saved().places.get(id, NONE).get("good", 0))
 
 
 ## Seconds a cue is held back here, or -1 = not shown any more.
@@ -534,17 +552,26 @@ func _dash() -> void:
 
 # --- What is shown --------------------------------------------------------------------------
 
+## A mirror comes before any braking. True while one is due and there is time for it.
+func _mirror_first() -> bool:
+	if _v < 6.0 or _t - float(_coach.detectors.seen.get("any", -99.0)) < 3.0: return false
+	if _t - _mirror_t > 7.0:
+		_mirror_t = _t
+		_look_cue.t = _t + GRACE
+	return _t - _mirror_t < 1.6
+
+
 func _choose(f: Dictionary, dt: float) -> Dictionary:
 	# People first, then someone coming, then the limit. Said for a moment, then what is to be done.
-	for k in f.get("peds", {}):
+	for k in f.get("peds", NONE):
 		if f.peds[k] in ["waiting", "crossing"]:
 			for q in _coach.detectors.events:
-				if str(q.id) == k and q.kind == "turn" and float(q.sLine) - _nose < 40.0 and float(q.sLine) - _nose > -8.0 and str(q.get("control", "")) != "signals":
+				if str(q.id) == k and (q.kind == "turn" or str(q.get("type", "")) == "zebra") and float(q.sLine) - _nose < 45.0 and float(q.sLine) - _nose > -8.0 and str(q.get("control", "")) != "signals":
 					if _t - _people_last > 1.0: _people_t = _t
 					_people_last = _t
-					if _t - _people_t < 2.5: return _people
-	var m: Dictionary = f.get("meet", {})
-	if not m.is_empty() and m.priority == "other" and not m.clear and not m.entered and m.dist < 45.0 and not m.oncoming.is_empty(): return _meet
+					if _t - _people_t < 2.5: return _look_cue if _mirror_first() else _people
+	var m: Dictionary = f.get("meet", NONE)
+	if not m.is_empty() and m.priority == "other" and not m.clear and not m.entered and m.dist < 45.0 and not m.oncoming.is_empty() and not _line_before(m.dist): return _look_cue if _mirror_first() else _meet
 	var lim := plan.limit_at(_nose)
 	_over_for = _over_for + dt if _v / MS > lim + 1.5 and lim > 0 else 0.0
 	if _over_for > 0.8:
@@ -561,12 +588,14 @@ func _choose(f: Dictionary, dt: float) -> Dictionary:
 		if back < 0.0 or _t - since[i] < back: continue
 		var left: float = (st.due - _nose) / maxf(_v, 1.0)
 		if st.act == "slow": left = 1.6 if _need(st) < 2.2 else 0.0
+		elif st.act == "signal" and left < 2.0: left = -1.0       # soon too late for it, and it takes no time
 		elif st.act == "note" or st.act == "off": left += 50.0
 		if left < least:
 			least = left
 			pick = st
 	# The one that is up stays up, unless the other cannot wait.
 	if cue.has("i") and state[cue.i] == OPEN and not pick.is_empty() and pick != cue and least > 1.0 and cue.act != "note" and _t - _cue_t < 1.5: pick = cue
+	if pick.get("act") == "slow" and _need(pick) < 2.6 and _mirror_first(): return _look_cue
 	if not pick.is_empty() and pick.act != "note": return pick
 	if want_gear > 0 and _gear_for > 0.5 and main.car.gearbox.gear != want_gear:
 		var g := _last_gear
@@ -576,9 +605,9 @@ func _choose(f: Dictionary, dt: float) -> Dictionary:
 	if not pick.is_empty(): return pick
 	# Behind someone slowing down, or no mirror for a long while.
 	var last: float = _coach.detectors.seen.get("any", -99.0)
-	var l: Dictionary = f.get("lead", {})
-	var closing: bool = not l.is_empty() and l.v < _v / MS - 2.0 and l.gap < _v * 7.0 and _v > 5.0
-	if _v > 4.0 and _t - last > (3.5 if closing else 20.0) or cue.get("id") == "mirror" and _t - last > 0.3 and _t - _cue_t < 4.0:
+	var l: Dictionary = f.get("lead", NONE)
+	var closing: bool = not l.is_empty() and (l.v < _v / MS - 1.5 and l.gap < _v * 7.0 or l.gap < _v * 1.8) and _v > 6.0
+	if _v > 4.0 and _t - last > (3.0 if closing else 20.0) or cue.get("id") == "mirror" and _t - last > 0.3 and _t - _cue_t < 4.0:
 		if cue.get("id") != "mirror": _look_cue.t = _t + GRACE
 		return _look_cue
 	if float(_coach.detectors.hold.get("crawl", 0.0)) > 4.0 and speed_to_be < 41.0 * MS:
@@ -621,12 +650,13 @@ func _draw_all(f: Dictionary, dt: float) -> void:
 		cue_changed.emit(cue)
 		_stalk(cue.side if cue.get("act") == "signal" else 0)
 	if not cue.is_empty():
-		show.sign_(cue.words, cue.get("icon", "") if cue.has("icon") else _icon_of(cue))
+		_say(cue.words, cue.icon if cue.has("icon") else _icon_of(cue))
 		_pop = 0.0
 	elif _pop > 0.0: show.stars(int(stars.values()[-1]))
-	else: show.sign_("", "")
+	else: _say("", "")
+	show.make_room()
 	var from: float = cue.get("t", since[cue.i] if cue.has("i") else _t) - GRACE if not cue.is_empty() else 0.0
-	var zones: Array = cue.get("zones", [])
+	var zones: Array = cue.get("zones", NO)
 	for z in show.rings: show.mirror(z, cue.get("act") == "mirror" and z in zones and not _saw(z, from))
 	show.look_to(1, "R" in zones or "shoulder_r" in zones)
 	show.look_to(-1, "L" in zones)
@@ -638,7 +668,7 @@ func _draw_all(f: Dictionary, dt: float) -> void:
 		var at := float(e.get("sLine", -1.0))
 		if at < _nose - 0.5: continue
 		if at > _nose + 90.0: break
-		if e.kind == "roundabout" or str(e.get("control", "")) in ["giveway", "stop"] or e.has("stop_id") and f.get("signals", {}).get(str(e.stop_id), "green") != "green" or e.kind == "crossing" and f.get("peds", {}).get(e.id, "none") in ["waiting", "crossing"]:
+		if e.kind == "roundabout" or str(e.get("control", "")) in ["giveway", "stop"] or e.has("stop_id") and f.get("signals", NONE).get(str(e.stop_id), "green") != "green" or e.kind == "crossing" and f.get("peds", NONE).get(e.id, "none") in ["waiting", "crossing"]:
 			line = at
 			break
 	var a := 0.0
@@ -652,9 +682,14 @@ func _draw_all(f: Dictionary, dt: float) -> void:
 	show.road(_nose - GuidePlan.NOSE, line, a, b, 1.0 if _dyn_kind != "off" or _v > 0.5 else 0.6)
 
 
+## THE one place where words of a cue go to the screen. 
+func _say(words: String, icon: String) -> void: show.sign_(words, icon)
+
+
 static func _icon_of(st: Dictionary) -> String:
 	match st.act:
 		"mirror": return "look"
+		"look" when st.zones.size() > 1: return "look"
 		"look": return "right" if "R" in st.zones else "left"
 		"signal": return "left" if st.side < 0 else "right"
 		"slow": return "slow"
@@ -690,7 +725,7 @@ func worst() -> Dictionary:
 
 
 const DO := {"mirror": "Mirrors sooner", "mirror_out": "Left mirror before the exit", "signal": "Signal sooner", "signal_out": "Signal left to come off", "slow": "Slow down sooner", "gear": "Lower gear for the turn",
-	"look_r": "Look right before the line", "look_l": "Look left before the line", "blind": "Shoulder check, then move"}
+	"look_r": "Look right before the line", "look_l": "Look left before the line", "look": "Look both sides at a zebra", "blind": "Shoulder check, then move"}
 
 
 func advice(id: String) -> String:

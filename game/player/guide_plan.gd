@@ -15,6 +15,7 @@ const THINK := 0.9                ## seconds from seeing "slow" to slowing
 const MIRROR_LEAD := 3.2          ## seconds the mirrors come before the thing they are for. The examiner accepts up to 6
 const LANE_NOTE := 5.0
 const ROLL := 4.6                 ## m/s, about 10 mph: slow enough at a give-way line to stop, or to roll on if it is clear
+const EASED := 9.0                ## m/s, about 20 mph: ready to stop at a zebra. The game's own estimate
 const FIRST := 4.0                ## mph: 1st only once nearly stopped, or the change down jerks
 
 const SOURCES := {
@@ -27,6 +28,7 @@ const SOURCES := {
 	"moveoff": "Highway Code 159: all mirrors, blind spot, signal if necessary",
 	"stop": "Highway Code 239, 243",
 	"parked": "Highway Code 163: give way to oncoming before passing something parked on your side",
+	"zigzag": "Highway Code 191: do not overtake the vehicle nearest a crossing",
 	"cross": "Highway Code 195: look out for people waiting, be ready to stop",
 }
 
@@ -78,7 +80,7 @@ static func gear_for(mph: float, now: int, up := 0.0) -> int:
 	var more := clampf(up * 80.0, 0.0, 5.0)
 	var g := 1
 	var at := [0.0, 11.0, 19.0, 29.0, 40.0]
-	for i in range(1, 5): if mph > at[i] + more - (4.0 if now > i else 0.0): g = i + 1
+	for i in range(1, 5): if mph > at[i] + more - (5.0 if now > i else 0.0): g = i + 1
 	return g
 
 
@@ -163,6 +165,10 @@ func _junctions(world: Node, events: Array) -> void:
 				_place(id, "Zebra crossing" if zebra else "Traffic lights", at - 80.0, at, at + 6.0)
 				if at - out > 18.0: _step(id, "mirror", "mirror", at, at - 6.0, {"zones": ["rear"], "lead": 5.0, "lo": 35.0, "floor": out, "words": "Mirror: zebra ahead" if zebra else "Mirror: lights ahead", "src": "cross"})
 				for q in slows: if q.place == "" and q.s > at - 25.0 and q.s < at + 4.0: _slow_step(q, id, "")
+				if not zebra: continue
+				if _index(id + "/slow") < 0 and line.speed(at - 20.0) > EASED + 0.5: _slow_step({"s": at - 8.0, "v": EASED, "hi": line.speed(at - 50.0), "from": at - 50.0, "place": ""}, id, "Zebra: ease off", "mirror")
+				_step(id, "look", "look", at, at - 3.0, {"zones": ["R", "L"], "lead": 0.0, "lo": 29.0, "words": "Look both sides", "src": "cross"})
+				_step(id, "note", "zigzag", at, at - 5.0, {"lead": 0.0, "lo": 28.0, "words": "Zig-zags: don't overtake", "src": "zigzag", "scored": false})
 			"limit":
 				var was := limit_at(at - 5.0)
 				var now := limit_at(at + 1.0)
@@ -189,9 +195,10 @@ func _junction(world: Node, e: Dictionary, id: String, at: float, end: float, ro
 	if side != 0:
 		# Not before a side road on the same side: that would tell people you are going in there (rule 103).
 		var floor_s := maxf(out + 3.0, _misleads(world, at, side))
-		floor_s = minf(floor_s, at - 32.0)
+		var tight := floor_s > at - 45.0         # just past that side road there is less room, so it may come a little later
+		floor_s = minf(floor_s, at - 34.0)
 		_step(id, "mirror", "mirror", at, at - 30.0, {"zones": zones, "lead": 5.6, "lo": 48.0, "hi": 125.0, "floor": floor_s, "ahead": MIRROR_LEAD, "words": "Mirrors: %s" % ("left" if side < 0 else "right")})
-		_step(id, "signal", "signal", at, at - 27.0, {"side": side, "lead": 5.6, "lo": 48.0, "hi": 125.0, "floor": floor_s, "after": "mirror", "words": "Signal left" if side < 0 else "Signal right", "src": "signal"})
+		_step(id, "signal", "signal", at, at - (20.0 if tight else 27.0), {"side": side, "lead": 5.6, "lo": 48.0, "hi": 125.0, "floor": floor_s, "after": "mirror", "words": "Signal left" if side < 0 else "Signal right", "src": "signal"})
 	else: _step(id, "mirror", "mirror", at, at - 25.0, {"zones": zones, "lead": 7.0, "lo": 60.0, "floor": out, "words": "Mirror: %s" % ahead})
 	for q in slows: if q.place == "" and q.s > at - 45.0 and q.s < end + 4.0: _slow_step(q, id, "")
 	var gives: bool = round or str(e.get("control", "")) in ["giveway", "stop"] or e.get("emerge", false)

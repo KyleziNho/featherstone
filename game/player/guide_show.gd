@@ -6,7 +6,7 @@ extends Node3D
 
 const WIDE := 1.25               ## ribbon, metres: well inside the lane, so the painted lines stay in sight
 const PIECE := 100               ## metres of ribbon in one mesh
-const CHIP_AT := Vector3(0.36, 1.0, -1.02)
+const CHIP_AT := Vector3(0.36, 1.045, -1.05)      ## where the captions are: clear of the dash, below the road ahead
 const BLUE := Color(0.45, 0.83, 1.0)
 const YELLOW := Color(1.0, 0.83, 0.0)
 const PLATE := Color(0.03, 0.045, 0.06, 0.86)
@@ -55,6 +55,7 @@ var _words := ""
 var _pip_mph := -1.0
 var _pip_base := Transform3D.IDENTITY
 var _gate_g := 0
+var _up := 0.0
 
 
 func setup(game: Node) -> void:
@@ -97,7 +98,7 @@ func setup(game: Node) -> void:
 	for side in [-1, 1]:
 		var n := Node3D.new()
 		for k in 3:
-			var c := CardIcon.make("go", 0.075, YELLOW, 8)
+			var c := CardIcon.make("go", 0.06, YELLOW, 8)
 			c.position.x = k * 0.05 * side
 			if side < 0: c.rotation.z = PI
 			n.add_child(c)
@@ -222,6 +223,7 @@ func begin(plan: GuidePlan) -> void:
 func place() -> void:
 	var eye: Vector3 = main.rig.eye()
 	chip.position = CHIP_AT + main.rig.low
+	_up = 0.0
 	chip.basis = Basis.looking_at(chip.position - eye, Vector3.UP)
 	var inv: Transform3D = main.car.body.global_transform.affine_inverse()
 	for side in rings:
@@ -247,7 +249,7 @@ func place() -> void:
 		q.transform = Transform3D(look, mid + look * Vector3((lo.x + hi.x) * 0.5, (lo.y + hi.y) * 0.5, 0.0) + (eye - mid).normalized() * 0.045)
 	for side in looks:
 		var yaw := deg_to_rad(33.0 if side > 0 else -30.0)
-		var at := eye + Vector3(sin(yaw), -0.16, -cos(yaw)) * 0.8
+		var at := eye + Vector3(sin(yaw), -0.135, -cos(yaw)) * 0.8
 		looks[side].transform = Transform3D(Basis.looking_at(at - eye, Vector3.UP), at)
 
 
@@ -272,6 +274,15 @@ func road(nose: float, line: float, slow_a: float, slow_b: float, k: float) -> v
 	_ribbon.set_shader_parameter("slow_a", slow_a)
 	_ribbon.set_shader_parameter("slow_b", slow_b)
 	_ribbon.set_shader_parameter("show", k)
+
+
+## Someone is speaking and their words are up: the sign goes just above them, never over them.
+func make_room() -> void:
+	var up := 0.0
+	if main.caption_back.visible: up = (main.caption_back.mesh as QuadMesh).size.y * 0.5 + 0.042
+	if absf(up - _up) < 0.001: return
+	_up = up
+	chip.position = CHIP_AT + main.rig.low + Vector3(0, up, 0)
 
 
 ## The one sign. words "" = nothing. Only touched when it changes.

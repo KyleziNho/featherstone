@@ -9,6 +9,7 @@ class Cued extends RefCounted:
 	## The route line, but the only speeds it knows are the ones being shown.
 	var real: DriveLine
 	var guide: Guide
+	var meet_s := -1.0
 	var L: float: get = _l
 	var gives: Array: get = _gives
 	var stops: Array: get = _stops
@@ -19,6 +20,11 @@ class Cued extends RefCounted:
 	func dir(s: float) -> float: return real.dir(s)
 	func project(x: float, y: float, hint := -1.0, win := 40) -> Vector3: return real.project(x, y, hint, win)
 	func speed(s: float) -> float:
+		# Told to give way to someone coming: stops short of the parked car until they are past.
+		var m: Dictionary = guide._coach.last_frame.get("meet", {})
+		if guide.cue.get("id") == "meet": meet_s = guide._nose + float(m.get("dist", 20.0)) - 9.0
+		if m.is_empty() or m.get("clear", true) or m.get("entered", false): meet_s = -1.0
+		if meet_s > 0.0: return minf(guide.speed_to_be, sqrt(3.0 * maxf(0.0, meet_s - 2.1 - s)))
 		var slow := guide._slowing()
 		if slow.is_empty(): return guide.speed_to_be
 		return sqrt(slow.v * slow.v + 2.0 * 1.5 * maxf(0.0, slow.at - 2.1 - s))
@@ -47,6 +53,7 @@ func _go() -> void:
 	g = main.guide
 	if a.has("plan"): await _plan(); return
 	if a.has("rules"): await _rules(); return
+	if a.has("cost"): await _cost(); return
 	var extra := Guide.how(float(a.get("from", 0.0)))
 	extra.seed = int(a.get("seedcars", 3))
 	main.start_level(route, extra)
@@ -132,7 +139,28 @@ func _tick() -> void:
 	car.head_yaw = yaw
 
 
-func _physics_cost() -> void: pass
+## What it costs: the thinking, and the drawing (only with a window).
+func _cost() -> void:
+	await _drive(float(a.get("from", 1330.0)), float(a.get("from", 1330.0)) + 85.0)
+	car.hold = true
+	await wait(1.0)
+	var n := 3000
+	var t0 := Time.get_ticks_usec()
+	for i in n: g._physics_process(0.0)
+	print("COST CPU %.3f ms a tick, 90 ticks a second, cue %s" % [(Time.get_ticks_usec() - t0) / 1000.0 / n, g.cue.get("words", "-")])
+	var vp := root.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
+	var sums := {true: [], false: []}
+	g.set_physics_process(false)
+	for turn in 10:
+		var on: bool = turn % 2 == 0
+		g.show.visible = on
+		g.show.chip.visible = on
+		for k in 60:
+			await process_frame
+			if k > 15: sums[on].append(RenderingServer.viewport_get_measured_render_time_gpu(vp))
+	for k in sums: sums[k].sort(); print("COST GPU guide ", "on " if k else "off", " median %.3f ms" % sums[k][sums[k].size() / 2])
+	quit()
 
 
 func _snap(n: String) -> void:
