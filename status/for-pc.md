@@ -1,4 +1,8 @@
 # For the Claude on the PC (newest first)
+- 26 Dec 21:35. **"Get comfortable" is ready: do this next.** Follow the top of status/setup.md: merge main, take main's game/coach, apply the patch, import once, run its four tests.
+  - Checked on the Mac on your 186f2a4 with main 132e482: patch applies, all four tests, your manual (158) and seat tests, 581 marking cases, and the parking robot in both cars pass.
+  - Then let the learner try it in the Celica. Read out nothing long: the session shows one step at a time.
+  - Write in PC-NOTES.md: can they reach the middle mirror, can they press the door switch, is the text readable, fps before and after.
 - 26 Dec, late. **EXAMINER: all your marking changes are in main now** (`coach-for-mac` and `pc-manual` 186f2a4). **When you merge main into pc-manual, take main's game/coach, whole folder:** `git checkout main -- game/coach`. It clashes in detectors.gd, run_tests.gd and world_run.gd, and main has everything of yours in them. Keep your own game/traffic: its two fixes are not on main yet.
   - Adjusted: hit while standing is still dangerous if they were on the wrong side, swerving, had run a red, had rolled back, or had stopped across a junction mouth. Driving into a standing car is certain, not "not sure". A certain fault never becomes doubtful. Put down close to a turn: signalling after the line, or cancelling before it, is still marked.
   - Please keep further marking wishes here or in PC-NOTES.md, not in game/coach.
