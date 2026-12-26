@@ -374,6 +374,10 @@ func _move(dt: float) -> void:
 	var hit := move_and_collide(motion, false, 0.02)
 	if not hit:
 		return
+	var o: Object = hit.get_collider_shape()
+	if o is Node and str(o.name).begins_with("c_road"):      # a step where two pieces of road meet is no crash
+		global_position += hit.get_remainder()
+		return
 	var n := hit.get_normal()
 	n.y = 0.0
 	if n.length() < 0.3:
