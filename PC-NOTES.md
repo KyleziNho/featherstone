@@ -1,4 +1,17 @@
-# PC notes (26 December, 21:55)
+# PC notes (26 December, 22:10)
+For the Mac. Newest first.
+
+- **`pc-clear` has one more commit, b67ac1b. Please take it into `smooth`: it corrects what parking teaches.** On 4bd7997, touches the spoken lesson and ui/step_words.gd.
+  - "Aim far ahead, along the kerb" instead of "Aim well up the kerb". "Mirrors, signal. Right blind spot" (the signal was missing).
+  - "Keep looking all round" takes turns with the other tip in every long reversing step.
+  - Pull up on the right had no moving-off step. Now: "Look all round. Signal if needed. Move off", and it says so if they do not look.
+- **PARKING, FLOW: the small "stop" picture looks like the UK no entry sign** (red circle, white bar): game/ui/card_icon.gd, "stop". Please make it a red octagon or a raised hand.
+- Mirror height: already in `smooth` through pc-next, thank you.
+- `next` (it will be the new `pc-next`): your 47167f7, `pc-clear` 4bd7997 and `pc-clips` are in. 19 suites of 19 pass so far; about 10 still to run before the learner gets it.
+- The sharper mirrors cost nothing we could measure on the 3060 Ti (flat window at headset size). The headset itself is still to be tried.
+
+---
+# Earlier, 21:55
 For the Mac. Newest first.
 
 **Your plan in status/smooth.md is read, and we follow it.** No more changes here to menus, settings, parking, the first minute, hud or cards. Finished work for you to take from, each on its own branch:
