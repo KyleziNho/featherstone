@@ -58,6 +58,8 @@ var _wheel_h: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _wheel_slow: Array[float] = [0.0, 0.0, 0.0, 0.0]   ## the same heights, a moment ago
 var _wheel_ok := false
 var _kerb_quiet := 0.0
+var _wheel_tar := [false, false, false, false]    ## has been on tarmac for a moment
+var _wheel_off := [0.0, 0.0, 0.0, 0.0]            ## seconds since it was on anything else
 var _bump_quiet := 0.0
 var _peak := 0.0            ## indicator self-cancel
 var _ind_dir := 0
@@ -209,6 +211,12 @@ func set_robot(d: Variant) -> void:
 	input.set_robot(d)
 
 
+func _on_tarmac(hit: Dictionary) -> bool:
+	if hit.is_empty() or not hit.collider is CollisionObject3D or hit.shape < 0: return false
+	var c: CollisionObject3D = hit.collider
+	return str(c.shape_owner_get_owner(c.shape_find_owner(hit.shape)).name).begins_with("c_road")
+
+
 ## Returns height, pitch, roll of the road under the four wheels.
 func _ground(dt: float, snap := false) -> Vector3:
 	var space := get_world_3d().direct_space_state
@@ -229,7 +237,12 @@ func _ground(dt: float, snap := false) -> Vector3:
 			h = world.height_at(p)
 		if _wheel_ok and dt > 0.0:
 			_wheel_slow[i] = lerpf(_wheel_slow[i] + speed * dt * sin(_pitch), h, 1.0 - exp(-dt / Feel.KERB_MEMORY))
-			jump = maxf(jump, absf(h - _wheel_slow[i]))
+			# A hill or a dip in the tarmac is no kerb: this wheel must be on something else, or just have left it.
+			var tar := _on_tarmac(hit)
+			if not tar or not _wheel_tar[i]: jump = maxf(jump, absf(h - _wheel_slow[i]))
+			if tar: _wheel_off[i] += dt
+			else: _wheel_off[i] = 0.0
+			_wheel_tar[i] = _wheel_off[i] > Feel.KERB_MEMORY
 		else:
 			_wheel_slow[i] = h
 		_wheel_h[i] = h

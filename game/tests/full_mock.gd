@@ -219,7 +219,7 @@ func _tick() -> void:
 	# people at zebras
 	for q in w.people.list:
 		var g: float = q.e.sLine - nose
-		if g > -0.5 and g < 45.0 and q.state in ["waiting", "crossing"] and q.e.type == "zebra": room = minf(room, g - 0.9)
+		if g > -0.5 and g < 45.0 and q.state in ["waiting", "crossing"] and q.e.get("type", "") == "zebra": room = minf(room, g - 0.9)
 	# give way
 	if give < line.gives.size() and style != "nogap":
 		var g: float = line.gives[give].s - nose
