@@ -1,0 +1,69 @@
+extends SceneTree
+## Nothing of our own mirror housing may hide the glass or show in its picture. Works without a screen:
+## the car's own shell is tested triangle by triangle, from many head places and from each eye.
+## godot --headless --xr-mode off -s res://player/test/mirror_black.gd -- --flat --mute --nosave
+var main: Node
+var bad := 0
+func ok(n: String, c: bool, x = "") -> void:
+	print(("ok   " if c else "FAIL ") + n + "  " + str(x))
+	if not c: bad += 1
+func _initialize() -> void:
+	main = load("res://main.tscn").instantiate(); root.add_child(main); go()
+
+func go() -> void:
+	await create_timer(1.0).timeout
+	main.set_process(false); main.rig.set_process(false); main.mirrors.set_process(false)
+	var m: Mirrors = main.mirrors
+	var shell: MeshInstance3D = main.cockpit.art.model.get_node("Shell")
+	var tri := shell.mesh.generate_triangle_mesh()
+	var inv := shell.global_transform.affine_inverse()
+	ok("the shell can be tested", tri != null and tri.get_faces().size() > 3000)
+	var heads: Array[Vector3] = [Vector3.ZERO]
+	for a in 3: for s in [-0.15, 0.15]: heads.append(Vector3.ZERO + Vector3(s if a == 0 else 0.0, s if a == 1 else 0.0, s if a == 2 else 0.0))
+	for x in [-0.12, 0.12]: for y in [-0.2, 0.2]: for z in [-0.3, 0.08]: heads.append(Vector3(x, y, z))      # the seat's own limits
+	for dip in [false, true]:
+		m.dip(dip)
+		for id in ["left", "right", "rear"]:
+			var g: Transform3D = m.glass[id].global_transform
+			var half: Vector2 = main.cockpit.art.MIRROR[Mirrors.ART_NAMES[id]].size * 0.5
+			var hidden := 0; var dark := 0; var n := 0
+			for h in heads:
+				var head: Vector3 = main.car.body.global_transform * (VRRig.EYE + h)
+				main.rig.camera.global_position = head
+				m.aim(id)
+				var cam: Camera3D = m.camera_of(id)
+				var ch := Vector2(cam.size * m.aspect_of(id), cam.size) * 0.5
+				for i in 15: for j in 11:
+					var u := Vector2(i / 7.0 - 1.0, j / 5.0 - 1.0) * 0.97
+					if pow(absf(u.x), 3.4) + pow(absf(u.y), 3.4) > 0.9: continue       # the rounded corners
+					n += 1
+					# Straight at the glass, from each eye: nothing of the housing within 3 cm in front of it.
+					var at := g * Vector3(u.x * half.x, u.y * half.y, 0.0004)
+					for e in [-0.0315, 0.0315]:
+						var eye: Vector3 = head + main.car.body.global_basis.x * e
+						var way := (eye - at).normalized()
+						if not tri.intersect_segment(inv * (at + way * 0.03), inv * at).is_empty() and (eye - at).dot(g.basis.z) > 0.0: hidden += 1
+					# In the picture: nothing of the housing in the first 12 cm.
+					var near := Vector3(cam.frustum_offset.x + u.x * ch.x, cam.frustum_offset.y + u.y * ch.y, -cam.near)
+					var from := cam.global_transform * near
+					var to := from + (cam.global_basis * near).normalized() * 0.12
+					if not tri.intersect_segment(inv * from, inv * to).is_empty(): dark += 1
+			var what := "%s mirror, %s" % [id, "tilted down" if dip else "normal"]
+			ok(what + ": the glass is not hidden", hidden <= n * 0.002, "%.1f%% of %d" % [100.0 * hidden / (n * 2), n])
+			ok(what + ": no housing in the picture", dark <= n * 0.002, "%.1f%%" % [100.0 * dark / n])
+	# It must still tilt: the middle of the picture meets the road nearer.
+	var near_at := {}
+	main.rig.camera.global_position = main.car.body.global_transform * VRRig.EYE
+	for dip in [false, true]:
+		m.dip(dip); m.aim("left")
+		var cam: Camera3D = m.camera_of("left")
+		var low := (cam.global_basis * Vector3(cam.frustum_offset.x, cam.frustum_offset.y - cam.size * 0.4, -cam.near)).normalized()
+		near_at[dip] = cam.global_position.y / maxf(-low.y, 0.001)
+	ok("tilted down it shows the road much nearer", near_at[true] < near_at[false] * 0.65, near_at)
+	ok("same size pictures as before", m._views.left.size.x == 320 and m._views.right.size.x == 320 and m._views.rear.size.x == 448, m._views.values().map(func(v): return v.size))
+	var was := m.redraws
+	m.set_process(true)
+	for k in 10: await process_frame
+	ok("one redraw a frame at most", m.redraws - was <= 11, m.redraws - was)
+	print("BAD ", bad)
+	quit(1 if bad else 0)

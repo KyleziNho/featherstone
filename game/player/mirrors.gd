@@ -92,7 +92,6 @@ func setup(cam: Camera3D, p_art: Node3D = null) -> void:
 ## Turn each glass so the driver sees straight behind, like setting mirrors before a drive.
 func adjust(eye_local: Vector3) -> void:
 	_aimed = true
-	if not art: _set.clear()
 	if art: return
 	for id in glass:
 		var m: MeshInstance3D = glass[id]
@@ -113,15 +112,16 @@ func _process(_dt: float) -> void:
 
 
 const DIP := 7.0                 ## degrees, both door mirrors, for parking lessons only
-var _set := {}
+const CLEAR := 0.03              ## metres in front of the glass where the picture starts, past the housing's own rim
+var _tilt := {"left": 0.0, "right": 0.0, "rear": 0.0}
 
 
 ## Tilts the door mirrors down so they show the road beside the back wheels, like the
 ## mirror-adjust switch. At the normal setting they show nothing nearer than about 7 metres.
+## Only the reflection turns. The glass you see stays in its housing: turned for real, its lower
+## edge went behind the housing's black back plate, which hid the bottom third of the mirror.
 func dip(on: bool) -> void:
-	for id in ["left", "right"]:
-		if not _set.has(id): _set[id] = glass[id].transform
-		glass[id].transform = _set[id] * Transform3D(Basis(Vector3.RIGHT, deg_to_rad(DIP if on else 0.0)), Vector3.ZERO)
+	for id in ["left", "right"]: _tilt[id] = deg_to_rad(DIP if on else 0.0)
 
 
 func camera_of(id: String) -> Camera3D: return _cams[id]
@@ -141,11 +141,18 @@ func _draw(id: String) -> void:
 
 ## Puts the mirror's camera where it belongs for the eye now, without drawing.
 func aim(id: String) -> void:
-	if art:
-		art.mirror_aim(ART_NAMES[id], _cams[id], camera.global_position, 260.0)
-		return
 	var m: MeshInstance3D = glass[id]
-	var g := m.global_transform.orthonormalized()
+	var g := m.global_transform.orthonormalized() * Transform3D(Basis(Vector3.RIGHT, _tilt[id]), Vector3.ZERO)
+	if art:                      # the same sums as ArtCockpit.mirror_aim, with the tilt and CLEAR
+		var spec: Dictionary = art.MIRROR[ART_NAMES[id]]
+		var h := g.affine_inverse() * camera.global_position
+		var d := maxf(h.z, 0.05)
+		var k: float = 1.0 if spec.radius <= 0.0 else 1.0 / (1.0 + 2.0 * d / spec.radius)
+		var v: Vector3 = Vector3(h.x, h.y, -d) * k          # the eye behind the glass
+		var grow: float = (d * k + CLEAR) / (d * k)
+		_cams[id].global_transform = Transform3D(Basis(-g.basis.x, g.basis.y, -g.basis.z), g * v)
+		_cams[id].set_frustum(spec.size.y * grow, Vector2(v.x, -v.y) * grow, d * k * grow, 260.0)
+		return
 	var e := g.affine_inverse() * camera.global_position
 	if e.z < 0.05: return
 	var size: Vector2 = (m.mesh as QuadMesh).size * float(SPECS[id].wide)
