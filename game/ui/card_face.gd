@@ -20,7 +20,7 @@ static func rows(list: Array, cols: int, plain: float) -> Array:
 	var small := []
 	var now := []
 	for i in list.size():
-		if list[i].get("hero", false): out.append([[i], 0.165])
+		if list[i].get("hero", false): out.append([[i], 0.150])
 		elif list[i].get("small", false): small.append(i)
 		else:
 			now.append(i)
@@ -31,7 +31,7 @@ static func rows(list: Array, cols: int, plain: float) -> Array:
 	for r in out:
 		if r[1] > 0.0: continue
 		var pics: bool = r[0].any(func(i): return list[i].has("icon"))
-		r[1] = plain if not pics else 0.215 if cols >= 3 else 0.150
+		r[1] = plain if not pics else 0.185 if cols >= 3 else 0.150
 	if not small.is_empty(): out.append([small, 0.078])
 	return out
 
@@ -67,7 +67,7 @@ static func fill(p: MeshInstance3D, c: Dictionary, size: Vector2, ink: Color) ->
 		return
 	var lift := size.y * (0.17 if c.get("hero", false) else 0.16)
 	_put(p, CardPanel.text(title, maxf(_fit(title, big, words), 0.0255) if c.has("icon") else big, ink, words), Vector3(mid, lift if sub != "" else 0.0, 0.004))
-	if sub != "": _put(p, CardPanel.text(sub, _fit(sub, 0.032, words) if c.has("icon") else 0.022, CardPanel.INK if c.get("hero", false) else CardPanel.DIM, words), Vector3(mid, -lift * 1.25, 0.004))
+	if sub != "": _put(p, CardPanel.text(sub, _fit(sub, 0.032, words) if c.has("icon") else 0.026, CardPanel.INK if c.get("hero", false) else CardPanel.DIM, words), Vector3(mid, -lift * 1.25, 0.004))
 
 
 ## A switch for on or off, or dots for one of a few, with the choice in words beside it.

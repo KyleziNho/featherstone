@@ -1,7 +1,7 @@
 extends SceneTree
 ## The driving display and every other card and label: none cuts into the car, the hands or another card, in both
 ## cars, with the seat all the way each way and the longest words. And what the display shows when.
-##   -s res://player/test/hud.gd -- --simvr --mute --nosave [--only=shows|automatic|celica|route] [--pics=<folder>]
+##   -s res://player/test/hud.gd -- --simvr --mute --nosave [--only=shows|automatic|celica|steps|route] [--pics=<folder>]
 var main
 var hud: Hud
 var bad := 0
@@ -103,6 +103,7 @@ func go() -> void:
 	hud = main.hud
 	if only in ["", "shows"]: await what_it_shows()
 	for car in ["automatic", "celica"]: if only in ["", car]: await where_it_is(car)
+	if only in ["", "steps"]: for car in ["automatic", "celica"]: await the_steps(car)
 	if only in ["", "route"]: await in_a_test()
 	print("BAD ", bad)
 	quit(1 if bad else 0)
@@ -131,9 +132,17 @@ func fed() -> void:
 	hud.clear(); r.faulted.emit("Someone had to avoid you", "serious", false); await wait(0.1); ok("fed: not sure is never shown as serious", hud.kind == "fault" and hud.words.begins_with("Not sure"), hud.words)
 	hud.clear(); await wait(1.2)
 	r.progress.changed.emit({"at": 0.48, "words": "About 14 min left", "band": [0.4, 0.8], "marks": [["show", 0.2, "done"], ["manoeuvre", 0.6, "todo"], ["normal_stop", 0.3, "gone"]]}); await wait(0.1)
-	ok("fed: the strip with its parts, and none that is gone", hud._line.visible and hud._line.get_child_count() == 5, hud._line.get_child_count())
-	r.progress.changed.emit({"at": 0.51, "words": "About 13 min left", "band": [0.4, 0.8], "marks": []}); await wait(0.2)
+	# dim, sat-nav part, one part to come, done, and two for the marker
+	ok("fed: the strip, bright to where they are, one part still to come", hud._line.visible and hud._line.get_child_count() == 6, hud._line.get_child_count())
+	ok("  the marker is where they are", absf(hud._line.get_child(5).position.x - (0.48 - 0.5) * Hud.LONG) < 0.002)
+	r.progress.changed.emit({"at": 0.51, "minutes": 13.0, "words": "About 13 min left", "band": [0.4, 0.8], "marks": []}); await wait(0.2)
 	ok("fed: half way says how long is left", hud.words == "About 13 min left", hud.words)
+	hud.clear(); r.progress.changed.emit({"at": 0.70, "minutes": 6.0, "words": "About 6 min left"}); await wait(1.3); ok("fed: not in between", hud.kind == "", hud.words)
+	main.say("Turn left, please.", "turn")
+	r.progress.changed.emit({"at": 0.76, "minutes": 5.0, "words": "About 5 min left"}); await wait(0.2); ok("fed: five minutes to go waits for the direction", hud.kind == "turn", hud.words)
+	r.progress.changed.emit({"at": 0.78, "minutes": 4.0, "words": "About 4 min left"}); hud.drop("turn"); await wait(0.2); ok("  and then says what is true by then", hud.words == "About 4 min left", hud.words)
+	hud.clear(); r.progress.changed.emit({}); await wait(0.1)
+	r.progress.changed.emit({"at": 0.0, "minutes": 26.0, "words": "About 26 min left"}); await wait(0.2); ok("fed: and at the start", hud.words == "About 26 min left", hud.words)
 	r.progress.changed.emit({}); await wait(0.1); ok("fed: nothing known, no strip", not hud._line.visible)
 	for i in ["mirror", "eye", "bend", "slow", "ring", "meet", "rider", "hill", "gear", "star"]: if not CardIcon.has(i): ok("picture " + i, false)
 	r.progress.free(); r.free(); hud.clear(); hud.auto = true
@@ -290,10 +299,28 @@ func where_it_is(car: String) -> void:
 
 ## The menu pages and the labels at the hands.
 func other_cards(car: String) -> void:
-	var pages := {"home": func(): main._menu(), "practise": func(): main._chosen("practise"), "mock": func(): main._chosen("mock"), "more": func(): main._chosen("more"), "settings": func(): main._chosen("options"), "seat": func(): main._seat(), "pause": func(): main.menus.pause(true)}
-	for s in ["usual", "nearest", "furthest", "lowest", "highest"]:
+	var pages := {"home": func(): main._menu(), "practise": func(): main._chosen("practise"), "mock": func(): main._chosen("mock"), "more": func(): main._chosen("more"), "settings": func(): main._chosen("options"), "seat": func(): main._seat(), "pause": func(): main.menus.pause(true), "parking": func(): main.menus.lessons(), "counts": func(): main._chosen("counts"), "from above": func(): replay_page()}
+	var home: Vector3 = main.cockpit.pivot.position
+	var rim: Node3D = main.cockpit.art.model.get_node("SteeringWheel")
+	var rim_home := rim.position
+	var wheel_seats := SEATS.duplicate()
+	wheel_seats["usual, wheel 3 cm up"] = Vector3.ZERO            # "Get comfortable" may move it
+	wheel_seats["usual, wheel 5 cm nearer, 3 down"] = Vector3.ZERO
+	for s in wheel_seats:
+		var off: Vector3 = Vector3(0, 0.03, 0) if s.ends_with("up") else Vector3(0, -0.03, 0.05) if s.ends_with("down") else Vector3.ZERO
+		main.cockpit.pivot.position = home + off
+		rim.position = rim_home + off
 		main.rig.seat = Vector3.ZERO
-		main.rig.move_seat(SEATS[s])
+		main.rig.move_seat(wheel_seats[s])
+		var eye: Vector3 = main.rig.eye()
+		main._menu()
+		await process_frame
+		tris = gather()                       # the glass is gone while a menu is open
+		var usual := not hidden(eye, eye + Vector3(0, -tan(deg_to_rad(3.4)) * 3.0, -3.0), tris)
+		if "wheel" in s:
+			main.panel.clear(); hud.show_cue("turn", LONG_WORDS[0], "ring-right", 9.0); hud.visible = true; hud.place()
+			var d := box_of(hud._plate)
+			ok("%s, seat %s: the driving display is over the wheel" % [car, s], [-0.9, 0.0, 0.9].all(func(x): return not hidden(eye, d[0] * (d[1] * Vector3(x, -0.9, 0)), tris)))
 		for p in pages:
 			pages[p].call()
 			await process_frame
@@ -304,9 +331,34 @@ func other_cards(car: String) -> void:
 				var h: Variant = hits(b[0], b[1])
 				if h != null: touch.append([n.name, h]); break
 			ok("%s, seat %s, page %s clear of the car" % [car, s, p], touch.is_empty(), touch)
+			# Far enough for the eyes, nothing in front of it, and big enough to read.
+			var b := box_of(main.panel.get_child(0))
+			if main.panel.extra > 0.0:
+				var kk: float = main.panel.global_basis.x.length()
+				b[1].y += main.panel.extra * 0.5 * kk; b[0].origin += b[0].basis.y * main.panel.extra * 0.5 * kk
+			var near := 9.0
+			var far := 0.0
+			var lost := []
+			for x in [-0.97, -0.5, 0.0, 0.5, 0.97]: for y in [-0.97, -0.5, 0.0, 0.5, 0.97]:
+				var q: Vector3 = b[0] * (b[1] * Vector3(x, y, 0))
+				near = minf(near, eye.distance_to(q)); far = maxf(far, eye.distance_to(q))
+				if hidden(eye, q, tris): lost.append([x, y])
+			var small := 9.0
+			for l in main.panel.find_children("*", "Label3D", true, false): small = minf(small, rad_to_deg(l.pixel_size * 72.0 * 0.714 * main.panel.global_basis.x.length() / 0.6))
+			ok("     %.2f to %.2f m, letters from %.2f degrees, all of it seen" % [near, far, small], near >= 0.55 and far <= 0.70 and small >= (0.6 if s in ["usual", "nearest", "left", "right"] else 0.45) and lost.is_empty() or not usual, lost)
 	main.rig.seat = Vector3.ZERO
 	main.rig.move_seat(Vector3.ZERO)
+	main.cockpit.pivot.position = home
+	rim.position = rim_home
 	calm_drive()
+
+
+## The picture of a Parked cars go, over its two cards.
+func replay_page() -> void:
+	main.panel.open("From above", "", [{"id": "a", "title": "Next"}, {"id": "b", "title": "Back"}], 2)
+	main.panel.extra = 0.04 + MeetingReplay.WIDE * MeetingReplay.SIZE.y / MeetingReplay.SIZE.x
+	main.panel.wide = maxf(main.panel.wide, MeetingReplay.WIDE)
+	main.panel.fit.call()
 
 
 ## The little labels at the hands: on the wheel, the lever and the stalk.
@@ -359,3 +411,93 @@ func in_a_test() -> void:
 			ok("  words hidden there keep their time, and were spoken as a direction", hud._slot.turn.left >= left - 0.05 and main._voice_kind == "direction", [hud._slot.turn.left, left])
 			t.s = q[0]
 		ok("  a give-way line %d m ahead: %s" % [roundi(g.s - q[0]), "out of the way" if q[1] else "shown"], hud._line_near() == q[1])
+
+
+# --- Lessons: the step stays up until it is done, and never covers the stop arrow or its spot ---------
+
+func the_steps(car: String) -> void:
+	main.manual.set_on(car == "celica")
+	await wait(0.2)
+	for id in ParkingCoach.STEPS:
+		main.start_level("park-" + id, {"mode": "show"})
+		while main._starting: await process_frame
+		await wait(1.8)
+		var c: ParkingCoach = main.coach
+		tris = gather()
+		for n in c.steps.size():
+			var seg: Vector2 = c.geo.segs[n]
+			c._begin(n)
+			if main.car.gearbox:
+				c._out.clear(); hud.clear()
+				await wait(0.1)
+				if main.car.gearbox.missing(c._back()) != "": ok("%s %s %d: the gear comes first" % [car, id, n + 1], hud.words == Hud.split(c._gear_words(c._back()))[0] and hud.icon == "gear", hud.words)
+			var row: Array = StepWords.PARK.get(c.steps[n].do, [])
+			ok("%s %s %d: in the list" % [car, id, n + 1], row.size() == 2, c.steps[n].do)
+			for part in [0, 1]:
+				for a in ([0.0, 0.25] if part == 0 else [0.7, 0.92]):
+					main.car.reset_to(ParkingGeo.car_at(ParkingGeo.step(c._from, c._len * a * signf(seg.x), seg.y)))
+					main.car.hold = true
+					if main.car.gearbox: main.car.gearbox.put_back(-1 if c._back() else 1, false, c._back())
+					else: main.car.reverse = c._back()
+					main.car.steer = clampf(-seg.y * ParkingGeo.radius(), -1.0, 1.0)
+					c._out.clear(); c._told_look = true; c._still = 0.0
+					for k in ["shoulder_l", "shoulder_r"]: c.looked[k] = true
+					hud.drop("turn"); hud.drop("say"); hud.drop("guide")
+					var words := {}
+					var over := 0
+					for f in 110:
+						c._still = 0.0; c._told_stop = false
+						hud.drop("turn"); hud.drop("say")
+						await process_frame
+						if f < 30: continue
+						words[hud.words] = true
+						if c.marks.stop.visible and hud._plate.visible: over += int(covers(c))
+					var want := Hud.split(row[part])
+					if hud.kind == "step": ok("%s %s %d at %d%%: stays up, all of it" % [car, id, n + 1, roundi(a * 100)], Array(want).all(func(w): return words.has(w)) or want.size() > 1 and words.size() > 0, [words.keys(), want])
+					elif hud.kind != "guide": ok("%s %s %d at %d%%: something is shown" % [car, id, n + 1, roundi(a * 100)], false, hud.kind)
+					ok("%s %s %d at %d%%: the stop arrow and its spot are free (words %.2f m aside)" % [car, id, n + 1, roundi(a * 100), hud._shift], over == 0, over)
+					if hud._shift > 0.0:
+						var b := box_of(hud._plate)
+						var h: Variant = hits(b[0], b[1])
+						ok("   and clear of the car", h == null, h)
+						ok("   and not behind it", not hidden(main.rig.eye(), b[0].origin, gather(false)))
+					if n == 0 and a == 0.25: await snap("step-%s-%s" % [car, id])
+	# Parked cars: the question stays until the gap, the news only while it is true, the direction until the turn.
+	main.start_level("meet-guide", {})
+	while main._starting: await process_frame
+	await wait(0.5)
+	var m: MeetingCoach = main.coach
+	var step := func() -> String:
+		for k in ["turn", "say", "pick"]: hud.drop(k)
+		return str(hud._slot.get("step", {}).get("words", ""))
+	main.car.hold = true
+	await wait(0.2)
+	ok(car + " parked cars: what to do", step.call() == "Drive on. Pass the parked cars", step.call())
+	m._asked = true; await wait(0.2); ok("  the question stays", step.call() == MeetingCoach.ASK[m.kind], step.call())
+	main.settings.help = false; await wait(0.2); ok("  not with Help off", step.call() == "", step.call())
+	m._directed = true; await wait(0.2); ok("  but the direction does", step.call() == "Next right, please", step.call())
+	main.settings.help = true; m._directed = false
+	m.rules.entered[0] = true; await wait(0.2); ok("  gone once they are in the gap", step.call() == "", step.call())
+	if car == "celica":
+		main.start_level("gears-move", {})
+		while main._starting: await process_frame
+		await wait(1.0)
+		var d: Dictionary = main.cockpit.screen.lesson
+		ok("gear lesson: the same step as the dash, and its tip", str(d.get("do", "")) != "" and step.call().begins_with(d.do) and step.call().contains(d.look), [step.call(), d])
+	main._menu()
+	calm_drive()
+
+
+## Do the words stand in front of the foot of the stop arrow, or of the line it stands on?
+func covers(c: ParkingCoach) -> bool:
+	var b := box_of(hud._plate)
+	var inv: Transform3D = b[0].affine_inverse()
+	var to_car: Transform3D = main.car.body.global_transform.affine_inverse()
+	var eye: Vector3 = inv * main.rig.eye()
+	for f in 9:
+		var w: Vector3 = (hud.keep[0][0] as Vector3).lerp(hud.keep[0][1], f / 8.0) if not hud.keep.is_empty() else c.marks.stop.at
+		var p: Vector3 = inv * (to_car * w)
+		if p.z > 0.0: continue
+		var q := eye + (p - eye) * (eye.z / (eye.z - p.z))
+		if absf(q.x) < b[1].x and absf(q.y) < b[1].y: return true
+	return false
