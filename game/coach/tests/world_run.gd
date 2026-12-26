@@ -22,10 +22,12 @@ var old := [0.0, 0.0]
 var bad := 0
 var total := 0
 var only := ""
+var trace := false
 var logf := {}                ## frame values worth seeing when a case fails
 
 func _ready() -> void:
 	for q in OS.get_cmdline_user_args(): if q.begins_with("--only="): only = q.substr(7)
+	trace = "--trace" in OS.get_cmdline_user_args()
 	w = load("res://world/world.gd").new()
 	add_child(w)
 	w.load_scene("rio-10")
@@ -79,6 +81,10 @@ func go(secs: float, goal: float, side := 0.0, brake := 2.5, until := 1e9) -> vo
 		var f: Dictionary = ad.frame(dt)
 		for k in ["view", "lane", "stop_bad", "car_lengths", "breach", "hazards", "conflicts", "box", "bay", "passing", "kerb_gap", "slope"]: if f.has(k) and (not f[k] is Array or not f[k].is_empty()): logf[k] = f[k]
 		det.step(f)
+		if trace and Engine.get_physics_frames() % 90 == 0:
+			var m: Dictionary = w.traffic.meeting
+			print("     TR s=%.1f v=%.1f off=%.1f wrong=%.2f meet=%s cars=%s" % [s, v, off, float(f.get("wrong_side", 0.0)), "-" if m.is_empty() else "%s d%.0f in%d ent%d clr%d cin%d seen%.1f could%d held%.1f by=%s/%s pin%d" % [m.id, m.dist, int(m.in), int(m.entered), int(m.clear), int(m.clear_in), m.seen_s, int(m.could_wait), m.held_s, m.by, m.why, m.pin],
+				w.traffic.cars.map(func(c): return "%d s%.0f v%.1f hold%.0f%s" % [c.id, line.project(c.x, c.y, s, 90).x, c.v, minf(99.0, c.meet.get("hold", 99.0)), " BACK" if c.back else ""])])
 
 ## Put a real traffic car on the route's own lane, or the nearest lane going the given way.
 func put(at: float, back := false, speed := 0.0, stay := 0.0) -> Object:
