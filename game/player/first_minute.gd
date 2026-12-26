@@ -21,10 +21,12 @@ const MORE := 16.0                ## and before it offers another way
 const TOP := 12.0 / Feel.MPH      ## never faster than this in the lesson
 const ROAD_END := 118.0           ## metres along the practice road where the straight stops
 const FOOT := 0.1                 ## brake pedal that counts as on
+const IN_VIEW := 0.6              ## radians from where the head points
+const FIND_LEVER := Vector3(0.10, 0.80, -0.42)
 const AMBER := Color(1.0, 0.76, 0.25)
 ## What to say. "hands" are the headset controllers. A real UK stalk: down is left, up is right.
 const KEYS := {
-	"hands": {"go": "Squeeze R2 to go", "stop": "Squeeze L2 to stop", "foot": "Hold L2 to brake", "first": "Brake first: hold L2", "off": "Let go of L2", "steer": "Hold the wheel", "D": "Slide lever to D", "R": "Slide lever to R", "left": "Push stalk down: left", "right": "Push stalk up: right", "not_left": "Up is right. Push down", "not_right": "Down is left. Push up"},
+	"hands": {"go": "Squeeze R2 to go", "stop": "Squeeze L2 to stop", "foot": "Hold L2 to brake", "first": "Brake first: hold L2", "off": "Let go of L2", "steer": "Hold the wheel", "D": "Pull lever back to D", "R": "Pull lever back to R", "past": "Push lever forward to R", "left": "Push stalk down: left", "right": "Push stalk up: right", "not_left": "Up is right. Push down", "not_right": "Down is left. Push up"},
 	"keys": {"go": "Hold W to go", "stop": "Hold S to stop", "foot": "Hold S to brake", "first": "Brake first: hold S", "off": "Let go of S", "steer": "A and D steer", "D": "Press R until D", "R": "Press R for reverse", "left": "Q to indicate left", "right": "E to indicate right", "not_left": "Wrong side. Press Q", "not_right": "Wrong side. Press E"},
 	"pad": {"go": "Hold RT to go", "stop": "Hold LT to stop", "foot": "Hold LT to brake", "first": "Brake first: hold LT", "off": "Let go of LT", "steer": "Left stick steers", "D": "Press B until D", "R": "Press B for reverse", "left": "LB to indicate left", "right": "RB to indicate right", "not_left": "Wrong side. Press LB", "not_right": "Wrong side. Press RB"},
 }
@@ -108,6 +110,7 @@ func _end(good: String, fix: String) -> void:
 	done = true
 	words = ""
 	_clean()
+	if rig.hints: rig.hints.only = labels          # no labels back over the last words; the next level brings them back
 	finished.emit({"good": good, "fix": fix, "cards": [
 		{"id": "learn", "title": "Headset check", "sub": "Next. Two minutes"},
 		{"id": "retry", "title": "Again"},
@@ -298,6 +301,7 @@ func _lever_cue(to: String, k: Dictionary, hands: bool, stuck: bool, very: bool)
 	if car.input.brake < FOOT and car.speed_mph < 0.5:
 		return {"id": "foot", "words": k.first if _no_foot else k.foot, "hand": 0 if hands else -1, "labels": ["L2" if stuck else "", ""]}
 	var c := {"id": "lever", "words": k[to], "glow": "selector"}
+	if hands and to == "R" and car.gear in ["N", "D"]: c.words = k.past
 	if stuck: c.point = "selector"
 	if very: c.words = "Or press Circle until D" if to == "D" else "Or press Circle"
 	elif stuck: c.labels = _grip_labels(false)
@@ -327,8 +331,10 @@ func _show(c: Dictionary, dt: float) -> void:
 	elif game.caption.text == "": game.say_caption(words)       # it stays until it is done
 	var was := labels
 	labels = c.get("labels", ["", ""])
+	if c.has("glow") and rig.controls and rig.controls.holding(c.glow): labels = ["", ""]      # it has been taken
 	_blink = fmod(_blink + dt, 0.9)
 	var on := _blink < 0.55
+	var hands_on := _by == "hands"
 	if rig.controls:
 		rig.controls.hint = c.get("glow", "")
 		rig.hints.only = labels
@@ -338,20 +344,31 @@ func _show(c: Dictionary, dt: float) -> void:
 		for i in ["wheel", "selector", "stalk"]: game.cockpit.glow(i, on and c.get("glow", "") == i)
 	_spark.visible = hand >= 0 and rig.tracked(hand) and rig.trigger(hand) < 0.3 and on
 	if _spark.visible: _spark.global_position = rig.fingertip(hand)
-	_point(c.get("point", ""))
+	_point(c.get("point", ""), hands_on and c.get("glow", "") == "selector")
 
 
-## An arrow at the lever, or by the end of the stalk pointing the way to push it.
-func _point(item: String) -> void:
-	_arrow.visible = item != "" and not rig.controls.holding(item)
-	if not _arrow.visible: return
-	var up := item == "stalk" and step == RIGHT
-	var bob := 0.008 * sin(Time.get_ticks_msec() * 0.006)
-	var at: Vector3 = game.cockpit.knob() + Vector3(0, 0.075, 0) if item == "selector" else game.cockpit.stalk_point(1.25)
-	at.y += bob
-	_arrow.position = at
-	_arrow.basis = Basis.looking_at(at - VRRig.EYE, Vector3.UP) * Basis(Vector3.BACK, 0.0 if up else PI)
-
+## An arrow at the lever, or by the end of the stalk pointing the way to push it. The lever is low down, out
+## of sight when you look ahead, so until you look at it an arrow under the screen shows where it is.
+func _point(item: String, find_lever: bool) -> void:
+	_arrow.visible = false
+	var knob: Vector3 = game.cockpit.knob()
+	var eye: Vector3 = car.body.global_transform.affine_inverse() * rig.camera.global_position
+	var ahead: Vector3 = car.body.global_basis.inverse() * -rig.camera.global_basis.z
+	var at := Vector3.ZERO
+	var way := Vector3.DOWN
+	if find_lever and not rig.controls.holding("selector") and ahead.angle_to(knob - eye) > IN_VIEW:
+		at = FIND_LEVER
+		way = knob - at
+	elif item != "" and not rig.controls.holding(item):
+		at = knob + Vector3(0, 0.075, 0) if item == "selector" else game.cockpit.stalk_point(1.25)
+		if item == "stalk" and step == RIGHT: way = Vector3.UP
+	else: return
+	_arrow.visible = true
+	# Flat to the eye, its tip towards `way`.
+	var z := (eye - at).normalized()
+	var y := (way - z * way.dot(z)).normalized()
+	_arrow.position = at + y * 0.008 * sin(Time.get_ticks_msec() * 0.006)
+	_arrow.basis = Basis(y.cross(z), y, z)
 
 func _dash() -> void:
 	game._lesson({"done": DOT[step], "of": 6, "gear": car.gear, "skip": {"hands": "Skip", "keys": "Skip: Tab", "pad": "Skip: Menu"}[device()]})

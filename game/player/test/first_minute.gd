@@ -71,6 +71,12 @@ func gap() -> bool: return main.coach._gap > 0.0
 ## The step has begun and is asking.
 func at_step(n: int) -> bool: return await until(func(): return main.coach is FirstMinute and step() == n and not gap() and main.coach.words != "")
 
+## The arrow is at the control itself, not only showing where to look.
+func at_item(n: int) -> bool:
+	var p: Vector3 = main.coach._arrow.position
+	return main.coach._arrow.visible and p.distance_to(cockpit.knob() if n in [S.D, S.R] else cockpit.stalk_point(1.25)) < 0.1
+func look(p: Vector3) -> void: rig.camera.transform = rig.origin.transform.affine_inverse() * Transform3D(Basis.looking_at(p - VRRig.EYE), VRRig.EYE)
+const AHEAD := Vector3(0.24, 1.04, -0.7)
 func rest() -> void:
 	st = {"grip": [0.0, 0.0], "trigger": [0.0, 0.0], "tracked": [true, true], "stick": [Vector2.ZERO, Vector2.ZERO]}
 	at = [OUT[0], OUT[1]]
@@ -168,7 +174,7 @@ func whole() -> void:
 	await at_step(S.D)
 	ok("2 brake is asked for before the lever", words() == "Hold L2 to brake" and rig.controls.hint == "", words())
 	st.trigger[0] = 0.7; await wait(0.2)
-	ok("2 then the lever, and it glows", words() == "Slide lever to D" and await blinks("selector"), words())
+	ok("2 then the lever, and it glows", words() == "Pull lever back to D" and await blinks("selector"), words())
 	await do_lever(0, 3)
 	ok("2 D done, with the brake on", step() == S.GO and car.gear == "D" and car.speed_mph < 0.1)
 	await at_step(S.GO)
@@ -190,13 +196,13 @@ func whole() -> void:
 	await at_step(S.RIGHT); ok("5 then up for right, the left one is off", words() == "Push stalk up: right" and car.indicator == 0, words())
 	await do_stalk(1); await at_step(S.R)
 	ok("6 brake first again", words() == "Hold L2 to brake" and car.indicator == 0, words())
-	st.trigger[0] = 0.7; await wait(0.2); ok("6 then the lever", words() == "Slide lever to R" and await blinks("selector"), words())
+	st.trigger[0] = 0.7; await wait(0.2); ok("6 then the lever", words() == "Pull lever back to R" and await blinks("selector"), words())
 	ok("the car never moved while stopped", car.global_position.distance_to(p) < 0.01 and car.gear == "P")
 	await move(0, place(0)); st.grip[0] = 1.0; await wait(0.1); await move(0, place(0) + notch(1)); await wait(0.5); st = {"grip": [0.0, 0.0], "trigger": [0.0, 0.0], "tracked": [true, true], "stick": [Vector2.ZERO, Vector2.ZERO]}
 	ok("6 R done, and that is the end", main.coach.done and main.state == 3)
 	await wait(1.2)
 	ok("leads to the headset check", main.panel.visible and main.panel.index == 0 and main.panel.cards.map(func(c): return c.id) == ["learn", "retry", "menu"])
-	ok("nothing left lit or labelled", rig.controls.hint == "" and rig.hints.only.is_empty() and not main.coach._arrow.visible and (cockpit.screen == null or cockpit.screen.face == "status" and not cockpit.screen.strip))
+	ok("nothing left lit or labelled", rig.controls.hint == "" and not main.coach._arrow.visible and (cockpit.screen == null or cockpit.screen.face == "status" and not cockpit.screen.strip))
 	main._chosen("retry"); await wait(0.6); ok("Again starts it again, in P", step() == S.WHEEL and car.gear == "P" and not main.coach.done and words() == "Hold the wheel")
 	main.coach.skip(); await wait(1.0)
 	main._chosen("learn"); await wait(0.6); ok("the headset check follows", main.coach is LearnCoach and car.gear == "D" and car.enabled)
@@ -253,7 +259,7 @@ func wrong_order() -> void:
 	st.trigger[0] = 0.0; await wait(0.2); ok("foot off: back in P by itself", car.gear == "P")
 	await do_wheel(); await at_step(S.D); ok("carries on as normal", words() == "Hold L2 to brake", words())
 	# too far, or not far enough
-	await do_lever(0, 2); ok("only as far as N: still asks", step() == S.D and car.gear == "N" and words() == "Slide lever to D", [car.gear, words()])
+	await do_lever(0, 2); ok("only as far as N: still asks", step() == S.D and car.gear == "N" and words() == "Pull lever back to D", [car.gear, words()])
 	await do_lever(2, 3); ok("then D", step() == S.GO)
 	# out of D while asked to go
 	await at_step(S.GO); await do_lever(3, 1); await wait(0.1); ok("R when asked to go: D is asked for again", step() == S.D and car.speed_mph < 0.1, [step(), car.gear])
@@ -263,7 +269,7 @@ func wrong_order() -> void:
 	await at_step(S.RIGHT); await do_stalk(-1); ok("down when asked for up", step() == S.RIGHT and words() == "Down is left. Push up", words())
 	rig._pressed("ax_button", 1); await wait(0.5); ok("the Cross button counts too", step() == S.R, step())
 	# past R
-	await at_step(S.R); await do_lever(0, 3); ok("past R to D: still asks for R", step() == S.R and not main.coach.done and words() == "Slide lever to R", [car.gear, words()])
+	await at_step(S.R); await do_lever(0, 3); ok("past R to D: still asks for R, the other way", step() == S.R and not main.coach.done and words() == "Push lever forward to R", [car.gear, words()])
 	await do_lever(3, 1); ok("back to R: done", main.coach.done)
 	# rolling
 	await begin_at(S.D); await do_lever(0, 3); st.trigger = [0.0, 0.3]; await at_step(S.BRAKE); st.trigger[1] = 0.0
@@ -287,17 +293,20 @@ func no_brake() -> void:
 
 ## Stuck: the button after 8 s, another way after 16 s. It never gives up and never moves on by itself.
 func help() -> void:
-	var want := {S.WHEEL: ["Hands on the wheel", ["L1", "R1"], "Or steer with a thumbstick"], S.GO: ["Squeeze R2 to go", ["", "R2"], "Squeeze R2 to go"], S.BRAKE: ["Squeeze L2 to stop", ["L2", ""], "Squeeze L2 to stop"], S.LEFT: ["Push stalk down: left", ["L1", ""], "Or press Square"], S.RIGHT: ["Push stalk up: right", ["L1", ""], "Or press Cross"], S.D: ["Slide lever to D", ["L1", ""], "Or press Circle until D"], S.R: ["Slide lever to R", ["L1", ""], "Or press Circle"]}
+	var want := {S.WHEEL: ["Hands on the wheel", ["L1", "R1"], "Or steer with a thumbstick"], S.GO: ["Squeeze R2 to go", ["", "R2"], "Squeeze R2 to go"], S.BRAKE: ["Squeeze L2 to stop", ["L2", ""], "Squeeze L2 to stop"], S.LEFT: ["Push stalk down: left", ["L1", ""], "Or press Square"], S.RIGHT: ["Push stalk up: right", ["L1", ""], "Or press Cross"], S.D: ["Pull lever back to D", ["L1", ""], "Or press Circle until D"], S.R: ["Pull lever back to R", ["L1", ""], "Or press Circle"]}
 	for n in want:
 		if n == S.GO: await begin_at(S.D); await do_lever(0, 3); await at_step(S.GO); st.trigger[0] = 0.0; await wait(0.2)
 		elif n == S.BRAKE: await begin_at(n)
 		else: await begin_at(n)
-		if n in [S.D, S.R]: st.trigger[0] = 0.7; await wait(0.2)
-		await wait(6.0); ok("help %d: not yet" % n, main.coach.labels == ["", ""] and not main.coach._arrow.visible)
+		if n in [S.D, S.R]:
+			st.trigger[0] = 0.7; look(AHEAD); await wait(0.2); ok("help %d: looking ahead, an arrow to the lever at once" % n, main.coach._arrow.visible and not at_item(n))
+			look(cockpit.knob()); await wait(0.1); ok("help %d: gone once you look at it" % n, not main.coach._arrow.visible)
+		await wait(6.0); ok("help %d: not yet" % n, main.coach.labels == ["", ""] and not at_item(n))
 		await wait(3.0); ok("help %d: the button" % n, words() == want[n][0] and main.coach.labels == want[n][1] and [rig.hints.text(0), rig.hints.text(1)] == want[n][1], [words(), main.coach.labels])
-		ok("help %d: an arrow for the lever and stalk" % n, main.coach._arrow.visible == (n in [S.D, S.LEFT, S.RIGHT, S.R]))
+		ok("help %d: an arrow for the lever and stalk" % n, at_item(n) == (n in [S.D, S.LEFT, S.RIGHT, S.R]))
 		await wait(9.0); ok("help %d: another way" % n, words() == want[n][2], words())
 		await wait(20.0); ok("help %d: still waiting" % n, step() == n and not main.coach.done, step())
+	await begin_at(S.D); st.trigger[0] = 0.7; await wait(9.0); await move(0, place(0)); st.grip[0] = 1.0; await wait(0.2); ok("help goes once the lever is taken", main.coach.labels == ["", ""] and not main.coach._arrow.visible); st.grip[0] = 0.0
 	await begin_at(S.LEFT); await wait(17.0); rig._pressed("ax_button", 0); await wait(0.5); ok("Square does what it says: left", step() == S.RIGHT)
 	await begin_at(S.D); await wait(9.0); ok("help for the brake", words() == "Hold L2 to brake" and main.coach.labels == ["L2", ""], main.coach.labels)
 
@@ -365,7 +374,7 @@ func road() -> void:
 func skips() -> void:
 	for n in 7:
 		await begin_at(n); main.coach.skip(); await wait(1.0)
-		if not (main.panel.visible and main.panel.cards[0].id == "learn" and rig.controls.hint == "" and rig.hints.only.is_empty()): ok("skip at step %d" % n, false)
+		if not (main.panel.visible and main.panel.cards[0].id == "learn" and rig.controls.hint == ""): ok("skip at step %d" % n, false)
 	ok("skip works at every step", true)
 	if cockpit.screen:
 		await begin(); cockpit.on_screen(Vector3.ZERO)
@@ -432,7 +441,7 @@ func pictures() -> void:
 	var pre := "flat-" if arg.has("flat") else ""
 	if rig.origin:
 		rig.camera.fov = 78.0
-		rig.camera.transform = rig.origin.transform.affine_inverse() * Transform3D(Basis.looking_at(Vector3(0.24, 1.04, -0.7) - VRRig.EYE), VRRig.EYE)
+		rig.camera.transform = rig.origin.transform.affine_inverse() * Transform3D(Basis.looking_at(AHEAD - VRRig.EYE), VRRig.EYE)
 	rest(); at = [Vector3(0.16, 0.90, -0.15), Vector3(0.56, 0.90, -0.15)]
 	FirstMinute.offer(main.panel, rig.origin != null); await wait(0.3); await snap(pre + "0-offer")
 	main._menu(); await wait(0.3); await snap(pre + "0-menu")
@@ -440,11 +449,11 @@ func pictures() -> void:
 	if arg.has("flat"):
 		await wait(0.5); await snap("flat-1-wheel"); key(KEY_D, true); await wait(0.8); key(KEY_D, false); await at_step(S.D); await snap("flat-2a-brake"); key(KEY_S, true); await wait(0.4); await snap("flat-2b-lever")
 		key(KEY_S, false); await begin_at(S.LEFT); await wait(0.3); await snap("flat-5-left"); return
-	var rests := [Vector3(0.17, 0.80, -0.20), Vector3(0.57, 0.80, -0.20)]
+	var rests := [Vector3(0.18, 0.92, -0.20), Vector3(0.56, 0.92, -0.20)]
 	at = [rests[0], rests[1]]; await wait(0.5); await snap("1-wheel"); await wait(8.5); await snap("1-wheel-help")
 	await do_wheel(); await at_step(S.D); at[0] = rests[0]; await wait(0.3); await snap("2a-brake")
-	st.trigger[0] = 0.7; await wait(0.3); await snap("2b-lever"); await wait(8.5); await snap("2b-lever-help")
-	await move(0, place(0)); st.grip[0] = 1.0; await wait(0.2); await snap("2c-lever-held"); await move(0, place(0) + notch(3), 0.5); await wait(0.15); await snap("2d-good"); await wait(0.3); st.grip[0] = 0.0; await wait(0.1)
+	st.trigger[0] = 0.7; await wait(0.3); await snap("2b-lever"); look(cockpit.knob() + Vector3(0.12, 0.12, -0.05)); await wait(0.2); await snap("2b-lever-look"); await wait(8.5); await snap("2b-lever-help")
+	await move(0, place(0)); st.grip[0] = 1.0; await wait(0.2); await snap("2c-lever-held"); look(AHEAD); await move(0, place(0) + notch(3), 0.5); await wait(0.15); await snap("2d-good"); await wait(0.3); st.grip[0] = 0.0; await wait(0.1)
 	at[0] = rests[0]; await at_step(S.GO); await snap("3a-off-brake"); st.trigger[0] = 0.0; await wait(0.3); await snap("3b-go"); await wait(8.5); await snap("3b-go-help")
 	st.trigger[1] = 0.3; await at_step(S.BRAKE); st.trigger[1] = 0.0; await wait(0.2); await snap("4-brake")
 	st.trigger[0] = 0.5; await until(func(): return step() == S.LEFT); await wait(0.3); await snap("4b-parked"); st.trigger[0] = 0.0

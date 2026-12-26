@@ -35,6 +35,14 @@
 - test/feel_bench.ps1 measures before and after and draws the pictures.
 - **Not like a real car:** a real wheel needs about 500 degrees to full lock, so a tight left takes roughly 270 degrees there against about 115 here, with pull-push. The last moment of a gentle stop eases off by itself; in a real car the foot must do that. No force in the wheel.
 
+## First minute (26 December, tested with made-up hands only, not yet in the headset)
+- first_minute.gd: wheel, brake + D, go, brake, stalk left and right, brake + R. Level "learn" with mode "first". Menu > The controls. Offered once at the first start (user://first-minute.done; --first offers it again).
+- It judges what the car does, not which button did it. So no grip button, thumbstick, keys and pad all work. Words change with what is in use.
+- Held still in P except for go and brake; at most 12 mph, and it stops before the first bend.
+- The lever goes back to P if moved without the brake. Only this lesson does that: elsewhere the lever still moves without it.
+- Stuck 8 s: button by the hand and an arrow. 16 s: another way (Square, Cross, Circle, thumbstick). The lever is out of sight when looking ahead, so an arrow under the screen shows where it is.
+- Skip: the dash button, Tab, or the pause menu. Nothing is marked.
+
 ## Half done
 - "On my own" parking has only been checked for its verdict maths, not driven from start to finish.
 - No full 12 km test has been driven through this menu. Only the first metres and jumps were tested.
@@ -63,4 +71,5 @@
 - godot --headless --xr-mode off -s res://player/test/rewards.gd -- --mute --nosave   (reward and marking agree; --runs= --seed=)
 - godot --headless --xr-mode off -s res://player/test/rewards_game.gd -- --mute --nosave --flat   (add --pics=<folder>, not headless)
 - godot --headless --xr-mode off --fixed-fps 90 res://player/test/rewards_route.tscn -- --scene=rio-10 --from=6500 --to=8250
+- godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/first_minute.gd -- --simvr --mute --nosave   (--flat: keys and pad. --pics=<folder>: pictures, not headless)
 - Pictures go to user://. Start flags are listed at the top of main.gd, for example --level=park-parallel --mode=show.
