@@ -31,7 +31,6 @@ var _lens: MultiMesh
 var _lens_state := {}
 var _tar := {}                    ## 10 m grid of tarmac outline edges
 var _box: Array = []
-var _middles := {}
 var _ground := PackedInt32Array()
 var _art: Script
 var bin := PackedByteArray()      ## unpacked mesh and traffic buffers, let go once everything is built
@@ -46,9 +45,7 @@ func load_scene(want: String) -> void:
 		return
 	data = JSON.parse_string(FileAccess.get_file_as_string(base + ".json"))
 	if ResourceLoader.exists("res://art/art.gd"): _art = load("res://art/art.gd")
-	_index_middles()
 	_meshes(base)
-	_middles.clear()
 	_index_tarmac()
 	_solid_things()
 	_lamps()
@@ -275,7 +272,6 @@ func _meshes(base: String) -> void:
 			a[Mesh.ARRAY_TEX_UV] = uv
 		if p.c >= 0: a[Mesh.ARRAY_COLOR] = bin.slice(int(p.c), int(p.c) + nv * 16).to_color_array()
 		a[Mesh.ARRAY_INDEX] = bin.slice(int(p.i), int(p.i) + int(p.ni) * 4).to_int32_array()
-		if p.mat == "grass": _sink_strays(a)
 		var m := ArrayMesh.new()
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 		var n: String = p.mat
@@ -296,56 +292,6 @@ func _meshes(base: String) -> void:
 			cs.name = "c_" + str(mi.name)
 			(ground if n in GROUND else _solids).add_child(cs)
 
-
-## A few long stray triangles from the export lie across the road, 10 cm up (Bee Lane, 3024 to 3072 m on rio-10).
-## They look like grass on the tarmac and feel like a kerb. Only long grass triangles that cover the practice route itself
-## count. They sink to just under the tarmac, not away, because a bit of each may be the only ground there.
-func _sink_strays(mesh: Array) -> void:
-	var v: PackedVector3Array = mesh[Mesh.ARRAY_VERTEX]
-	var tris: PackedInt32Array = mesh[Mesh.ARRAY_INDEX]
-	var stray := {}
-	for i in range(0, tris.size(), 3):
-		var a := v[tris[i]]
-		var b := v[tris[i + 1]]
-		var c := v[tris[i + 2]]
-		var x0 := minf(a.x, minf(b.x, c.x))
-		var x1 := maxf(a.x, maxf(b.x, c.x))
-		var z0 := minf(a.z, minf(b.z, c.z))
-		var z1 := maxf(a.z, maxf(b.z, c.z))
-		if x1 - x0 < 15.0 and z1 - z0 < 15.0: continue
-		for gx in range(floori(x0 / 20.0), floori(x1 / 20.0) + 1):
-			for gz in range(floori(z0 / 20.0), floori(z1 / 20.0) + 1):
-				for q in _middles.get(Vector2i(gx, gz), []):
-					if not stray.has(i) and Geometry2D.point_is_inside_triangle(Vector2(q.x, q.z), Vector2(a.x, a.z), Vector2(b.x, b.z), Vector2(c.x, c.z)):
-						if absf(Plane(a, b, c).project(q).y - q.y) < 0.3: stray[i] = true
-	if stray.is_empty(): return
-	for i in stray:
-		for k in 3:
-			var o := tris[i + k]
-			tris[i + k] = v.size()
-			v.append(v[o] + Vector3.DOWN * 0.14)
-			for part in [Mesh.ARRAY_NORMAL, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_COLOR]:
-				if mesh[part] != null:
-					var row = mesh[part]
-					row.append(row[o])
-					mesh[part] = row
-	mesh[Mesh.ARRAY_VERTEX] = v
-	mesh[Mesh.ARRAY_INDEX] = tris
-
-
-## The practice route, and both sides of the car, by 20 m square.
-func _index_middles() -> void:
-	if not data.has("route"): return
-	var l := DriveLine.from_points(data.paths[0].P, data.route.v)
-	for i in int(l.L * 5.0):                 # every 20 cm: one of them is only 25 cm wide here
-		var u := i * 0.2
-		var p := l.at(u)
-		var d := l.dir(u)
-		for side in [0.0, -1.2, 1.2]:
-			var q := to3(p.x + cos(d) * side, p.y - sin(d) * side, p.z)
-			var key := Vector2i(floori(q.x / 20.0), floori(q.z / 20.0))
-			if not _middles.has(key): _middles[key] = []
-			_middles[key].append(q)
 
 func _index_tarmac() -> void:
 	for r in data.tarmac:
