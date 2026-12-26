@@ -145,7 +145,7 @@ func done(name: String, want: Array, ignore := []) -> void:
 
 func cases() -> void:
 	var P := ["position_normal", "mirrors", "signals", "junction", "move_off", "progress", "control_footbrake"]     # not what these cases are about
-	for q in [["hazard", _hazard], ["wrongway", _wrong_way], ["stop", _stop], ["view", _look_ahead], ["lane", _lane], ["parallel", _par], ["pullout", _pull_out], ["overtake", _over], ["keepleft", _keep], ["pretend", _pretend], ["basics", _basics], ["emerge", _emerge], ["meet", _meet], ["riders", _bikes], ["breakers", _breakers], ["signals", _signals]]:
+	for q in [["hazard", _hazard], ["wrongway", _wrong_way], ["stop", _stop], ["view", _look_ahead], ["lane", _lane], ["parallel", _par], ["pullout", _pull_out], ["overtake", _over], ["keepleft", _keep], ["pretend", _pretend], ["basics", _basics], ["emerge", _emerge], ["meet", _meet], ["riders", _bikes], ["breakers", _breakers], ["signals", _signals], ["traffic", _traffic], ["strays", _strays]]:
 		if only == "" or q[0].contains(only): await q[1].call(P)
 
 func _hazard(P: Array) -> void:
@@ -397,6 +397,46 @@ func _emerge(P: Array) -> void:
 				print("     entry ", w.traffic.last_entry)
 				done("%s, %s" % [g.id, ["lets it pass first", "pulls out on a car", "creeps over the line, then pulls out on a car"][how]], ["junction_obs/conflict/" + _sev()] if go_out and logf.has("conflicts") else [], P.filter(func(a): return a != "junction") + ["junction_speed", "junction_right", "junction_left", "junction_cut", "following", "awareness", "eta", "lights"])
 				break
+
+
+## What the traffic does by itself: nobody turns round in the road, nobody rolls over a give-way line uncleared.
+func _traffic(_P: Array) -> void:
+	total += 2
+	var turns := 0
+	for k in w.traffic._cells: for q in w.traffic._cells[k]: if w.traffic._turns_back(w.traffic.lines[q[0]]): turns += 1
+	if turns > 0: bad += 1
+	print("%s no traffic line in use turns back in the road (%d left out of use)" % ["ok  " if turns == 0 else "FAIL", w.traffic.lines.filter(func(l): return w.traffic._turns_back(l)).size()])
+	var rolled := 0
+	var held := 0
+	for at in [1400.0, 5850.0, 6500.0, 9000.0]:
+		await begin(at, 0.0, false)
+		var was := {}
+		for i in 90 * Engine.physics_ticks_per_second:
+			await get_tree().physics_frame
+			for c in w.traffic.cars:
+				if c.give >= c.line.gives.size(): continue
+				var d: float = float(c.line.gives[c.give].s) - c.s - c.hl
+				var key := "%d:%d" % [c.id, c.give]
+				if d < 6.0 and not c.passed: was[key] = d
+				if was.has(key) and was[key] >= -0.3 and d < -0.3 and not c.passed: rolled += 1; was[key] = d
+		held += was.size()
+	if rolled > 0 or held == 0: bad += 1
+	print("%s cars at give-way lines: %d waited, %d rolled over" % ["ok  " if rolled == 0 and held > 0 else "FAIL", held, rolled])
+	w.traffic.cars.clear()
+
+
+## The tarmac under the wheels on Bee Lane, and the pavement beside it.
+func _strays(_P: Array) -> void:
+	for q in [[0.0, []], [-0.5, []], [-1.6, ["up"]]]:
+		await begin(3015.0, 15.0)
+		var up := 0
+		while s < 3080.0:
+			await go(0.1, 15, q[0])
+			if absf(off - q[0]) < 0.05: up = maxi(up, int(w.coach_frame(me).get("wheels_up", 0)))
+		total += 1
+		var ok: bool = (up == 0) if q[1].is_empty() else up > 0
+		if not ok: bad += 1
+		print("%s Bee Lane, %.1f m from the lane middle: %d wheels up at %d" % ["ok  " if ok else "FAIL", q[0], up, s])
 
 
 func _basics(P: Array) -> void:
