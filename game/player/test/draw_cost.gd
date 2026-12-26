@@ -26,6 +26,7 @@ func _variants() -> Dictionary:
 	return {
 		"base": [func(): pass, func(): pass],
 		"no mirrors": [func(): main.mirrors.set_process(false), func(): main.mirrors.set_process(true)],
+		"huge mirrors": [func(): for id in main.mirrors._views: main.mirrors._views[id].size *= 6, func(): for id in main.mirrors._views: main.mirrors._views[id].size /= 6],
 		"old mirrors": [func(): _glass(false), func(): _glass(true)],
 		"shadow 4 splits": [func(): _splits(4), func(): _splits(2)],
 		"no shadow": [func(): sun.shadow_enabled = false, func(): sun.shadow_enabled = true],

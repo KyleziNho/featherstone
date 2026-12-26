@@ -67,7 +67,7 @@ func next() -> Dictionary:
 	var headset: bool = main.rig.active or main.args.has("simvr")
 	var fit: Dictionary = main.setup.suggest() if headset else {}
 	if not fit.is_empty(): return fit
-	if headset and main.manual.on() and main.manual.next_lesson() == "place": return {"id": "go:gears-place", "sub": "Set up the gear stick", "icon": "lever"}
+	if headset and main.manual.on() and main.manual.next_lesson() == "drill": return {"id": "go:gears-drill", "sub": "One-minute gear drill", "icon": "lever"}
 	if headset and not main.look.complete():
 		if not FileAccess.file_exists(FirstMinute.SEEN): return {"id": "first", "sub": "The controls", "icon": "wheel"}
 		return {"id": "learn", "sub": "Headset check", "icon": "look"}
