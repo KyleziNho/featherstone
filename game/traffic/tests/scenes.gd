@@ -16,6 +16,7 @@ func _ready() -> void:
 	w.traffic.want = 0
 	var only: String = a.get("only", "")
 	plan = _plan().filter(func(q): return only == "" or q.name.contains(only))
+	if a.has("part"): plan = range(plan.size()).filter(func(i): return i % 3 == int(a.part)).map(func(i): return plan[i])      # to run three at once
 	n = 1
 	_next()
 
@@ -36,9 +37,17 @@ func _plan() -> Array:
 			"ok": func(): return _nobody_hurt() and _meets().all(func(m): return m.by != "player")},
 		{"name": "long stream: somebody kind waits", "from": 7880, "to": 8010, "set": func(): _oncoming(1, 14, 30.0, 26.0),
 			"ok": func(): return _nobody_hurt() and _meets().all(func(m): return m.by != "player") and stat.t < 75.0},
+		{"name": "guilty: pulls out and stops, 7,952", "mode": "pushy", "from": 7900, "to": 8010, "stop": 7950.0, "stop_for": 8.0, "set": func(): _oncoming(1, 3, 95.0),
+			"ok": func(): return _nobody_hurt() and _blamed()},
+		{"name": "guilty: pulls out and stops, 8,199", "mode": "pushy", "from": 8150, "to": 8270, "stop": 8199.0, "stop_for": 8.0, "set": func(): _oncoming(2, 3, 60.0),
+			"ok": func(): return _nobody_hurt() and _blamed()},
+		{"name": "waits 30 s behind the parked car, 7,952", "mode": "pushy", "from": 7900, "to": 8010, "stop": 7937.0, "stop_for": 30.0, "set": func(): _oncoming(1, 3, 60.0),
+			"ok": func(): return _nobody_hurt() and not _blamed()},
+		{"name": "waits 30 s behind the parked car, 8,199", "mode": "pushy", "from": 8100, "to": 8270, "stop": 8176.0, "stop_for": 30.0, "set": func(): _oncoming(2, 4, 45.0),
+			"ok": func(): return _nobody_hurt() and not _blamed()},
 		{"name": "learner waits just past the mini roundabout", "mode": "pushy", "from": 8090, "to": 8270, "stop": 8171.5, "stop_for": 22.0, "set": func(): _oncoming(2, 4, 45.0),
 			"ok": func(): return _nobody_hurt() and _meets().all(func(m): return m.by != "player") and stat.t < 90.0},
-		{"name": "traffic meets traffic", "from": 7800, "to": 7990, "stop": 7850.0, "stop_for": 45.0, "set": func(): _oncoming(1, 3, 40.0); _same(1, 2, 20.0),
+		{"name": "traffic meets traffic", "from": 8010, "to": 8260, "stop": 8040.0, "stop_for": 45.0, "set": func(): _oncoming(2, 3, 40.0); _same(2, 2, 20.0),
 			"ok": func(): return _nobody_hurt() and w.traffic.cars.all(func(c): return c.stuck < 5.0) and stat.t < 110.0},
 	]
 	# Waiting properly must always end in a turn, at both places, whatever the traffic.
@@ -53,6 +62,7 @@ func _plan() -> Array:
 
 
 func _meets() -> Array: return stat.meets + ([w.traffic.meeting] if w.traffic.meeting else [])
+func _blamed() -> bool: return _meets().any(func(m): return m.by == "player" and m.held_s > 0.5)
 func _nobody_hurt() -> bool: return stat.hits.is_empty() and stat.others.touch.is_empty()
 
 
@@ -92,6 +102,9 @@ func _next() -> void:
 	w.people.set_physics_process(false)
 	me.global_transform = w.spawn_at(s)
 	w.car_moved(s)
+	# The same start every time, whichever scenes ran before.
+	w.clock = 0.0
+	w.traffic.still = 0.0; w.traffic._id = 0; w.traffic._rng.seed = 7
 	w.traffic._tick = 100
 	w.traffic._physics_process(0.0)
 	now.set.call()
@@ -100,7 +113,7 @@ func _next() -> void:
 func _hook() -> float:
 	if a.has("trace") and stat.t > log_t:
 		log_t += 1.0
-		print("  TR %d s=%.1f v=%.1f %s | %s" % [stat.t, s, v, {} if w.traffic.meeting.is_empty() else [w.traffic.meeting.dist, w.traffic.meeting.clear, w.traffic.meeting.by, w.traffic.meeting.held_s], w.traffic.cars.map(func(c): return "%s%d d%.0f v%.1f h%.0f %s%s%s o%.1f" % [c.look.kind.left(2), c.id, c.meet.get("d", 999), c.v, minf(99, c.meet.get("hold", 1e9)), "Y" if c.meet.get("yield") else "", "B" if c.back else "", "F%d" % c.facing if c.facing else "", c.off])])
+		print("  TR ", _who())
 	if stop_for > 0.0 and s > stop - 14.0:
 		if v < 0.05: stop_for -= 1.0 / 90.0
 		return maxf(0.0, stop - s + 0.5)
