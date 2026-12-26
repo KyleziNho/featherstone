@@ -1,0 +1,43 @@
+diff --git a/game/player/main.gd b/game/player/main.gd
+index 060957a..0006065 100644
+--- a/game/player/main.gd
++++ b/game/player/main.gd
+@@ -578,7 +578,7 @@ func _pick_gears() -> void:
+ 	var list := []
+ 	for id in g.ORDER: list.append({"id": "go:gears-" + id, "title": g.TITLES[id]})
+ 	list.append({"id": "back", "title": "Back"})
+-	panel.open("Manual gears", "Start at the top", list, 2)
++	panel.open("Manual gears", "Start at the top", list, 3)
+ 
+ 
+ func _pick_lesson() -> void:
+@@ -664,8 +664,20 @@ func _options(at := 0) -> void:
+ 		{"id": "exam", "title": "Fault counter", "sub": "Hidden until the end" if settings.exam else "Shown as you drive"},
+ 		{"id": "car", "title": "Car", "sub": ("Manual" if car.gearbox else "Automatic") if state == State.MENU else "Change it from the menu", "off": state != State.MENU},
+ 		{"id": "clutch", "title": "Clutch help", "sub": {"gears": "Clutch works itself", "helped": "Easy clutch", "real": "Real clutch"}[car.gearbox.settings.help] if car.gearbox else "Manual only", "off": car.gearbox == null or (state != State.MENU and is_test())},
++		{"id": "lever", "title": "Gear stick", "sub": "Grip, gears, place" if car.gearbox else "Manual only", "off": car.gearbox == null},
+ 		{"id": "recentre", "title": "Recentre view"},
+-		{"id": "back", "title": "Back"}], 2, at)
++		{"id": "back", "title": "Back"}], 3, at)
++
++
++## The gearbox says what can be chosen, so new rows need no change here.
++func _lever_options(pick := "") -> void:
++	if car.gearbox == null: return
++	if pick != "": car.gearbox.choose(pick)
++	var list := []
++	for o in car.gearbox.options(): list.append({"id": "lever:" + o.id, "title": o.title, "sub": o.sub})
++	var at := maxi(list.map(func(o): return o.id).find("lever:" + pick), 0)
++	list.append({"id": "options", "title": "Back"})
++	panel.open("Gear stick", "Move it to suit your arm: Manual gears, Set up", list, 2, at)
+ 
+ 
+ ## Menus and captions sit where this car's roof and dash leave room. The Celica's roof is low.
+@@ -728,6 +740,7 @@ func _chosen(id: String) -> void:
+ 		"fault": _fault_card(bits[1])
+ 		"headings": _headings(int(bits[1]))
+ 		"lesson": _pick_mode(bits[1])
++		"lever": _lever_options(bits[1] if bits.size() > 1 else "")
+ 		"mode": start_level(level.id if state == State.RESULT and is_lesson() else picked.lesson, {"mode": bits[1]})
+ 	match id:
+ 		"mock": _pick_route()
