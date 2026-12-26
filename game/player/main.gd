@@ -41,7 +41,7 @@ var report := {}
 var picked := {}                  ## the fault being looked at
 var page := 0
 var card_open := {}               ## the examiner's tell-me card
-var settings := {"stick": false, "vignette": 1, "voice": true, "sharp": 1.0, "exam": false}
+var settings := {"stick": false, "sticky": false, "vignette": 1, "voice": true, "sharp": 1.0, "exam": false}
 var _save_wait := 0.0
 var _card_age := 0.0
 var _last_event := -1
@@ -87,6 +87,7 @@ func _ready() -> void:
 	rig.sharp = settings.sharp
 	rig.setup(car, args.has("simvr"), args.has("flat") or args.has("simvr"))
 	rig.stick_only = settings.stick
+	rig.drive.sticky = settings.sticky
 	cockpit = Cockpit.new()
 	cockpit.name = "Cockpit"
 	car.body.add_child(cockpit)
@@ -132,6 +133,8 @@ func _ready() -> void:
 	if rig.controls:
 		rig.controls.moved.connect(func(_i, _v): audio.play("pick"))
 		rig.controls.noted.connect(_note)
+		rig.controls.grabbed.connect(func(_item, _i): audio.play("grab"))
+		rig.controls.released.connect(func(_item, _i): audio.play("drop"))
 		menu_hands = MenuHands.new()
 		menu_hands.setup(rig, panel, _dot, _beam)
 		dash_hands = DashHands.new()
@@ -684,7 +687,7 @@ func _options(at := 0) -> void:
 	var shade: String = ["Off", "Light", "Strong"][settings.vignette]
 	var sharp := "%d%%" % roundi(settings.sharp * 100)
 	panel.open("Options", "Left stick moves your seat" if rig.active else "", [
-		{"id": "stick", "title": "Steering", "sub": "Thumbstick" if settings.stick else "Grab the wheel"},
+		{"id": "stick", "title": "Steering", "sub": "Thumbstick" if settings.stick else "Sticky hands: squeeze on, squeeze off" if settings.sticky else "Squeeze and hold the wheel"},
 		{"id": "shade", "title": "Comfort shade", "sub": shade},
 		{"id": "voice", "title": "Voice", "sub": "On" if settings.voice else "Off"},
 		{"id": "sharp", "title": "Sharpness", "sub": sharp + " (next start)"},
@@ -736,8 +739,12 @@ func _chosen(id: String) -> void:
 		"back": _back()
 		"recentre": _act("recentre_now")
 		"stick":
-			settings.stick = not settings.stick
+			# Squeeze and hold, then sticky hands, then thumbstick.
+			var was: bool = settings.sticky
+			settings.sticky = not was and not settings.stick
+			settings.stick = was
 			rig.stick_only = settings.stick
+			rig.drive.sticky = settings.sticky
 			_save(); _options(0)
 		"shade": settings.vignette = (settings.vignette + 1) % 3; _save(); _options(1)
 		"voice":
@@ -876,7 +883,7 @@ func _process(dt: float) -> void:
 	_look(dt)
 	_point()
 	_comfort(dt)
-	cockpit.update(car, rig.grab.angle if rig.origin else car.steer * Feel.WHEEL_LOCK_DEG, dt)
+	cockpit.update(car, rig.grab.angle if rig.origin else Feel.steer_to_wheel(car.steer, car.speed), dt)
 	if _cap_left > 0.0:
 		_cap_left -= dt
 		if _cap_left <= 0.0: _hide_caption()
