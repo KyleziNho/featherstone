@@ -397,6 +397,13 @@ func meeting() -> void:
 	cs.call("could not be seen in time", [], "on", {"by": "other", "seen": false})
 	cs.call("same, and traffic saw braking", [], "on", {"by": "other", "seen": false, "conf": 4.5})
 	cs.call("they are breaking a rule", [], "on", with(went, {"breaking": "speeding"}))
+	c("waits just after a roundabout, an oncoming car brakes: not yours", [], func(a):
+		a.x.look = "rear"
+		var q := {"id": "meet1:9", "pin": 1, "priority": "other", "dist": 4.0, "in": false, "entered": false, "clear": false, "clear_in": true, "seen": true, "could_wait": true,
+			"held": false, "held_s": 0.0, "held_id": 0, "by": "", "why": "", "stopped_s": 0.0, "oncoming": {"id": 41, "gap": 5.0, "v": 9.0, "yield": false}}
+		a.go(3, 0, {"meet": q, "blocked": true})
+		a.go(1, 0, {"meet": q, "blocked": true, "conflicts": [{"id": 40, "kind": "emerge", "by": "player", "decel": 9.0, "turn": 142}]})
+		a.go(5, 20))
 	c("over the centre line, they have to wait", S, func(a):
 		var q := {"id": "meet-1:9", "pin": -1, "priority": "other", "dist": 0.0, "in": true, "entered": true, "clear": false, "clear_in": true, "seen": true, "could_wait": false,
 			"held": true, "held_s": 1.0, "held_id": 40, "by": "player", "why": "wrong_side", "stopped_s": 1.0, "oncoming": {}}

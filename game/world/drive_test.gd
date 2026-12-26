@@ -59,7 +59,7 @@ func _physics_process(dt: float) -> void:
 	if n == 0 or line == null or not w.track: return
 	n += 1
 	stat.t += dt
-	if a.has("log") and fmod(stat.t, 10.0) < dt: print("LOG %d s=%d v=%.1f" % [stat.t, s, v])
+	if a.has("log") and fmod(stat.t, float(a.log)) < dt and s > float(a.get("log_from", 0)): print("LOG ", _who())
 	var t: DriveTraffic = w.traffic
 	var t1 := Time.get_ticks_usec()
 	var f: Dictionary = w.coach_frame(me)
@@ -152,9 +152,24 @@ func _physics_process(dt: float) -> void:
 	if cam and stat.t > shot * float(a.get("every", 5)) + 1.0:
 		get_viewport().get_texture().get_image().save_png("%s/f%02d.png" % [a.film, shot]); shot += 1
 	stat.still = stat.get("still", 0.0) + dt if v < 0.05 else 0.0
-	if stat.still > 60.0: stat.stuck = "room %.1f gap %s blocked %s give %s nearest %s" % [room, f.get("gap", {}), f.get("blocked"), line.gives[give] if give < line.gives.size() else {}, t.cars.filter(func(c): return Vector2(c.x - t.px, c.y - t.py).length() < 40.0).map(func(c): return [c.id, int(c.x - t.px), int(c.y - t.py), snappedf(c.v, 0.1), c.fixed, c.passed, c.give, snappedf(c.held, 0.1)])]
+	if stat.still > 60.0: stat.stuck = "room %.1f gap %s blocked %s give %s nearest %s" % [room, f.get("gap", {}), f.get("blocked"), line.gives[give] if give < line.gives.size() else {}, t.cars.filter(func(c): return Vector2(c.x - t.px, c.y - t.py).length() < 40.0).map(func(c): return [c.id, int(c.x - t.px), int(c.y - t.py), snappedf(c.v, 0.1), c.fixed, c.passed, c.give, snappedf(c.held, 0.1), c.id, "for", c.waits, c.meet.get("by", [])])]
 	if stat.has("stuck") or s > minf(line.L - 12.0, float(a.get("to", 1e9))) or stat.t > float(a.get("max", 3000)):
 		_done()
+
+
+## One line about everybody near, for finding out why something stopped. d = to the narrow place, G = to a give-way line.
+func _who() -> String:
+	var t: DriveTraffic = w.traffic
+	var m := t.meeting
+	return "%d s=%.1f v=%.1f %s | %s" % [stat.t, s, v, "" if m.is_empty() else "d%.1f %s %s %.1f" % [m.dist, "clear" if m.clear else "wait", m.by, m.held_s], "  ".join(t.cars.filter(func(c): return absf(c.x - t.px) < 70.0 and absf(c.y - t.py) < 70.0).map(func(c):
+		var r := Vector2(c.x - t.px, c.y - t.py)
+		var o := "%s%d(%d,%d) v%.1f" % [c.look.kind.left(2), c.id, r.dot(Vector2(sin(t.pdir), cos(t.pdir))), r.dot(Vector2(cos(t.pdir), -sin(t.pdir))), c.v]
+		if not c.meet.is_empty(): o += " d%d%s%s" % [c.meet.d, "wait" if c.meet.hold < 1e8 else "", "Y" if c.meet.yield else ""]
+		if c.back: o += " back"
+		if c.facing: o += " F%d" % c.facing
+		if c.off != 0.0: o += " off%.1f" % c.off
+		if c.fixed and c.give < c.line.gives.size(): o += " G%d held%d by%d" % [c.line.gives[c.give].s - c.s - c.hl, c.held, c.waits]
+		return o))]
 
 
 ## For tests: metres this learner may still go, whatever the road says.

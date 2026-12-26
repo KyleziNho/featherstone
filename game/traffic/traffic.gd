@@ -23,6 +23,7 @@ class Car:
 	var passed := false       ## has committed to the next give-way point
 	var off := 0.0            ## metres right of its line, while going round a stopped learner
 	var goal := 0.0
+	var waits := 0            ## who it gives way to at a line, -1 = the learner
 	var held := 0.0           ## how long it has waited at a line
 	var fixed := false        ## stopped behind a line or a red light, so it will not move into us
 	var for_player := 0.0     ## braking caused by the learner
@@ -399,6 +400,7 @@ func _think(c: Car) -> void:
 		elif d < 40.0 and not c.passed:
 			if d < (12.0 if g.kind == "ring" else 7.0):
 				var ok: Dictionary = gap(c.line, g.s, c.v, c.id, c.s)
+				c.waits = 0 if ok.clear else -1 if ok.id == 0 else ok.id
 				if ok.clear or (c.held > 9.0 and ok.safe): c.passed = true
 				else: c.held += 6.0 / Engine.physics_ticks_per_second
 			if not c.passed:
@@ -429,6 +431,11 @@ func _think(c: Car) -> void:
 	if c.meet.get("hold", 1e9) < room: room = c.meet.hold; lead = 0.0; front = 0
 	# Both waiting for each other at a line: they are in our way, and we are in theirs.
 	if front == 0 and c.fixed and c.held > 9.0 and still > 6.0 and absf(px - c.x) < 9.0 and absf(py - c.y) < 9.0 and cos(angle_difference(pdir, c.dir)) < -0.7: front = -1
+	# Waiting for a car that waits for us: whoever has less far to go back makes room.
+	if front == 0 and c.fixed and c.held > 9.0 and c.waits > 0:
+		for o in cars: if o.id == c.waits and absf(o.v) < 0.3 and c.id in o.meet.get("by", []) and o.meet.hold < 9.0:
+			if _to_back(o) <= _to_back(c): o.ask = clock
+			else: front = o.id
 	c.facing = front
 	c.held_pin = c.held_pin + 6.0 / Engine.physics_ticks_per_second if c.meet.get("hold", 1e9) < 9.0 and c.v < 0.4 else 0.0
 	_unjam(c)
@@ -623,7 +630,7 @@ func _users(k: int) -> Array:
 	for c in cars:
 		if absf(c.x - p.x) > 170.0 or absf(c.y - p.y) > 170.0: continue
 		for e in c.line.pins:
-			if e.pin == k and c.s - c.hl < e.b and c.s + c.hl > e.a - 160.0: out.append([c.id, e.own, e.a - c.s - c.hl, e.b - c.s + c.hl, c.v, c.meet.get("yield", false) and c.meet.get("pin", -1) == k, c.fixed, _held_inside(c, e)])
+			if e.pin == k and c.s - c.hl < e.b and c.s + c.hl > e.a - 160.0: out.append([c.id, e.own, e.a - c.s - c.hl, e.b - c.s + c.hl, c.v, c.owes == k or c.meet.get("yield", false) and c.meet.get("pin", -1) == k, c.fixed, _held_inside(c, e)])
 	if route and ps >= 0.0:
 		for e in route.pins:
 			if e.pin == k and ps - NOSE < e.b and ps + NOSE > e.a - 160.0:
@@ -657,7 +664,7 @@ func _at_pin(l: DriveLine, s: float, v: float, hl: float, id: int, c: Car = null
 		if s - hl > e.b: continue
 		var w: float = d - e.back          # to the waiting place
 		var out := {"pin": e.pin, "own": e.own, "d": d, "clear": true, "hold": 1e9, "by": [], "yield": false}
-		if d < -0.6 and (c == null or not c.meet.get("hold", 1e9) < 9.0 or d < -3.0): return out   # already in: keep going
+		if d < -0.6 and (c == null or not c.meet.get("hold", 1e9) < 9.0 or d < -3.0) and not (id == 0 and e.own and not _learner_out(e)): return out   # already in: keep going
 		var us := _users(e.pin)
 		var top := minf(l.speed(e.at), 11.0)
 		var t_in := maxf(d, 0.0) / maxf(v, 3.0)
@@ -704,7 +711,8 @@ func _be_kind(c: Car, d: float, us: Array, out: Dictionary) -> void:
 			for o in cars: if o.id == u[0]: waited = o.held_pin
 		if on and u[4] > 0.3: out.yield = true                       # they are taking it
 		elif on or waited > (KIND_AFTER if c.nice else KIND_AFTER * 2.0):
-			c.kind_t += 6.0 / Engine.physics_ticks_per_second
+			# The clock only runs once we have stopped and the way is open to them.
+			if c.v < 1.0 and not us.any(func(q): return q[1] == out.own and q[2] < -0.6 and q[3] > 0.0): c.kind_t += 6.0 / Engine.physics_ticks_per_second
 			out.yield = c.kind_t < 12.0
 			if not out.yield: c.kind_t = -1.0; c.owes = -1                       # they did not want it
 		if out.yield: out.clear = false; out.by.append(u[0]); return
@@ -797,7 +805,7 @@ func _learner_meeting(dt: float) -> void:
 	if m.in and not was and k >= 0:
 		m.clear_in = m.entered and m.clear_in or _was_clear
 		m.entered = true
-	_was_clear = g.clear or m.invited
+	_was_clear = g.clear or m.invited or cars.any(func(c): return c.owes == k and c.back)     # backing out for them counts as letting them through
 	m.blocked = false
 	for c in cars:                                             # something in front of them going their way
 		var r := Vector2(c.x - px, c.y - py)
@@ -880,6 +888,7 @@ func gap(line: DriveLine, s_line: float, v0: float, me := 0, start_from := -1.0)
 		if o.fixed and not o.passed:
 			if o.v < 0.5: g_s = o.s + 0.3
 			else: g_s = o.s + 40.0 if o.give >= o.line.gives.size() else float(o.line.gives[o.give].s) - o.hl
+		elif (o.meet.get("hold", 1e9) < 9.0 or o.back) and o.v < 0.5: g_s = o.s + 0.3        # waiting at a narrow place
 		elif o.give < o.line.gives.size() and not o.passed: g_s = float(o.line.gives[o.give].s) - o.hl
 		list.append([o.line, o.s, o.v, g_s, o.id, o.hl, o.hw])
 	if me != 0 and player and route and ps >= 0.0 and absf(px - here.x) < 95.0 and absf(py - here.y) < 95.0:
@@ -909,7 +918,7 @@ func gap(line: DriveLine, s_line: float, v0: float, me := 0, start_from := -1.0)
 			var od := ol.dir(minf(os[i], ol.L))
 			var ov: float = minf(q[2], ol.speed(os[i]) + 1.0) if os[i] < q[3] else 0.0
 			var same := cos(angle_difference(od, d))
-			var spare: bool = q[4] != 0 or still < 3.0      # a learner who has stopped is not about to hit us
+			var spare: bool = q[2] > 0.3 or (q[4] == 0 and still < 3.0)      # a learner who has stopped is not about to hit us
 			out.near += 1
 			var past := s + mhl > s_line + 0.6      # our nose is over the line
 			if not past: continue
