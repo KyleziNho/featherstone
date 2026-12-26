@@ -68,6 +68,14 @@ var _last_gear := 0
 var _vr_clutch := -1.0
 var _axes := {}
 
+## L2 is the brake in one level and the clutch in the others. A change never happens while moving:
+## the game stops the car, swaps the controls, and waits for a press of each before driving.
+var _map := "l2_brake"           ## what the triggers and sticks do NOW
+var _check: Array = []           ## [[which, words], ...] still to press
+var _check_on := false
+var _check_down := false
+var _check_say := 0.0
+
 
 func _get_rpm() -> float: return drive.rpm
 func _get_gear() -> int: return lever.gear
@@ -125,6 +133,7 @@ func set_help(h: String) -> void:
 
 
 func save() -> void:
+	if car and car.input.has_robot(): return
 	var f := FileAccess.open(FILE, FileAccess.WRITE)
 	if f: f.store_string(JSON.stringify(settings))
 
@@ -133,6 +142,7 @@ func save() -> void:
 func reset() -> void:
 	drive.reset(); lever.reset(0)
 	clutch = 0.0; handbrake = true
+	if _check_on: _check_down = false
 	_coast = 0.0; _rolled = 0.0; _lug = 0.0; _high = 0.0; _hb = 0.0; _still = 9.0; _wrong = ""; _last_gear = 0
 	if car: car.reverse = false
 
@@ -173,6 +183,7 @@ func before(dt: float) -> void:
 		# Helped: a clutch let go in a snap still comes up in about half a second.
 		if drive.help == Drive.Help.HELPED and keyed < clutch: keyed = maxf(keyed, clutch - 2.2 * dt)
 		clutch = keyed
+		_check_controls(dt, input)
 	if Engine.get_physics_frames() - _rig_ran > 30: lever.update(dt, Vector3.ONE * 9.0, 0.0, false)
 	# "helped" restarts itself once the clutch is right down.
 	if not running and drive.help == Drive.Help.HELPED and clutch > 0.9:
@@ -186,6 +197,7 @@ func before(dt: float) -> void:
 ## Instead of the automatic's own sums. brake: m/s2 from the foot brake. pitch: + = nose up.
 func step(dt: float, v: float, brake: float, pitch: float) -> float:
 	if not car.enabled: return move_toward(v, 0.0, 8.0 * dt)
+	if _check_on: return move_toward(v, 0.0, 3.5 * dt)
 	_slope = -9.81 * sin(pitch)
 	drive.gear = lever.gear
 	drive.clutch = clutch
@@ -194,6 +206,57 @@ func step(dt: float, v: float, brake: float, pitch: float) -> float:
 	car.reverse = gear == -1
 	_watch(dt, to)
 	return to
+
+
+func wanted_map() -> String:
+	return "l2_brake" if drive.help == Drive.Help.GEARS or settings.usb.has("clutch") else str(settings.pedals)
+
+
+## True while the car is held for the controls check. The lessons wait for it.
+func checking() -> bool: return _check_on or (_needs_check() and car.enabled)
+func check_text() -> String: return "Stopping: the controls are changing" if _check.is_empty() else str(_check[0][1])
+func _needs_check() -> bool: return car.input.vr_on and not car.input.has_robot() and wanted_map() != _map
+
+
+func _check_controls(dt: float, input: Node) -> void:
+	if not car.enabled: return
+	if _check_on and not _check.is_empty() and wanted_map() != _map: _check.clear()      # changed again half way
+	if not _check_on:
+		if not _needs_check(): return
+		_check_on = true
+		_check.clear()
+		_check_say = 0.0
+	_check_say -= dt
+	if _check_say <= 0.0:
+		_check_say = 6.0
+		hint.emit(check_text())
+	if _check.is_empty():
+		if car.speed_mph > 0.1: return
+		if wanted_map() == _map: _check_on = false; return
+		_map = wanted_map()                 # standing still: only now do the controls change
+		lever.reset(0); drive.reset(); handbrake = true; _last_gear = 0
+		_check_down = true                  # let go of everything first
+		_check = {
+			"l2_brake": [["brake", "L2 is the BRAKE now. Squeeze it"], ["go", "R2 is go. Squeeze it"]],
+			"left_foot": [["clutch", "L2 is the CLUTCH now. Squeeze it"], ["brake", "BRAKE: pull the right stick back"], ["go", "R2 is go. Squeeze it"]],
+			"keep_brake": [["clutch", "CLUTCH: pull the left stick back"], ["brake", "L2 is still the BRAKE. Squeeze it"], ["go", "R2 is go. Squeeze it"]],
+		}[_map]
+		_check_say = 0.0
+		return
+	var at := {"clutch": maxf(_vr_clutch, 0.0), "brake": input.vr_brake, "go": input.vr_go}
+	if _check_down:
+		if at.values().max() < 0.15: _check_down = false
+		return
+	var which: String = _check[0][0]
+	if at[which] > 0.7:
+		_check.pop_front()
+		_check_down = true
+		_check_say = 0.0
+		sounds.play("in")
+		if rig: rig.pulse(1 if which == "go" or (which == "brake" and _map == "left_foot") else 0, 200.0, 0.5, 0.05)
+		if _check.is_empty():
+			_check_on = false
+			hint.emit("Good. Handbrake is on, lever in neutral")
 
 
 # --- what the driver does ----------------------------------------------------------------------
@@ -310,12 +373,12 @@ func _hand_on_brake(grip: float, seen: bool, from_knob: Vector3) -> void:
 
 ## After the rig has filled in its pedals. In "gears" help nothing changes: L2 brake, R2 go.
 func vr_pedals(p_rig: Node3D) -> void:
-	if drive.help == Drive.Help.GEARS:
+	if _map == "l2_brake":
 		_vr_clutch = -1.0
 		return
 	if p_rig.menu_open: return
 	var input: Node = car.input
-	if settings.pedals == "keep_brake":
+	if _map == "keep_brake":
 		_vr_clutch = _back(p_rig.stick(0).y)
 		input.vr_stick = p_rig.stick(1).x
 	else:
