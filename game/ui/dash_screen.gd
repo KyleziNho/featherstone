@@ -13,8 +13,8 @@ extends Control
 
 const CONTROLS := ["horn", "wash_front", "wash_rear", "lights", "demist_front", "demist_rear", "window"]
 const WORDS := 4
-const BIG := 84                 ## letter size. In the Celica the capitals are 1.2 degrees high or more
-const NEXT := 56                ## and 0.8
+const BIG := 97                 ## letter size. In the Celica the capitals are 1.2 degrees high or more
+const NEXT := 68                ## and 0.8
 const BACK := Color(0.03, 0.05, 0.075)
 const INK := Color(0.94, 0.97, 1.0)
 const DIM := Color(0.62, 0.70, 0.78)
@@ -22,9 +22,9 @@ const TILE := Color(0.10, 0.15, 0.20)
 const LIVE := Color(0.13, 0.46, 0.72)
 const NEAR := Color(0.30, 0.78, 1.0)
 const STRIP := 104.0
-const PIC := Rect2(30, 74, 190, 190)
-const TEXT := Rect2(244, 58, 500, 224)      ## two lines at most
-const NEXT_AT := 356.0
+const PIC := Rect2(26, 74, 190, 190)
+const TEXT := Rect2(240, 50, 510, 232)      ## two lines at most
+const NEXT_AT := 366.0
 
 var now := {}                   ## {icon, main, next}
 var share := -1.0
@@ -68,7 +68,7 @@ static func wrong(d: Dictionary) -> String:
 	if words(main_).size() > WORDS: return "main has more than 4 words: " + main_
 	if words(next).size() > WORDS: return "next has more than 4 words: " + next
 	if lines(main_, str(d.get("icon", "")) != "").is_empty(): return "does not fit: " + main_
-	if next != "" and _wide(_next(next), NEXT) > 700.0: return "does not fit: " + next
+	if next != "" and _wide(_next(next), NEXT) > 716.0: return "does not fit: " + next
 	var a := words(main_)
 	var b := words(next)
 	var same := b.filter(func(w): return w in a).size()
@@ -124,7 +124,7 @@ func _face() -> void:
 
 func _big(l: Array, r: Rect2, al: HorizontalAlignment, c: Color) -> void:
 	for i in l.size():
-		draw_string(_font(), Vector2(r.position.x, r.get_center().y + BIG * 0.36 + (i - (l.size() - 1) * 0.5) * BIG * 1.16), l[i], al, r.size.x, BIG, c)
+		draw_string(_font(), Vector2(r.position.x, r.get_center().y + BIG * 0.36 + (i - (l.size() - 1) * 0.5) * BIG * 1.12), l[i], al, r.size.x, BIG, c)
 
 
 ## Three small lines in the corner: a tap anywhere on the screen opens the menu.

@@ -1,4 +1,10 @@
 # For the Claude on the PC (newest first)
+- 26 Dec, late. **Slow driving changed: feel.gd, player_car.gd and gearbox/drivetrain.gd, on `smooth`.** For parking and creeping up to a line. Robot-driven only: **please try it in the headset.**
+  - Manual, clutch works itself, 1st or reverse: R2 at 5% is 0.8 m/s, 10% 1.2, 15% 1.5, 20% 1.9, the same up and down slopes to 8%. Before: nothing at 10%, 11 mph at 20%. From 30% it goes as before (0 to 10 mph within 0.02 s).
+  - Letting go: it walks on at 0.7 m/s until you brake. Standing, it stays standing. The clutch levels easy and real are unchanged, to the last digit.
+  - Automatic: a light brake now sets the creep. 5% 1.4 m/s, 10% 0.9, 15% 0.4, 20% and up stands still. Before, about 6% already stopped it.
+  - **Try 10 to 20% on R2**, forwards and back: can they hold a walking pace? If the trigger moves too far or too little for that, the numbers are WALK and CRAWL_TOP and the 0.22 to 0.30 in `_slow()` (manual) and CREEP_BRAKE (automatic).
+  - Check too that they hold the brake firmly enough at red lights in the automatic: under 20% it creeps.
 - 26 Dec 22:00. **New shared branch `smooth`** = your pc-next afcff54 + main. The learner asked the Mac to gather your code and make the game simpler and smoother: far fewer options, one tutorial, and parking that never puts the car back. Read status/smooth.md there: it has the plan and the owners.
   - **Stop changing menus, settings, parking, the first minute, hud and cards on your side.** The Mac does those now.
   - **Yours:** bring the resting hands, the car buttons and the mirrors.gd height fix into `smooth` in small commits (tools/share-smooth.sh shows how; on Windows: commit, pull, push to `smooth`), then headset testing and frame time.

@@ -36,12 +36,12 @@ const ROAD_END := 118.0           ## metres along the practice road where the st
 const IN_VIEW := 0.6              ## radians from where the head points
 const HOLD := TouchAreas.HOLD
 const NOW := TouchAreas.NOW
-const KEYS := {"Hold the wheel": "A and D steer", "Move it to suit": "Arrows move the wheel", "Frame back window": "Arrows turn the mirror", "first": "Full stop: first gear", "second": "Full stop: second gear", "neutral": "N: neutral", "reverse": "B: reverse gear",
-	"off": "J: handbrake", "on": "J: handbrake", "go": "Hold W: go", "back": "Hold W: go back", "brake": "Hold S: stop", "up": "E: right", "down": "Q: left", "clutch": "Shift: clutch down", "start": "G: start",
-	"rear": "Hold 2: middle mirror", "left": "Hold 1: left mirror", "right": "Hold 3: right mirror", "shoulder_r": "Shift 3: right shoulder", "shoulder_l": "Shift 1: left shoulder", "drive": "R: drive"}
-const PAD := {"Hold the wheel": "Left stick steers", "Move it to suit": "D-pad moves the wheel", "Frame back window": "D-pad turns the mirror", "first": "Right stick up-left", "second": "Right stick down-left", "neutral": "D-pad up: neutral", "reverse": "D-pad down: reverse",
-	"off": "B: handbrake off", "on": "B: handbrake on", "go": "Hold RT: go", "back": "Hold RT: go back", "brake": "Hold LT: stop", "up": "RB: right", "down": "LB: left", "clutch": "Clutch down", "start": "Click right stick",
-	"rear": "Right stick: middle mirror", "left": "Right stick: left mirror", "right": "Right stick: right mirror", "shoulder_r": "Right stick: right shoulder", "shoulder_l": "Right stick: left shoulder", "drive": "B: drive"}
+const KEYS := {"Hold the wheel": "A and D steer", "Move it to suit": "Arrows move it", "Frame back window": "Arrows turn it", "first": "Full stop: first", "second": "Full stop: second", "neutral": "N: neutral", "reverse": "B: reverse gear",
+	"off": "J: handbrake", "on": "J: handbrake", "go": "Hold W: go", "back": "Hold W: go back", "brake": "Hold S: stop", "up": "E: right", "down": "Q: left", "clutch": "Shift: clutch", "start": "G: start",
+	"rear": "Hold 2: middle", "left": "Hold 1: left", "right": "Hold 3: right", "shoulder_r": "Shift 3: look right", "shoulder_l": "Shift 1: look left", "drive": "R: drive", "back_gear": "R: reverse"}
+const PAD := {"Hold the wheel": "Left stick steers", "Move it to suit": "D-pad moves it", "Frame back window": "D-pad turns it", "first": "Right stick up-left", "second": "Right stick down-left", "neutral": "D-pad up: neutral", "reverse": "D-pad down: R",
+	"off": "B: handbrake", "on": "B: handbrake", "go": "Hold RT: go", "back": "Hold RT: go back", "brake": "Hold LT: stop", "up": "RB: right", "down": "LB: left", "clutch": "Clutch down", "start": "Click right stick",
+	"rear": "Look: rear mirror", "left": "Look: left mirror", "right": "Look: right mirror", "shoulder_r": "Look: right shoulder", "shoulder_l": "Look: left shoulder", "drive": "B: drive", "back_gear": "B: reverse"}
 
 var game: Node                    ## main.gd
 var setup: Node                   ## setup.gd: mirrors, wheel, seat
@@ -424,7 +424,7 @@ func _stick_way(g: int) -> PackedVector3Array:
 
 ## The automatic: brake first, then the selector.
 func _selector(g: int, key: String) -> Dictionary:
-	if not hands_on(): return {"id": key, "main": key, "icon": "lever", "key": "drive" if g > 0 else "reverse"}
+	if not hands_on(): return {"id": key, "main": key, "icon": "lever", "key": "drive" if g > 0 else "back_gear"}
 	if car.input.brake < 0.1: return _pedal("foot", "Hold the brake", "brake", 0, "L2  Brake", "stop") if not _off(0) else _stop()
 	var foot := "L2  Keep down\n" if not _off(0) else ""
 	if _cue_t > MORE and _shown.get("id") in ["take", key] or _circle or _off(0):

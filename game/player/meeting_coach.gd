@@ -18,7 +18,7 @@ const ASK := {
 	"theirs": ["Ready to stop?", "", "It is your priority, but be ready."], "hidden": ["Anything behind it?", "", ""], "turn": ["Clear to the end?", "", ""]}
 ## And when something changes.
 const CHANGED := {"starts": ["Let it come", "", "It's moving."], "flash": ["Let it come", "", "It's moving."], "theirs": ["Slow down", "", "It's coming."], "gap": ["Use the gap", "", "It's moving. Slow."], "stop": ["Slow and stop", "", "It's moving."]}
-const START := ["Drive on", "pass parked cars", "Pass the parked cars."]
+const START := ["Drive on", "parked cars", "Pass the parked cars."]
 const CLEAR_NOW := ["Clear now", "", "Off you go."]
 const LIMIT := 95.0                    ## seconds, whatever happens
 const ENOUGH := 20.0                   ## seconds stood still with a clear road: no need to sit there any longer
@@ -251,6 +251,9 @@ func _finish(missed := "") -> void:
 ## What happened, seen from above: it stands on top of the page afterwards by itself.
 func above(p_panel: CardPanel) -> void:
 	panel = p_panel
+	if _band:                          # nothing painted on the road shows through the page
+		_band.hide()
+		_label.hide()
 	if replay == null:
 		replay = MeetingReplay.new()
 		panel.get_parent().add_child(replay)

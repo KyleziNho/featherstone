@@ -24,7 +24,7 @@ func _tick() -> void:
 	if n == 1: return
 	car = main.car; gb = car.gearbox
 	if gb == null:
-		if n > 5: main._set_manual(true)
+		if n > 5: main.manual.set_on(true)
 		return
 	if main.coach == null or not main.coach.has_method("own_clutch"): return
 	var c = main.coach

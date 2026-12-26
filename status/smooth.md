@@ -29,6 +29,7 @@ The learner: "way too much text on the mini screen", no title with a subtext tha
 - The words are the same as the windscreen cue and the voice, never a second wording. Why and how belongs in the voice, said once.
 - Guided drive: the next turn and its distance. Mock test: only what a real car or sat nav shows, no tips, no "Next".
 - Big enough to read in a glance of one second in the headset: main words at least 1.2 degrees high, "Next" at least 0.8. If it does not fit, use fewer words, never smaller letters.
+- No picture may look like a UK road sign with another meaning. "Stop the car" is a raised flat hand: a red disc with a white bar is no entry, a red octagon is a STOP sign at a junction. New picture: check it against the Highway Code signs first.
 - Every lesson gives `{icon, main, next}` and nothing more. A test fails on longer words, on repeats between the two lines, and on anything cut off.
 
 ## Moving the view

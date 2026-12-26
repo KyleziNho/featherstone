@@ -200,9 +200,9 @@ func what_it_shows() -> void:
 	hud.drop("safety"); hud.drop("fault"); hud.drop("turn"); hud.drop("guide")
 	await wait(0.1); ok("then the praise, if it is still fresh", hud.kind == "praise", hud.kind)
 	await wait(2.4); ok("for about two seconds", hud.kind == "", hud.kind)
-	main.settings.help = false
+	main.settings.guidance = false
 	hud.show_cue("guide", "x", "", 3.0); hud.show_cue("praise", "x", "", 3.0); hud.fault("Too close", "driving", true)
-	await wait(0.1); ok("Help off: no guide, praise or driving fault", hud.kind == "", hud.kind)
+	await wait(0.1); ok("Guidance off: no guide, praise or driving fault", hud.kind == "", hud.kind)
 	main.level = {"id": "rio-10"}
 	main.say("Handbrake off"); await wait(0.1); ok("  no car message that is only help", hud.kind == "", hud.words)
 	main.say("Stop first, then change gear."); await wait(0.1); ok("  but one to act on", hud.kind == "say", hud.kind)
@@ -211,10 +211,10 @@ func what_it_shows() -> void:
 	await wait(0.1); ok("  a serious fault still shows, and so do directions", hud.kind == "serious", hud.kind)
 	hud.clear(); main.say("Turn left.", "turn")
 	await wait(0.1); ok("  turn left", hud.words == "Turn left" and hud.icon == "turn-left", hud.words)
-	main.settings.help = true
+	main.settings.guidance = true
 	hud.clear()
-	hud.show_cue("guide", "x", "", 0.0); await wait(0.1); main.settings.help = false; await wait(0.1)
-	ok("Help pressed off: the cue goes at once", hud.kind == ""); main.settings.help = true
+	hud.show_cue("guide", "x", "", 0.0); await wait(0.1); main.settings.guidance = false; await wait(0.1)
+	ok("Guidance switched off: the cue goes at once", hud.kind == ""); main.settings.guidance = true
 	main._menu(); await wait(0.1); ok("nothing behind a menu", not hud.visible)
 	calm_drive()
 	await fed()
@@ -396,7 +396,6 @@ func in_a_test() -> void:
 	main.start_level("rio-10", {})
 	while main._starting: await process_frame
 	await wait(2.2)
-	if not main.card_open.is_empty(): main._answer(0)
 	await wait(0.5)
 	var t: Object = main.world.track
 	ok("a test: the strip shows how far", hud._line.visible and hud.progress >= 0.0 and hud.progress < 0.05, hud.progress)
@@ -430,27 +429,26 @@ func the_steps(car: String) -> void:
 			await wait(0.2)
 			ok("%s %s: the cue is in view: %s" % [car, id, w], hud.kind == "step" and hud.words == w, [hud.kind, hud.words])
 	# Parked cars: the question stays until the gap, the news only while it is true, the direction until the turn.
-	main.start_level("meet-guide", {})
+	main.start_level("meet-cars", {})
 	while main._starting: await process_frame
 	await wait(0.5)
 	var m: MeetingCoach = main.coach
 	var step := func() -> String:
-		for k in ["turn", "say", "pick"]: hud.drop(k)
+		for k in ["turn", "say"]: hud.drop(k)
 		return str(hud._slot.get("step", {}).get("words", ""))
 	main.car.hold = true
 	await wait(0.2)
-	ok(car + " parked cars: what to do", step.call() == "Drive on. Pass the parked cars", step.call())
-	m._asked = true; await wait(0.2); ok("  the question stays", step.call() == MeetingCoach.ASK[m.kind], step.call())
-	main.settings.help = false; await wait(0.2); ok("  not with Help off", step.call() == "", step.call())
+	ok(car + " parked cars: what to do", step.call() == MeetingCoach.START[0], step.call())
+	m._asked = true; await wait(0.2); ok("  the question stays", step.call() == MeetingCoach.ASK[m.kind][0], step.call())
+	main.settings.guidance = false; await wait(0.2); ok("  not with Guidance off", step.call() == "", step.call())
 	m._directed = true; await wait(0.2); ok("  but the direction does", step.call() == "Next right, please", step.call())
-	main.settings.help = true; m._directed = false
+	main.settings.guidance = true; m._directed = false
 	m.rules.entered[0] = true; await wait(0.2); ok("  gone once they are in the gap", step.call() == "", step.call())
 	if car == "celica":
 		main.start_level("gears-move", {})
 		while main._starting: await process_frame
 		await wait(1.0)
-		var d: Dictionary = main.cockpit.screen.lesson
-		ok("gear lesson: the same step as the dash, and its tip", str(d.get("do", "")) != "" and step.call().begins_with(d.do) and step.call().contains(d.look), [step.call(), d])
+		ok("gear lesson: the same words as the small screen", step.call() != "" and step.call() == main.cockpit.screen.now.get("main", ""), [step.call(), main.cockpit.screen.now])
 	main._menu()
 	calm_drive()
 

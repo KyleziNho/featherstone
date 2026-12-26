@@ -70,7 +70,7 @@ func _hook() -> void:
 func _popped(kind: String, _icon: String, words: String) -> void:
 	pops.append([int(s), kind, words])
 	print("POP s=%d t=%d %s: %s" % [s, t, kind, words])
-	if main._cap_left > 0.0 or t - coach.detectors._haz_t < 2.0 or main.settings.exam: pop_bad.append(int(s))
+	if main._cap_left > 0.0 or t - coach.detectors._haz_t < 2.0: pop_bad.append(int(s))
 	for q in faults: if q.t > coach.detectors.t - 5.0: pop_bad.append(int(s))
 
 
@@ -108,25 +108,20 @@ func _go() -> void:
 		ok("menu is open", main.panel.visible and main.state == 0, main.panel.cards.map(func(c): return c.id))
 		if a.has("simvr"): main._chosen("mock")  # in a headset the menu starts on Headset check
 		else:                                      # Mock test is straight below Carry on
-			if main.panel.cards[0].id == "first": main._chosen("not_now")      # the very first start offers the controls
 			await wait(0.3)
-			await press(KEY_DOWN)
-			ok("down from Carry on is Mock test", main.panel.cards[main.panel.index].id == "mock")
+			await press(KEY_DOWN); await press(KEY_RIGHT)
+			ok("down and right from Carry on is Mock test", main.panel.cards[main.panel.index].id == "mock")
+			main.settings.routes = {}
+			for q in main.routes: if q.id != route: main.settings.routes[q.id] = 1.0      # the one driven least lately
 			await press(KEY_ENTER)
 			await wait(0.8)
-		if not main._starting: main._chosen("go:" + route)      # more than one route to pick from
 		main.level.seed = int(a.get("seedcars", 3))     # the same questions and stops each time
 	while main._starting or main.state != 1: await process_frame
 	print("LOAD ", Time.get_ticks_msec() - t0, " ms")
 	_hook()
 	if not a.has("from"):
 		await wait(0.5)
-		ok("tell-me card shown", main.panel.visible and not main.card_open.is_empty(), main.card_open.get("q", ""))
-		var right: int = main.coach.examiner._tell_right
-		for i in right: await press(KEY_DOWN)
-		await press(KEY_ENTER)
-		await wait(0.8)
-		ok("tell-me answered right", main.coach.examiner._wrong == 0 and main.coach.examiner.phase == "drive", "wrong=%d" % main.coach.examiner._wrong)
+		ok("no card, no question", not main.panel.visible)
 	else: s = float(a.from)
 	going = true
 	while not over:
@@ -183,7 +178,7 @@ func _pause_and_resume() -> void:
 
 
 func _tick() -> void:
-	if not going or main.state != 1 or not main.card_open.is_empty(): return
+	if not going or main.state != 1: return
 	var dt := 1.0 / Engine.physics_ticks_per_second
 	t += dt
 	var tr = w.track

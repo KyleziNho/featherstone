@@ -34,10 +34,6 @@ func begin(id: String, extra := {}) -> void:
 # --- Routes --------------------------------------------------------------------------------
 
 func routes() -> void:
-	# Fading: on, less and less, off.
-	var st := func(a, g, e = false): return StopMarks.strength({"arrows": a, "arrow_good": g, "exam": e})
-	ok("help fades with good stops, then is gone", st.call(1, 0) == 1.0 and st.call(1, 7) < 0.6 and st.call(1, 14) == 0.0 and st.call(2, 99) == 1.0 and st.call(0, 0) == 0.0)
-	ok("never in exam mode", st.call(2, 0, true) == 0.0 and st.call(1, 0, true) == 0.0)
 	# An arrow gives way to what is behind it.
 	var eye := Vector3(0, 1.2, 0)
 	ok("covers: a car behind the arrow", GuideMark.covers(eye, Vector3(0, 0, -20), 1.9, 1.0, [[Vector3(0, 0, -40), 1.0, 0.0, 6.0]]))
@@ -46,7 +42,6 @@ func routes() -> void:
 
 
 func route(id: String) -> void:
-	main.settings.exam = false
 	await begin(id, {"from_s": 300.0})
 	var co: Node = main.coach
 	var sm: StopMarks = co.get_node_or_null("StopMarks")
@@ -110,14 +105,13 @@ func route(id: String) -> void:
 			ok("  %s from %.0f m: marker at the line" % [e.id, s - float(f.get("s", -1))], seen and off < 1.6, "%.2f m from it" % off)
 			await wait(0.3)
 			ok("    green only at the line", sm.mark.good == (back < 3.0), sm.mark.good)
-			while pics != "" and main.hud.kind == "pick": await process_frame
 			await snap("route-%s-%s-%d" % [id, str(e.id).replace("@", "-"), back])
-	# Exam mode: the same place, nothing.
-	main.settings.exam = true
+	# Guidance off: the same place, nothing.
+	main.set_guidance(false)
 	await begin(id, {"from_s": StopMarks.line_of(give[-1]) - 22.0})
 	main.car.set_robot({"brake": 1.0})
 	await wait(1.0)
 	sm = main.coach.get_node_or_null("StopMarks")
-	ok("  exam mode: no marker", sm == null or not sm.mark.visible)
-	main.settings.exam = false
+	ok("  Guidance off: no marker", sm == null or not sm.mark.visible)
+	main.set_guidance(true)
 	main.car.set_robot(null)

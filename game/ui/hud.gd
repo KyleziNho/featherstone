@@ -37,6 +37,7 @@ const GAP := 0.005
 const WIDE := 0.90                 ## the widest plate; the pillars are further out
 const TALL := HIGH + GAP + STRIP
 const KEEP := 1.5                  ## degrees below level that always stay free, so the road ahead is never covered
+const ASIDE := 50.0                ## head turned this far from the words: not shown at all
 const SIDE := 42.0                 ## degrees from where the head points
 const HOLD := 10.0                 ## seconds praise waits while something else is in view, or it is dropped
 ## The car's own outline as the driver sees it: [z, highest point] of dash and bonnet. test/hud.gd checks it against the model.
@@ -155,6 +156,10 @@ func _all_seen() -> bool:
 	var cam: Camera3D = main.rig.camera
 	var half := Vector2((_plate.mesh as QuadMesh).size.x if kind != "" else LONG, TALL) * 0.5
 	var size := get_viewport().get_visible_rect().size
+	# Over a shoulder the seats are in between: the voice says it, and the words are back when they look ahead.
+	var gaze := -cam.global_basis.z
+	var to := global_position - cam.global_position
+	if absf(Vector2(gaze.x, gaze.z).angle_to(Vector2(to.x, to.z))) > deg_to_rad(ASIDE): return false
 	for x in [-1.0, 1.0]: for y in [-1.0, 1.0]:
 		var p := global_transform * Vector3(half.x * x, half.y * y, 0)
 		if main.rig.active:

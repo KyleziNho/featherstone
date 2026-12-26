@@ -44,7 +44,6 @@ func go() -> void:
 func begin(extra := {}) -> void:
 	main.start_level("rio-10", {"seed": 1}.merged(extra))
 	while main._starting or main.state != 1: await process_frame
-	if not main.card_open.is_empty(): main._chosen("answer:0")
 	await wait(0.3)
 	main.coach.examiner.phase = "drive"
 
@@ -90,7 +89,7 @@ func endings() -> void:
 		car.speed = 13.0
 		mark(q[0], q[1], q[2]); mark("speed", rules.speed.kinds.keys()[0], "serious"); await settle()
 		ok("%s: Test over" % q[2], main.state == 3 and main.panel.visible and words().contains("Test over"), words())
-		ok("  three cards, Try that bit again first and lit", ids() == ["bit", "mock", "menu"] and main.panel.index == 0, ids())
+		ok("  Try that bit, Again, Menu, and Carry on anyway", ids() == ["bit", "retry", "menu", "anyway"] and main.panel.index == 0, ids())
 		var had: int = main.report.faults.size()
 		var where: Vector3 = car.global_position
 		var near: Array = main.world.traffic.cars.map(func(c): return Vector2(c.x, c.y))
@@ -99,17 +98,25 @@ func endings() -> void:
 		var r: Dictionary = main.report
 		ok("  the report is whole: both big faults and the small one", r.driving >= 1 and r.serious + r.dangerous >= 2 and [q[0], "speed", "mirrors_signal"].all(func(h): return r.faults.any(func(f): return f.heading == h)) and not r.passed and r.has("goods") and r.has("headings") and r.route == "rio-10" and r.seconds > 0.0, r.why)
 		mark("lights", "red", "serious"); await wait(4.0)
-		ok("  no second ending", main.state == 3 and ids() == ["bit", "mock", "menu"] and fired[0] == 0 and main.report.faults.size() == had)
+		ok("  no second ending", main.state == 3 and ids() == ["bit", "retry", "menu", "anyway"] and fired[0] == 0 and main.report.faults.size() == had)
 		await snap("over-" + q[2])
-	ok("one line says the real test usually carries on", words().count("In the real test you usually carry on to the end.") == 1, words())
+	ok("it says the real test usually carries on", words().count("As in a real test") == 1, words())
+	var stood: Vector3 = car.global_position
+	var were: Dictionary = main.coach.ledger.counters().duplicate()
+	main._chosen("anyway"); await wait(0.5)
+	ok("Carry on anyway: from the same spot, standing, the faults still there", main.state == 1 and main.coach.running and car.global_position.distance_to(stood) < 0.05 and main.coach.ledger.counters().serious == were.serious and main.coach.ledger.counters().dangerous == were.dangerous and not main.panel.visible, [were, main.coach.ledger.counters()])
+	car.speed = 8.0; mark("lights", "red", "serious"); await settle()
+	ok("  the next one is written down and does not stop it again", main.state == 1 and main.coach.running and main.coach.ledger.count("serious") > int(were.serious), main.coach.ledger.counters())
+	ok("  and the result is still a fail", main.coach.result().verdict == "fail" and not main.coach.result().passed, main.coach.result().verdict)
+	await begin(); mark("signs", "stop", "serious"); await settle()
 	main._chosen("bit")
 	while main._starting or main.state != 1: await process_frame
 	await wait(0.4)
 	ok("Try that bit again: from 200 m before, moving again", main.level.has("from_s") and absf(float(main.level.from_s) - 1300.0) < 1.0 and main.coach.running and main.world.is_physics_processing() and not main.panel.visible, main.level.get("from_s"))
 	mark("signs", "stop", "serious"); await settle()
 	ok("  a bit tried again is practice: a fail does not end it", main.state == 1 and main.coach.running)
-	main._menu(); ok("the report is under More", main.report.faults.size() >= 3); main._chosen("report"); ok("  and opens", main.panel.visible and "page:0" in ids(), ids())
-	main._chosen("page:0"); ok("  with every fault", ids().filter(func(i): return i.begins_with("fault")).size() >= 3)
+	main._report_open(); ok("the result opens", main.panel.visible and "page:0" in ids(), ids())
+	main._chosen("page:0"); ok("  with every fault", ids().filter(func(i): return i.begins_with("fault")).size() == mini(4, main.report.faults.size()))
 	for h in rules: for k in rules[h].kinds:
 		var adv := TestOver.advice({"heading": h, "kind": k, "say": rules[h].kinds[k].say})
 		if adv == "" or adv.length() > 60 or adv.begins_with("You ") or adv.begins_with("That ") or adv.begins_with("Someone "): ok("advice, not a description: %s/%s" % [h, k], false, adv)
@@ -127,7 +134,7 @@ func endings() -> void:
 	ok("fifteen driving faults carry on, the sixteenth ends it", ends_at == 16, [ends_at, main.report.get("driving")])
 	ok("  and says so", words().contains("16 driving faults") and words().contains("Most often"), words())
 	await snap("over-many")
-	main._chosen("mock"); ok("New test: pick a route", ids().any(func(i): return i.begins_with("go:"))); main._menu()
+	main._menu()
 
 	# What must not end it.
 	await begin()
@@ -138,7 +145,7 @@ func endings() -> void:
 	main.coach.ledger.report("judge_meeting", "conflict", "serious", "meet", "meet", {"t": main.coach.detectors.t, "s": 7952.0, "x": 0, "y": 0, "place": ""}, "", "They may have moved off first."); await settle()
 	ok("nor a serious fault that may not have been theirs; it stays on the sheet", main.state == 1 and main.coach.running and main.coach.ledger.doubtful().size() == 1 and main.coach.ledger.ends_test().is_empty())
 	main.report = main.coach.result(); main._report_open(); ok("  and the report says Not sure, never Fail", main.report.verdict == "unsure" and words().contains("Not sure") and not words().contains("Fail"), words())
-	main._chosen("page:0"); ok("  on the fault page too", words().contains("Not sure") and not words().contains("Fail"), words())
+	main._chosen("fault:" + str(main.report.faults[0].id)); ok("  on the fault's own page too", words().contains("Not sure") and not words().contains("Fail"), words())
 	await begin()
 	var t: float = main.coach.detectors.t
 	st.tracked = [false, true]; await wait(1.2)
@@ -147,13 +154,10 @@ func endings() -> void:
 	await wait(2.5)
 	mark("lights", "red", "serious"); await settle(); ok("  but the next one does", main.state == 3)
 	await begin(); main.coach.ledger.report("judge_meeting", "conflict", "serious", "meet", "meet", {"t": main.coach.detectors.t, "s": 4120.0, "x": 0, "y": 0, "place": ""}); await settle(); ok("meeting traffic anywhere else still ends it", main.state == 3)
-	await begin(); main.settings.stop_at_fail = false
-	mark("signs", "stop", "serious"); await settle(); ok("Stop at a fail off: carries on to the end", main.state == 1 and main.coach.running)
-	main.settings.stop_at_fail = true
 	await begin(); main.test_over.note_off(main.coach.detectors.t); mark("signs", "stop", "serious"); await settle(); ok("nor one from the gear controls check", main.state == 1)
 	main._menu()
 	for id in ["park-parallel", "learn"]:
-		main.start_level(id, {"mode": "show"} if id != "learn" else {})
+		main.start_level(id)
 		while main._starting or main.state != 1: await process_frame
 		main.test_over.saw({"id": "x", "heading": "signs", "severity": "serious", "t": 1.0}); await wait(0.1)
 		ok("practice never ends like this: " + id, main.state == 1 and main.test_over.over.is_empty())
@@ -189,9 +193,8 @@ func fresh() -> void:
 func taps() -> void:
 	var heard := []
 	main.help_changed.connect(func(on): heard.append(on))
-	ok("help: what a new player gets", main.help_on() and StopMarks.strength(main.settings) == 1.0)
-	main.set_help(false); ok("help off: no arrows, and the signal says so", heard == [false] and StopMarks.strength(main.settings) == 0.0); main.set_help(true); heard.clear()
-	main._chosen("exam"); ok("exam mode: help is off and cannot be put on", not main.help_on() and heard == [false]); main._chosen("exam"); heard.clear()
+	ok("Guidance: on for a new player", main.help_on() and main.settings.guidance)
+	main.set_guidance(false); ok("off: the signal says so, once", heard == [false] and not main.help_on()); main.set_guidance(true); heard.clear()
 	for manual in [false, true]:
 		main._menu(); main.manual.set_on(manual); st.grip = [0.0, 0.0]
 		await begin({"from_s": 300.0})
