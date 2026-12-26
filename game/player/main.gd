@@ -478,7 +478,8 @@ func _add_slowly() -> void:
 	var town: Node = world
 	var parts := []
 	for part in town.get_children():
-		var inner := part.get_children() if part is StaticBody3D and part.get_child_count() > 50 else []
+		var inner: Array[Node] = []
+		if part is StaticBody3D and part.get_child_count() > 50: inner = part.get_children()
 		for q in inner: part.remove_child(q)
 		town.remove_child(part)
 		parts.append([town, part])
