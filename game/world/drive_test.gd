@@ -10,7 +10,7 @@ var a := {}
 var s := 0.0
 var v := 0.0
 var line: DriveLine
-var stat := {"t": 0.0, "hits": [], "conflicts": [], "waits": [], "worst_ms": 0.0, "reds": 0, "clear_then_blame": 0, "peds": 0, "left": 0, "back": 0, "said": [], "frame_us": 0.0, "others": {"red": 0, "ran": [], "gave": 0, "stopped": 0}}
+var stat := {"t": 0.0, "hits": [], "conflicts": [], "waits": [], "worst_ms": 0.0, "reds": 0, "clear_then_blame": 0, "peds": 0, "left": 0, "back": 0, "said": [], "frame_us": 0.0, "others": {"red": 0, "ran": [], "gave": 0, "stopped": 0, "touch": {}, "stuck": 0.0}, "meets": []}
 var seen := {}
 var held := 0.0
 var give := 0
@@ -59,6 +59,7 @@ func _physics_process(dt: float) -> void:
 	if n == 0 or line == null or not w.track: return
 	n += 1
 	stat.t += dt
+	if a.has("log") and fmod(stat.t, 10.0) < dt: print("LOG %d s=%d v=%.1f" % [stat.t, s, v])
 	var t: DriveTraffic = w.traffic
 	var t1 := Time.get_ticks_usec()
 	var f: Dictionary = w.coach_frame(me)
@@ -83,9 +84,9 @@ func _physics_process(dt: float) -> void:
 			if g > -0.5 and g < 60.0 and w.signal_state(q.id) != "green" and not (w.signal_state(q.id) == "amber" and v * v / 5.0 > g): room = minf(room, g)
 			if g <= 0.0 and g > -v * dt and w.signal_state(q.id) == "red": stat.reds += 1
 		for q in w.people.list:
-			var g: float = q.e.sLine - nose
+			var g: float = q.line - nose      # a zebra, or someone crossing the side road we turn into (rule H2)
 			if q.state in ["waiting", "crossing"] and not ped_seen.has(q.e.id): ped_seen[q.e.id] = 1; stat.peds += 1
-			if g > -0.5 and g < 40.0 and q.state in ["waiting", "crossing"] and q.e.type == "zebra": room = minf(room, g)
+			if g > -0.5 and g < 40.0 and q.state in ["waiting", "crossing"] and q.e.get("type", "side") != "signal": room = minf(room, g)
 		if give < line.gives.size():
 			var g: float = line.gives[give].s - nose
 			if g < 0.0:
@@ -97,6 +98,7 @@ func _physics_process(dt: float) -> void:
 				if not was_clear and (g > 0.6 or v < 0.5):
 					room = minf(room, g - 0.3)
 					if v < 0.3: held += dt
+	if way == line and mode == "good": room = minf(room, t.meet_room(line, s, v)) # wait behind parked cars for anyone coming
 	for c in t.cars: # do the other cars keep to the lights and give-way lines?
 		var was: Dictionary = seen.get(c.id, {"s": c.s, "line": c.line})
 		if was.line == c.line and c.s > was.s:
@@ -106,6 +108,11 @@ func _physics_process(dt: float) -> void:
 					if st == "red": stat.others.red += 1; stat.others.ran.append([int(s), c.id, snappedf(c.v, 0.1)])
 			for q in c.line.gives:
 				if q.s > was.s + c.hl and q.s <= c.s + c.hl: stat.others.gave += 1
+		for o in t.cars: # and never drive through each other
+			if o.id > c.id and absf(o.x - c.x) < 9.0 and absf(o.y - c.y) < 9.0 and absf(o.h - c.h) < 2.5 and n % 9 == 0:
+				var z := _apart(Vector2(c.x, c.y), c.dir, c.hl, c.hw, Vector2(o.x, o.y), o.dir, o.hl, o.hw)
+				if z < -0.05 and not stat.others.touch.has("%d-%d" % [c.id, o.id]): stat.others.touch["%d-%d" % [c.id, o.id]] = [int(s), snappedf(z, 0.01), int(c.x), int(c.y), snappedf(c.v, 0.1), snappedf(o.v, 0.1), int(rad_to_deg(angle_difference(c.dir, o.dir)))]
+		if c.stuck > stat.others.stuck: stat.others.stuck = snappedf(c.stuck, 0.1); stat.others.stuck_at = [int(c.x), int(c.y), c.id, c.facing]
 		if c.v < 0.2 and was.get("v", 1.0) >= 0.2: stat.others.stopped += 1
 		seen[c.id] = {"s": c.s, "line": c.line, "v": c.v}
 	for c in t.cars: # follow anything in our way
@@ -113,6 +120,7 @@ func _physics_process(dt: float) -> void:
 			var p := way.at(s + 1.5 + k * 1.6)
 			for m in [-1.0, -0.5, 0.0, 0.5, 1.0].map(func(z): return z * (c.hl - 0.7)):
 				if Vector2(c.x + sin(c.dir) * m - p.x, c.y + cos(c.dir) * m - p.y).length() < c.hw + 0.92 and (mode != "rude" or cos(angle_difference(c.dir, t.pdir)) > 0.8): room = minf(room, k * 1.6 - 3.0 + (c.v * c.v / 5.0 if cos(angle_difference(c.dir, t.pdir)) > 0.5 else 0.0))
+	room = minf(room, _hook())
 	var vt := minf(top, sqrt(maxf(0.0, 2.0 * 1.8 * (room - 0.5)))) if room < 1e8 else top
 	v = move_toward(v, vt, (1.7 if vt > v else 5.0) * dt)
 	s += v * dt
@@ -132,12 +140,13 @@ func _physics_process(dt: float) -> void:
 			pause = 200
 			v = 0.0
 			stat.said.append("put on another road at %d" % int(s))
+	for q in f.get("met", []): stat.meets.append(q)
 	for c in f.conflicts: stat.conflicts.append([int(s), c.kind, c.by, c.decel, c.hit, c.v, c.room, c.turn, c.mine])
 	for c in t.cars:
-		var r := Vector2(c.x - t.px, c.y - t.py)
-		var fw := Vector2(sin(t.pdir), cos(t.pdir))
-		var cd := absf(cos(angle_difference(c.dir, t.pdir)))
-		if absf(r.dot(fw)) < Feel.HALF_LENGTH + cd * c.hl + (1.0 - cd) * c.hw and absf(r.x * fw.y - r.y * fw.x) < Feel.HALF_WIDTH + cd * c.hw + (1.0 - cd) * c.hl and stat.t - last_hit > 3.0:
+		if absf(c.x - t.px) > 14.0 or absf(c.y - t.py) > 14.0 or absf(c.h - me.global_position.y) > 2.5: continue
+		var apart := _apart(Vector2(t.px, t.py), t.pdir, Feel.HALF_LENGTH, Feel.HALF_WIDTH, Vector2(c.x, c.y), c.dir, c.hl, c.hw)
+		if v < 0.05 and apart < stat.get("closest_when_stopped", 99.0): stat.closest_when_stopped = snappedf(apart, 0.01); stat.closest_at = int(s)
+		if apart <= 0.0 and stat.t - last_hit > 3.0:
 			last_hit = stat.t
 			stat.hits.append([int(s), "id %d v %.1f mine %.1f give %d passed %s heading %.1f" % [c.id, c.v, v, c.give, c.passed, rad_to_deg(angle_difference(t.pdir, c.dir))]])
 	if cam and stat.t > shot * float(a.get("every", 5)) + 1.0:
@@ -145,10 +154,31 @@ func _physics_process(dt: float) -> void:
 	stat.still = stat.get("still", 0.0) + dt if v < 0.05 else 0.0
 	if stat.still > 60.0: stat.stuck = "room %.1f gap %s blocked %s give %s nearest %s" % [room, f.get("gap", {}), f.get("blocked"), line.gives[give] if give < line.gives.size() else {}, t.cars.filter(func(c): return Vector2(c.x - t.px, c.y - t.py).length() < 40.0).map(func(c): return [c.id, int(c.x - t.px), int(c.y - t.py), snappedf(c.v, 0.1), c.fixed, c.passed, c.give, snappedf(c.held, 0.1)])]
 	if stat.has("stuck") or s > minf(line.L - 12.0, float(a.get("to", 1e9))) or stat.t > float(a.get("max", 3000)):
+		_done()
+
+
+## For tests: metres this learner may still go, whatever the road says.
+func _hook() -> float: return 1e9
+
+
+func _done() -> void:
 		cost.sort(); cost2.sort()
 		stat.physics_ms = [0.5, 0.95, 0.99, 0.999].map(func(q): return snappedf(cost[int(q * (cost.size() - 1))], 0.01))
 		stat.coach_ms = [0.5, 0.95, 0.99, 0.999].map(func(q): return snappedf(cost2[int(q * (cost2.size() - 1))], 0.01))
-		stat.s = int(s); stat.cars = t.cars.size()
+		stat.meets = stat.meets.map(func(q): return [int(q.s), q.side, q.by, q.why, snappedf(q.held_s, 0.1), q.clear_in])
+		stat.s = int(s); stat.cars = w.traffic.cars.size()
 		print("DRIVE ", JSON.stringify(stat))
 		get_tree().quit()
 		n = 0
+
+
+## Clear distance between two cars seen from above (0 or less = touching). Exact at any angle.
+func _apart(p: Vector2, pd: float, pl: float, pw: float, q: Vector2, qd: float, ql: float, qw: float) -> float:
+	var best := -99.0
+	for d: float in [pd, pd + PI / 2.0, qd, qd + PI / 2.0]:
+		var ax := Vector2(sin(d), cos(d))
+		var reach := 0.0
+		for z: Array in [[pd, pl, pw], [qd, ql, qw]]:
+			reach += absf(cos(z[0] - d)) * z[1] + absf(sin(z[0] - d)) * z[2]
+		best = maxf(best, absf((q - p).dot(ax)) - reach)
+	return best
