@@ -18,7 +18,7 @@
 - WORLD: rio-5 roundabout@4159 says lane "middle" with two lanes.
 - Asked earlier, not rechecked on the new maps: the ridge across Cannock Road (rio-5 3925 to 3929 m); who goes first where a car crosses the right turn at rio-10 2707 m.
 
-**Rule-breaking drivers** are on only in a whole mock test (main.gd, `_strict_traffic`).
+**Rule-breaking drivers** are on only in a whole mock test (main.gd, `_set_traffic`).
 **Progress and praise** are data and events only (game/player/rewards.gd); the windscreen display draws them.
 **A careful driver for the whole route:** `godot --headless --xr-mode off --fixed-fps 90 --path game -s res://tests/full_mock.gd -- --mute --flat --nosave --seedcars=12` (`--route=rio-5`)
 It plays the real mock test, menu to report. `--style=nolook` and `--style=nosignal` must be marked. `--rules=15` for many rule-breakers. Set APPDATA to a spare folder first.

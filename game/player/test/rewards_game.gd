@@ -192,5 +192,10 @@ func go() -> void:
 	main._report_open()
 	ok("an empty report claims nothing", Rewards.good_things(main.report) == ["You got some practice in"])
 	await snap("report-empty")
+	# Who is on the road, by kind of drive
+	for q in [["whole test", {}, true, "normal"], ["a bit again", {"from_s": 3000.0}, false, "normal"], ["guided", {"mode": "guide"}, false, "light"], ["whole test after that", {}, true, "normal"]]:
+		main.start_level("rio-10", q[1])
+		while main._starting or main.state != 1: await process_frame
+		ok("traffic in %s" % q[0], main.world.traffic.rule_breakers == q[2] and main.world.traffic.density == q[3], [main.world.traffic.rule_breakers, main.world.traffic.density])
 	print("BAD ", bad)
 	quit(bad)
