@@ -63,7 +63,7 @@ func _run(list: Array, physics: bool, dt: float) -> void:
 
 func _physics_part() -> void:
 	if a.has("plain"): return
-	var on: bool = going and main.state == 1 and main.card_open.is_empty()
+	var on: bool = going and main.state == 1
 	if on and a.has("density") and not set_up:
 		set_up = true
 		if w.traffic.has_method("set_density"): w.traffic.set_density(a.density)

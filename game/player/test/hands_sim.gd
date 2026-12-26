@@ -152,7 +152,7 @@ func point_hand(i: int, n: int) -> void:
 	rig.aims[i].look_at(car.body.global_transform * card(n, 0.0))
 func menu() -> void:
 	st.trigger = [0.0, 0.0]; st.grip = [0.0, 0.0]; at = [Vector3(0.16, 0.90, -0.15), Vector3(0.56, 0.90, -0.15)]; turn = [FIST, FIST]
-	main._menu(); main._chosen("more"); await wait(0.4)      # Settings is on this page
+	main._menu(); main._chosen("practise"); await wait(0.4)      # Settings is on this page
 func press_tests() -> void:
 	await menu(); aim(Vector3(0.36, 1.12, -0.5), 75.0)
 	var got := []
@@ -230,7 +230,7 @@ func dash_tests() -> void:
 ## Parking lessons park the car at each step: the trigger, Circle and the lever must all get it going.
 func park_tests() -> void:
 	st.trigger = [0.0, 0.0]; await wait(0.1)
-	main.start_level("park-reverse-bay", {"mode": "show"}); while main._starting or main.state != 1: await process_frame
+	main.start_level("park-reverse-bay", {}); while main._starting or main.state != 1: await process_frame
 	main.coach.set_physics_process(false); st.trigger = [0.0, 0.0]; st.grip = [0.0, 0.0]; at = [OUT[0], OUT[1]]; await wait(0.3)
 	ok("parking: starts in P", car.gear == "P"); st.trigger = [0.0, 0.3]; await wait(1.0); ok("parking: the trigger alone drives", car.speed > 0.5, car.speed)
 	main.coach._put(main.coach.geo.poses[0]); st.trigger = [0.0, 0.0]; await wait(0.2); rig._pressed("by_button", 1); await wait(0.2); ok("parking: Circle gives R", car.gear == "R" and car.speed_mph < 0.1)
@@ -246,8 +246,8 @@ func reset_keep() -> void:
 func mock() -> void:
 	main.start_level("rio-10"); while main._starting or main.state != 1: await process_frame
 	st.tracked = [true, true]; at = [OUT[0], OUT[1]]; turn = [FIST, FIST]; rig.sim_state = st
-	await wait(3.0); ok("mock: question first, in P", not main.card_open.is_empty() and car.gear == "P")
-	main._chosen("answer:0"); await wait(1.0); ok("mock: lever wanted", rig.lever_wanted and car.lever_first)
+	await wait(3.0); ok("mock: no card, in P", not main.panel.visible and car.gear == "P")
+	ok("mock: lever wanted", rig.lever_wanted and car.lever_first)
 	st.trigger = [0.0, 0.4]; await wait(0.6); ok("mock: trigger alone waits", car.speed_mph < 0.1 and car.gear == "P", main.caption.text); st.trigger = [0.0, 0.0]
 	st.trigger[0] = 0.8; await take_lever(0); await move(0, place(0) + Vector3(0, 0, 0.075)); st.grip[0] = 0.0; await wait(0.2)
 	ok("mock: D lets the car out of park", car.gear == "D" and not car.hold)

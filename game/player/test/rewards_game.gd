@@ -60,11 +60,9 @@ func playing(list: Array) -> bool: return list.any(func(p): return p.playing)
 
 func go() -> void:
 	await wait(1.0)
-	main.settings.exam = false
-	main.start_level("rio-10")
+	main.start_level("rio-10", {"from_s": 0.0})          # a bit of a test: practice, so praise is on
 	while main._starting or main.state != 1: await process_frame
 	await wait(0.5)
-	main._answer(0)
 	await wait(1.0)
 	var w = main.rewards
 	var c = main.coach
@@ -93,11 +91,11 @@ func go() -> void:
 	main.say_caption("Turn left, please.")
 	c._good("clean_roundabout", "spoken")
 	await wait(0.6)
-	ok("no praise while a direction is being given", words == "" and main.cockpit.screen.streak == 3)
+	ok("no praise while a direction is being given", words == "")
 	quiet()
 	c._good("clean_roundabout", "test")
 	await wait(0.4)
-	ok("praise is sent, with its picture", icon == "ring" and words in PraisePop.KINDS.clean_roundabout[2] and main.cockpit.screen.streak == 4 and playing(w._warm), words)
+	ok("praise is sent, with its picture", icon == "ring" and words in PraisePop.KINDS.clean_roundabout[2] and playing(w._warm), words)
 	ok("the bar is there too, just begun", bar.get("at", 1.0) < 0.05 and bar.words.begins_with("About"), bar)
 	await snap("dash-praise")
 	await wait(3.2)
@@ -106,12 +104,9 @@ func go() -> void:
 	main.coach.fault.emit(f)
 	main.coach.counters.emit({"driving": 1, "serious": 0, "dangerous": 0, "last": f.show})
 	await wait(0.3)
-	ok("a fault pauses the streak", main.cockpit.screen.streak == 4 and main.cockpit.screen.streak_paused and faults == [["Signalled too late", "driving", true]], faults)
+	ok("a fault is passed on", faults == [["Signalled too late", "driving", true]], faults)
 	await snap("dash-paused")
-	c._good("gave_way", "test")
-	ok("  letting someone cross does not restart it", main.cockpit.screen.streak_paused)
-	c._good("clean_junction", "test")
-	ok("  the next clean junction does", main.cockpit.screen.streak == 5 and not main.cockpit.screen.streak_paused)
+	c._good("gave_way", "test"); c._good("clean_junction", "test")
 	quiet()
 	c.ledger.couldnt_tell("position_lane", "unsure", "x")
 	c._good("clean_roundabout", "unsure")
@@ -133,10 +128,9 @@ func go() -> void:
 	await snap("dash-nav")
 	main.coach.examiner._set_mode("examiner")
 	w.pop.clear()
-	# Exam conditions
-	main._chosen("exam")
+	# Guidance off, and the same in a mock test
+	main.set_guidance(false)
 	await wait(1.3)
-	main.panel.clear()
 	for p in w._chimes + w._warm: p.stop()
 	w._wait = 0.0
 	var had: int = c.goods.mirror
@@ -144,21 +138,14 @@ func go() -> void:
 	quiet()
 	c._good("clean_roundabout", "test")
 	w._good("mirror", "late")          # even if one slipped through
-	ok("exam conditions: silent, no words, no streak", main.settings.exam and not playing(w._chimes + w._warm) and words == "" and main.cockpit.screen.streak == 0)
-	ok("  but still counted, and the coach sends nothing", c.goods.mirror == had + 1 and c.goods.clean_roundabout == 4 and c.exam)
+	ok("Guidance off: silent, no words", not main.help_on() and not playing(w._chimes + w._warm) and words == "")
+	ok("  but still counted", c.goods.mirror == had + 1, c.goods)
 	await wait(0.3)
 	ok("  no pop later either, but the progress stays", words == "" and not bar.is_empty())
 	main.coach.fault.emit(f)
 	ok("  nor a fault", faults.size() == 1)
 	await snap("dash-exam")
-	main._chosen("progress")
-	ok("the bar can be switched off", bar.is_empty() and not main.settings.progress)
-	main._chosen("progress")
-	ok("  and on again", not bar.is_empty())
-	main._chosen("exam")
-	main.menus.options(3)
-	await snap("options")
-	main.panel.clear()
+	main.set_guidance(true)
 	# Resume keeps the count
 	var saved: Dictionary = main.coach.save_state()
 	saved.rewards = w.state()

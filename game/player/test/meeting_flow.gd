@@ -65,39 +65,40 @@ func go() -> void:
 	await wait(0.6)
 	var ids: Array = main.panel.cards.map(func(c): return c.id)
 	main._chosen("practise"); ids = main.panel.cards.map(func(c): return c.id)
-	ok("menu card is there", "meet" in ids, ids)
+	ok("menu card is there", "cars" in ids, ids)
 	await snap("menu")
-	main._chosen("meet")
+	main._chosen("cars")
 	ok("starts at once, with help", not main.panel.visible)
 	await begin()
 	ok("the road is up", main.world is MeetingRoad and main.coach is MeetingCoach)
 	ok("not a mock test", not main.is_test() and not main.is_lesson())
-	main.coach.say.connect(func(w): said.append(w))
+	var hear := func(w): said.append(w)
+	main.coach.say.connect(hear); main.coach.tell.connect(hear)
 	for i in MeetingRoad.KINDS.size():
 		var kind: String = main.coach.kind
 		said.clear()
-		if i == 1:                          # the Help button, on the way
-			main.set_help(false); await physics_frame; await physics_frame; ok("Help off: no band", main.coach._band == null or not main.coach._band.visible)
-			main.set_help(true); await physics_frame; await physics_frame; ok("Help on: band", main.coach._band == null or main.coach._band.visible)
-		ok("guided %d" % (i + 1), kind == MeetingRoad.KINDS[i], kind)
+		if i == 1:                          # Guidance switched, on the way
+			main.set_guidance(false); await physics_frame; await physics_frame; ok("Guidance off: no band", main.coach._band == null or not main.coach._band.visible)
+			main.set_guidance(true); await physics_frame; await physics_frame; ok("Guidance on: band", main.coach._band == null or main.coach._band.visible)
+		ok("situation %d: the next one not done yet" % (i + 1), kind == MeetingRoad.KINDS[i], kind)
 		var r: Dictionary = await one("good", "%d-%s" % [i + 1, kind])
 		ok("good driver", r.verdict != "error", "%s | %s" % [r.good, r.fix])
-		ok("asked one short question", MeetingCoach.ASK[kind] in said or MeetingCoach.CHANGED.get(kind, "") in said, said)
-		ok("card is up", main.state == 3 and main.panel.visible and main.panel.cards.filter(func(c): return c.big).size() in [2, 3] and main.panel.cards[0].id in ["meet:next", "go:meet-solo"], main.panel.cards.map(func(c): return c.id))
+		ok("asked one short question", MeetingCoach.ASK[kind][0] in said or MeetingCoach.CHANGED.has(kind) and MeetingCoach.CHANGED[kind][0] in said, said)
+		ok("card is up", main.state == 3 and main.panel.visible and main.panel.cards.slice(1).map(func(c): return c.id) == ["retry", "menu"], main.panel.cards.map(func(c): return c.id))
 		await snap("%d-%s-4-card" % [i + 1, kind])
-		main._chosen("meet:replay")
-		ok("replay runs", main.coach.replay.visible and main.coach.frames.size() > 100)
+		ok("replay runs by itself, beside the page", main.coach.replay.visible and main.coach.frames.size() > 100)
 		main.coach.replay.at = main.coach.rules.moment if main.coach.rules.moment > 0.0 else main.coach.replay.at
 		await wait(1.0)
 		await snap("%d-%s-5-above" % [i + 1, kind])
 		if i < MeetingRoad.KINDS.size() - 1:
-			main._chosen("meet:next")
+			main._chosen("cars")
+			ok("the next one, on the same road", main._starting and main.world is MeetingRoad)
+			while main._starting: await process_frame
 			await begin()
-	main._chosen("meet:card")
-	ok("last card leads on", main.panel.cards[0].id == "go:meet-solo" and not main.coach.replay.visible)
-	main._chosen("go:meet-solo")
+	main.set_guidance(false)
+	main._chosen("retry")
+	while main._starting: await process_frame
 	await begin()
-	main.coach.say.connect(func(w): said.append(w))
 	main.coach.force = {"kind": "starts", "seed": 5}
 	main.retry()
 	await begin()
@@ -106,16 +107,17 @@ func go() -> void:
 	ok("a racer is told", r.verdict == "error", r.fix)
 	ok("no prompts without help", said.is_empty(), said)
 	await snap("solo-racer-4-card")
-	main._chosen("meet:replay")
 	main.coach.replay.at = main.coach.rules.moment + 0.4
 	await wait(0.6)
 	await snap("solo-racer-5-above")
 	main.coach.force = {}
 	var before: Vector2 = main.coach.plan.blocks[0]
 	main._chosen("retry")
+	while main._starting: await process_frame
 	await begin()
 	ok("again is new", main.coach.plan.blocks[0] != before)
 	ok("replay is gone", not main.coach.replay.visible)
+	main.set_guidance(true)
 	main._act("menu")
 	var t0: float = main.coach.t
 	await wait(0.5)
@@ -124,7 +126,7 @@ func go() -> void:
 	await wait(0.3)
 	ok("and carries on", main.coach.t > t0)
 	main._chosen("menu")
-	main.start_level("park-parallel", {"mode": "show"})
+	main.start_level("park-parallel", {})
 	await wait(1.0)
 	while main._starting: await process_frame
 	ok("parking lesson still works", main.coach is ParkingCoach and main.is_lesson())

@@ -200,9 +200,9 @@ func what_it_shows() -> void:
 	hud.drop("safety"); hud.drop("fault"); hud.drop("turn"); hud.drop("guide")
 	await wait(0.1); ok("then the praise, if it is still fresh", hud.kind == "praise", hud.kind)
 	await wait(2.4); ok("for about two seconds", hud.kind == "", hud.kind)
-	main.settings.help = false
+	main.settings.guidance = false
 	hud.show_cue("guide", "x", "", 3.0); hud.show_cue("praise", "x", "", 3.0); hud.fault("Too close", "driving", true)
-	await wait(0.1); ok("Help off: no guide, praise or driving fault", hud.kind == "", hud.kind)
+	await wait(0.1); ok("Guidance off: no guide, praise or driving fault", hud.kind == "", hud.kind)
 	main.level = {"id": "rio-10"}
 	main.say("Handbrake off"); await wait(0.1); ok("  no car message that is only help", hud.kind == "", hud.words)
 	main.say("Stop first, then change gear."); await wait(0.1); ok("  but one to act on", hud.kind == "say", hud.kind)
@@ -211,10 +211,10 @@ func what_it_shows() -> void:
 	await wait(0.1); ok("  a serious fault still shows, and so do directions", hud.kind == "serious", hud.kind)
 	hud.clear(); main.say("Turn left.", "turn")
 	await wait(0.1); ok("  turn left", hud.words == "Turn left" and hud.icon == "turn-left", hud.words)
-	main.settings.help = true
+	main.settings.guidance = true
 	hud.clear()
-	hud.show_cue("guide", "x", "", 0.0); await wait(0.1); main.settings.help = false; await wait(0.1)
-	ok("Help pressed off: the cue goes at once", hud.kind == ""); main.settings.help = true
+	hud.show_cue("guide", "x", "", 0.0); await wait(0.1); main.settings.guidance = false; await wait(0.1)
+	ok("Guidance switched off: the cue goes at once", hud.kind == ""); main.settings.guidance = true
 	main._menu(); await wait(0.1); ok("nothing behind a menu", not hud.visible)
 	calm_drive()
 	await fed()
@@ -396,7 +396,6 @@ func in_a_test() -> void:
 	main.start_level("rio-10", {})
 	while main._starting: await process_frame
 	await wait(2.2)
-	if not main.card_open.is_empty(): main._answer(0)
 	await wait(0.5)
 	var t: Object = main.world.track
 	ok("a test: the strip shows how far", hud._line.visible and hud.progress >= 0.0 and hud.progress < 0.05, hud.progress)
@@ -419,7 +418,7 @@ func the_steps(car: String) -> void:
 	main.manual.set_on(car == "celica")
 	await wait(0.2)
 	for id in ParkingCoach.STEPS:
-		main.start_level("park-" + id, {"mode": "show"})
+		main.start_level("park-" + id, {})
 		while main._starting: await process_frame
 		await wait(1.8)
 		var c: ParkingCoach = main.coach
@@ -431,8 +430,6 @@ func the_steps(car: String) -> void:
 				c._out.clear(); hud.clear()
 				await wait(0.1)
 				if main.car.gearbox.missing(c._back()) != "": ok("%s %s %d: the gear comes first" % [car, id, n + 1], hud.words == Hud.split(c._gear_words(c._back()))[0] and hud.icon == "gear", hud.words)
-			var row: Array = StepWords.PARK.get(c.steps[n].do, [])
-			ok("%s %s %d: in the list" % [car, id, n + 1], row.size() == 2, c.steps[n].do)
 			for part in [0, 1]:
 				for a in ([0.0, 0.25] if part == 0 else [0.7, 0.92]):
 					main.car.reset_to(ParkingGeo.car_at(ParkingGeo.step(c._from, c._len * a * signf(seg.x), seg.y)))
@@ -452,7 +449,7 @@ func the_steps(car: String) -> void:
 						if f < 30: continue
 						words[hud.words] = true
 						if c.marks.stop.visible and hud._plate.visible: over += int(covers(c))
-					var want := Hud.split(row[part])
+					var want := Hud.split(str(main.step.get("main", "")))
 					if hud.kind == "step": ok("%s %s %d at %d%%: stays up, all of it" % [car, id, n + 1, roundi(a * 100)], Array(want).all(func(w): return words.has(w)) or want.size() > 1 and words.size() > 0, [words.keys(), want])
 					elif hud.kind != "guide": ok("%s %s %d at %d%%: something is shown" % [car, id, n + 1, roundi(a * 100)], false, hud.kind)
 					ok("%s %s %d at %d%%: the stop arrow and its spot are free (words %.2f m aside)" % [car, id, n + 1, roundi(a * 100), hud._shift], over == 0, over)
@@ -463,27 +460,26 @@ func the_steps(car: String) -> void:
 						ok("   and not behind it", not hidden(main.rig.eye(), b[0].origin, gather(false)))
 					if n == 0 and a == 0.25: await snap("step-%s-%s" % [car, id])
 	# Parked cars: the question stays until the gap, the news only while it is true, the direction until the turn.
-	main.start_level("meet-guide", {})
+	main.start_level("meet-cars", {})
 	while main._starting: await process_frame
 	await wait(0.5)
 	var m: MeetingCoach = main.coach
 	var step := func() -> String:
-		for k in ["turn", "say", "pick"]: hud.drop(k)
+		for k in ["turn", "say"]: hud.drop(k)
 		return str(hud._slot.get("step", {}).get("words", ""))
 	main.car.hold = true
 	await wait(0.2)
-	ok(car + " parked cars: what to do", step.call() == "Drive on. Pass the parked cars", step.call())
-	m._asked = true; await wait(0.2); ok("  the question stays", step.call() == MeetingCoach.ASK[m.kind], step.call())
-	main.settings.help = false; await wait(0.2); ok("  not with Help off", step.call() == "", step.call())
+	ok(car + " parked cars: what to do", step.call() == MeetingCoach.START[0], step.call())
+	m._asked = true; await wait(0.2); ok("  the question stays", step.call() == MeetingCoach.ASK[m.kind][0], step.call())
+	main.settings.guidance = false; await wait(0.2); ok("  not with Guidance off", step.call() == "", step.call())
 	m._directed = true; await wait(0.2); ok("  but the direction does", step.call() == "Next right, please", step.call())
-	main.settings.help = true; m._directed = false
+	main.settings.guidance = true; m._directed = false
 	m.rules.entered[0] = true; await wait(0.2); ok("  gone once they are in the gap", step.call() == "", step.call())
 	if car == "celica":
 		main.start_level("gears-move", {})
 		while main._starting: await process_frame
 		await wait(1.0)
-		var d: Dictionary = main.cockpit.screen.lesson
-		ok("gear lesson: the same step as the dash, and its tip", str(d.get("do", "")) != "" and step.call().begins_with(d.do) and step.call().contains(d.look), [step.call(), d])
+		ok("gear lesson: the same words as the small screen", step.call() != "" and step.call() == main.cockpit.screen.now.get("main", ""), [step.call(), main.cockpit.screen.now])
 	main._menu()
 	calm_drive()
 

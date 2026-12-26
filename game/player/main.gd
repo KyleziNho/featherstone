@@ -451,6 +451,15 @@ func _load_world(want: String) -> void:
 	if world == null:
 		if want != "learn": push_warning("No world for '%s', using the practice road" % want)
 		world = TestPad.new()
+	if world is DriveWorld:            # a whole town: built beside the game, so that the headset keeps its pictures meanwhile
+		var work := Thread.new()
+		work.start(world.load_scene.bind(want))
+		while work.is_alive(): await get_tree().process_frame
+		work.wait_to_finish()
+		await _add_slowly()
+		car.world = world
+		await _world_in()
+		return
 	add_child(world)
 	car.world = world
 	var ready_now := [false]
@@ -461,6 +470,31 @@ func _load_world(want: String) -> void:
 	while not ready_now[0] and waited < 30.0:
 		await get_tree().process_frame
 		waited += get_process_delta_time()
+	await _world_in()
+
+
+## The finished town goes into the scene a few pieces at a time, never more than a moment in one picture. It stands still until all is there.
+func _add_slowly() -> void:
+	var town: Node = world
+	var parts := []
+	for part in town.get_children():
+		var inner := part.get_children() if part is StaticBody3D and part.get_child_count() > 50 else []
+		for q in inner: part.remove_child(q)
+		town.remove_child(part)
+		parts.append([town, part])
+		for q in inner: parts.append([part, q])
+	town.process_mode = Node.PROCESS_MODE_DISABLED
+	add_child(town)
+	var t0 := Time.get_ticks_usec()
+	for p in parts:
+		p[0].add_child(p[1])
+		if Time.get_ticks_usec() - t0 > 6000:
+			await get_tree().process_frame
+			t0 = Time.get_ticks_usec()
+	town.process_mode = Node.PROCESS_MODE_INHERIT
+
+
+func _world_in() -> void:
 	_light_shadows()
 	await get_tree().physics_frame
 	await get_tree().physics_frame

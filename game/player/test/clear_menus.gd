@@ -1,7 +1,7 @@
 extends SceneTree
 ## The menu is the one in status/smooth.md: few choices, each thing in one place, every page and ending the same shape.
 ## Then a robot starts everything there is, pauses it, ends it, and goes on. In every frame: no words over other words.
-## godot --headless --xr-mode off --fixed-fps 90 --path game -s res://player/test/clear_menus.gd -- --flat --mute --nosave --manual     (--pics=<folder>: pictures, not headless)
+## godot --headless --xr-mode off --fixed-fps 90 --path game -s res://player/test/clear_menus.gd -- --flat --mute --nosave --manual     and again with --simvr for --flat, as in the headset     (--pics=<folder>: pictures, not headless)
 ## It writes and deletes a saved test: give it a spare HOME (Windows: APPDATA).
 var main: Node
 var pn: CardPanel
@@ -126,7 +126,7 @@ func page(n: String, most := 4) -> void:
 
 func hint() -> void:
 	main.settings.told.erase("menu")
-	await home(); ok("before the first choice: how to choose", "Arrows and Enter, or the mouse" in texts(pn), texts(pn))
+	await home(); ok("before the first choice: how to choose", ("Touch a card, or point and pull" if main.args.has("simvr") else "Arrows and Enter, or the mouse") in texts(pn), texts(pn))
 	main._chosen("options"); await home()
 	ok("after it: only the name", texts(pn).size() == 1, texts(pn))
 

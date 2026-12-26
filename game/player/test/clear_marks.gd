@@ -37,7 +37,7 @@ func begin(id: String, extra := {}) -> void:
 
 func parking() -> void:
 	for id in ParkingGeo.IDS:
-		await begin("park-" + id, {"mode": "show"})
+		await begin("park-" + id, {"seed": 1})
 		var c: ParkingCoach = main.coach
 		var pm: ParkMarks = c.marks
 		var two := 0; var far := 0.0; var wrong_way := 0; var unlawful := 0; var early_green := 0; var green := {}; var stages := {}; var shown := {}; var step_was := -1; var t := 0.0; var last := -1
@@ -103,15 +103,13 @@ func parking() -> void:
 		main.car.set_robot(null)
 		await wait(0.9)
 	# No help where none was asked for.
-	for q in [["quiz", 2, false], ["drive", 2, false], ["show", 0, false], ["show", 2, true]]:
-		main.settings.arrows = q[1]; main.settings.exam = q[2]
-		await begin("park-reverse-bay", {"mode": q[0]})
-		if q[0] == "quiz": await wait(0.3); main._chosen("answer:1")
-		await wait(0.5)
-		var c: ParkingCoach = main.coach
-		ok("no markers: %s, arrows %d, exam %s" % q, not c.marks.stop.visible and c.marks._sign_id == "" and [c._arrow, c._arrow_m, c._label, c._trail].all(func(n): return not n.visible))
-	main.settings.arrows = 2; main.settings.exam = false
-	await begin("park-reverse-bay", {"mode": "show"}); await wait(0.3)
+	main.set_guidance(false)
+	await begin("park-reverse-bay", {})
+	await wait(0.5)
+	var c: ParkingCoach = main.coach
+	ok("Guidance off: no markers", not c.marks.stop.visible and c.marks._sign_id == "" and [c._arrow, c._arrow_m, c._label, c._trail].all(func(n): return not n.visible))
+	main.set_guidance(true)
+	await begin("park-reverse-bay", {"seed": 1}); await wait(0.3)
 	ok("back on again", main.coach.marks._sign_id != "" or main.coach.marks.stop.visible)
 	main._act("menu"); await wait(0.1)
 	ok("a page of cards hides them", main.coach.marks._sign_id == "" and not main.coach._arrow.visible)
@@ -121,10 +119,6 @@ func parking() -> void:
 # --- Routes --------------------------------------------------------------------------------
 
 func routes() -> void:
-	# Fading: on, less and less, off.
-	var st := func(a, g, e = false): return StopMarks.strength({"arrows": a, "arrow_good": g, "exam": e})
-	ok("help fades with good stops, then is gone", st.call(1, 0) == 1.0 and st.call(1, 7) < 0.6 and st.call(1, 14) == 0.0 and st.call(2, 99) == 1.0 and st.call(0, 0) == 0.0)
-	ok("never in exam mode", st.call(2, 0, true) == 0.0 and st.call(1, 0, true) == 0.0)
 	# An arrow gives way to what is behind it.
 	var eye := Vector3(0, 1.2, 0)
 	ok("covers: a car behind the arrow", GuideMark.covers(eye, Vector3(0, 0, -20), 1.9, 1.0, [[Vector3(0, 0, -40), 1.0, 0.0, 6.0]]))
@@ -133,7 +127,6 @@ func routes() -> void:
 
 
 func route(id: String) -> void:
-	main.settings.exam = false
 	await begin(id, {"from_s": 300.0})
 	var co: Node = main.coach
 	var sm: StopMarks = co.get_node_or_null("StopMarks")
@@ -197,14 +190,13 @@ func route(id: String) -> void:
 			ok("  %s from %.0f m: marker at the line" % [e.id, s - float(f.get("s", -1))], seen and off < 1.6, "%.2f m from it" % off)
 			await wait(0.3)
 			ok("    green only at the line", sm.mark.good == (back < 3.0), sm.mark.good)
-			while pics != "" and main.hud.kind == "pick": await process_frame
 			await snap("route-%s-%s-%d" % [id, str(e.id).replace("@", "-"), back])
-	# Exam mode: the same place, nothing.
-	main.settings.exam = true
+	# Guidance off: the same place, nothing.
+	main.set_guidance(false)
 	await begin(id, {"from_s": StopMarks.line_of(give[-1]) - 22.0})
 	main.car.set_robot({"brake": 1.0})
 	await wait(1.0)
 	sm = main.coach.get_node_or_null("StopMarks")
-	ok("  exam mode: no marker", sm == null or not sm.mark.visible)
-	main.settings.exam = false
+	ok("  Guidance off: no marker", sm == null or not sm.mark.visible)
+	main.set_guidance(true)
 	main.car.set_robot(null)
