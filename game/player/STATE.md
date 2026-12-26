@@ -2,7 +2,7 @@
 
 ## Done (tested on a Mac only, flat screen or simulated controllers)
 - Car, flat controls, three mirrors, cockpit, captions, sounds. All feel numbers are in feel.gd.
-- Headset check (learn_coach.gd), with measured glances.
+- The tutorial (first_minute.gd), which also measures the glances (look_meter.gd).
 - Mock test: tell-me card, dash fault counter, exam conditions option, sat-nav strip, pause, resume after quitting, report, "Retry this bit".
 - The centre screen always has Menu and Help ON/OFF on tests and lessons.
 - Show-me controls: horn, wash_front, wash_rear, lights, demist_front, demist_rear, window. Touch the centre screen, or keys H and 4 to 9. They light a button and make a sound only.

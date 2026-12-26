@@ -76,40 +76,30 @@ func angles() -> void:
 	DirAccess.remove_absolute(f)
 
 
-## The headset check itself, fed head angles for each step: [ahead, left, rear, right, shoulder_l, shoulder_r].
-func check(heads: Array) -> Array:
-	var c := LearnCoach.new()
-	var said := []
-	c.car = PlayerCar.new()
-	c.in_vr = true
-	c.look = Look.new("user://none.json")
-	c.look.keep = false
-	c.say.connect(func(x): said.append(x))
-	c.finished.connect(func(r): said.append(r.fix))
-	c._next(LearnCoach.LOOK_STAGE)
-	for i in 90 * 120:
-		if c.done: break
-		var h: Vector2 = heads[c.stage - LearnCoach.LOOK_STAGE]
-		c.car.head_yaw = h.x
-		c.car.head_pitch = h.y
-		c.t += 1.0 / 90.0
-		c._glance(1.0 / 90.0)
-	var out := [c.done, c.look, said]
-	c.car.free()
-	c.free()
-	return out
+## The tutorial's measuring, fed head angles for each look, held still for a second: [ahead, left, rear, right, shoulder_l, shoulder_r].
+func check(heads: Array) -> Look:
+	var m := LookMeter.new()
+	var ids := ["", "left", "rear", "right", "shoulder_l", "shoulder_r"]
+	for n in ids.size():
+		m.start()
+		for i in 90: if m.update(ids[n], heads[n], 1.0 / 90.0): break
+	var l := Look.new("user://none.json")
+	l.keep = false
+	l.learn_all(m.found)
+	return l
 
 
 func headset_check() -> void:
 	var bad_run := [Vector2(3.7, -40.2), Vector2(-8.3, -26.6), Vector2(-29.0, -44.6), Vector2(5.7, -28.1), Vector2(-11.5, -15.4), Vector2(-83.4, -24.2)]
 	var r := check(bad_run)
-	ok("the first headset run again: nothing is kept", r[0] and r[1].measured.is_empty() and r[1].angles == Look.TYPICAL, r[2])
+	ok("the first headset run again: nothing is kept", r.measured.is_empty() and r.angles == Look.TYPICAL, r.measured)
 	bad_run[0] = Vector2(1.0, -5.0)
 	r = check(bad_run)
-	ok("same looks after a good straight ahead: still nothing", r[0] and r[1].measured.is_empty(), r[1].measured)
+	ok("same looks after a good straight ahead: still nothing", r.measured.is_empty(), r.measured)
 	r = check([Vector2(1, -6), Vector2(-40, -8), Vector2(-22, 4), Vector2(30, -12), Vector2(-80, -5), Vector2(78, -5)])
-	ok("a good run is kept", r[0] and r[1].complete(), r[2])
-	ok("head, not eyes, is said once", r[2].filter(func(x): return "eyes" in x).size() == 1)
+	ok("a good run is kept", r.complete(), r.measured)
+	r = check([Vector2(1, -6), Vector2(-22, 4), Vector2(-22, 4), Vector2(30, -12), Vector2(-80, -5), Vector2(78, -5)])
+	ok("one head angle never counts for two mirrors", not (r.measured.has("left") and r.measured.has("rear")), r.measured)
 
 
 ## Random heads, signals, speeds, stops and tracking losses through every kind of junction.
