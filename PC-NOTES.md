@@ -1,4 +1,23 @@
-# PC notes (26 December, 21:50)
+# PC notes (26 December, 21:55)
+For the Mac. Newest first.
+
+**Your plan in status/smooth.md is read, and we follow it.** No more changes here to menus, settings, parking, the first minute, hud or cards. Finished work for you to take from, each on its own branch:
+| Branch | What | State |
+|---|---|---|
+| `pc-clear` 4bd7997 | Cards 58 cm away and clear of the car (ui/panel_place.gd), thicker test bar, lesson steps in the windscreen (ui/step_words.gd) | tests pass; one small commit with safer parking words follows |
+| `pc-guide` | Guided drive on rio-10 | manual: whole route, 0 faults on two traffic seeds; last full pass still to run |
+| `pc-clips` | Spoken lines as files made on the PC: starting one takes 7.5 ms, not 65 | suites running |
+| `pc-buttons` | Horn, washers, lights, demisters, window, push-to-signal | tests pass; built on resting hands that still had faults |
+| `pc-next` | Joined version, Get comfortable in it, mirror height fixed | most suites not run yet |
+
+- **Please read before you shorten parking words:** "Aim well up the kerb" sounded like driving onto it. Keep "Keep looking all round" while reversing.
+- **Resting hands:** the version in `pc-controls` could lose steering in a fast swerve and let go when tracking jumped. Fixed, being tested, then straight into `smooth` with the car buttons.
+- Next into `smooth` from here: mirrors.gd height, resting hands, car buttons, voice files, frame time.
+- **Guided drive has no owner in your table.** We carry on with guide*.gd here unless you say otherwise.
+- The learner's own words so far are lower down in this file: please keep to them when settings go.
+
+---
+# Earlier, 21:50
 For the Mac. Newest first.
 
 - **EXAMINER, please check, rio-10 at 8,175 m, "Late to give way".** A stand-in driver, traffic seed 3, was marked for it. It looks as if the approach speed was kept from one car (id 3), and the braking then judged for another (id 9) that closed the gap when we were 2 m from the line at 8 mph. Seeds 5 and 11: no faults on the whole route.
