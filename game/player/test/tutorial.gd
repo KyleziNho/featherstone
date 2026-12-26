@@ -39,7 +39,7 @@ func frame() -> void:
 	if drove < 0.0 and car.speed_mph > 3.0: drove = clock
 	if not told.is_empty():
 		cues[told.main] = cues.get(told.main, 0) + 1
-		for w in [told.main, told.next]: if w.split(" ", false).size() > 4 or told.main == told.next: long_words[w] = true
+		if DashScreen.wrong(told) != "": long_words[DashScreen.wrong(told)] = true
 
 func wait(secs: float) -> void: for k in maxi(1, roundi(secs * 90.0)): await frame()
 func hand(i: int, to: Vector3, secs := 0.35) -> void:
@@ -54,13 +54,13 @@ func off(cm := 8.0) -> Vector3: return Vector3(rng.randf_range(-1, 1), rng.randf
 func aim(name_: String, i: int) -> Vector3:
 	if name_ == "wheel": return main.cockpit.pivot.transform * (Vector3(0.185 if i == 1 else -0.152, 0 if i == 1 else 0.105, 0.0))
 	var l: Array = c.areas.line(name_)
-	return (l[0] + l[1]) * 0.5
+	return (l[0] + l[1]) * 0.5 if l.size() > 1 else l[0] if l.size() == 1 else at[i]
 func open(i: int) -> void: st.grip[i] = 0.0; await wait(0.06)
 
 ## A squeeze where the shape is. A clumsy one may miss by up to 8 cm and then tries again.
 func take(name_: String, i: int) -> void:
 	await open(i)
-	await hand(i, aim(name_, i) + off()); st.grip[i] = 1.0; await wait(0.12)
+	await hand(i, aim(name_, i) + off()); st.grip[i] = 1.0 if st.tracked[i] else 0.0; await wait(0.12)
 
 func fingertip(i: int, to: Vector3) -> void:      # car space
 	for k in 3: at[i] += to - body() * rig.fingertip(i); await wait(0.05)
@@ -79,9 +79,10 @@ func act() -> void:
 	if clumsy: await wait(rng.randf_range(0.6, 1.6))
 	else: await wait(0.35)
 	if id() != now: return
+	if not st.tracked[0]: st.trigger[0] = 0.0
 	var cue: Dictionary = c._shown
-	if cue.get("squeeze", -1) != 1 and now != "second" and now != "take": st.trigger[1] = 0.0
-	if not now in ["brake"]: st.stick[1] = Vector2.ZERO
+	if cue.get("squeeze", -1) != 1 and not "Keep gas" in str(cue.get("right", "")) and now != "second" and now != "take": st.trigger[1] = 0.0
+	if now != "brake" and not "Keep back" in str(cue.get("right", "")): st.stick[1] = Vector2.ZERO
 	if clumsy and rng.randf() < 0.12 and now in ["up", "down", "off", "take"]:     # the wrong thing first
 		slips += 1
 		if now in ["up", "down"]: await press("ax_button", 0 if now == "up" else 1)
@@ -90,7 +91,10 @@ func act() -> void:
 	match now:
 		"seat": await wait(0.3)
 		"centre": await press("by_button", 0)
-		"off0", "off1": await wait(0.5)
+		"off0": await wait(0.5)
+		"off1":
+			await wait(3.0)
+			if id() == now and c.step() not in ["wheel"]: st.tracked[1] = true       # nobody can press go without it: they wake it, as asked
 		"wheel":
 			for i in 2: if not off_hand(i) and s.held[i] != "wheel" and not rig.grab.held[i]: await take("wheel", i)
 		"fit":
@@ -116,6 +120,7 @@ func act() -> void:
 			var t: Node3D = c.areas.touch
 			var to: Transform3D = body() * t.global_transform.orthonormalized()
 			var miss := Vector3(rng.randf_range(-0.012, 0.012), rng.randf_range(-0.012, 0.012), 0) if clumsy else Vector3.ZERO
+			await open(i)
 			if absf(head.x) < 30.0: await look_to(Look.TYPICAL[c.step()])
 			await fingertip(i, to * (miss + Vector3(0, 0, 0.05))); await fingertip(i, to * (miss + Vector3(0, 0, 0.02))); await fingertip(i, to * (miss + Vector3(0, 0, -0.004)))
 			for n in 100:
@@ -129,6 +134,9 @@ func act() -> void:
 			await look_to(Look.TYPICAL[cue.key] + (Vector2(rng.randf_range(-5, 5), rng.randf_range(-4, 4)) if clumsy else Vector2.ZERO))
 			for n in 30: if id() == now: await wait(0.05)
 			await look_to(Vector2.ZERO)
+		"lift": st.trigger[0] = 0.0 if not "Keep down" in str(cue.get("left", "")) else 1.0; await wait(0.1)
+		"circle": await press("by_button", 1)
+		"foot": st.trigger[0] = 0.6; await wait(0.1)
 		"clutch":
 			for n in 10: st.trigger[0] = (n + 1) * 0.1; await frame()
 		"gas": st.trigger[1] = 0.30; await wait(0.2)
@@ -137,15 +145,14 @@ func act() -> void:
 		"up" when cue.get("squeeze", -1) == 0:
 			for n in 60: if id() == now: st.trigger[0] = maxf(st.trigger[0] - 0.012, 0.0); st.trigger[1] = 0.32; await wait(0.04)
 		"take":
-			await look_to(Vector2(-20, -15), 0.2); await take("lever", 0)
-		"first", "second", "reverse":
+			await look_to(Vector2(-20, -15), 0.2); await take("lever" if car.gearbox else "selector", 0)
+		"first", "second", "reverse", "neutral":
 			if not cue.has("way"): return
 			var way: PackedVector3Array = cue.way
 			if clumsy and rng.randf() < 0.25: slips += 1; await open(0); return              # lets go too early
 			var a := at[0]
 			for k in range(1, way.size()): await hand(0, a + (way[k] - way[0]) * 1.12, 0.16)
 			await wait(0.08); await home(0); await look_to(Vector2.ZERO, 0.2)
-			if s and car.gearbox.drive.help: pass
 		"off", "on": await press("by_button", 1)
 		"go", "back": await home(0); st.trigger[1] = 0.35; await wait(0.4)
 		"brake":
@@ -153,18 +160,20 @@ func act() -> void:
 			if cue.get("right", "") != "": st.stick[1] = Vector2(0, -0.9)
 			else: st.trigger[0] = 0.6
 			for n in 60: if id() == now: await wait(0.05)
-			st.trigger[0] = 0.0; st.stick[1] = Vector2.ZERO
+			if not "Keep back" in str(c._shown.get("right", "")): st.stick[1] = Vector2.ZERO
 		"up", "down":
 			if cue.get("ask", []).is_empty():
-				await press("ax_button", 0 if cue.get("left", "") != "" else 1); return
-			await take("stalk", 0)
-			if rig.controls.held[0] == "stalk":
-				await hand(0, at[0] + main.cockpit.stalk_up() * 0.03 * (1 if now == "up" else -1), 0.15); await wait(0.05)
-			await home(0)
+				await press("ax_button", 0 if "Square" in str(cue.get("left", "")) else 1); return
+			var i := 0 if st.tracked[0] else 1
+			await take("stalk", i)
+			if rig.controls.held[i] == "stalk":
+				await hand(i, at[i] + main.cockpit.stalk_up() * 0.03 * (1 if now == "up" else -1), 0.15); await wait(0.05)
+			await home(i)
+		"spare" when "Click" in cue.main: rig.action.emit("repeat"); await wait(0.3)
 		"spare": st.stick[1] = Vector2(0, 1); await wait(0.3); st.stick[1] = Vector2.ZERO; await wait(0.2)
 		"start": rig.action.emit("repeat"); await wait(0.3)
 		_: await wait(0.1)
-	if c and is_instance_valid(c) and not c.done and car.gearbox and car.gearbox.drive.help and not now in ["clutch", "take", "first", "second", "reverse", "look", "off", "gas", "bite", "up", "up2", "brake", "on"]: st.trigger[0] = 0.0
+	if id() != "" and not "L2" in str(c._shown.get("left", "")) and not now in ["go", "gas"]: st.trigger[0] = 0.0      # L2 stays down while the label says so
 
 func stick_for(m: String) -> Vector2:
 	var a: String = s.advice(m)
@@ -193,7 +202,7 @@ func go() -> void:
 		stuck = 0.0 if c.step() != on else stuck + 1
 		on = c.step()
 		if arg.has("fit") and s.session == c and (not c.step() in c.MIRRORS or s.good(c.step())) and c._t > 2.0 and c._gap <= 0.0: c.skip()
-		if clock > left - 5.0: print("  stuck at %s, cue %s" % [c.step(), c._shown])
+		if clock > left - 5.0: print("  stuck at %s, cue %s | %.1f mph go %.2f brake %.2f on %s gear %s hb %s road %.0f" % [c.step(), c._shown, car.speed_mph, car.input.throttle, car.input.brake, car.enabled, car.gearbox.gear if car.gearbox else car.gear, car.gearbox.handbrake if car.gearbox else "-", c._road_left()])
 	ok("finished", is_instance_valid(c) and c.done, "%.0f s of game time" % clock)
 	var sum := ""
 	for q in c.log_: sum += "%s %.1f  " % q
@@ -206,6 +215,6 @@ func go() -> void:
 	ok("at most four words, never twice the same", long_words.is_empty(), long_words.keys())
 	await wait(1.5)
 	ok("mirrors all good, nothing left lit", ["left", "rear", "right"].all(func(x): return s.good(x)) and c.areas.asked.is_empty() and s.session == null and s.asking == "")
-	if not arg.has("fit") and st.tracked[0] and st.tracked[1] and who != "lazy": ok("looks measured, no headset check needed", main.look.measured.size() == 5, main.look.measured)
+	if not arg.has("fit") and st.tracked[0] and st.tracked[1] and who != "lazy": ok("looks measured, no headset check needed", main.look.measured.size() == 5, [main.look.measured, c.meter.found, Look.odd(c.meter.found)])
 	ok("the end card is up", main.panel.visible and main.state == main.State.RESULT, main.panel.cards.map(func(x): return x.id))
 	print("TUTORIAL %s  %s  %d ok, %d failed" % ["PASS" if bad == 0 else "FAIL", who, good, bad]); quit(bad)

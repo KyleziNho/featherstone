@@ -49,7 +49,6 @@ var rec := ShiftLog.new()
 ## For the drill and the set-up lesson.
 var asked := 99: set = _set_asked  ## the gear just asked for, 99 = nothing asked
 var drill := false               ## standing still, no clutch needed
-var placing := false             ## the hand is being measured: the lever takes nothing
 var _land_for := Vector3.INF
 var clutch := 0.0                ## pedal 0..1, 1 = down
 var handbrake := true: set = set_handbrake
@@ -243,7 +242,7 @@ func before(dt: float) -> void:
 func step(dt: float, v: float, brake: float, pitch: float) -> float:
 	if not car.enabled: return move_toward(v, 0.0, 8.0 * dt)
 	if _check_on: return move_toward(v, 0.0, 3.5 * dt)
-	if drill or placing: return move_toward(v, 0.0, 8.0 * dt)
+	if drill: return move_toward(v, 0.0, 8.0 * dt)
 	_slope = -9.81 * sin(pitch)
 	drive.gear = lever.gear
 	drive.clutch = clutch
@@ -261,6 +260,10 @@ func wanted_map() -> String:
 ## True while the car is held for the controls check. The lessons wait for it.
 func checking() -> bool: return _check_on or (_needs_check() and car.enabled)
 func check_text() -> String: return "Stopping: the controls are changing" if _check.is_empty() else str(_check[0][1])
+## The same in at most four words, for the screens.
+func check_main() -> String:
+	if _check.is_empty(): return "Stopping"
+	return {"brake": "Right stick back: brake" if _map == "left_foot" else "L2 brakes: squeeze", "clutch": "Left stick back: clutch" if _map == "keep_brake" else "L2 clutch: squeeze", "go": "R2 goes: squeeze"}[_check[0][0]]
 func _needs_check() -> bool: return car.input.vr_on and not car.input.has_robot() and wanted_map() != _map
 
 
@@ -395,7 +398,7 @@ func vr_hands(p_rig: Node3D, grips: Array[float], dt: float) -> void:
 	if free and not lever.held and rig.wheel_pivot and rig.grab.has_method("rim_distance"):
 		var rim: float = rig.grab.rim_distance(rig.wheel_pivot.global_transform.affine_inverse() * (rig.hands[0] as Node3D).global_position)
 		if rim < 0.07 or rim < lever.far(hand) * 0.8: free = false
-	var use: bool = free and not _hb_hold and not placing and settings.stick == "hand"
+	var use: bool = free and not _hb_hold and settings.stick == "hand"
 	if not lever.held and free: _hand_on_brake(grips[0], rig.tracked(0), hand)
 	lever.revs = _revs()
 	lever.update(dt, hand, grips[0] if use or lever.held else 0.0, rig.tracked(0))

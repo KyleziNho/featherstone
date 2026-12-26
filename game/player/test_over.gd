@@ -1,8 +1,8 @@
 class_name TestOver
 extends Node
 ## A serious or dangerous fault, or a 16th driving fault, ends a whole mock test there and then: a full stop, one
-## screen, one thing to do next time. Settings > More settings > Stop at a fail turns it off: a real examiner
-## normally carries on to the end.
+## screen, one thing to do next time. "Carry on anyway" goes on from there to the end, as a real examiner normally does;
+## the result stays a fail.
 ## Never from a fault marked "estimate" or not "sure" (see coach/INPUTS.md), one that came while a controller was lost, or during the gear controls check.
 
 const GRACE := 3.0               ## seconds after a controller is back that are still not held against them
@@ -27,6 +27,7 @@ const NEXT := {
 
 var main: Node
 var over := {}                   ## the fault that ended it. {} = still going
+var _before := {}               ## the marking as it was before it was closed, to carry on with
 var _off: Array = []             ## [from, to] in test seconds: a controller was gone, or the controls were being checked
 
 
@@ -37,6 +38,7 @@ func _init(game: Node) -> void: main = game
 func begin() -> void:
 	over = {}
 	_off = []
+	if main.level.get("failed", false): over = {"severity": "", "carried": true}      # stopped once, and carried on: not again
 
 
 func _physics_process(_dt: float) -> void:
@@ -56,7 +58,7 @@ func note_off(t: float) -> void:
 
 ## Only a whole mock test, or one carried on from where it was left. Not a bit tried again, a lesson or the first minute.
 func _applies() -> bool:
-	return main.settings.get("stop_at_fail", true) and main.is_test() and not Guide.is_guide(main.level) and not main.level.has("from_s") and main.coach != null and "ledger" in main.coach and main.coach.ledger != null
+	return main.is_mock() and main.coach != null and "ledger" in main.coach and main.coach.ledger != null
 
 
 ## A fault has just been written down.
@@ -90,6 +92,7 @@ func _end() -> void:
 	main.voice.hush()
 	main._hide_caption()
 	main.hud.clear()
+	_before = c.ledger.save_state()
 	c.ledger.finish()                    # what was seen but not yet written
 	var r: Dictionary = c.result().duplicate(true)
 	r.merge({"route": main.level.id, "whole": true, "stopped_at": over.id}, true)
@@ -130,8 +133,18 @@ func show_page() -> void:
 	if where != "": rows.append([where, ""])
 	var next: String = advice(f)
 	if next != "": rows.append(["Next time: " + next, "", Rewards.GREEN])
-	rows.append(["In the real test you usually carry on to the end.", "", CardPanel.DIM])
-	main.panel.open("Test over", what, [
-		{"id": "bit", "title": "Try that bit again", "icon": "again", "hero": true},
-		{"id": "mock", "title": "New test", "icon": "test"},
-		{"id": "menu", "title": "Menu", "icon": "menu"}], 2, 0, rows, main.TONE.driving if many else main.TONE.serious)
+	main.menus.end("Test over", what, {"id": "bit", "title": Names.TRY_BIT, "sub": "", "icon": "again"},
+		[{"id": "anyway", "title": "Carry on anyway", "sub": "As in a real test", "icon": "go"}], rows, main.menus.TONE.driving if many else main.menus.TONE.serious)
+
+
+## From the very spot, standing still. What was marked stays marked.
+func carry_on() -> void:
+	if over.is_empty() or _before.is_empty(): return
+	var c: Node = main.coach
+	c.ledger.load_state(_before)
+	_before = {}
+	c.running = true
+	main._resume()
+	main.car.enabled = true
+	main.car.hold = true
+	main._save_wait = 99.0          # saved at once, so that it can also be finished another day
