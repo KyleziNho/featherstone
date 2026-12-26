@@ -1,6 +1,6 @@
 extends SceneTree
 ## Pictures of the gloves in every pose, alone and on the real cockpit. No headset is used.
-##   Godot --xr-mode off --path game --resolution 320x180 -s res://player/test/hands_look.gd -- <folder> [poses,wheel,lever,point,ghost,cost]
+##   Godot --xr-mode off --path game --resolution 320x180 -s res://player/test/hands_look.gd -- <folder> [poses,wheel,lever,point,ghost,cost,size]
 ## <folder> must already exist.
 
 const TILE := Vector2i(480, 400)
@@ -20,7 +20,7 @@ func _run() -> void:
 	await process_frame
 	var a := OS.get_cmdline_user_args()
 	out = a[0]
-	var jobs: PackedStringArray = a[1].split(",") if a.size() > 1 else PackedStringArray(["poses", "wheel", "lever", "point", "ghost", "cost"])
+	var jobs: PackedStringArray = a[1].split(",") if a.size() > 1 else PackedStringArray(["poses", "wheel", "lever", "point", "ghost", "cost", "size"])
 	view = SubViewport.new()
 	view.size = TILE
 	view.own_world_3d = true
@@ -47,6 +47,7 @@ func _run() -> void:
 	tube.material_override.albedo_color = Color(0.1, 0.1, 0.11)
 	tube.visible = false
 	stage.add_child(tube)
+	if "size" in jobs: _size()
 	if "poses" in jobs: await _poses()
 	cockpit = Cockpit.new()
 	stage.add_child(cockpit)
@@ -241,6 +242,38 @@ func _ghost() -> void:
 		hands[i].highlight = 0.0
 		hands[i].snap()
 	await sheet("ghost", rows)
+
+
+## The skin where the bones really put it, in the space of the hand.
+func skinned(h: HandModel) -> PackedVector3Array:
+	var a := h.mesh.mesh.surface_get_arrays(0)
+	var s: Skeleton3D = h.mesh.get_parent()
+	var move: Array[Transform3D] = []
+	for b in s.get_bone_count(): move.append(s.get_bone_global_pose(b) * s.get_bone_global_rest(b).affine_inverse())
+	var l := PackedVector3Array()
+	for i in a[Mesh.ARRAY_VERTEX].size():
+		var p := Vector3.ZERO
+		for k in 4: p += move[a[Mesh.ARRAY_BONES][i * 4 + k]] * a[Mesh.ARRAY_VERTEX][i] * a[Mesh.ARRAY_WEIGHTS][i * 4 + k]
+		l.append(p)
+	return l
+
+
+## `tip` must be the end of the finger you see: menus and dash buttons are pressed with it.
+func _size() -> void:
+	for h in hands:
+		for kind in [["open", false, 0.0], ["pointing, fist open", true, 0.0], ["pointing, fist shut", true, 1.0], ["shut", false, 1.0]]:
+			h.pointing = kind[1]
+			h.curl(kind[2], 0.0)
+			h.snap()
+			var way := -h.tip.basis.y
+			var far := -1.0
+			for p in skinned(h):
+				if p.distance_to(h.tip.position) < 0.012: far = maxf(far, (p - h.tip.position).dot(way))
+			print("%s %s: finger ends %.2f mm past tip" % [h.name, kind[0], far * 1000.0])
+		h.pointing = false
+		h.curl(0.0, 0.0)
+		h.snap()
+	print("wrist to end of middle finger %.0f mm" % ((0.102 - HandModel.KNUCKLE[1].y + HandModel.BONES[1].x + HandModel.BONES[1].y + HandModel.BONES[1].z + 0.0082) * 1000.0))
 
 
 func _drawn() -> Vector2i:

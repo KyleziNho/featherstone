@@ -15,6 +15,7 @@ const REPORT_FILE := "user://last-report.dat"
 
 const PANEL_AT := Vector3(0.35, 1.155, -0.66)      ## inside the windscreen, so no pillar covers it
 const PANEL_SCALE := 0.62
+const PANEL_NEAR := 0.62           ## in a headset: this share of the distance and size, so a finger reaches it
 const LAYER_UI := 1 << 19
 
 var args := {}
@@ -43,7 +44,8 @@ var settings := {"stick": false, "vignette": 1, "voice": true, "sharp": 1.0, "ex
 var _save_wait := 0.0
 var _card_age := 0.0
 var _last_event := -1
-var _touching := [false, false]
+var menu_hands: MenuHands
+var dash_hands: DashHands
 var _toast := 0.0
 var look_yaw := 0.0
 var look_pitch := 0.0
@@ -54,9 +56,6 @@ var _script: Array = []
 var _script_t := 0.0
 var _log: FileAccess
 var _shot_done := false
-var _nav_ready := true
-var _aim_hand := 1
-var _trig_was := [false, false]
 var _dot: MeshInstance3D
 var _beam: MeshInstance3D
 var _frame_ms := PackedFloat32Array()
@@ -89,7 +88,7 @@ func _ready() -> void:
 	cockpit.name = "Cockpit"
 	car.body.add_child(cockpit)
 	cockpit.setup()
-	rig.wheel_pivot = cockpit.pivot
+	rig.cockpit = cockpit
 	mirrors = Mirrors.new()
 	car.body.add_child(mirrors)
 	mirrors.setup(rig.camera, cockpit.art)
@@ -104,7 +103,7 @@ func _ready() -> void:
 	_ui()
 	rig.action.connect(_act)
 	rig.status_changed.connect(_show_status)
-	rig.pose_ready.connect(func(): mirrors.adjust(VRRig.EYE + rig.seat))
+	rig.pose_ready.connect(func(): _fade = 1.0; mirrors.adjust(VRRig.EYE + rig.seat))
 	cockpit.tick.connect(func(on: bool):
 		audio.play("tick" if on else "tock")
 		if on: rig.pulse(0 if car.indicator < 0 else 1, 220.0, 0.12, 0.012))
@@ -116,7 +115,25 @@ func _ready() -> void:
 		audio.play("bump", clampf(v / 6.0, 0.2, 1.0))
 		rig.pulse_both(50.0, 1.0, 0.2)
 		_pad_rumble(1.0, 0.25))
-	car.gear_refused.connect(func(): say("Stop first, then change to reverse."))
+	car.gear_refused.connect(func():
+		say("Stop first, then change gear.")
+		if rig.controls and not rig.controls.holding("selector"): rig.pulse_both(45.0, 1.0, 0.18))
+	car.gear_needed.connect(func(g: String):
+		say("Slide the lever to %s." % g)
+		rig.controls.hint = "selector")
+	car.gear_changed.connect(func(g: String):
+		if g != "P": rig.lever_wanted = is_test()
+		if rig.controls and rig.controls.hint == "selector": rig.controls.hint = "")
+	if rig.controls:
+		rig.controls.moved.connect(func(_i, _v): audio.play("pick"))
+		rig.controls.noted.connect(_note)
+		menu_hands = MenuHands.new()
+		menu_hands.setup(rig, panel, _dot, _beam)
+		dash_hands = DashHands.new()
+		dash_hands.rig = rig
+		dash_hands.cockpit = cockpit
+		dash_hands.pressed.connect(_control)
+		rig.presence.fell_asleep.connect(func(words: String): if state == State.DRIVE: say(words + "."))
 	if args.has("scale"): get_viewport().scaling_3d_scale = float(args.scale)      # load tests
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	if args.has("robot"): _script = _read_script(args.robot)
@@ -140,6 +157,9 @@ func _ui() -> void:
 	car.body.add_child(panel)
 	panel.position = PANEL_AT
 	panel.basis = Basis.looking_at(PANEL_AT - VRRig.EYE, Vector3.UP).scaled(Vector3.ONE * PANEL_SCALE)
+	if rig.origin:
+		panel.position = VRRig.EYE + (PANEL_AT - VRRig.EYE) * PANEL_NEAR
+		panel.scale = Vector3.ONE * PANEL_SCALE * PANEL_NEAR
 	panel.chosen.connect(_chosen)
 	var cap := Node3D.new()
 	car.body.add_child(cap)
@@ -259,6 +279,7 @@ func retry() -> void:
 		if level.has("resume"): at = float(level.resume.get("s", -1.0))
 		world.car_moved(at)
 	car.hold = is_test()
+	rig.lever_wanted = is_test()
 	rig.grab.reset()
 	car.enabled = true
 	_script_t = 0.0
@@ -554,7 +575,7 @@ func _menu() -> void:
 		{"id": "report", "title": "Last report", "sub": "" if not report.is_empty() else "None yet", "off": report.is_empty()},
 		{"id": "options", "title": "Options"},
 		{"id": "quit", "title": "Quit"}]
-	panel.open("Featherstone Drive", ("No controllers found. Press the PS button on both, or use the keyboard: arrows and Enter" if rig.no_controllers() else "Point and pull the trigger") if rig.active else "Arrows and Enter, or the mouse", list, 2, 3 if first or routes.is_empty() else 1 if not saved.is_empty() else 0)
+	panel.open("Featherstone Drive", ("No controllers. Press PS on both, or use arrows and Enter. C recentres" if rig.no_controllers() else "Touch a card, or point and pull") if headset else "Arrows and Enter, or the mouse", list, 2, 3 if first or routes.is_empty() else 1 if not saved.is_empty() else 0)
 
 
 func _pick_route() -> void:
@@ -585,6 +606,7 @@ func _pick_mode(id: String) -> void:
 
 func _pause() -> void:
 	_autosave()
+	if state == State.DRIVE and car.gear != "P": rig.lever_wanted = false      # carrying on needs no lever
 	state = State.PAUSE
 	car.enabled = false
 	_freeze(true)
@@ -654,6 +676,7 @@ func _options(at := 0) -> void:
 
 func _chosen(id: String) -> void:
 	audio.play("pick")
+	if rig.hints and menu_hands.used: rig.hints.use("pick0"); rig.hints.use("pick1")
 	var bits := id.split(":", true, 1)
 	match bits[0]:
 		"go": start_level(bits[1])
@@ -759,20 +782,7 @@ func _control(id: String) -> void:
 
 ## A fingertip on the screen, or a palm on the middle of the wheel for the horn.
 func _touch() -> void:
-	if rig.origin == null or state != State.DRIVE or panel.visible: return
-	for i in 2:
-		var hit := ""
-		if rig.tracked(i) and not rig.grab.held[i]:
-			var tip: Vector3 = rig.hands[i].global_position - rig.aims[i].global_basis.z * 0.07
-			var at := cockpit.on_screen(tip)
-			if at.z < 0.02 and at.z > -0.08: hit = DashScreen.control_at(at.x, at.y)
-			var w: Vector3 = cockpit.pivot.global_transform.affine_inverse() * rig.hands[i].global_position
-			if Vector2(w.x, w.y).length() < 0.06 and w.z < 0.06 and w.z > -0.04: hit = "horn"
-		if hit == "": _touching[i] = false
-		elif not _touching[i]:
-			_touching[i] = true
-			rig.pulse(i, 200.0, 0.5, 0.03)
-			_control(hit)
+	if dash_hands: dash_hands.update(state == State.DRIVE and not panel.visible)
 
 
 ## Next turn for the sat-nav face, only while the examiner has asked for it.
@@ -930,42 +940,7 @@ func _look(dt: float) -> void:
 
 
 func _point() -> void:
-	_dot.visible = false
-	_beam.visible = false
-	if not (rig.active or args.has("simvr")) or not panel.visible: return
-	for i in 2:
-		var down := rig.trigger(i) > 0.6
-		var click: bool = down and not _trig_was[i]
-		_trig_was[i] = down or (_trig_was[i] and rig.trigger(i) > 0.3)
-		if click and i != _aim_hand:
-			_aim_hand = i
-		elif click:
-			var ray := rig.pointer(i)
-			var hit: Variant = panel.point_at(ray[0], ray[1])
-			if hit and hit[1]:
-				rig.pulse(i, 180.0, 0.4, 0.02)
-				panel.press()
-				return
-	var r := rig.pointer(_aim_hand)
-	var end: Vector3 = r[0] + r[1] * 1.5
-	var spot: Variant = panel.point_at(r[0], r[1])
-	if spot:
-		end = spot[0]
-		_dot.visible = true
-		_dot.global_transform = Transform3D(panel.global_basis, end + panel.global_basis.z * 0.03)
-	_beam.visible = true
-	var mid: Vector3 = (r[0] + end) * 0.5
-	var len: float = maxf(r[0].distance_to(end), 0.01)
-	_beam.global_transform = Transform3D(Basis.looking_at((end - r[0]).normalized(), Vector3.UP) * Basis.from_scale(Vector3(1, 1, len)), mid)
-	# Right stick also moves the highlight; left stick slides the seat.
-	var st := rig.stick(1)
-	if st.length() < 0.4: _nav_ready = true
-	elif _nav_ready and st.length() > 0.7:
-		_nav_ready = false
-		panel.move(Vector2i(signi(roundi(st.x)), 0) if absf(st.x) > absf(st.y) else Vector2i(0, -signi(roundi(st.y))))
-	var seat := rig.stick(0)
-	if seat.length() > 0.25:
-		rig.move_seat(Vector3(0, 0, -seat.y) * get_process_delta_time() * 0.15 + Vector3(0, seat.x, 0) * get_process_delta_time() * 0.12)
+	if menu_hands: menu_hands.update(get_process_delta_time())
 
 
 func _comfort(dt: float) -> void:
@@ -991,7 +966,7 @@ func _hide_caption() -> void:
 ## Short log for finding faults: user://headset-test.log, and the engine's own log.
 func _note(text: String) -> void:
 	print("GAME ", text)
-	if _notes == null: _notes = FileAccess.open("user://headset-test.log", FileAccess.WRITE)
+	if _notes == null: _notes = FileAccess.open("user://test-run.log" if args.has("nosave") or args.has("simvr") else "user://headset-test.log", FileAccess.WRITE)
 	if _notes:
 		_notes.store_line("%8.2f  %s" % [Time.get_ticks_msec() / 1000.0, text])
 		_notes.flush()
@@ -1015,7 +990,6 @@ func _check_controllers() -> void:
 		_menu()
 		panel.index = at
 		panel._paint()
-	elif none: say("Controllers lost. Press the PS button on both.")
 
 
 func _show_status() -> void:

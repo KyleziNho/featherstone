@@ -79,6 +79,7 @@ const TILT_LAG := 0.10
 const KERB_STEP := 0.035             ## m, sudden wheel height change that counts as a kerb
 const KERB_MEMORY := 0.15            ## seconds over which the change is judged
 const GEAR_CHANGE_MPH := 2.0
+const LEVER_WAIT := 2.5              ## seconds of go in P before the lever slides over by itself
 
 ## Largest steer (0..1) that asks for no more than `lateral` m/s^2 at this speed.
 static func steer_limit(v: float, lateral: float) -> float:

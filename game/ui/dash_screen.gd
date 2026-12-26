@@ -19,6 +19,7 @@ var hide_counts := false       ## exam conditions
 var nav := {}                  ## {turn, exit, metres, name}
 var strip := false
 var lit := {}                  ## controls that are on
+var near := ""                 ## control a fingertip is about to press
 var lesson := {}               ## parking lesson: title, do, look, note, steer, want
 
 var _font: Font
@@ -106,6 +107,7 @@ func _strip() -> void:
 	for i in CONTROLS.size():
 		var r := Rect2(i * w + 4, size.y - STRIP + 4, w - 8, STRIP - 10)
 		var on: bool = lit.get(CONTROLS[i][0], false)
+		if near == CONTROLS[i][0]: _plate(r.grow(4), Color(0.30, 0.78, 1.0))
 		_plate(r, Color(0.13, 0.46, 0.72) if on else TILE)
 		var words: PackedStringArray = str(CONTROLS[i][1]).split(" ")
 		for k in words.size():
@@ -114,7 +116,7 @@ func _strip() -> void:
 
 ## Which control is under a point on the screen (0..1 across, 0..1 down). "" for none.
 static func control_at(u: float, v: float) -> String:
-	if u < 0.0 or u >= 1.0 or v < 1.0 - STRIP / 432.0 or v > 1.05: return ""
+	if u < 0.0 or u >= 1.0 or v < 1.0 - STRIP / 432.0 or v > 1.15: return ""
 	return CONTROLS[int(u * CONTROLS.size())][0]
 
 

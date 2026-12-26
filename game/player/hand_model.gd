@@ -13,6 +13,7 @@ enum Pose { RELAXED, POINT, WHEEL, LEVER }
 
 const LAYER := 1 << 18
 const BLEND := 0.12              ## seconds from one pose to the next
+const TIP := 0.0080              ## glove beyond the last bone of the first finger
 const FULL := 0.9                ## a fist value this high is completely closed
 
 # The right hand, laid flat with its fingers fanned out as it was modelled. The left is its mirror.
@@ -43,6 +44,7 @@ static var _ghost: ShaderMaterial
 static var _skin: Array[Skin] = [null, null]
 
 var pose := Pose.RELAXED: set = set_pose
+var pointing := false: set = set_pointing    ## first finger straight, whatever the fist or the pose
 var faded := false: set = set_faded         ## pale and see-through: this hand is not being tracked
 var highlight := 0.0: set = set_highlight    ## 0..1, a soft light round the edge
 var tip: Node3D                              ## end of the first finger, for touching things
@@ -141,6 +143,16 @@ static func turn(a: PackedFloat32Array, f: int, j: int) -> Quaternion:
 func set_pose(p: Pose) -> void:
 	if p == pose: return
 	pose = p
+	_blend()
+
+
+func set_pointing(on: bool) -> void:
+	if on == pointing: return
+	pointing = on
+	_blend()
+
+
+func _blend() -> void:
 	for n in _open.size():
 		_from_open[n] = _open[n]
 		_from_shut[n] = _shut[n]
@@ -197,9 +209,10 @@ func _show_ghost() -> void:
 
 func _mix() -> void:
 	var s := smoothstep(0.0, 1.0, _k)
+	var p := Pose.POINT if pointing else pose
 	for n in _open.size():
-		_open[n] = lerpf(_from_open[n], OPEN[pose][n], s)
-		_shut[n] = lerpf(_from_shut[n], SHUT[pose][n], s)
+		_open[n] = lerpf(_from_open[n], OPEN[p][n], s)
+		_shut[n] = lerpf(_from_shut[n], SHUT[p][n], s)
 
 
 func _apply() -> void:
@@ -216,6 +229,6 @@ func _apply() -> void:
 			var r := rest.basis.get_rotation_quaternion() * q
 			_bones.set_bone_pose_rotation(b, r)
 			if f == 0: at = at * Transform3D(Basis(r), rest.origin)
-	tip.transform = at * Transform3D(Basis.IDENTITY, Vector3(0, -BONES[0].z - 0.004, 0))
+	tip.transform = at * Transform3D(Basis.IDENTITY, Vector3(0, -BONES[0].z - TIP, 0))
 
 var _angles := PackedFloat32Array(OPEN[0])

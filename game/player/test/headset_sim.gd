@@ -6,6 +6,7 @@ var rig; var car; var pad
 var hand := 0.0      # right hand angle on rim
 var yaw := 0.0; var pitch := 0.0
 var clicked := false
+var lever := 0
 var shots := {}
 func _initialize() -> void:
 	main = load("res://main.tscn").instantiate(); root.add_child(main)
@@ -47,7 +48,8 @@ func _tick() -> void:
 			want = 0.0
 			if not car.reverse:
 				stop = 0.6
-				if car.speed_mph < 0.1 and c.t > 1.0: rig._pressed("by_button", 1)
+				if car.speed_mph < 0.1 and c.t > 1.0: lever += 1       # let go, reach, squeeze, push from D to R
+			if car.reverse and lever > 0: lever = 0; print("REVERSE by the lever, gear ", car.gear)
 			elif c._back_from - c.progress > 4.2: stop = 0.5
 		elif vt < 0.4: stop = 0.35
 		elif car.speed < vt: gas = clampf((vt - car.speed) * 0.5, 0, 0.6)
@@ -60,6 +62,10 @@ func _tick() -> void:
 		var a := deg_to_rad(hand + (-50.0 if i == 0 else 50.0))
 		var p := Vector3(sin(a) * 0.185, cos(a) * 0.185, 0.0) if n > 60 else Vector3(-0.3 + i * 0.6, -0.1, 0.25)
 		rig.hands[i].global_position = main.cockpit.pivot.global_transform * p
+	if lever > 0:
+		st.grip[0] = 0.0 if lever < 20 else 1.0
+		var home: Vector3 = Cockpit.SELECTOR_AT + Vector3(0, Cockpit.KNOB, 1.5 * Cockpit.PLACE)
+		rig.hands[0].global_position = car.body.global_transform * (home + Vector3(0, 0.02, -0.0015 * maxi(lever - 30, 0)))
 	if c.stage == 11 and c.t > 1.1: shot("left")
 	if c.stage == 13 and c.t > 1.1: shot("right")
 	if c.stage == 2 and c.t > 6: shot("bend")
