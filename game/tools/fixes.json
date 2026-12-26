@@ -1048,6 +1048,42 @@
     52.6530983,
     -2.1165448
    ]
+  },
+  {
+   "kind": "arrow",
+   "dirs": [
+    "ahead"
+   ],
+   "name": "Hilton Cross, A460 from the north, middle lane, far",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "note": "The outer two arrows are too faint to read, so they are not painted.",
+   "at": [
+    52.6372637,
+    -2.0899019
+   ],
+   "to": [
+    52.6372107,
+    -2.0899581
+   ]
+  },
+  {
+   "kind": "arrow",
+   "dirs": [
+    "ahead"
+   ],
+   "name": "Hilton Cross, A460 from the north, middle lane, near",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "note": "The outer two arrows are too faint to read, so they are not painted.",
+   "at": [
+    52.6371163,
+    -2.090041
+   ],
+   "to": [
+    52.6370642,
+    -2.0900647
+   ]
   }
  ],
  "boxes": [],
@@ -1228,6 +1264,90 @@
      -2.1090294
     ]
    }
+  },
+  {
+   "name": "Hilton Cross, A460 from the north",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "note": "Both halves of the road are about 3 m further north-west than mapped, measured on the lane lines.",
+   "nodes": {
+    "428482709": [
+     52.6382713,
+     -2.0887281
+    ],
+    "428482710": [
+     52.6379451,
+     -2.0891411
+    ],
+    "428482711": [
+     52.6373949,
+     -2.089742
+    ],
+    "428482712": [
+     52.6372673,
+     -2.0899063
+    ],
+    "428482713": [
+     52.6370651,
+     -2.0900706
+    ],
+    "696853821": [
+     52.6374237,
+     -2.0899137
+    ],
+    "696853824": [
+     52.6377149,
+     -2.0895881
+    ],
+    "696853827": [
+     52.6380781,
+     -2.0891944
+    ],
+    "696853830": [
+     52.6383639,
+     -2.0888569
+    ],
+    "696853819": [
+     52.6372035,
+     -2.090155
+    ]
+   }
+  },
+  {
+   "name": "M54 J2, A449 from the south",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "note": "Middle of the four lanes, measured between the road edges. The other half is 1.6 m further east at one point.",
+   "nodes": {
+    "170852081": [
+     52.6366291,
+     -2.125412
+    ],
+    "170852077": [
+     52.6368361,
+     -2.1254596
+    ],
+    "9126824917": [
+     52.6369916,
+     -2.1255081
+    ],
+    "9126797816": [
+     52.6370574,
+     -2.125533
+    ],
+    "170852073": [
+     52.6371189,
+     -2.125594
+    ],
+    "8772676835": [
+     52.6371777,
+     -2.125659
+    ],
+    "364792": [
+     52.6366187,
+     -2.125225
+    ]
+   }
   }
  ],
  "split": [
@@ -1263,6 +1383,80 @@
    },
    "source": "Esri World Imagery zoom 19, traced 2026-12-26",
    "certain": "seen"
+  },
+  {
+   "name": "Hilton Cross, A460 from the north",
+   "way": 36855174,
+   "between": [
+    428482711,
+    438755
+   ],
+   "tags": {
+    "lanes": 3,
+    "width": 9.3
+   },
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "certain": "seen",
+   "note": "Three lanes at the line: three arrows side by side, twice. Trees hide where the third lane starts; about 45 m before the line is a guess."
+  },
+  {
+   "name": "M54 J2, A449 from the south, four lanes",
+   "way": 643170817,
+   "between": [
+    170852077,
+    170848228
+   ],
+   "tags": {
+    "lanes": 4,
+    "width": 13.6
+   },
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "certain": "seen",
+   "note": "Four lanes at the stop line. The road names painted in them cannot be read."
+  },
+  {
+   "name": "M54 J2, A449 from the south, four lanes, narrower part",
+   "way": 643170817,
+   "between": [
+    170852081,
+    170852077
+   ],
+   "tags": {
+    "lanes": 4,
+    "width": 11.5
+   },
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "certain": "seen",
+   "note": "Four lanes at the stop line. The road names painted in them cannot be read."
+  },
+  {
+   "name": "M54 J2, A449 from the south, widening",
+   "way": 643170817,
+   "between": [
+    6326689368,
+    170852081
+   ],
+   "tags": {
+    "lanes": 3,
+    "width": 10
+   },
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "certain": "likely",
+   "note": "The road widens here. Where each lane starts is a guess."
+  },
+  {
+   "name": "M54 J2, A449 towards the south",
+   "way": 150788216,
+   "between": [
+    364790,
+    364792
+   ],
+   "tags": {
+    "width": 9
+   },
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "certain": "seen",
+   "note": "About 9 m wide here, with a narrow divider beside it."
   }
  ],
  "stops": [
@@ -1280,6 +1474,21 @@
     -2.1234903
    ],
    "width": 5.4
+  },
+  {
+   "name": "M54 J2, A449 from the south",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "note": "The painted line.",
+   "at": [
+    52.6371889,
+    -2.1256715
+   ],
+   "toward": [
+    52.6372213,
+    -2.1257226
+   ],
+   "width": 13.2
   }
  ],
  "pockets": [
