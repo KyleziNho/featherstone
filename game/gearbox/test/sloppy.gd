@@ -94,7 +94,7 @@ func _initialize() -> void:
 	for k in t:
 		if not k.ends_with("R"): rev += t[k].rev + t1[k].rev; n += 2 * t[k].n
 	check(t["N to 1"].rev + t["2 to 1"].rev + t["R to 1"].rev == 0, "going for 1st never gives reverse: %d of 3000 (guess wrong as well: %d)" % [t["N to 1"].rev + t["2 to 1"].rev + t["R to 1"].rev, t2["N to 1"].rev + t2["2 to 1"].rev + t2["R to 1"].rev])
-	check(rev == 0, "no forward change at all gives reverse: %d of %d" % [rev, n])
+	check(rev == 0, "on the move, or changing among 1 and 2 when stopped, no forward change gives reverse: %d of %d (3rd to 4th standing still still can)" % [rev, n])
 	var worst := 100.0; var sum := 0.0
 	for k in t: worst = minf(worst, t1[k].right); sum += t1[k].right
 	print("  average %.1f%%, worst %.1f%%" % [sum / t.size(), worst])

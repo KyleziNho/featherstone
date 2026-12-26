@@ -1,5 +1,5 @@
 extends SceneTree
-## Every gear change with a shaky, imprecise hand. godot --headless -s res://gearbox/test/lever.gd
+## Every gear change with a shaky, imprecise hand. godot --headless -s res://gearbox/test/lever.gd [-- --six]
 const L := preload("res://gearbox/gear_lever.gd")
 var bad := 0
 var rng := RandomNumberGenerator.new()

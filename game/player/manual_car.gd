@@ -8,7 +8,8 @@ const LEVELS := ["gears", "helped", "real"]
 const NAMES := {"gears": "Clutch works itself", "helped": "Easy clutch", "real": "Real clutch"}
 ## Said once each, when that level is first picked. From gearbox/CONNECT.md.
 const HONEST := {"gears": "In your real car, press the clutch for every change.", "helped": "Triggers cannot teach your foot the bite. Your real car does that.",
-	"reverse": "Reverse may be somewhere else in your own car. Look at its gear knob."}
+	"reverse": "Reverse may be somewhere else in your own car. Look at its gear knob.",
+	"record": "Your gear moves are saved on this PC only, to improve the stick."}
 
 ## The other coaches talk about the automatic. These are the same lines for a car with a gear lever.
 const WORDS := {
@@ -58,6 +59,7 @@ func begin() -> void:
 	if not on(): return
 	box().taught = game.is_gears() or game.level.get("mode") == "first"
 	box().quiet = game.settings.exam and game.is_test()
+	box().tips = not game.is_test()
 	if not game.is_lesson(): box().want = 1
 
 
@@ -100,8 +102,42 @@ func page() -> void:
 	game.panel.open("Car", "", [
 		_card("car:manual", "Manual", on(), "From the menu" if busy else "Like your test", busy),
 		_card("car:automatic", "Automatic", not on(), "From the menu" if busy else "No gears, no clutch", busy),
-		{"id": "clutch_page", "title": "Clutch", "sub": "Manual only" if not on() else "Not during a test" if test else NAMES[box().settings.help], "off": not on() or test},
+		{"id": "gear_page", "title": "Clutch and gear stick", "sub": NAMES[box().settings.help] if on() else "Manual only", "off": not on()},
 		{"id": "options", "title": "Back"}], 2, 0 if on() else 1)
+
+
+func gear_page() -> void:
+	var test: bool = game.state != game.State.MENU and game.is_test()
+	game.panel.open("Clutch and gear stick", "", [
+		{"id": "clutch_page", "title": "Clutch", "sub": "Not during a test" if test else NAMES[box().settings.help], "off": test},
+		{"id": "go:gears-place", "title": "Set up the gear stick", "sub": "From the menu" if game.state != game.State.MENU else "Move it to suit your arm", "off": game.state != game.State.MENU},
+		{"id": "lever:", "title": "Gear stick choices", "sub": "Grip, thumbstick, picture"},
+		{"id": "car_page", "title": "Back"}], 2)
+
+
+## The gearbox says what can be chosen (gearbox.gd options), three rows at a time. "page1", or the row that was pressed.
+func lever(pick_: String) -> void:
+	var page_ := int(pick_.trim_prefix("page")) if pick_.begins_with("page") else 0
+	var rows: Array = box().options()
+	var at := rows.find_custom(func(o): return o.id == pick_)
+	if at >= 0:
+		box().choose(pick_)
+		rows = box().options()
+		page_ = at / 3
+	var list := []
+	for o in rows.slice(page_ * 3, page_ * 3 + 3): list.append({"id": "lever:" + o.id, "title": o.title, "sub": o.sub})
+	list.append({"id": "lever:page%d" % (page_ + 1), "title": "More"} if (page_ + 1) * 3 < rows.size() else {"id": "gear_page", "title": "Back"})
+	game.panel.open("Gear stick", "", list, 2, maxi(at, 0) % 3)
+
+
+## The first message of these that has not been shown yet, and it never comes again. "" when all have.
+func _once(keys: Array) -> String:
+	for t in keys:
+		if game.settings.told.has(t): continue
+		game.settings.told.append(t)
+		game._save()
+		return HONEST[t]
+	return ""
 
 
 ## The level to try next: one up once moving off, hill start and stopping have all gone cleanly.
@@ -116,7 +152,7 @@ func clutch_page() -> void:
 	for l in LEVELS:
 		var sub: String = {"gears": "L2 is the brake", "helped": "L2 is the clutch", "real": "L2 is the clutch. Can stall"}[l]
 		list.append(_card("clutch:" + l, NAMES[l], box().settings.help == l, "Try this next" if l == suggested() else sub))
-	list.append({"id": "car_page", "title": "Back"})
+	list.append({"id": "gear_page", "title": "Back"})
 	game.panel.open("Clutch", "", list, 2, LEVELS.find(box().settings.help))
 
 
@@ -127,11 +163,9 @@ func clutch(l: String) -> void:
 
 ## One of the two honest messages, once. False when it has been said before.
 func _told(l: String) -> bool:
-	var key := "gears" if l == "gears" else "helped"
-	if game.settings.told.has(key): return false
-	game.settings.told.append(key)
-	game._save()
-	game.panel.open(NAMES[l], HONEST[key], [{"id": "clutch_page", "title": "OK"}], 1)
+	var text := _once(["gears" if l == "gears" else "helped"])
+	if text == "": return false
+	game.panel.open(NAMES[l], text, [{"id": "clutch_page", "title": "OK"}], 1)
 	return true
 
 
@@ -140,19 +174,24 @@ func _told(l: String) -> bool:
 func buttons() -> void:
 	if not on(): return
 	var help: String = box().settings.help
-	var sub: String = NAMES[help]
-	for t in ["reverse"] + (["gears"] if help == "gears" else []):
-		if game.settings.told.has(t): continue
-		sub = HONEST[t]
-		game.settings.told.append(t)
-		game._save()
-		break
-	game.panel.open("Manual car", sub, [{"id": "first", "title": "The controls", "sub": "Try each one"}, {"id": "go:gears-move", "title": "Moving off", "sub": "First lesson"}, {"id": "menu", "title": "Menu"}],
-		3, 1 if FileAccess.file_exists(FirstMinute.SEEN) else 0, ControlPicture.blank())
+	var next := next_lesson()
+	var sub := _once(["record"] if next == "place" else ["reverse"] + (["gears"] if help == "gears" else []))
+	game.panel.open("Manual car", sub if sub != "" else NAMES[help], [{"id": "go:gears-" + next, "title": Lessons.TITLES[next], "sub": "Start here" if next == "place" else "Next lesson"}, {"id": "first", "title": "The controls", "sub": "Try each one"}, {"id": "menu", "title": "Menu"}],
+		3, 0, ControlPicture.blank())
 	ControlPicture.draw(game.panel, ControlPicture.KEYS if game.rig.origin == null else ControlPicture.HANDS if help == "gears" else ControlPicture.CLUTCH)
 
 
 # --- Gear lessons, res://gearbox/gear_lessons.gd ---------------------------------------------------
+
+## The first one not done yet: set up the stick, the drill, moving off...
+func next_lesson() -> String:
+	for id in Lessons.ORDER: if not _done(id) and not (id in Lessons.NEEDS_CLUTCH and box().settings.help == "gears"): return id
+	return "move"
+
+
+func _done(id: String) -> bool:
+	return game.settings.told.has("did:" + id) or box().settings.get("clean", {}).has("%s:%s" % [box().settings.help, id])
+
 
 ## Three at a time, the first one not done yet lit up.
 func lessons(page: int) -> void:
@@ -160,13 +199,13 @@ func lessons(page: int) -> void:
 	set_on(true)
 	game._save()
 	var g: Node = game.car.gearbox
-	var clean: Dictionary = g.settings.get("clean", {})
+
 	var pages := ceili(Lessons.ORDER.size() / 3.0)
 	page = posmod(page, pages)
 	var list := []
 	var at := -1
 	for id in Lessons.ORDER.slice(page * 3, page * 3 + 3):
-		var done: bool = clean.has("%s:%s" % [g.settings.help, id])
+		var done := _done(id)
 		if not done and at < 0: at = list.size()
 		list.append({"id": "go:gears-" + id, "title": Lessons.TITLES[id], "sub": "Done" if done else ""})
 	list.append({"id": "gears:%d" % (page + 1), "title": "More"} if page + 1 < pages else {"id": "menu", "title": "Menu"})
@@ -175,6 +214,16 @@ func lessons(page: int) -> void:
 
 func lesson_done(r: Dictionary) -> void:
 	var list := [{"id": "retry", "title": "Again"}, {"id": "gears", "title": "Other lessons"}, {"id": "menu", "title": "Menu"}]
+	var id := str(r.get("lesson", ""))
+	if id in ["place", "drill"] and not _done(id):
+		game.settings.told.append("did:" + id)
+		game._save()
+	if id == "place":
+		var text := _once(["reverse"])
+		if text != "": r.fix = text
+	if str(r.get("next_help", "")) == "":
+		var next := next_lesson()
+		if next != id: list.push_front({"id": "go:gears-" + next, "title": Lessons.TITLES[next], "sub": "Next"})
 	if str(r.get("next_help", "")) != "": list.push_front({"id": "clutch_next", "title": "Try the easy clutch" if r.next_help == "helped" else "Try the real clutch", "sub": "The controls change"})
 	game.panel.open(r.good, r.fix, list, 2)
 

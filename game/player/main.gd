@@ -840,6 +840,7 @@ func _chosen(id: String) -> void:
 		"lesson": _pick_mode(bits[1])
 		"car": manual.pick(bits[1])
 		"clutch": manual.clutch(bits[1])
+		"lever": manual.lever(bits[1])
 		"gears": manual.lessons(int(bits[1]) if bits.size() > 1 else 0)
 		"mode": start_level(level.id if state == State.RESULT and is_lesson() else picked.lesson, {"mode": bits[1]})
 	match id:
@@ -858,6 +859,7 @@ func _chosen(id: String) -> void:
 		"buttons": manual.buttons()
 		"car_page": manual.page()
 		"clutch_page": manual.clutch_page()
+		"gear_page": manual.gear_page()
 		"skip":
 			_resume()
 			coach.skip()

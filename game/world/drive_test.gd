@@ -116,8 +116,11 @@ func _physics_process(dt: float) -> void:
 		if c.v < 0.2 and was.get("v", 1.0) >= 0.2: stat.others.stopped += 1
 		seen[c.id] = {"s": c.s, "line": c.line, "v": c.v}
 	for c in t.cars: # follow anything in our way
-		for k in range(2, 14):
+		var off_way := absf(c.x - t.px) + absf(c.y - t.py)
+		if off_way > 40.0 + v * v / 4.0: continue
+		for k in range(2, maxi(14, int(v * v / 8.0) + 6)):      # further when faster: 20 m/s needs 80 m
 			var p := way.at(s + 1.5 + k * 1.6)
+			if absf(c.x - p.x) > c.hl + 2.0 or absf(c.y - p.y) > c.hl + 2.0: continue
 			for m in [-1.0, -0.5, 0.0, 0.5, 1.0].map(func(z): return z * (c.hl - 0.7)):
 				if Vector2(c.x + sin(c.dir) * m - p.x, c.y + cos(c.dir) * m - p.y).length() < c.hw + 0.92 and (mode != "rude" or cos(angle_difference(c.dir, t.pdir)) > 0.8): room = minf(room, k * 1.6 - 3.0 + (c.v * c.v / 5.0 if cos(angle_difference(c.dir, t.pdir)) > 0.5 else 0.0))
 	room = minf(room, _hook())
