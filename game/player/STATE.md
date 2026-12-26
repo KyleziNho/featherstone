@@ -35,6 +35,11 @@
 - test/feel_bench.ps1 measures before and after and draws the pictures.
 - **Not like a real car:** a real wheel needs about 500 degrees to full lock, so a tight left takes roughly 270 degrees there against about 115 here, with pull-push. The last moment of a gentle stop eases off by itself; in a real car the foot must do that. No force in the wheel.
 
+## Parked cars: go or wait? (26 December, scripted drivers only, not yet in the headset)
+- Menu > Parked cars. "meet-guide": nine situations in order, yellow Decide band and one short question. "meet-solo": mixed, no help. Card after each: one good, one fix, "See it from above", Again, Next.
+- meeting_road.gd (made-up road, NOT a real place, `plan_for(kind, seed)` makes every go different), meeting_driver.gd (oncoming drivers), meeting_rules.gd (the judge, with the Highway Code and DT1 wording quoted at the top), meeting_coach.gd (flow, prompts, card), meeting_replay.gd (plan view on a board).
+- `rules.meet` has the keys of coach/INPUTS.md `meeting` and agrees with traffic.gd: own lane is never blamed, backing out counts as letting you through, stopping over 5 s in the narrow part while they wait is blamed.
+- Ours, not from a source: every number in meeting_rules.gd (seconds in hand, 6 and 9 s of waiting, how far back the band is) and tucking into a gap. Rule 155 is for single-track roads only.
 ## Half done
 - "On my own" parking has only been checked for its verdict maths, not driven from start to finish.
 - No full 12 km test has been driven through this menu. Only the first metres and jumps were tested.
@@ -59,6 +64,8 @@
 - godot --headless --fixed-fps 90 -s res://player/test/headset_sim.gd -- --level=learn --simvr --mute --nosave
 - godot --headless --fixed-fps 90 -s res://player/test/hands_sim.gd -- --simvr --mute --nosave   (--mock: real route, heavy. --pics: pictures, not headless)
 - godot --headless --fixed-fps 90 -s res://player/test/parking.gd -- --mute --nosave --flat
+- godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/meeting.gd -- --seeds=30   (add --only=<situation> --who=<driver> --trace --v)
+- godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/meeting_flow.gd -- --mute --nosave --flat   (--pics=<folder>: pictures, not headless)
 - godot --resolution 1600x900 -s res://player/test/mock_flow.gd -- --mute --nosave --flat
 - godot --headless --xr-mode off -s res://player/test/rewards.gd -- --mute --nosave   (reward and marking agree; --runs= --seed=)
 - godot --headless --xr-mode off -s res://player/test/rewards_game.gd -- --mute --nosave --flat   (add --pics=<folder>, not headless)

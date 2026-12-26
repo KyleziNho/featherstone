@@ -35,6 +35,8 @@ extends RefCounted
 ## WHAT THEY DO NOT SAY: how many seconds is too long to wait, how far back to hold, how much time to have in hand, or
 ## when a stopped car has really let you go. Every number below is ours. The learner is told to ask their instructor.
 ##
+## Lists on those pages are run together here with commas.
+##
 ## The record `meet` has the keys and meaning of game/coach/INPUTS.md `meeting`. by "player" means: they could see it,
 ## could stop, and should have waited.
 
@@ -46,6 +48,7 @@ const ENTRY := 2.0                 ## the choice is over this far before the fir
 const SWING := 8.0                 ## metres after a parked car for my middle to be back on the left
 const IDLE := 6.0                  ## seconds waiting with nothing there
 const IDLE_WAIT := 9.0             ## the same with someone waiting for you
+const BLOCK := 5.0                 ## seconds stopped in the narrow part while they wait: as in traffic.gd
 const SURE := 2.5                  ## seconds they must have stood still before waiting counts
 const HARD := 3.5                  ## m/s2 they must brake: the examiner's `conflict_serious`
 const LATE := 4.5                  ## m/s2 I brake to give way: the examiner's `meet_late`
@@ -86,6 +89,8 @@ var _t := 0.0
 var _car := {}                     ## what I know of each driver
 var _blk: Array = []
 var _row_from := -1.0             ## since when someone has been coming through the whole row
+var _row_could := false            ## and I could still have waited for them before the first car
+var _blocking := 0.0
 var _acc := 0.0
 var _old_v := 0.0
 var _side_gap := 9.0
@@ -254,6 +259,23 @@ func _mine(dt: float, me: Dictionary, cars: Array) -> void:
 		if i == now:
 			meet = {"id": "meet%d" % i, "pin": i + 1, "priority": "other", "dist": b.x - ENTRY - me.nose, "entered": entered[i], "clear": low >= SPARE, "clear_in": w.clear_in, "seen": w.seen,
 				"could_wait": w.could, "held": w.held, "held_id": w.held_id, "by": w.by if w.by != "" else "other" if w.held else "", "why": w.why, "oncoming": {"id": who.id, "gap": who.nose() - me.nose, "v": who.v * Feel.MPH, "yield": who.mode != "go"} if who else {}}
+	# Went when it was clear, then stood in the narrow part with someone waiting to come: the traffic's rule too.
+	var kept: bool = entered[now] and me.v < 0.3 and me.xmax > -0.2 and clear and cars.any(func(c): return c.mode == "wait" and not _car[c.id].past)
+	_blocking = _blocking + dt if kept else 0.0
+	if _blocking > BLOCK:
+		_blk[now].held = true
+		_blk[now].by = "player"
+		_blk[now].why = "stopped"
+		if moment < 0.0 or not errors.has("stopped"): moment = _t - 2.0
+		fail("stopped")
+	# Set off for the gap with someone already coming, and never got there: they had to stop for me.
+	if entered[now] and _blk[now].leap and _row_could and _blk[now].by == "" and cars.any(func(c): return c.mode == "go" and c.stand > 1.0):
+		_blk[now].by = "player"
+		_blk[now].why = "went"
+		_blk[now].held = true
+		fail("went")
+	if any_total > 0.0: _row_could = false
+	elif not entered[0] and _row_from > 0.0 and plan.blocks[0].x - ENTRY - me.nose >= me.v * REACT + me.v * me.v / (2.0 * EASY): _row_could = true
 	if any_total > 0.0: _row_from = -1.0
 	elif _row_from < 0.0 and cars.any(func(c): return not _car[c.id].past and _car[c.id].mov > SEE and _car[c.id].vis > 0.5): _row_from = _t
 	if _row_from > 0.0 and not entered[now] and me.xmax < 0.1:
