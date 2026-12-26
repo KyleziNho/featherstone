@@ -68,7 +68,7 @@ func route(id: String) -> void:
 		right += 1
 		shown.append(e)
 		f.signals = {str(e.get("stop_id", "")): "green"}; f.peds = {}
-		if g.kind == "stop" and (e.has("stop_id") or e.kind == "crossing"):
+		if g.kind == "stop" and (e.get("stop_id") != null or e.kind == "crossing"):
 			calm += 1
 			calm_ok += int(sm.find(f).get("s") != s)
 	ok("  every marked place is the examiner's own line, and the paint confirms it", wrong.is_empty() and right > 0, "%d of %d places %s" % [right, tried, wrong])
