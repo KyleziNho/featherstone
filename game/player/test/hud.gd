@@ -139,6 +139,35 @@ func fed() -> void:
 	r.progress.free(); r.free(); hud.clear(); hud.auto = true
 
 
+## What is spoken, with a make-believe voice that needs 0.07 s a letter.
+func heard() -> void:
+	var v := Voice.new()
+	root.add_child(v)
+	v._voice = "test"
+	var log := []                # [text, heard to the end]
+	var at := {"end": -1.0, "t": 0.0}
+	v.talking = func() -> bool: return Time.get_ticks_msec() * 0.001 < at.end
+	v.start = func(t: String):
+		at.end = Time.get_ticks_msec() * 0.001 + 0.5 + t.length() * 0.01
+		log.append([t, at.end])
+	v.stop = func(): if Time.get_ticks_msec() * 0.001 < at.end: log[-1][1] = -1.0; at.end = -1.0
+	var whole := func(t: String) -> bool: return log.any(func(q): return q[0] == t and q[1] > 0.0)
+	v.speak("At the roundabout, turn right, please.", "direction"); await wait(0.2)
+	v.speak("Stop first, then change gear."); await wait(1.0)
+	ok("voice: a car message never cuts into a direction", whole.call("At the roundabout, turn right, please.") and log.size() == 1, log)
+	log.clear()
+	v.speak("Turn left, please.", "direction"); await wait(0.2)
+	v.speak("Hold the wheel", "now"); await wait(2.4)
+	ok("voice: safety at once, then the direction again in full", log.size() == 3 and log[1][0] == "Hold the wheel" and log[2][0] == "Turn left, please." and log[2][1] > 0.0, log)
+	log.clear()
+	v.speak("One, please.", "direction"); v.speak("Two, please.", "direction"); await wait(2.0)
+	ok("voice: two directions, one after the other", log.size() == 2 and whole.call("One, please.") and whole.call("Two, please."), log)
+	log.clear()
+	v.speak("Step one"); await wait(0.1); v.speak("Step two"); await wait(0.9)
+	ok("voice: in a lesson the newest step wins", whole.call("Step two") and not whole.call("Step one"), log)
+	v.queue_free()
+
+
 func calm_drive() -> void:
 	main.panel.clear()
 	main.rig.menu_open = false
@@ -165,6 +194,10 @@ func what_it_shows() -> void:
 	main.settings.help = false
 	hud.show_cue("guide", "x", "", 3.0); hud.show_cue("praise", "x", "", 3.0); hud.fault("Too close", "driving", true)
 	await wait(0.1); ok("Help off: no guide, praise or driving fault", hud.kind == "", hud.kind)
+	main.level = {"id": "rio-10"}
+	main.say("Handbrake off"); await wait(0.1); ok("  no car message that is only help", hud.kind == "", hud.words)
+	main.say("Stop first, then change gear."); await wait(0.1); ok("  but one to act on", hud.kind == "say", hud.kind)
+	main.level = {}
 	hud.fault("Went through on red", "serious", true)
 	await wait(0.1); ok("  a serious fault still shows, and so do directions", hud.kind == "serious", hud.kind)
 	hud.clear(); main.say("Turn left.", "turn")
@@ -176,6 +209,7 @@ func what_it_shows() -> void:
 	main._menu(); await wait(0.1); ok("nothing behind a menu", not hud.visible)
 	calm_drive()
 	await fed()
+	await heard()
 	# Everything that can be said is one short line or a few, never wider than the plate.
 	var said := words_said()
 	var wide := []
@@ -318,4 +352,10 @@ func in_a_test() -> void:
 	main.car.hold = true
 	for q in [[g.s - 40.0, false], [g.s - 10.0, true], [g.s - 3.0, false]]:
 		t.s = q[0]
+		if q[1]:
+			main.say("Turn left, please.", "turn")
+			var left: float = hud._slot.turn.left
+			await process_frame; t.s = q[0]; await process_frame; t.s = q[0]; await process_frame
+			ok("  words hidden there keep their time, and were spoken as a direction", hud._slot.turn.left >= left - 0.05 and main._voice_kind == "direction", [hud._slot.turn.left, left])
+			t.s = q[0]
 		ok("  a give-way line %d m ahead: %s" % [roundi(g.s - q[0]), "out of the way" if q[1] else "shown"], hud._line_near() == q[1])

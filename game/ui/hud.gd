@@ -118,6 +118,7 @@ func _process(dt: float) -> void:
 			if q.pages.size() > 1 and q.t > 1.7:
 				q.t = 0.0
 				q.page = (q.page + 1) % q.pages.size()
+		if road_clear and k == "turn": continue                              # its time stands still while a give-way line is behind it
 		if k == kind and visible or not k in WAITS: q.left -= dt
 		elif k in ["praise", "left"]: q.wait -= dt
 		if q.left <= 0.0 or q.wait <= 0.0: _slot.erase(k)
@@ -308,6 +309,8 @@ func _piece(a: float, b: float, high: float, c: Color, order: int) -> void:
 # --- Captions ------------------------------------------------------------------------------
 
 const SAFETY := ["Stop!", "Hold the wheel", "Hands on the wheel", "Stalled", "Left controller off", "Right controller off", "Left controller back", "Pull right stick", "Press PS"]
+## Car messages the driver has to act on: these stay with Help OFF. The others (Handbrake off, Good, Change up) are help.
+const ACT := ["Stop first", "Clutch down first", "Lift your hand", "Slide the lever", "Click the right stick", "Handbrake is on", "Handbrake off: press", "Pick a gear first", "Lever to 1st", "Too fast for", "Loading the road"]
 const SHORT := {                   ## what is said in full is shown in a few words
 	"Drive on when you are ready, please.": ["Drive on when ready", "ahead"], "Move off when you are ready, please.": ["Move off when ready", "ahead"], "Drive on when you are ready.": ["Drive on when ready", "ahead"],
 	"Thank you. Drive on when you are ready.": ["Drive on when ready", "ahead"],
@@ -350,9 +353,13 @@ static func brief(s: String) -> Array:
 	return [s.trim_suffix(".") if s.count(".") == 1 else s, ""]
 
 
+static func urgent(s: String) -> bool: return SAFETY.any(func(q): return s.begins_with(q))
+
+
 ## Everything that is said comes through here. `line` = "turn" for the examiner and the lessons, "say" for the car.
 func caption(s: String, line: String, secs: float) -> void:
-	var safe := SAFETY.any(func(q): return s.begins_with(q))
+	var safe := urgent(s)
+	if line == "say" and not safe and not main.help_on() and not ACT.any(func(q): return s.begins_with(q)): return
 	var b := brief(s)
 	if safe or s == "Loading the road...":
 		show_cue("safety" if safe else "say", b[0], b[1] if b[1] != "" else "hand" if "wheel" in s else "warn" if safe else "road", secs)

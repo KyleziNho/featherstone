@@ -47,7 +47,7 @@ var picked := {}                  ## the fault being looked at
 var page := 0
 var card_open := {}               ## the examiner's tell-me card
 var settings := {"stick": false, "sticky": false, "vignette": 1, "voice": true, "sharp": 1.0, "exam": false, "manual": false, "car_asked": false, "told": [], "seat": [0.0, 0.0, 0.0],
-	"help": true, "arrows": 2, "arrow_good": 0, "learned": {}, "fixed": "", "stop_at_fail": true}      ## see menus.gd and stop_marks.gd
+	"help": true, "arrows": 2, "arrow_good": 0, "learned": {}, "fixed": "", "stop_at_fail": true, "traffic": "normal"}      ## see menus.gd and stop_marks.gd
 signal help_changed(on: bool)     ## the Help button on the dash screen, or exam mode: ask help_on()
 var menus: Menus
 var test_over := TestOver.new(self)      ## a fail ends the mock test: test_over.gd
@@ -66,6 +66,7 @@ var look_yaw := 0.0
 var look_pitch := 0.0
 var clock := 0.0
 var _cap_left := 0.0
+var _voice_kind := ""
 var _fade := 0.0
 var _script: Array = []
 var _script_t := 0.0
@@ -304,6 +305,13 @@ func _set_manual(on: bool) -> void: manual.set_on(on)
 func _pick_gears() -> void: manual.lessons(0)
 
 
+## How busy the roads are: Settings > Traffic. Set before the drive starts, never on the move.
+func _set_traffic() -> void:
+	if world == null or not "traffic" in world or world.traffic == null: return
+	var to: String = settings.traffic
+	if world.traffic.has_method("set_density") and world.traffic.density != to: world.traffic.set_density(to)
+
+
 func is_lesson() -> bool:
 	return str(level.get("id")).begins_with("park-")
 
@@ -326,6 +334,7 @@ func retry() -> void:
 		var at := float(level.get("from_s", 0.0))
 		if level.has("resume"): at = float(level.resume.get("s", -1.0))
 		world.car_moved(at)
+	_set_traffic()
 	manual.begin()
 	car.hold = is_test()
 	rig.lever_wanted = is_test()
@@ -467,8 +476,10 @@ func say(text: String, line := "") -> void:
 	text = manual.words(text)
 	caption.text = text
 	_cap_left = maxf(3.5, 1.6 + text.length() * 0.075)
-	hud.caption(text, line if line != "" else "say" if is_test() else "turn", _cap_left)
-	voice.speak(text)
+	if line == "": line = "say" if is_test() else "turn"
+	hud.caption(text, line, _cap_left)
+	_voice_kind = "now" if text == "Stop!" or Hud.urgent(text) else "direction" if line == "turn" and is_test() else ""
+	voice.speak(text, _voice_kind)
 
 
 func _lesson(d: Dictionary) -> void:
@@ -858,14 +869,14 @@ func _chosen(id: String) -> void:
 			rig.stick_only = settings.stick
 			rig.drive.sticky = settings.sticky
 			_save(); _options(0)
-		"shade": settings.vignette = (settings.vignette + 1) % 3; _save(); menus.options(0, true)
+		"shade": settings.vignette = (settings.vignette + 1) % 3; _save(); menus.options(1, true)
 		"voice":
 			settings.voice = not settings.voice
 			voice.on = settings.voice
-			_save(); menus.options(1, true)
+			_save(); menus.options(2, true)
 		"sharp":
 			settings.sharp = {1.0: 0.85, 0.85: 0.7, 0.7: 1.2}.get(settings.sharp, 1.0)
-			_save(); menus.options(2, true)
+			_save(); menus.options(5, true)
 
 
 func _resume() -> void:
