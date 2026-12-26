@@ -21,6 +21,7 @@ var strip := false
 var lit := {}                  ## controls that are on
 var help := "on"               ## the Help button: on, off or exam (always off then)
 var near := ""                 ## control a fingertip is about to press. tap, tap! = the screen itself, for the menu
+var game := {}                 ## Perfect drive: stars, of, streak, meter (0..1), in place of the three counters
 var praise := ""               ## up to three words, for a moment
 var streak := 0                ## clean junctions
 var streak_paused := false
@@ -112,6 +113,7 @@ func _face_now() -> void:
 	if hide_counts:
 		_text(Vector2(34, y + 58), "Exam conditions", 46)
 		_text(Vector2(34, y + 102), "Faults are shown at the end.", 34, DIM)
+	elif not game.is_empty() and nav.is_empty(): _game()
 	elif nav.is_empty():
 		for i in 3:
 			var r := Rect2(16 + i * 248, 12, 240, 146)
@@ -135,6 +137,21 @@ func _face_now() -> void:
 		else: _text(Vector2(28, ly + 45), l if l != "" else "No faults so far", _fit(l, 44, 712), INK if l != "" else DIM)
 		if streak > 0: _text(Vector2(340, ly), "Clean junctions: %d%s" % [streak, " (paused)" if streak_paused else ""], 26, DIM if streak_paused else Color(0.50, 0.95, 0.65), 400, HORIZONTAL_ALIGNMENT_RIGHT)
 	if strip: _strip()
+
+
+## Stars so far, things done right in a row, and how much of the next place is done.
+func _game() -> void:
+	var r := Rect2(16, 12, 360, 100)
+	_plate(r, TILE)
+	var P := PackedVector2Array()
+	for i in 10: P.append(r.position + Vector2(56, 52) + Vector2.from_angle(-PI / 2 + i * TAU / 10) * (34.0 if i % 2 == 0 else 14.0))
+	draw_colored_polygon(P, AMBER)
+	_text(r.position + Vector2(104, 70), "%d of %d" % [game.stars, game.of], 52)
+	r = Rect2(392, 12, 360, 100)
+	_plate(r, TILE)
+	_text(r.position + Vector2(20, 70), "%d in a row" % game.streak, 52, Color(0.50, 0.95, 0.65) if game.streak > 0 else DIM)
+	_plate(Rect2(16, 122, 736, 30), TILE)
+	if game.meter > 0.02: _plate(Rect2(16, 122, maxf(736.0 * game.meter, 30.0), 30), Color(0.50, 0.95, 0.65))
 
 
 ## The step in words, with a bar showing where the wheel is and where it should be.

@@ -29,6 +29,7 @@ var mirrors: Mirrors
 var audio: CarAudio
 var voice: Voice
 var rewards := Rewards.new()
+var guide := Guide.new()          ## Perfect drive: what to do and when, shown on the road and in the car
 var manual := ManualCar.new(self)      ## the car with a gear lever: manual_car.gd
 var look := Look.new()
 var panel: CardPanel
@@ -122,6 +123,8 @@ func _ready() -> void:
 	_ui()
 	add_child(rewards)
 	rewards.setup(self)
+	add_child(guide)
+	guide.setup(self)
 	add_child(ControllerWatch.new(self))
 	add_child(LostController.new(self))
 	add_child(test_over)
@@ -347,6 +350,7 @@ func retry() -> void:
 		cockpit.redraw()
 	if coach: coach.start(level, car, world)
 	rewards.begin(coach, level.get("resume", {}).get("rewards", {}))
+	guide.begin(coach)
 	if level.has("resume"):
 		level.erase("resume")       # "Start again" after a resume is a fresh test
 		level.erase("pose")
@@ -445,7 +449,7 @@ func _make_coach() -> void:
 	add_child(coach)
 	coach.connect("say", say)
 	coach.connect("finished", _finished)
-	if coach.has_signal("ask"): coach.connect("ask", _ask)
+	if coach.has_signal("ask") and not Guide.is_guide(level): coach.connect("ask", _ask)
 	if coach.has_signal("counters"): coach.connect("counters", _counters)
 	if coach.has_signal("fault"): coach.connect("fault", _fault)
 
@@ -524,6 +528,7 @@ func _finished(r: Dictionary) -> void:
 	state = State.RESULT
 	car.enabled = false
 	audio.play("good")
+	if guide.finish(): return
 	menus.finished(r)
 	_note("RESULT " + JSON.stringify(r.duplicate()).left(1500))
 	if not is_test():
@@ -539,6 +544,7 @@ func _finished(r: Dictionary) -> void:
 	r = r.duplicate(true)
 	r.route = level.id
 	r.whole = whole
+	r.with_help = rewards.helped
 	if whole:
 		report = r
 		if not _testing():
@@ -673,7 +679,7 @@ func _pause() -> void:
 	rig.menu_open = true
 	voice.hush()
 	_hide_caption()
-	var kept := is_test() and not level.has("from_s") and FileAccess.file_exists(RESUME_FILE)
+	var kept := is_test() and not guide.guided and not level.has("from_s") and FileAccess.file_exists(RESUME_FILE)
 	menus.banner.hush()
 	menus.pause(kept)
 
@@ -706,7 +712,7 @@ func _freeze(on: bool) -> void:
 
 ## Keeps the test on disk, so it can be carried on later or after a crash.
 func _autosave() -> void:
-	if state != State.DRIVE or coach == null or not is_test() or level.has("from_s") or not card_open.is_empty(): return
+	if state != State.DRIVE or coach == null or not is_test() or guide.guided or level.has("from_s") or not card_open.is_empty(): return
 	if not coach.has_method("save_state") or _testing(): return
 	if "examiner" in coach and coach.examiner and coach.examiner.phase != "drive": return
 	var d: Dictionary = coach.save_state()
@@ -800,7 +806,7 @@ func _chosen(id: String) -> void:
 		"clutch": manual.clutch(bits[1])
 		"lever": manual.lever(bits[1])
 		"gears": manual.lessons(int(bits[1]) if bits.size() > 1 else 0)
-	if menus.chosen(id): return
+	if menus.chosen(id) or guide.chosen(id): return
 	match id:
 		"mock": _pick_route()
 		"park":
@@ -1001,6 +1007,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_C: _act("recentre_now")
 			KEY_F: _act("repeat")
 			KEY_H: _control("horn")
+			KEY_K: _control("help")
 			KEY_4: _control("wash_front")
 			KEY_5: _control("wash_rear")
 			KEY_6: _control("lights")

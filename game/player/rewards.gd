@@ -17,6 +17,7 @@ const WORDS := {
 }
 
 var main: Node
+var helped := false              ## help was on during a marked test: the result says so
 var paused := false              ## a fault pauses the streak, the next clean junction carries it on
 var glance := Glance.new()       ## for the log and for which mirror gets the tick, never to judge
 var _coach: Node
@@ -47,6 +48,7 @@ func setup(p_main: Node) -> void:
 func begin(coach: Node, saved := {}) -> void:
 	_coach = coach if coach and "goods" in coach else null
 	paused = saved.get("paused", false)
+	helped = saved.get("helped", false)
 	glance.clear()
 	_t = -99.0
 	_hide_tick()
@@ -60,7 +62,7 @@ func begin(coach: Node, saved := {}) -> void:
 func on() -> bool: return is_instance_valid(_coach) and not main.settings.exam
 
 
-func state() -> Dictionary: return {"paused": paused}
+func state() -> Dictionary: return {"paused": paused, "helped": helped}
 
 
 ## Junctions and roundabouts with nothing marked, by the examiner's own count.
@@ -248,7 +250,7 @@ static func result_rows(r: Dictionary, tone: Color) -> Array:
 	var known: bool = str(r.get("drove", "")) != ""
 	if not known and not why.contains("Not a full manual test"): why += " Not a full manual test."
 	var rows := []
-	for q in [[why, tone], ["Car: " + str(r.drove) if known else "Car: not recorded (older report)", CardPanel.INK],
+	for q in [["With help on. Now try it with help off." if r.get("with_help", false) else "", CardPanel.INK], [why, tone], ["Car: " + str(r.drove) if known else "Car: not recorded (older report)", CardPanel.INK],
 			[("Not sure: " + str(r.doubt)) if str(r.get("doubt", "")) != "" else "", CardPanel.INK], [str(r.get("car_note", "")) if known else "Not judged: not recorded. Do not count this as a manual test.", CardPanel.INK]]:
 		var line := ""
 		for word in str(q[0]).split(" ", false):

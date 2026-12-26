@@ -56,7 +56,7 @@ func note_off(t: float) -> void:
 
 ## Only a whole mock test, or one carried on from where it was left. Not a bit tried again, a lesson or the first minute.
 func _applies() -> bool:
-	return main.settings.get("stop_at_fail", true) and main.is_test() and not main.level.has("from_s") and main.coach != null and "ledger" in main.coach and main.coach.ledger != null
+	return main.settings.get("stop_at_fail", true) and main.is_test() and not Guide.is_guide(main.level) and not main.level.has("from_s") and main.coach != null and "ledger" in main.coach and main.coach.ledger != null
 
 
 ## A fault has just been written down.

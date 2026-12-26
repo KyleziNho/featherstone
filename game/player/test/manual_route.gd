@@ -24,6 +24,10 @@ func _done(how: String) -> void:
 	super(how)
 
 
+## Another driver may pick gears its own way (test/guide.gd does as it is told).
+func _gear(mph: float, now: int) -> int: return gear_for(mph, now)
+
+
 static func gear_for(mph: float, now: int) -> int:
 	var up := [0.0, 11.0, 19.0, 29.0, 40.0]
 	var g := 1
@@ -75,9 +79,9 @@ func _pedals(r: Dictionary, dt: float) -> void:
 			if not need_go and v > 1.0: _to("go")
 		"go":
 			clutch = 0.0
-			want_gear = gb.gear if gb.gear != 0 else gear_for(v * 2.237, 1)
+			want_gear = gb.gear if gb.gear != 0 else _gear(v * 2.237, 1)
 			if back: want_gear = -1
-			elif step_t > 1.2 and gear_for(v * 2.237, gb.gear) != gb.gear and v > 1.5: _to("change"); want_gear = gear_for(v * 2.237, gb.gear)
+			elif step_t > 1.2 and _gear(v * 2.237, gb.gear) != gb.gear and v > 1.5: _to("change"); want_gear = _gear(v * 2.237, gb.gear)
 			if not easy and (brake > 0.0 and v < 2.6 or v < (1.2 if gb.gear == 1 else 2.0)): clutch = 1.0
 		"change":
 			gas = 0.0

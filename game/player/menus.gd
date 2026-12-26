@@ -7,6 +7,7 @@ extends RefCounted
 ## and its id in main.gd `_chosen`. test/clear_menus.gd fails if a page gets more than four big cards.
 
 const PRACTISE := [
+	{"id": "guide", "title": "Perfect drive", "icon": "road"},
 	{"id": "park", "title": "Parking", "icon": "park"},
 	{"id": "gears", "title": "Manual gears", "icon": "lever"},
 	{"id": "first", "title": "The controls", "icon": "wheel"},
@@ -238,6 +239,7 @@ func starting(id: String, how: Dictionary) -> void:
 		var p := id.trim_prefix("park-")
 		banner.say(ParkingCoach.TITLES[p], p)
 	elif id == "learn": banner.say("The controls" if how.get("mode") == "first" else "Headset check", "wheel" if how.get("mode") == "first" else "look")
+	elif Guide.is_guide(how): banner.say("Perfect drive", "road")
 	elif how.has("resume"): banner.say("Your test goes on", "road")
 	elif how.has("from_s"): banner.say("That bit again", "again")
 	else: banner.say("Mock test", "test")
