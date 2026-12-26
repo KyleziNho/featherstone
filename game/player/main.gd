@@ -121,7 +121,9 @@ func _ready() -> void:
 	car.gear_needed.connect(func(g: String):
 		say("Slide the lever to %s." % g)
 		rig.controls.hint = "selector")
-	car.gear_changed.connect(func(_g): if rig.controls and rig.controls.hint == "selector": rig.controls.hint = "")
+	car.gear_changed.connect(func(g: String):
+		if g != "P": rig.lever_wanted = is_test()
+		if rig.controls and rig.controls.hint == "selector": rig.controls.hint = "")
 	if rig.controls:
 		rig.controls.moved.connect(func(_i, _v): audio.play("pick"))
 		rig.controls.noted.connect(_note)
@@ -604,6 +606,7 @@ func _pick_mode(id: String) -> void:
 
 func _pause() -> void:
 	_autosave()
+	if state == State.DRIVE and car.gear != "P": rig.lever_wanted = false      # carrying on needs no lever
 	state = State.PAUSE
 	car.enabled = false
 	_freeze(true)

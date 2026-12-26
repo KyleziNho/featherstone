@@ -85,7 +85,7 @@ func go() -> void:
 	# refusals on the move
 	await take_lever(3)
 	await move(0, place(3) - Vector3(0, 0, 0.075), 0.5)
-	ok("moving: R refused", car.gear == "N" and car.speed > 1.0, car.gear)
+	ok("moving: R refused", car.gear == "N" and car.speed > 1.0, [car.gear, car.speed_mph, rig.controls.held, rig.controls.near, rig.controls._refused, cockpit.lever_at, at[0], cockpit.knob(), rig.controls._start, rig.controls._start_at, rig.controls._lost])
 	st.grip[0] = 0.0; await wait(0.2); ok("moving: springs back to D", car.gear == "D")
 	# parked again: foot on the brake, D, brake off = creep
 	await reset(true); st.trigger = [0.8, 0.0]; await take_lever(0); await move(0, place(0) + Vector3(0, 0, 0.075)); st.grip[0] = 0.0; await wait(0.5)
@@ -135,6 +135,7 @@ func go() -> void:
 	for k in 45: at[1] = rim(90 - k * 2.0); await wait(0.012)
 	await wait(0.4); ok("after the turn it cancels itself", car.indicator == 0 and off[0] == 1, car.steer)
 	await dash_tests()
+	await park_tests()
 	# lesson, menu
 	st.grip = [1.0, 1.0]; main._pause(); await wait(0.2); ok("menu: nothing held", not rig.controls.holding("wheel") and not rig.controls.holding("selector") and not rig.controls.holding("stalk")); ok("menu: hands still drawn", rig.gloves[0].visible and rig.gloves[1].visible)
 	print("BAD ", bad); quit(bad)
@@ -192,6 +193,7 @@ func dash(id: String, off: float) -> Vector3:
 	cockpit.on_screen(Vector3.ZERO)
 	return car.body.global_transform.affine_inverse() * (cockpit.glass.global_transform * (cockpit._face * Vector3(u, v, off)))
 func dash_tests() -> void:
+	if cockpit.screen == null: print("no centre screen here"); return
 	await reset(true); cockpit.screen.face = "test"; cockpit.screen.strip = true; cockpit.redraw()
 	ok("hints: what the buttons do", rig.hints.used.has("hold0") and rig.hints.used.has("go"), rig.hints.used.keys())
 	rig.hints.used.clear(); at = [Vector3(0.18, 0.92, -0.22), Vector3(0.56, 0.92, -0.22)]; await wait(0.1)
@@ -225,6 +227,19 @@ func dash_tests() -> void:
 	await menu(); st.trigger = [0.0, 1.0]; await wait(0.05); await reset_keep(); await wait(1.0); ok("the pull that chose a card does not drive", car.throttle == 0.0, car.throttle)
 	st.trigger = [0.0, 0.0]; await wait(0.1); st.trigger = [0.0, 0.5]; await wait(0.3); ok("the next pull does", car.throttle > 0.2, car.throttle)
 	await reset()
+## Parking lessons park the car at each step: the trigger, Circle and the lever must all get it going.
+func park_tests() -> void:
+	st.trigger = [0.0, 0.0]; await wait(0.1)
+	main.start_level("park-reverse-bay", {"mode": "show"}); while main._starting or main.state != 1: await process_frame
+	main.coach.set_physics_process(false); st.trigger = [0.0, 0.0]; st.grip = [0.0, 0.0]; at = [OUT[0], OUT[1]]; await wait(0.3)
+	ok("parking: starts in P", car.gear == "P"); st.trigger = [0.0, 0.3]; await wait(1.0); ok("parking: the trigger alone drives", car.speed > 0.5, car.speed)
+	main.coach._put(main.coach.geo.poses[0]); st.trigger = [0.0, 0.0]; await wait(0.2); rig._pressed("by_button", 1); await wait(0.2); ok("parking: Circle gives R", car.gear == "R" and car.speed_mph < 0.1)
+	st.trigger = [0.0, 0.3]; await wait(1.0); ok("parking: and it reverses", car.speed < -0.3, car.speed)
+	main.coach._put(main.coach.geo.poses[0]); st.trigger = [0.0, 0.0]; await wait(0.2); await take_lever(0); await move(0, place(0) - Vector3(0, 0, -0.022)); st.grip[0] = 0.0; await wait(0.2)
+	ok("parking: the lever gives R", car.gear == "R", car.gear); st.trigger = [0.0, 0.3]; await wait(1.0); ok("parking: and that reverses too", car.speed < -0.3, car.speed)
+	st.trigger = [0.0, 0.0]
+	main.start_level("learn"); while main._starting or main.state != 1: await process_frame
+	await reset()
 func reset_keep() -> void:
 	main.retry(); if main.coach: main.coach.set_physics_process(false)
 	car.enabled = true; await wait(0.05)
@@ -237,5 +252,6 @@ func mock() -> void:
 	st.trigger[0] = 0.8; await take_lever(0); await move(0, place(0) + Vector3(0, 0, 0.075)); st.grip[0] = 0.0; await wait(0.2)
 	ok("mock: D lets the car out of park", car.gear == "D" and not car.hold)
 	st.trigger = [0.0, 0.35]; await wait(2.0); ok("mock: drives off", car.speed_mph > 3.0, car.speed_mph)
-	main._pause(); await wait(0.3); main._resume(); await wait(0.3); st.trigger = [0.0, 0.35]; await wait(1.0); ok("mock: carries on after a pause", car.speed_mph > 1.0, car.speed_mph)
+	main._pause(); await wait(0.3); st.trigger = [0.8, 0.0]; main._resume(); await wait(0.3); ok("mock: a held brake works straight after a pause", car.brake > 0.5); st.trigger = [0.0, 0.35]; await wait(1.0); ok("mock: carries on after a pause", car.speed_mph > 1.0, car.speed_mph)
+	st.trigger = [1.0, 0.0]; await wait(2.0); car.set_gear("P"); st.trigger = [0.0, 0.4]; await wait(0.6); ok("mock: parked on purpose, the lever is wanted again", car.gear == "P" and car.speed_mph < 0.1, car.gear)
 	print("BAD ", bad); quit(bad)
