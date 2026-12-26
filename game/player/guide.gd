@@ -227,6 +227,9 @@ func _physics_process(dt: float) -> void:
 	_v = absf(f.v)
 	_up = float(f.get("slope", 0.0))
 	_behind_rider(f, dt)
+	if _coach.detectors.seen.get("any", -99.0) != _look_t:
+		_look_t = _coach.detectors.seen.get("any", -99.0)
+		_look_v = _v
 	_moment(f)
 	_steps(f)
 	_gears(dt)
@@ -672,7 +675,6 @@ func _choose(f: Dictionary, dt: float) -> Dictionary:
 	if not pick.is_empty(): return pick
 	# Behind someone slowing down, or no mirror for a long while.
 	var last: float = _coach.detectors.seen.get("any", -99.0)
-	if last != _look_t: _look_t = last; _look_v = _v
 	var faster: bool = _v > _look_v + 4.5 and _v > 10.0          # a good deal faster than at the last look
 	var l: Dictionary = f.get("lead", NONE)
 	var closing: bool = not l.is_empty() and (l.v < _v / MS - 1.5 and l.gap < _v * 7.0 or l.gap < _v * 1.8) and _v > 6.0
