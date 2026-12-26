@@ -69,7 +69,6 @@ var _glowing := false
 var _near_was := false
 var _was_enabled := false
 var _frame: MeshInstance3D
-var _warned := false             ## bad mirrors are mentioned once each time the game starts
 var _told := 0.0
 var _by_stick := false
 var _key := {}
