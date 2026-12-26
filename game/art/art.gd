@@ -12,7 +12,11 @@ static func tex(n: String) -> Texture2D: return res("tex/" + n + ".webp") as Tex
 ## Right-hand-drive cockpit, see cockpit.gd.
 static func cockpit() -> Node3D: return ArtCockpit.new()
 ## kind: hatchback, saloon, suv, van, bus, lorry. Returns an ArtVehicle (set_brake, set_indicator, set_headlights, set_reverse, roll).
-static func vehicle(kind: String, colour := Color(0.6, 0.62, 0.65)) -> Node3D: return ArtVehicle.new().setup(kind, colour)
+static func vehicle(kind: String, colour := Color(0.6, 0.62, 0.65)) -> Node3D: return ArtVehicle.new().setup(kind, colour) if not ArtRider.INFO.has(kind) else rider(kind, colour)
+## kind: cyclist, cyclist_hivis, cyclist_unlit, motorbike, motorbike_large. Returns an ArtRider: the ArtVehicle calls, plus glance and set_arm.
+static func rider(kind: String, colour := Color(0, 0, 0, 0), seed := -1) -> Node3D: return ArtRider.new().setup(kind, colour, seed)
+## [length, width, height, wheel radius, distance between axles] of any vehicle or rider.
+static func size(kind: String) -> Array: return ArtRider.INFO.get(kind, ArtVehicle.INFO.get(kind, ArtVehicle.INFO.hatchback))
 ## A pedestrian that walks when moved.
 static func person() -> Node3D: return ArtPerson.new()
 
