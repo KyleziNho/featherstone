@@ -659,7 +659,7 @@ func _conflicts() -> void:
 			c.kind = "hook"
 			mine = true
 		# At a narrow place the examiner looks at who should have waited, not only at who braked.
-		elif _meets.has(str(f.get("meet", {}).get("id", ""))) and (c.kind == "meeting" or (f.meet.entered and k in [str(f.meet.held_id), str(f.meet.oncoming.get("id", ""))])):
+		elif _meets.has(str(f.get("meet", {}).get("id", ""))) and (c.kind == "meeting" or absf(float(c.get("turn", 0.0))) > 110.0 or (f.meet.entered and k in [str(f.meet.held_id), str(f.meet.oncoming.get("id", ""))])):
 			var w: Dictionary = _meets[str(f.meet.id)]
 			w.decel = maxf(w.decel, float(c.get("decel", 0.0)))
 			w.swerve = w.swerve or c.get("swerve", false)
