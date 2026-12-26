@@ -78,7 +78,7 @@ func go() -> void:
 		var r: Dictionary = await one("good", "%d-%s" % [i + 1, kind])
 		ok("good driver", r.verdict != "error", "%s | %s" % [r.good, r.fix])
 		ok("asked one short question", MeetingCoach.ASK[kind] in said or MeetingCoach.CHANGED.get(kind, "") in said, said)
-		ok("card is up", main.state == 3 and main.panel.visible and main.panel.cards.size() == 4)
+		ok("card is up", main.state == 3 and main.panel.visible and main.panel.cards.size() == 3)
 		await snap("%d-%s-4-card" % [i + 1, kind])
 		main._chosen("meet:replay")
 		ok("replay runs", main.coach.replay.visible and main.coach.frames.size() > 100)

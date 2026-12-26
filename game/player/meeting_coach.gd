@@ -39,6 +39,8 @@ var result := {}
 var force := {}                        ## tests: {kind, seed}
 var counts := {}                       ## kind: [goes, errors]
 var replay: MeetingReplay
+var _goes := 0
+var _well := 0
 var _bag: Array = []
 var _next := false
 var _asked := false
@@ -85,7 +87,7 @@ func start(level: Dictionary, p_car: PlayerCar, world: Node) -> void:
 	if replay: replay.stop()
 	_mark_road()
 	phase = "drive"
-	lesson.emit({"title": "", "do": "Go or wait?"})
+	lesson.emit({"title": "%d of %d" % [n % MeetingRoad.KINDS.size() + 1, MeetingRoad.KINDS.size()] if guided else "%d of %d good" % [_well, _goes] if _goes > 0 else "", "do": "Go or wait?"})
 
 
 ## The tricky ones come round twice as often. Never the same twice running.
@@ -199,6 +201,17 @@ func _mark_road() -> void:
 		_band.material_override = m
 		_band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_band)
+		# An arrow over each end of the band.
+		for x in [-1.25, 1.25]:
+			var a := MeshInstance3D.new()
+			var p := PrismMesh.new()
+			p.size = Vector3(0.55, 0.6, 0.06)
+			a.mesh = p
+			a.material_override = m
+			a.rotation.z = PI
+			a.position = Vector3(x, 0.75, 0)
+			a.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_band.add_child(a)
 		_label = CardPanel.text("Decide", 0.62, Color(1.0, 0.86, 0.1))
 		_label.outline_size = 16
 		_label.outline_modulate = Color(0.05, 0.05, 0.05)
@@ -237,6 +250,8 @@ func _finish(missed := "") -> void:
 	result = rules.verdict(missed)
 	var c: Array = counts.get(kind, [0, 0])
 	counts[kind] = [c[0] + 1, c[1] + int(result.verdict == "error")]
+	_goes += 1
+	_well += int(result.verdict != "error")
 	result.merge({"kind": kind, "seed": plan.seed, "mode": "guide" if guided else "solo", "seconds": snappedf(t, 0.1)})
 	finished.emit(result)
 
@@ -247,7 +262,10 @@ func card(p_panel: CardPanel) -> void:
 	if replay: replay.stop()
 	var last := guided and (n + 1) % MeetingRoad.KINDS.size() == 0
 	var tone := {"good": Color(0.50, 0.95, 0.65), "error": Color(1.0, 0.80, 0.36)}.get(result.verdict, CardPanel.INK) as Color
-	panel.open(result.good, result.fix, [{"id": "go:meet-solo", "title": "Now without help"} if last else {"id": "meet:next", "title": "Next"}, {"id": "meet:replay", "title": "See it from above"}, {"id": "retry", "title": "Again"}, {"id": "menu", "title": "Menu"}], 2, 0, [], tone)
+	# Few choices, the useful one first and lit: Again only when there is something to put right.
+	var list := [{"id": "go:meet-solo", "title": "Now without help"} if last else {"id": "meet:next", "title": "Next"}, {"id": "meet:replay", "title": "See it from above"}, {"id": "menu", "title": "Menu"}]
+	if result.verdict == "error": list.insert(0, {"id": "retry", "title": "Try again"})
+	panel.open(result.good, result.fix, list, 2, 0, [], tone)
 
 
 ## True when the choice was ours.

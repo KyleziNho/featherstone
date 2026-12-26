@@ -129,7 +129,7 @@ func tick(dt: float, clock: float, me: Dictionary, others: Array, plan: Dictiona
 			a = -3.0
 			stand += dt
 			if _free > 0.8 or me.s > s: mode = "go"
-			elif near < 6.0 and stand > PATIENT * 2.0: _back(plan, me, 0.0)
+			elif in_way and stand > PATIENT * 2.0 and nose() < plan.blocks[-1].y + 14.0: _back(plan, me, 0.0)      # still no way past: further back
 	if mode != "back":
 		a = clampf(a, -8.0, 1.5)
 		v = maxf(0.0, v + a * dt)
@@ -147,7 +147,8 @@ func tick(dt: float, clock: float, me: Dictionary, others: Array, plan: Dictiona
 ## Back to where the learner can get by: the next gap behind them, or clear of the row. off: keeps a following car clear.
 func _back(plan: Dictionary, me: Dictionary, off: float) -> void:
 	var to: float = plan.blocks[-1].y + 15.0
-	for i in plan.blocks.size() - 1:
+	# With the parked cars on their own side a gap does not help: they would still be out in the road.
+	for i in plan.blocks.size() - 1 if plan.side < 0 else 0:
 		var room_from: float = plan.blocks[i].y
 		var room_to: float = plan.blocks[i + 1].x
 		if room_from > me.nose - 1.0 and room_to - 4.0 > nose():
