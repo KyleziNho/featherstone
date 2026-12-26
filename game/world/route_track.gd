@@ -522,6 +522,7 @@ func _breach(t: DriveTraffic, f: Dictionary) -> void:
 	var was := _against
 	_against = _against + dt if wrong else 0.0
 	if _against > 0.8 and was <= 0.8: f.breach = {"id": "%s:%d" % [road.name, int(t.clock)], "type": "wrong_way_round" if road.ring else "no_entry"}
+	# If the route itself runs on that side of the sign, the map is wrong there, not the learner.
 	for i in _keep.size():
 		var q: Dictionary = _keep[i]
 		var r := Vector2(q.x - t.px, q.y - t.py)
@@ -530,7 +531,7 @@ func _breach(t: DriveTraffic, f: Dictionary) -> void:
 			continue
 		var al := r.x * sin(t.pdir) + r.y * cos(t.pdir)
 		var right := r.x * cos(t.pdir) - r.y * sin(t.pdir)
-		if _side_of.get(i, -1.0) > 0.0 and al <= 0.0 and right < -0.6 and right > -5.0 and t.pv > 1.0: f.breach = {"id": "keep%d:%d" % [i, int(t.clock)], "type": "keep_left"}
+		if _side_of.get(i, -1.0) > 0.0 and al <= 0.0 and right < -0.6 and right > -5.0 and t.pv > 1.0 and (off_route or s < 0.0 or right + lat > 0.0): f.breach = {"id": "keep%d:%d" % [i, int(t.clock)], "type": "keep_left"}
 		_side_of[i] = al
 	var over := false
 	for q in world.data.get("solid", []):
