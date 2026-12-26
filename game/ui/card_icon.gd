@@ -173,7 +173,11 @@ static func _draw(id: String, b: Pen) -> void:
 			for i in 8: pts.append(Vector2.from_angle(PI / 8 + i * PI / 4) * 0.49)
 			b.c = Color.WHITE; b.poly(pts)
 			b.c = Color(0.86, 0.05, 0.05); b.poly(pts.map(func(p): return p * 0.88))
-			b.c = Color.WHITE; b.box(Vector2.ZERO, Vector2(0.56, 0.16))
+			# The word, as on the sign. A plain white bar looks like "no entry".
+			b.c = Color.WHITE
+			for q in [[-0.27, [[0.5, 1], [-0.5, 1], [-0.5, 0], [0.5, 0], [0.5, -1], [-0.5, -1]]], [-0.09, [[-0.6, 1], [0.6, 1]]], [-0.09, [[0, 1], [0, -1]]],
+					[0.09, [[-0.5, -1], [-0.5, 1], [0.5, 1], [0.5, -1], [-0.5, -1]]], [0.27, [[-0.5, -1], [-0.5, 1], [0.5, 1], [0.5, 0], [-0.5, 0]]]]:
+				b.path(q[1].map(func(p): return Vector2(q[0] + p[0] * 0.105, p[1] * 0.14)), 0.042)
 		"bend": b.path([Vector2(-0.20, -0.44), Vector2(-0.20, 0.0), Vector2(-0.10, 0.16), Vector2(0.10, 0.22)], 0.17); b.head(Vector2(0.48, 0.24), Vector2(1, 0.05), 0.42)
 		"slow": for y in [0.26, -0.06]: b.path([Vector2(-0.32, y), Vector2(0, y - 0.28), Vector2(0.32, y)], 0.14)
 		"meet": b.car(Vector2(-0.21, -0.06), Vector2.UP * -1.0, 0.74); b.car(Vector2(0.21, 0.06), Vector2.UP, 0.74, GREY)
