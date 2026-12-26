@@ -474,8 +474,10 @@ func _leave(j: Dictionary) -> void:
 	# Straight out of one junction into the next there is no time for a long signal.
 	var tight := line - _last_exit(e) < 60.0
 	# Lights in the middle of a roundabout or turn: the signal belongs to that, and is judged there.
+	# Except right on a roundabout you are not going right at: nothing else would notice that.
 	for o in events:
-		if o != e and o.kind in ["roundabout", "turn"] and float(o.get("sLine", o.s)) < line and line < float(o.get("sExit", o.s)): return
+		if o != e and o.kind in ["roundabout", "turn"] and float(o.get("sLine", o.s)) < line and line < float(o.get("sExit", o.s)):
+			if not (o.kind == "roundabout" and j.at_line > 0 and str(o.get("signalOn", "none")) != "right"): return
 	led.chance("signals_correctly", id)
 	# On the way in.
 	if want in other:

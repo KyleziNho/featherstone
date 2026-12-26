@@ -136,6 +136,28 @@ func junctions() -> void:
 	c("lights inside a roundabout, exit signal on", [], func(a): a.junction(RB), [RB, {"id": "in", "kind": "signals", "s": 341.0, "sLine": 341.0, "sExit": 345.0, "turn": "ahead", "control": "signals", "stop_id": "q"}])
 	j("wrong lane, arrows seen", RB, {}, ["position_lane/choice/driving"], {"lane": "right", "lanes": 2})
 	j("wrong lane, general rule only", with(RB, {"laneSource": "general rule"}), {}, [], {"lane": "right", "lanes": 2})
+	j("middle lane wanted where there are only two", with(RB, {"lane": "middle"}), {}, [], {"lane": "left", "lanes": 2})
+	j("middle lane wanted out of three, uses the left", with(RB, {"lane": "middle", "lanes": 3}), {}, ["position_lane/choice/driving"], {"lane": "left", "lanes": 3})
+	# Lights on a big roundabout: signalling left to leave is right there, signalling right is not.
+	var ring := with(RB, {"id": "ring", "s": 200.0, "sLine": 200.0, "sPrev": 240.0, "sExit": 330.0, "signalOff": "left"})
+	var lights := {"id": "j", "kind": "signals", "type": "signal", "s": 300.0, "sLine": 300.0, "sExit": 306.0, "turn": "ahead", "control": "signals"}
+	var ringed := func(side: String) -> Array:
+		var a = Sim.new([ring, lights])
+		a.junction(lights, {"signal": side})
+		return a.done().filter(func(x): return x == "signals_correctly/wrong/driving")
+	# rio-8 1916 m: a second line of lights just inside a left turn.
+	var bend := with(TURN_L, {"id": "bend", "s": 294.0, "sLine": 294.0, "sExit": 317.0})
+	for q in [["left", []], ["right", ["signals_correctly/wrong/driving"]]]:
+		var b = Sim.new([bend, lights])
+		b.junction(lights, {"signal": q[0]})
+		check("second lights inside a left turn, %s signal" % q[0], b.done().filter(func(x): return x == "signals_correctly/wrong/driving").slice(0, 1), q[1])
+	check("lights on the ring, left on to leave", ringed.call("left"), [])
+	check("lights on the ring, right on", ringed.call("right"), ["signals_correctly/wrong/driving"])
+	var round_right := with(ring, {"signalOn": "right", "turn": "right", "exitNo": 3})
+	var a_right = Sim.new([round_right, lights])
+	a_right.junction(lights, {"signal": "right"})
+	check("lights on the ring, right on, turning right there", a_right.done().filter(func(x): return x == "signals_correctly/wrong/driving"), [])
+	j("ordinary lights, left on, going ahead", lights, {"signal": "left"}, ["signals_correctly/wrong/driving"])
 	var stop := with(TURN_L, {"control": "stop"})
 	j("stop sign obeyed", stop, {"stop": 2.0}, [])
 	j("stop sign rolled", stop, {"roll": 6.0}, ["signs/stop/serious"])
