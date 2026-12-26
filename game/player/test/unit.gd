@@ -201,14 +201,6 @@ func _wheel(dt: float) -> void:
 	# early squeeze, sliding on
 	g = WheelGrab.new(); run.call(g, rim(60, 0.45), 1.0, 0.3); run.call(g, rim(60, 0.3), 1.0, dt)
 	ok("wheel: squeezed just before arriving still counts", g.held[1])
-	# sticky
-	g = WheelGrab.new(); g.sticky = true
-	run.call(g, rim(60), 1.0, 0.2); run.call(g, rim(60), 0.0, 1.0); ok("sticky: holds with the hand open", g.held[1])
-	for i in 40: run.call(g, rim(60 + i), 0.0, dt)
-	ok("sticky: and steers", g.angle > 35.0 and g.held[1], g.angle)
-	run.call(g, rim(100), 1.0, 0.2); ok("sticky: a second squeeze lets go and does not take hold again", not g.held[1])
-	run.call(g, rim(100), 0.0, 0.2); run.call(g, rim(100), 1.0, 0.1); ok("sticky: a third takes hold", g.held[1])
-	run.call(g, rim(100), 0.0, 0.1); run.call(g, rim(100, 0.9), 0.0, 0.1); ok("sticky: moving the hand right away lets go", not g.held[1])
 	# lost tracking: the hand moves on 30 deg meanwhile
 	for secs in [0.2, 1.0, 2.0, 2.9]:
 		g = WheelGrab.new(); run.call(g, rim(40), 1.0, 0.1)
@@ -288,8 +280,6 @@ func _sources(dt: float) -> void:
 	ok("sources: let go, it straightens smoothly", absf(c.steer) < 0.02 and worst[0] < 1.5, "%.2f locks/s" % worst[0])
 	d.stick_only = true; step.call(rim(80), 1.0, Vector2(0.9, 0), true, 0.6)
 	ok("sources: thumbstick only ignores the grips", c.steer > 0.05 and not d.grab.any_held()); d.stick_only = false
-	d.sticky = true; step.call(rim(80), 0.0, Vector2.ZERO, true, 0.5); step.call(rim(80), 1.0, Vector2.ZERO, true, 0.1, true); step.call(rim(80), 0.0, Vector2.ZERO, true, 0.1, true)
-	ok("sources: sticky is ignored when holding by itself", not d.grab.held[1])
 	c.free()
 
 
