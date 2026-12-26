@@ -251,6 +251,9 @@ func _finish(missed := "") -> void:
 ## What happened, seen from above: it stands on top of the page afterwards by itself.
 func above(p_panel: CardPanel) -> void:
 	panel = p_panel
+	if _band:                          # nothing painted on the road shows through the page
+		_band.hide()
+		_label.hide()
 	if replay == null:
 		replay = MeetingReplay.new()
 		panel.get_parent().add_child(replay)

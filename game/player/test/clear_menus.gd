@@ -9,6 +9,7 @@ var bad := 0
 var got := []
 var over := {}                   ## [layer, layer] seen at the same place: how many frames
 var frames := 0
+var films := 0
 ## Every page there is, card by card. A new card here is a decision, not a repair.
 const PAGES := {
 	"Featherstone Drive": ["*", "practise", "mock", "options"],
@@ -48,6 +49,7 @@ func go() -> void:
 	await settings()
 	await results()
 	await everything()
+	ok("the parked cars film was seen beside its page", films > 30, films)
 	ok("never words over other words, in %d frames" % frames, over.is_empty(), over)
 	print("BAD ", bad)
 	quit(1 if bad else 0)
@@ -69,6 +71,18 @@ func layers() -> void:
 			var p: Vector3 = l.global_transform * box.get_endpoint(i)
 			if not cam.is_position_behind(p): r = r.expand(cam.unproject_position(p))
 		if minf(r.size.x, r.size.y) > 3.0: seen[top] = seen.get(top, []) + [r.grow(-1.0)]
+	# The parked cars film has painted words, and must stay clear of the whole page.
+	var film: Node3D = main.coach.replay if main.coach is MeetingCoach else null
+	if film and film.is_visible_in_tree() and pn.visible:
+		films += 1
+		var wide := MeetingReplay.WIDE * 0.5
+		var high := wide * MeetingReplay.SIZE.y / MeetingReplay.SIZE.x
+		var f := Rect2()
+		for x in [-wide, wide]: for y in [-high, high]:
+			var p: Vector3 = pn.global_transform.affine_inverse() * film.global_transform * Vector3(x, y, 0)
+			f = Rect2(p.x, p.y, 0, 0) if f == Rect2() else f.expand(Vector2(p.x, p.y))
+		if f.position.y < pn.top or pn.cards.any(func(c): return c.rect.intersects(f)): over["film + page"] = over.get("film + page", 0) + 1
+	if pn.visible and main.coach is MeetingCoach and main.coach._label and main.coach._label.is_visible_in_tree() and main.state == main.State.RESULT: over["road words + page"] = over.get("road words + page", 0) + 1
 	var tops := seen.keys()
 	for i in tops.size(): for j in i:
 		if seen[tops[i]].any(func(a): return seen[tops[j]].any(func(b): return a.intersects(b))):
@@ -320,6 +334,7 @@ func everything() -> void:
 		if id == "fit:start": continue
 		main.coach.finished.emit({"good": "Parked", "fix": "Straight, and 30 cm from the kerb.", "verdict": "good"} if not test else main.coach.result())
 		await wait(3.0)
+		ok("  the small screen is back to the clock", main.step.is_empty() and main.cockpit.screen.now.is_empty(), main.step)
 		if not pn.visible:
 			ok("  an ending page", false, [main.state, main.coach])
 			continue

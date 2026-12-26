@@ -526,8 +526,8 @@ func _make_coach() -> void:
 		coach.in_vr = rig.active or args.has("simvr")
 		coach.mirrors = mirrors
 		coach.hud = hud
-		coach.moved.connect(func(): _fade = 1.0; rig.grab.reset())
 		coach.help = func() -> float: return 1.0 if help_on() and not panel.visible else 0.0
+		coach.step_in_thread = not args.has("onethread")
 	elif is_gears():
 		coach = load("res://gearbox/gear_lessons.gd").new()
 		coach.in_vr = rig.active or args.has("simvr")
@@ -578,6 +578,7 @@ func say(text: String, line := "") -> void:
 
 ## What the lesson wants now. The same words go to the small screen and the windscreen (ui/hud.gd reads `step`).
 func _step(d: Dictionary) -> void:
+	if state != State.DRIVE: d = {}      # a lesson that has ended, or stands still behind a page, has no step: the clock
 	if not d.is_empty() and not d.has("main"): d = _old_step(d)
 	if not help_on() and d.has("next"): d = d.merged({"next": ""}, true)
 	if step.hash() == d.hash(): return
@@ -607,6 +608,7 @@ func _finished(r: Dictionary) -> void:
 	if state == State.RESULT: return
 	state = State.RESULT
 	car.enabled = false
+	_step({})
 	audio.play("good")
 	if guide.finish(): return
 	menus.step.finished(r)

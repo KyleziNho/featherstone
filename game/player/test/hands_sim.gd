@@ -233,9 +233,9 @@ func park_tests() -> void:
 	main.start_level("park-reverse-bay", {}); while main._starting or main.state != 1: await process_frame
 	main.coach.set_physics_process(false); st.trigger = [0.0, 0.0]; st.grip = [0.0, 0.0]; at = [OUT[0], OUT[1]]; await wait(0.3)
 	ok("parking: starts in P", car.gear == "P"); st.trigger = [0.0, 0.3]; await wait(1.0); ok("parking: the trigger alone drives", car.speed > 0.5, car.speed)
-	main.coach._put(main.coach.geo.poses[0]); st.trigger = [0.0, 0.0]; await wait(0.2); rig._pressed("by_button", 1); await wait(0.2); ok("parking: Circle gives R", car.gear == "R" and car.speed_mph < 0.1)
+	main.car.reset_to(ParkingGeo.car_at(main.coach.geo.start)); main.car.hold = true; st.trigger = [0.0, 0.0]; await wait(0.2); rig._pressed("by_button", 1); await wait(0.2); ok("parking: Circle gives R", car.gear == "R" and car.speed_mph < 0.1)
 	st.trigger = [0.0, 0.3]; await wait(1.0); ok("parking: and it reverses", car.speed < -0.3, car.speed)
-	main.coach._put(main.coach.geo.poses[0]); st.trigger = [0.0, 0.0]; await wait(0.2); await take_lever(0); await move(0, place(0) - Vector3(0, 0, -0.022)); st.grip[0] = 0.0; await wait(0.2)
+	main.car.reset_to(ParkingGeo.car_at(main.coach.geo.start)); main.car.hold = true; st.trigger = [0.0, 0.0]; await wait(0.2); await take_lever(0); await move(0, place(0) - Vector3(0, 0, -0.022)); st.grip[0] = 0.0; await wait(0.2)
 	ok("parking: the lever gives R", car.gear == "R", car.gear); st.trigger = [0.0, 0.3]; await wait(1.0); ok("parking: and that reverses too", car.speed < -0.3, car.speed)
 	st.trigger = [0.0, 0.0]
 	main.start_level("learn"); while main._starting or main.state != 1: await process_frame
