@@ -10,6 +10,8 @@
 ## Hands (26 December, tested with fake controllers only, not yet in the headset)
 - hand_presence.gd: both hands always drawn. Lost: fades where it was, "Press PS on the left controller" after 5 s (2.5 s if never seen).
 - hand_controls.gd: reach, glow, squeeze, move, for the selector and the stalk. wheel_grab.gd is the wheel.
+- stalk_touch.gd: signalling with an open left hand, no squeeze: down is left, up is right, the other way back to the middle (a long push goes through to the other side). A push is a short, mostly upright stroke that starts AND ends at the stalk; it clicks as the hand slows. A stroke straight off the wheel, or by a hand that has just arrived, waits 0.25 s for a squeeze first. With L1 holding, only tilting the hand counts, and only with the wheel still. Squeezing the stalk, Square and Cross still work.
+- Self-cancel (player_car.gd): after a clear turn towards the signal it goes off when the wheel is back at half of its furthest. Clear = 30 degrees of wheel and 20 degrees of road, or 60 degrees of wheel. Lane changes and gentle bends do not do it: the learner cancels, as in many real cars.
 - Stalk is on the LEFT of the wheel. Down = left, up = right, as the model shows and as real cars do (NEXT-STEPS.md had it the other way round).
 - player_car.gd `gear`: P R N D, `set_gear()`. `hold` and `reverse` still work and are the same thing underneath.
 - In a mock test the trigger waits in P for the lever; after 2.5 s of go it slides over by itself. Keys, pad, robot, parking lessons and the thumbstick option just drive off.
@@ -81,5 +83,7 @@
 - godot --headless --xr-mode off -s res://player/test/rewards.gd -- --mute --nosave   (reward and marking agree; --runs= --seed=)
 - godot --headless --xr-mode off -s res://player/test/rewards_game.gd -- --mute --nosave --flat   (add --pics=<folder>, not headless)
 - godot --headless --xr-mode off -s res://player/test/fair_play.gd -- --simvr --mute --nosave   (pause, restart, retry, hands, captions; pictures without --headless)
+- godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/signal.gd -- --simvr --mute --nosave   (--manual, --seed=2, --only=push,pass,rim,both,cancel)
+- godot --headless --xr-mode off --fixed-fps 90 res://player/test/signal_route.tscn -- --scene=rio-10 --from=0 --to=6000 --exam   (the examiner and the self-cancel on the real route)
 - godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/first_minute.gd -- --simvr --mute --nosave   (--flat: keys and pad. --pics=<folder>: pictures, not headless)
 - Pictures go to user://. Start flags are listed at the top of main.gd, for example --level=park-parallel --mode=show.

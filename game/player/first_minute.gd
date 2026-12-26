@@ -370,7 +370,7 @@ func _cue() -> Dictionary:
 			var c := {"id": side, "words": k["not_" + side] if wrong else k[side], "glow": "stalk"}
 			var i := 1 if _off(0) else 0
 			c.side = i
-			c.button = _grip(i)
+			c.button = _grip(i) if i == 1 or stuck else ""         # an open left hand will do
 			if stuck: c.point = "stalk"
 			if very and not wrong and not _off(step - LEFT):
 				c.words = "Or press Square" if left_side else "Or press Cross"
