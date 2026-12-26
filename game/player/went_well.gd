@@ -27,9 +27,3 @@ static func rows(r: Dictionary) -> Array:
 		var n := int(r.get("goods", {}).get(q[0], 0))
 		if n > 0: out.append(["%d   %s" % [n, q[1]], then(r, q[0])])
 	return out
-
-
-static func open(panel: CardPanel, r: Dictionary) -> void:
-	var list := rows(r)
-	if list.is_empty(): list = [["You got some practice in", ""]]
-	panel.open("What went well", "" if not r.get("last", {}).is_empty() else "Drive this route to the end again to compare.", [{"id": "report", "title": "Back"}], 1, 0, list, Rewards.GREEN)
