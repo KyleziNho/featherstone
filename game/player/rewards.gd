@@ -272,6 +272,7 @@ static func open_report(panel: CardPanel, r: Dictionary, worst: Array, tones: Di
 		list.append({"id": "fault:" + str(f.id), "title": "Fix next: " + str(f.get("show", f.get("name"))), "sub": str(f.get("spot", "See it, then try again"))})
 		list.append({"id": "page:0", "title": "All faults"})
 	list.append({"id": "headings:0", "title": "By heading"})
-	list.append({"id": "menu", "title": "Menu"})
+	list.append({"id": "untested", "title": "Not tested here"})
+	list.append(Menus.small("menu", "Menu", "menu"))
 	rows.append(["Practice marking, not an official result.", "", CardPanel.DIM])
 	panel.open(good[0] if str(good[0]).begins_with("You") else "Went well: " + good[0], "", list, 2, 0, rows, GREEN)

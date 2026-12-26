@@ -20,11 +20,3 @@ static func open(panel: CardPanel, help := "") -> void:
 		{"id": "menu", "title": "Menu"}], 2, 0, rows, CardPanel.INK, ["Game sees", "Game can't see"])
 
 
-## The page behind the menu's "How it works".
-static func choose(panel: CardPanel, manual := false) -> void:
-	var list := [
-		{"id": "first", "title": "The controls", "sub": "Two minutes"},
-		{"id": "counts", "title": "What counts", "sub": "What the game sees"},
-		{"id": "menu", "title": "Back"}]
-	if manual: list.insert(1, {"id": "buttons", "title": "Buttons", "sub": "One picture"})
-	panel.open("How it works", "", list, 2)

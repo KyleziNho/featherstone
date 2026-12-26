@@ -48,6 +48,18 @@
 - Skip: the dash button, Tab, or the pause menu. Nothing is marked.
 - what_counts.gd: "Game sees / Game can't see". The test checks its words against coach/marking.json, so change both together.
 
+## Menus, picks, arrows, mirrors (26 December, not yet in the headset)
+- menus.gd holds every page except the report, the seat and the first minute. At most four big cards, one suggested, the rest one page in or in the small strip. Home: Carry on, Practise, Mock test, More.
+- **To add a page:** "Parked cars: go or wait?" and "Find the controls" go in `Menus.PRACTISE`; the manual car goes in `Menus.MORE`. Each place is marked PLACE FOR. Two more fit under Practise and one under More; then put the id in main.gd `_chosen`. test/clear_menus.gd fails if a page gets too full.
+- Lessons start at once in the first way not finished yet ("learned" in the settings). Other ways are offered after a run.
+- A pick (CardPanel.press): card sinks, turns green, gets a tick, others fade, 0.5 s, then `chosen` once. Settings change on the page. start_banner.gd then says what is starting.
+- ui/card_icon.gd draws the pictures, ui/card_face.gd lays out a card.
+- park_marks.gd, "Show me" only: wheel, then look, then stop, one at a time. The stop is ParkingCoach.stop_pose(). No stop arrow while crossing the road in "Pull up on the right".
+- stop_marks.gd, routes: arrow at a red light or a zebra with someone at it, hollow triangle at a give way or roundabout, box for "Pull up on the left". From the examiner's own events. Never in exam mode.
+- stop_places.json: the places where the painted line agrees with the examiner's line; anywhere else gets no marker. **After the Mac changes a route or its paint, run** test/make_stop_places.gd (`-- --check` only compares).
+- Settings > Arrows: On, Fade away (gone after about 11 good stops), Off.
+- Door mirrors: the glass no longer turns inside its housing for parking (that made a third of it black). Only the reflection tilts.
+
 ## One controller off (spare_brake.gd, controller_watch.gd), all levels
 - "Off" = lost, and no button from it for 5 s. The caption then says which one, again and again.
 - Left off: the right thumbstick pulled straight back is the brake. Not when pushed up, sideways, diagonal, flicked, or while the left one is seen or in use.
@@ -65,6 +77,8 @@
 - Door mirrors at the normal setting show no ground nearer than about 6 to 8 m. Parking lessons tilt them down 7 degrees (Mirrors.DIP). Mock tests do not, so bay lines are harder to see there.
 - In parking, some points are not in the mirror by design. The dash then says where to look instead.
 - Mirror arrows are small on a flat screen.
+- Raising or lowering the seat a lot shifts the door mirror view to sky or road: the mirrors are not re-aimed for the seat.
+- 40 of 73 stop places have no marker, because the paint and the examiner's line do not clearly agree there (mostly zebras where no line was found, and give ways where the paint is split, curved or missing).
 - If art.gd fails to parse, the plain cockpit is used and it has no centre screen, so no fault counter or lesson text.
 - Changing world.gd: after moving the car, main.gd must call world.car_moved(s), or marking by place stops.
 
@@ -82,4 +96,7 @@
 - godot --headless --xr-mode off -s res://player/test/rewards_game.gd -- --mute --nosave --flat   (add --pics=<folder>, not headless)
 - godot --headless --xr-mode off -s res://player/test/fair_play.gd -- --simvr --mute --nosave   (pause, restart, retry, hands, captions; pictures without --headless)
 - godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/first_minute.gd -- --simvr --mute --nosave   (--flat: keys and pad. --pics=<folder>: pictures, not headless)
+- godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/clear_menus.gd -- --flat --mute --nosave   (pages, picks; --pics=<folder>, not headless)
+- godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/clear_marks.gd -- --flat --mute --nosave   (arrows; add parking or routes for one half; --pics=<folder>)
+- godot --headless --xr-mode off -s res://player/test/mirror_black.gd   (no black in the mirrors)
 - Pictures go to user://. Start flags are listed at the top of main.gd, for example --level=park-parallel --mode=show.

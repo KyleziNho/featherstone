@@ -1,0 +1,191 @@
+class_name CardIcon
+extends RefCounted
+## Simple pictures for the cards, drawn from shapes so they stay sharp and need no files.
+## make("wheel", 0.08, colour) gives one flat picture, that many metres across.
+
+static var _mats := {}
+
+
+static func make(id: String, size: float, c := Color.WHITE, order := 4) -> MeshInstance3D:
+	var b := Pen.new()
+	b.c = c
+	_draw(id, b)
+	var m := MeshInstance3D.new()
+	m.name = "Icon"
+	m.mesh = b.done()
+	m.scale = Vector3.ONE * size
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.disable_fog = true
+	mat.render_priority = order
+	m.material_override = mat
+	m.layers = CardPanel.LAYER
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return m
+
+
+static func has(id: String) -> bool:
+	var b := Pen.new()
+	_draw(id, b)
+	return not b.v.is_empty()
+
+
+## Collects triangles in a box from -0.5 to 0.5.
+class Pen:
+	var v := PackedVector3Array()
+	var col := PackedColorArray()
+	var c := Color.WHITE
+
+	func tri(p: Vector2, q: Vector2, r: Vector2) -> void:
+		for a in [p, q, r]:
+			v.append(Vector3(a.x, a.y, 0))
+			col.append(c)
+
+	func poly(pts: Array) -> void:
+		var P := PackedVector2Array(pts)
+		var idx := Geometry2D.triangulate_polygon(P)
+		for i in range(0, idx.size(), 3): tri(P[idx[i]], P[idx[i + 1]], P[idx[i + 2]])
+
+	func line(a: Vector2, b: Vector2, w: float) -> void:
+		var n := (b - a).orthogonal().normalized() * w * 0.5
+		tri(a + n, b + n, b - n); tri(a + n, b - n, a - n)
+		disc(a, w * 0.5, 10); disc(b, w * 0.5, 10)
+
+	func path(pts: Array, w: float) -> void:
+		for i in pts.size() - 1: line(pts[i], pts[i + 1], w)
+
+	func disc(o: Vector2, r: float, n := 28) -> void:
+		for i in n: tri(o, o + Vector2.from_angle(TAU * i / n) * r, o + Vector2.from_angle(TAU * (i + 1) / n) * r)
+
+	func ring(o: Vector2, r: float, w: float, from := 0.0, to := TAU) -> void:
+		for i in 36:
+			var a := Vector2.from_angle(lerpf(from, to, i / 36.0))
+			var b := Vector2.from_angle(lerpf(from, to, (i + 1) / 36.0))
+			tri(o + a * r, o + b * r, o + b * (r - w)); tri(o + a * r, o + b * (r - w), o + a * (r - w))
+
+	func box(o: Vector2, s: Vector2) -> void:
+		var h := s * 0.5
+		tri(o + Vector2(-h.x, -h.y), o + Vector2(h.x, -h.y), o + h); tri(o + Vector2(-h.x, -h.y), o + h, o + Vector2(-h.x, h.y))
+
+	## Tip at a, pointing along way.
+	func head(a: Vector2, way: Vector2, s: float) -> void:
+		var d := way.normalized()
+		tri(a, a - d * s + d.orthogonal() * s * 0.62, a - d * s - d.orthogonal() * s * 0.62)
+
+	## A car from above. nose = the way it faces.
+	func car(o: Vector2, nose: Vector2, s := 0.36, body := Color(0.45, 0.78, 1.0)) -> void:
+		var f := nose.normalized() * s
+		var r := f.orthogonal() * 0.5
+		var was := c
+		c = body
+		poly([o - f * 0.5 - r * 0.92, o - f * 0.5 + r * 0.92, o + f * 0.32 + r * 0.92, o + f * 0.5 + r * 0.6, o + f * 0.5 - r * 0.6, o + f * 0.32 - r * 0.92])
+		c = Color(0.06, 0.09, 0.13)
+		poly([o + f * 0.10 - r * 0.72, o + f * 0.10 + r * 0.72, o + f * 0.27 + r * 0.55, o + f * 0.27 - r * 0.55])
+		poly([o - f * 0.38 - r * 0.6, o - f * 0.38 + r * 0.6, o - f * 0.26 + r * 0.7, o - f * 0.26 - r * 0.7])
+		c = was
+
+	func done() -> ArrayMesh:
+		var m := ArrayMesh.new()
+		if v.is_empty(): return m
+		var a := []
+		a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX] = v
+		a[Mesh.ARRAY_COLOR] = col
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		return m
+
+
+const GREY := Color(0.62, 0.69, 0.76)
+const GO := Color(1.0, 0.83, 0.0)
+
+
+static func _draw(id: String, b: Pen) -> void:
+	match id:
+		"tick": b.path([Vector2(-0.34, 0.0), Vector2(-0.10, -0.26), Vector2(0.36, 0.28)], 0.17)
+		"go": b.poly([Vector2(-0.28, 0.40), Vector2(0.42, 0.0), Vector2(-0.28, -0.40)])
+		"wheel":
+			b.ring(Vector2.ZERO, 0.46, 0.10)
+			b.disc(Vector2.ZERO, 0.13)
+			for a in [0.0, PI, -PI / 2]: b.line(Vector2.ZERO, Vector2.from_angle(a) * 0.40, 0.10)
+		"test", "exam":
+			b.path([Vector2(-0.32, 0.36), Vector2(-0.32, -0.44), Vector2(0.32, -0.44), Vector2(0.32, 0.36), Vector2(-0.32, 0.36)], 0.07)
+			b.box(Vector2(0, 0.38), Vector2(0.30, 0.16))
+			for y in [0.12, -0.18]:
+				b.path([Vector2(-0.21, y), Vector2(-0.15, y - 0.07), Vector2(-0.05, y + 0.07)], 0.05)
+				b.line(Vector2(0.05, y), Vector2(0.21, y), 0.05)
+		"more": for x in [-0.32, 0.0, 0.32]: b.disc(Vector2(x, 0), 0.105)
+		"menu": for y in [0.24, 0.0, -0.24]: b.line(Vector2(-0.32, y), Vector2(0.32, y), 0.10)
+		"back":
+			b.line(Vector2(-0.10, 0), Vector2(0.38, 0), 0.13)
+			b.head(Vector2(-0.44, 0), Vector2.LEFT, 0.42)
+		"again":
+			b.ring(Vector2.ZERO, 0.38, 0.11, -0.2, PI * 1.55)
+			b.head(Vector2(0.40, -0.30), Vector2(0.25, -1.0), 0.34)
+		"report":
+			b.path([Vector2(-0.30, 0.44), Vector2(-0.30, -0.44), Vector2(0.30, -0.44), Vector2(0.30, 0.44), Vector2(-0.30, 0.44)], 0.07)
+			for y in [0.20, 0.0, -0.20]: b.line(Vector2(-0.15, y), Vector2(0.15, y), 0.06)
+		"how":
+			b.ring(Vector2.ZERO, 0.46, 0.08)
+			b.disc(Vector2(0, 0.22), 0.07)
+			b.line(Vector2(0, 0.05), Vector2(0, -0.24), 0.11)
+		"settings":
+			for q in [[0.26, 0.14], [0.0, -0.18], [-0.26, 0.02]]:
+				b.line(Vector2(-0.40, q[0]), Vector2(0.40, q[0]), 0.06)
+				b.disc(Vector2(q[1], q[0]), 0.115)
+		"quit": b.line(Vector2(-0.28, -0.28), Vector2(0.28, 0.28), 0.13); b.line(Vector2(-0.28, 0.28), Vector2(0.28, -0.28), 0.13)
+		"look":
+			var up := []; var dn := []
+			for i in 13:
+				var x := lerpf(-0.48, 0.48, i / 12.0)
+				up.append(Vector2(x, 0.26 * cos(x / 0.48 * PI / 2))); dn.append(Vector2(x, -0.26 * cos(x / 0.48 * PI / 2)))
+			b.path(up, 0.07); b.path(dn, 0.07)
+			b.disc(Vector2.ZERO, 0.14)
+		"lever":
+			b.line(Vector2(0, -0.30), Vector2(0, 0.16), 0.09)
+			b.disc(Vector2(0, 0.26), 0.18)
+			b.line(Vector2(-0.30, -0.40), Vector2(0.30, -0.40), 0.12)
+		"seat": b.path([Vector2(-0.20, 0.42), Vector2(-0.12, -0.18), Vector2(0.30, -0.18)], 0.17); b.line(Vector2(-0.05, -0.42), Vector2(0.24, -0.42), 0.07)
+		"voice":
+			b.poly([Vector2(-0.44, 0.14), Vector2(-0.24, 0.14), Vector2(0.0, 0.36), Vector2(0.0, -0.36), Vector2(-0.24, -0.14), Vector2(-0.44, -0.14)])
+			b.ring(Vector2(0.02, 0), 0.24, 0.07, -0.9, 0.9); b.ring(Vector2(0.02, 0), 0.42, 0.07, -0.9, 0.9)
+		"shade": b.ring(Vector2.ZERO, 0.46, 0.20); b.disc(Vector2.ZERO, 0.06)
+		"sharp":
+			b.ring(Vector2.ZERO, 0.40, 0.06)
+			for a in 4: b.line(Vector2.from_angle(a * PI / 2) * 0.20, Vector2.from_angle(a * PI / 2) * 0.46, 0.07)
+		"arrow": b.line(Vector2(0, 0.40), Vector2(0, -0.05), 0.20); b.head(Vector2(0, -0.46), Vector2(0, -1), 0.44)
+		"road":
+			b.line(Vector2(-0.34, -0.44), Vector2(-0.14, 0.44), 0.07); b.line(Vector2(0.34, -0.44), Vector2(0.14, 0.44), 0.07)
+			for y in [-0.34, -0.02, 0.28]: b.line(Vector2(0, y), Vector2(0, y + 0.12), 0.05)
+		"flag":
+			b.line(Vector2(-0.28, -0.44), Vector2(-0.28, 0.42), 0.08)
+			b.poly([Vector2(-0.28, 0.42), Vector2(0.40, 0.24), Vector2(-0.28, 0.02)])
+		"fix": b.ring(Vector2(0, 0), 0.44, 0.08); b.line(Vector2(0, 0.20), Vector2(0, -0.04), 0.12); b.disc(Vector2(0, -0.22), 0.07)
+		"park": 
+			b.path([Vector2(-0.18, -0.42), Vector2(-0.18, 0.40), Vector2(0.08, 0.40)], 0.14)
+			b.ring(Vector2(0.06, 0.19), 0.28, 0.14, -PI / 2, PI / 2)
+			b.line(Vector2(-0.18, -0.02), Vector2(0.08, -0.02), 0.14)
+		"reverse-bay", "forward-bay":
+			b.c = GREY
+			for x in [-0.26, 0.26]: b.line(Vector2(x, -0.46), Vector2(x, 0.06), 0.045)
+			b.line(Vector2(-0.26, -0.46), Vector2(0.26, -0.46), 0.045)
+			b.car(Vector2(0, -0.19), Vector2.UP * (-1.0 if id == "reverse-bay" else 1.0), 0.46)
+			b.c = GO
+			b.line(Vector2(0, 0.46), Vector2(0, 0.30), 0.09); b.head(Vector2(0, 0.09), Vector2(0, -1), 0.22)
+		"parallel":
+			b.c = GREY
+			b.line(Vector2(-0.36, -0.46), Vector2(-0.36, 0.46), 0.05)
+			b.car(Vector2(-0.14, 0.27), Vector2(0, 1), 0.36, GREY)
+			b.car(Vector2(-0.14, -0.24), Vector2(0, 1), 0.36)
+			b.c = GO
+			b.path([Vector2(0.32, 0.30), Vector2(0.32, 0.02), Vector2(0.24, -0.14)], 0.08); b.head(Vector2(0.10, -0.28), Vector2(-1, -0.9), 0.22)
+		"pull-up-right":
+			b.c = GREY
+			b.line(Vector2(0.42, -0.46), Vector2(0.42, 0.46), 0.05); b.line(Vector2(-0.42, -0.46), Vector2(-0.42, 0.46), 0.05)
+			for y in [-0.40, -0.12, 0.16]: b.line(Vector2(0, y), Vector2(0, y + 0.12), 0.035)
+			b.car(Vector2(0.23, 0.22), Vector2(0, 1), 0.36)
+			b.c = GO
+			b.path([Vector2(-0.22, -0.40), Vector2(-0.20, -0.24), Vector2(0.06, -0.12)], 0.08); b.head(Vector2(0.24, -0.03), Vector2(1, 0.5), 0.22)

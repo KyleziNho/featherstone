@@ -75,6 +75,8 @@ var _arrow_m: MeshInstance3D
 var _label: Label3D
 var _trail: MeshInstance3D
 var _shown := 0
+var marks: ParkMarks                  ## which way to steer, where to look, where to stop: park_marks.gd
+var help := func() -> float: return 1.0      ## how much of the arrows is left, from Settings
 
 
 func start(level: Dictionary, p_car: PlayerCar, _world: Node) -> void:
@@ -87,6 +89,7 @@ func start(level: Dictionary, p_car: PlayerCar, _world: Node) -> void:
 		car.kerb.connect(_on_kerb)
 		car.bumped.connect(_on_bump)
 	if _arrow == null: _build()
+	marks.hush()
 	k = 0; right = 0; stops = 0; touches = 0; redo = 0; _reversed = 0.0
 	_out.clear(); _wait = 0.0; _touched = ""
 	if mode == "drive":
@@ -108,6 +111,7 @@ func _put(p: Vector3) -> void:
 	var was: Array = [g.gear, g.handbrake] if g else []
 	car.reset_to(ParkingGeo.car_at(p))
 	car.hold = true
+	marks.hush()
 	if g and mode != "drive": g.put_back(was[0], was[1], _back())
 	moved.emit()
 
@@ -129,6 +133,7 @@ static func wheel_of(seg: Vector2) -> int:
 
 
 func _begin(n: int) -> void:
+	if n > 0 and mode == "show": marks.done()
 	k = n
 	if car.gearbox: car.gearbox.want = -1 if _back() else 1
 	_told_stop = false; _told_look = false; _told_gear = false; _tried = false; _still = 0.0; _touched = ""
@@ -188,6 +193,16 @@ func _measure_from() -> void:
 	_len = maxf(_len, 0.2)
 
 
+## Where this step ends, from wherever it really began: the same place _measure_from and measure() count to.
+func stop_pose() -> Vector3:
+	var seg: Vector2 = geo.segs[k]
+	return ParkingGeo.step(_from, _len * signf(seg.x), seg.y)
+
+
+## Standing still at the end of the step: near enough for the coach to go on, and not past it.
+func stopped_right() -> bool: return phase == "move" and car.speed_mph < 0.25 and absf(measure()[0]) < 0.45
+
+
 ## How far along the step the car is, and how far it has strayed: [metres left, metres off, degrees off].
 func measure() -> Array:
 	var seg: Vector2 = geo.segs[k]
@@ -214,14 +229,13 @@ func _again(why: String) -> void:
 
 
 func _physics_process(dt: float) -> void:
-	if car == null or phase in ["idle", "done"]: return
+	if car == null or phase in ["idle", "done"] or not car.enabled: return      # says nothing while paused
 	if not _out.is_empty():
 		_wait -= dt
 		if _wait <= 0.0:
 			var t: String = _out.pop_front()
 			_wait = 1.0 + t.length() * 0.062
 			say.emit(t)
-	if not car.enabled: return
 	if car.speed < 0.0: _reversed -= car.speed * dt
 	if car.look_target != "": looked[car.look_target] = true
 	_still = _still + dt if car.speed_mph < 0.25 else 0.0
@@ -348,6 +362,8 @@ func _build() -> void:
 	_label.no_depth_test = true
 	_label.layers = LAYER_UI
 	add_child(_label)
+	marks = ParkMarks.new(self)
+	add_child(marks)
 	_trail = _sign(null, LAYER_UI)
 	(_trail.material_override as StandardMaterial3D).no_depth_test = false
 
@@ -420,10 +436,12 @@ func _pick() -> Dictionary:
 	return first
 
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
 	if car == null or _arrow == null: return
+	var left: float = help.call()
 	var on := mode == "show" and phase == "move"
-	for n in [_arrow, _arrow_m, _label, _trail]: n.visible = on
+	marks.update(dt, left if mode == "show" else 0.0)
+	for n in [_arrow, _arrow_m, _label, _trail]: n.visible = on and left > 0.0
 	if on:
 		aim = _pick()
 		var eye: Vector3 = mirrors.camera.global_position
@@ -433,7 +451,7 @@ func _process(_dt: float) -> void:
 		_label.global_position = p + Vector3.UP * (_arrow.scale.y + 0.18)
 		_label.pixel_size = clampf(to.length(), 2.0, 14.0) * 0.00042
 		_label.text = aim.label
-		_arrow_m.visible = aim.seen
+		_arrow_m.visible = aim.seen and left > 0.0
 		if aim.seen:
 			# Flat to the glass and a fixed size in it, tip on the reflected point.
 			var cam: Camera3D = mirrors.camera_of(STEPS[id].mirror)
@@ -442,6 +460,8 @@ func _process(_dt: float) -> void:
 			if aim.at.y > 0.15: b = b * Basis(Vector3.BACK, PI)          # near the top: point up at it instead
 			_arrow_m.global_transform = Transform3D(b.scaled(Vector3.ONE * 0.36 * cam.size * deep / cam.near), p)
 		_draw_trail()
+		if not marks.arrow_free():           # one marker at a time
+			for n in [_arrow, _arrow_m, _label]: n.visible = false
 	_shown += 1
 	if _shown % 6 == 0: lesson.emit(_screen())
 
@@ -450,7 +470,7 @@ func _screen() -> Dictionary:
 	var d := {"title": TITLES[id], "steer": car.steer, "want": null, "do": "", "look": "", "note": ""}
 	if phase == "free":
 		d.do = "On your own"
-		d.look = "Pause and choose 'I have finished' for a verdict." if _reversed > 1.0 else "No arrows this time."
+		d.look = "Pause and choose 'I have parked' for a verdict." if _reversed > 1.0 else "No arrows this time."
 	elif phase in ["move", "ask"]:
 		d.title += "   %d of %d" % [k + 1, steps.size()]
 		var back: bool = geo.segs[k].x < 0.0

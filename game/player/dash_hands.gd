@@ -1,6 +1,6 @@
 class_name DashHands
 extends RefCounted
-## Fingertips on the centre screen's buttons, and a hand on the middle of the wheel for the horn.
+## Fingertips on the centre screen: its row of buttons, or a tap anywhere else for the menu (screen_tap.gd). And a hand on the middle of the wheel for the horn.
 
 signal pressed(id: String)
 
@@ -10,7 +10,10 @@ var poke: Array[Poke] = [Poke.new(), Poke.new()]
 var horn: Array[Poke] = [Poke.new(), Poke.new()]
 
 
-func update(on: bool) -> void:
+var tap: Array[ScreenTap] = [ScreenTap.new(), ScreenTap.new()]
+
+
+func update(on: bool, dt := 1.0 / 90.0) -> void:
 	var near := ""
 	for i in 2:
 		var free: bool = on and rig.tracked(i) and not rig.grab.held[i] and rig.controls.held[i] == ""
@@ -19,20 +22,43 @@ func update(on: bool) -> void:
 		var middle := 1.0
 		if free:
 			var tip := rig.fingertip(i)
-			if cockpit.screen and cockpit.screen.strip:
+			if cockpit.screen:
 				var at := cockpit.on_screen(tip)
-				id = DashScreen.control_at(at.x, at.y)
+				id = cockpit.screen.at(at.x, at.y)
 				z = at.z
 			var to_wheel := cockpit.pivot.global_transform.affine_inverse()
 			for p: Vector3 in [to_wheel * tip, to_wheel * rig.hands[i].global_position]:
 				if Vector2(p.x, p.y).length() < 0.06: middle = minf(middle, p.z - 0.03)
 		var hit := poke[i].update(id, z)
 		if hit == "": hit = horn[i].update("horn" if middle < 1.0 else "", middle)
+		if _tapped(i, free, dt): hit = "menu"
+		if tap[i].near and near == "": near = "tap!" if tap[i].touching else "tap"
 		if hit != "":
 			rig.pulse(i, 200.0, 0.7, 0.03)
 			pressed.emit(hit)
 		if poke[i].over != "": near = poke[i].over
-		rig.presence.pointing[i] = poke[i].over != "" or horn[i].over != "" or (id != "" and z < 0.2)
+		rig.presence.pointing[i] = poke[i].over != "" or horn[i].over != "" or (id != "" and z < 0.2) or tap[i].near or tap[i].close
+	if near == "tap!" and cockpit.screen and cockpit.screen.near != near:
+		for i in 2: if tap[i].touching: rig.pulse(i, 220.0, 0.35, 0.02)
 	if cockpit.screen and cockpit.screen.near != near:
 		cockpit.screen.near = near
 		cockpit.redraw()
+
+
+## The screen itself, touched on purpose, or pointed at from close by when standing still.
+func _tapped(i: int, free: bool, dt: float) -> bool:
+	if cockpit.screen == null or cockpit.glass == null: return false
+	var end: float = cockpit.screen.tap_end()
+	var open := free and rig.grip(i) < 0.5
+	var inv := rig.car.body.global_transform.affine_inverse()
+	var tip := rig.fingertip(i) if free else Vector3.ZERO
+	var hand: Vector3 = inv * rig.hands[i].global_position
+	if tap[i].update(hand, cockpit.on_screen(rig.hands[i].global_position).z, cockpit.on_screen(tip) if free else Vector3(-1, -1, 1), open, end, dt): return true
+	var was := tap[i].near
+	var r: Array = rig.pointer(i) if free else [Vector3.ZERO, Vector3.FORWARD]
+	var box: Node = rig.car.gearbox
+	var lever: Vector3 = cockpit.knob()
+	if box and box._root: lever = inv * box._root.global_transform * Vector3(box.lever.pos.x, box.Model.LEN, box.lever.pos.y)
+	var hit := tap[i].point(hand, cockpit.screen_ray(r[0], r[1]) if open else Vector3(-1, -1, -1), open, rig.car.speed_mph < 0.5, end, lever, rig.trigger(i), dt)
+	tap[i].near = tap[i].near or was
+	return hit

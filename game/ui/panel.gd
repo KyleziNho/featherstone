@@ -3,7 +3,8 @@ extends Node3D
 ## A board of big cards floating past the dash. Chosen by pointing a controller, by keyboard or
 ## pad, or by mouse. Everything is real geometry in the world, so it is sharp in a headset.
 
-signal chosen(id: String)
+signal chosen(id: String)          ## after the card has been seen to go in, turn green and get its tick
+signal picked(id: String)          ## at once, for the sound and the buzz
 
 const LAYER := (1 << 19)
 const INK := Color(0.96, 0.97, 0.98)
@@ -28,8 +29,13 @@ static var _shader: Shader
 var cards: Array = []            ## {id, rect, back, off}
 var index := 0
 var cols := 1
-const PRESS_TIME := 0.09          ## how long a card stays pushed in before it acts
+var top := 0.0                    ## how high this page goes, above the panel's own middle
+const PICK_TIME := 0.5            ## how long the chosen look shows before it acts
+const QUICK_TIME := 0.14          ## the same for a setting, which changes in front of you
+const FRESH := 0.15               ## a new page takes no press for this long, so one press never counts twice
 var _fire := 0.0
+var _pick := -1                   ## the chosen card, while the others are faded
+var _age := 0.0
 var _push := 0.0
 
 
@@ -75,24 +81,27 @@ static func text(s: String, h: float, c := INK, width := 0.0, left := false) -> 
 	return l
 
 
-## list: [{id, title, sub, off, tone}]. rows: [[left, right, colour or null]] of plain text above the cards.
+## list: [{id, title, sub, off, tone}]. Also icon (card_icon.gd), hero (the suggested one, right across), small (bottom strip),
+## and for settings value, on (bool), step [this one, how many], quick. See card_face.gd.
+## rows: [[left, right, colour or null]] of plain text above the cards.
 ## marks: [left, right] headings: the rows are then big, with a green tick on the left and a red cross on the right.
 func open(title: String, sub: String, list: Array, p_cols: int, start := 0, rows_text: Array = [], tone := INK, marks: Array = []) -> void:
 	clear()
 	cols = p_cols
-	var cw := 0.27 if cols >= 4 else 0.33 if cols == 3 else 0.42 if cols == 2 else 0.90
+	var cw := 0.27 if cols >= 4 else 0.27 if cols == 3 and list.any(func(q): return q.has("icon")) else 0.33 if cols == 3 else 0.42 if cols == 2 else 0.90
 	var ch := 0.105 if list.size() > 6 or not rows_text.is_empty() or cols == 1 else 0.13
 	var gap := 0.018
 	var rh := 0.040 if marks.is_empty() else 0.056
 	if not marks.is_empty(): rows_text = [[marks[0], marks[1], DIM]] + rows_text
-	var rows := ceili(float(list.size()) / cols)
+	var pack := CardFace.rows(list, cols, ch)
 	var w := maxf(cols * cw + (cols - 1) * gap + 0.08, 0.86)
 	var lines := ceili(sub.length() * 0.0145 / (w - 0.10)) if sub != "" else 0
 	var head := 0.105 + lines * 0.042 + rows_text.size() * rh + (0.02 if not rows_text.is_empty() else 0.0) + 0.012
-	var h := head + rows * (ch + gap) + 0.04
+	var h := head + 0.04
+	for r in pack: h += r[1] + gap
 	var back := plate(Vector2(w, h), BASE, 0.035, 0)
 	add_child(back)
-	var top := h * 0.5
+	top = h * 0.5
 	var tl := text(title, minf(0.052, (w - 0.08) / maxf(title.length() * 0.52, 1.0)), tone)
 	tl.position = Vector3(0, top - 0.055, 0.004)
 	add_child(tl)
@@ -120,28 +129,29 @@ func open(title: String, sub: String, list: Array, p_cols: int, start := 0, rows
 			b.position = Vector3(w * 0.5 - 0.045, y, 0.004)
 			add_child(b)
 		y -= rh
-	for i in list.size():
-		var c: Dictionary = list[i]
-		var col := i % cols
-		var row := i / cols
-		var n := mini(cols, list.size() - row * cols)
-		var pos := Vector2((col - (n - 1) * 0.5) * (cw + gap), top - head - ch * 0.5 - row * (ch + gap))
-		var p := plate(Vector2(cw, ch), CARD, 0.02, 1)
-		p.position = Vector3(pos.x, pos.y, 0.006)
-		add_child(p)
-		var off: bool = c.get("off", false)
-		var has_sub: bool = c.get("sub", "") != ""
-		var tt := text(c.title, 0.030, DIM if off else c.get("tone", INK), cw - 0.03)
-		tt.position = Vector3(0, 0.021 if has_sub else 0.0, 0.004)
-		p.add_child(tt)
-		if has_sub:
-			var ss := text(c.sub, 0.022, DIM, cw - 0.03)
-			ss.position = Vector3(0, -0.024, 0.004)
-			p.add_child(ss)
-		cards.append({"id": c.id, "rect": Rect2(pos - Vector2(cw, ch) * 0.5, Vector2(cw, ch)), "back": p, "off": off})
+	cards.resize(list.size())
+	y = top - head
+	for r in pack:
+		var full := w - 0.08
+		var n: int = r[0].size()
+		var one := Vector2(full if n == 1 and (list[r[0][0]].get("hero", false) or cols == 1) else minf(cw, 0.29) if list[r[0][0]].get("small", false) else cw, r[1])
+		for k in n:
+			var i: int = r[0][k]
+			var c: Dictionary = list[i]
+			var pos := Vector2((k - (n - 1) * 0.5) * (one.x + gap), y - one.y * 0.5)
+			var base: Color = CardFace.SUGGESTED if c.get("hero", false) else CARD
+			var p := plate(one, base, 0.02, 2)
+			p.position = Vector3(pos.x, pos.y, 0.006)
+			add_child(p)
+			p.add_child(CardFace.edge(one))
+			var off: bool = c.get("off", false)
+			CardFace.fill(p, c, one, DIM if off else c.get("tone", INK))
+			cards[i] = {"id": c.id, "rect": Rect2(pos - one * 0.5, one), "back": p, "off": off, "base": base, "big": not c.get("small", false), "quick": c.get("quick", false)}
+		y -= r[1] + gap
 	# Boards grow upwards from a fixed bottom edge, so the dash never covers the last row.
 	var lift := h * 0.5 - BOTTOM
 	for c in get_children(): c.position.y += lift
+	top += lift
 	for c in cards: c.rect.position.y += lift
 	index = clampi(start, 0, maxi(cards.size() - 1, 0))
 	_paint()
@@ -183,51 +193,64 @@ func clear() -> void:
 	visible = false
 	_fire = 0.0
 	_push = 0.0
+	_pick = -1
+	_age = 0.0
 
 
 func _paint() -> void:
+	if _pick >= 0: return
 	for i in cards.size():
 		var on: bool = i == index
 		var m: ShaderMaterial = cards[i].back.material_override
-		m.set_shader_parameter("col", LIVE if on and not cards[i].off else Color(0.18, 0.24, 0.30) if on else CARD)
+		m.set_shader_parameter("col", LIVE if on and not cards[i].off else Color(0.18, 0.24, 0.30) if on else cards[i].base)
 		cards[i].back.position.z = (0.022 if on else 0.006) - (_push if on else 0.0)
+		CardFace.edge_as(cards[i].back.get_node("Edge"), cards[i].rect.size, "" if not on or cards[i].off else "push" if _push > 0.004 else "on")
 
 
 func move(d: Vector2i) -> bool:
-	if not visible or cards.is_empty(): return false
-	var n := index + d.x + d.y * cols
-	if d.y != 0 and n >= cards.size() and index / cols < (cards.size() - 1) / cols: n = cards.size() - 1
-	if n < 0 or n >= cards.size(): return false
-	index = n
+	if not visible or cards.is_empty() or pressing(): return false
+	# The nearest card that way, whatever the shape of the page.
+	var from: Vector2 = cards[index].rect.get_center()
+	var best := -1
+	var near := 1e9
+	for i in cards.size():
+		var to: Vector2 = cards[i].rect.get_center() - from
+		var along := to.x * d.x - to.y * d.y
+		var side := absf(to.y if d.x != 0 else to.x)
+		if along < 0.03 or (d.x != 0 and side > 0.03): continue
+		var far := along + side * 0.4
+		if far < near - 0.001:
+			near = far
+			best = i
+	if best < 0: return false
+	index = best
 	_paint()
 	return true
 
 
+## However it is pressed, the card goes in, turns green and gets a tick, and the others fade. Then it acts, once.
 func press() -> bool:
-	if not visible or index >= cards.size() or cards[index].off: return false
-	chosen.emit(cards[index].id)
+	if not visible or index >= cards.size() or cards[index].off or pressing() or _age < FRESH: return false
+	_pick = index
+	_push = 0.0
+	_fire = QUICK_TIME if cards[index].quick else PICK_TIME
+	for i in cards.size():
+		CardFace.edge_as(cards[i].back.get_node("Edge"), cards[i].rect.size, "")
+		if i == index: CardFace.choose(cards[i].back, cards[i].rect.size)
+		elif not cards[index].quick: CardFace.fade(cards[i].back)
+		cards[i].back.position.z = 0.003 if i == index else 0.006
+	picked.emit(cards[index].id)
 	return true
-
-
-## A press by hand: the card goes in and lights up first, then acts.
-func press_soft() -> void:
-	if not visible or index >= cards.size() or cards[index].off or _fire > 0.0: return
-	_fire = PRESS_TIME
-	_push = 0.020
-	_paint()
-	(cards[index].back.material_override as ShaderMaterial).set_shader_parameter("col", Color(0.30, 0.78, 1.0))
 
 
 func pressing() -> bool: return _fire > 0.0
 
 
 func _process(dt: float) -> void:
+	_age += dt
 	if _fire <= 0.0: return
 	_fire -= dt
-	if _fire <= 0.0:
-		_push = 0.0
-		_paint()
-		press()
+	if _fire <= 0.0: chosen.emit(cards[_pick].id)
 
 
 ## The card in line with a fingertip: x = its number or -1, y = metres in front of its face.
@@ -242,6 +265,7 @@ func under(tip: Vector3) -> Vector2:
 
 ## Highlight a card, pushed in by some metres.
 func point_to(i: int, depth: float) -> void:
+	if pressing(): return
 	var push := clampf(depth / maxf(global_basis.z.length(), 0.01), 0.0, 0.020)
 	if i == index and is_equal_approx(push, _push): return
 	index = i
@@ -262,7 +286,7 @@ func faces(from: Vector3, dir: Vector3) -> bool:
 
 ## Ray in world space. Returns the hit point on the board, or null; moves the highlight.
 func point_at(from: Vector3, dir: Vector3) -> Variant:
-	if not visible: return null
+	if not visible or pressing(): return null
 	var inv := global_transform.affine_inverse()
 	var o := inv * from
 	var d := inv.basis * dir

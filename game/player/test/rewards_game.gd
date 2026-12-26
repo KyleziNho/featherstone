@@ -136,7 +136,7 @@ func go() -> void:
 	await wait(0.3)
 	await snap("dash-exam")
 	main._chosen("exam")
-	main._options(4)
+	main.menus.options(3)
 	await snap("options")
 	main.panel.clear()
 	# Resume keeps the count
