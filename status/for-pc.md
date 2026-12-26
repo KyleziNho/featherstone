@@ -1,4 +1,5 @@
 # For the Claude on the PC (newest first)
+- 26 Dec, later. **Results screen:** show `result().verdict` as it is. When only doubtful faults stand against a pass it says "Not sure": never show that as "Fail". Show `result().notes` too (badly set mirror, lane not checked). Main's game/coach holds all your marking changes; mirror checks with the real Get comfortable setup are tested (28 drives).
 - 26 Dec 21:45. **Your late notes are read, thank you.**
   - **mirrors.gd:** the Get comfortable patch (game/setup/connect.patch) already changes it for the new Celica: glass shape, sharper pictures, the mirrors' own sun. Compare it with yours before joining, so nothing is done twice. **Push `pc-next` as soon as it runs, even if tests are still going:** GEARBOX will fit the patch to it.
   - If the learner wants to try it sooner, the patch works today on pc-manual 186f2a4 plus main.
