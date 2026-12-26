@@ -6,8 +6,7 @@ extends Node3D
 
 const WIDE := 1.25               ## ribbon, metres: well inside the lane, so the painted lines stay in sight
 const PIECE := 100               ## metres of ribbon in one mesh
-const BLUE := Color(0.45, 0.83, 1.0)
-const YELLOW := Color(1.0, 0.83, 0.0)
+const AMBER := Color(1.0, 0.76, 0.25)      ## do this now. Cyan is for things to touch, green for done: status/smooth.md
 
 const RIBBON := "shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled, depth_draw_never;
@@ -16,10 +15,10 @@ void fragment() {
 	float s = UV.y; float d = s - nose; float u = abs(UV.x);
 	float a = smoothstep(1.0, 7.0, d) * (1.0 - smoothstep(42.0, 68.0, d)) * show;
 	float soft = 1.0 - smoothstep(0.55, 1.0, u);
-	vec3 c = vec3(0.30, 0.72, 0.95); float k = 0.30 * soft;
+	vec3 c = vec3(0.78, 0.80, 1.0); float k = 0.30 * soft;
 	if (COLOR.r > 0.5) k *= 0.6 * step(fract(s / 3.0), 0.35);
 	else if (s > line) k *= 0.85 * step(fract(s / 2.4 + u * 0.35), 0.5);
-	if (s > slow_a && s < slow_b) { c = vec3(1.0, 0.62, 0.05); k = mix(0.16, 0.55, step(fract(s / 3.0), 0.30)) * soft; }
+	if (s > slow_a && s < slow_b) { c = vec3(1.0, 0.62, 0.10); k = mix(0.16, 0.55, step(fract(s / 3.0), 0.30)) * soft; }
 	ALBEDO = c; ALPHA = a * k;
 }"
 const RING := "shader_type spatial;
@@ -30,7 +29,7 @@ void fragment() {
 	float d = length(max(p, 0.0)) + min(max(p.x, p.y), 0.0) - 0.022;
 	float e = fwidth(d);
 	float in_ = smoothstep(-wide - e, -wide, d) * (1.0 - smoothstep(-e, 0.0, d));
-	ALBEDO = vec3(1.0, 0.83, 0.0); ALPHA = in_ * (0.72 + 0.28 * sin(TIME * 4.0));
+	ALBEDO = vec3(1.0, 0.76, 0.25); ALPHA = in_ * (0.72 + 0.28 * sin(TIME * 4.0));
 }"
 
 var main: Node
@@ -70,14 +69,14 @@ func setup(game: Node) -> void:
 	for side in [-1, 1]:
 		var n := Node3D.new()
 		for k in 3:
-			var c := CardIcon.make("go", 0.06, YELLOW, 8)
+			var c := CardIcon.make("go", 0.06, AMBER, 8)
 			c.position.x = k * 0.05 * side
 			if side < 0: c.rotation.z = PI
 			n.add_child(c)
 		n.visible = false
 		main.car.body.add_child(n)
 		looks[side] = n
-		var a := CardIcon.make("arrow", 0.045, YELLOW, 8)
+		var a := CardIcon.make("arrow", 0.045, AMBER, 8)
 		if side > 0: a.rotation.z = PI          # up is right, down is left
 		var holder := Node3D.new()
 		holder.add_child(a)
@@ -87,7 +86,7 @@ func setup(game: Node) -> void:
 	_tick = CardIcon.make("tick", 1.0, Rewards.GREEN, 9)
 	_tick.visible = false
 	main.car.body.add_child(_tick)
-	pip = _tri(YELLOW)
+	pip = _tri(AMBER)
 	hush()
 
 
@@ -159,7 +158,7 @@ func begin(plan: GuidePlan) -> void:
 		at += PIECE
 	place()
 	# The speedometer turns its needle about this point.
-	if not is_instance_valid(pip): pip = _tri(YELLOW)          # it went with the other car's dials
+	if not is_instance_valid(pip): pip = _tri(AMBER)          # it went with the other car's dials
 	elif pip.get_parent(): pip.get_parent().remove_child(pip)
 	var art: Node3D = main.cockpit.art
 	if art and art.get("_base") is Dictionary and art._base.has(&"SpeedNeedle"):
@@ -264,7 +263,7 @@ func stalk_to(side: int) -> void:
 			stalk[k].transform = Transform3D(Basis.looking_at(at - eye, Vector3.UP), at)
 
 
-## The yellow mark on the speedometer: about the speed to be at.
+## The amber mark on the speedometer: about the speed to be at.
 func speed_mark(mph: float) -> void:
 	if not is_instance_valid(pip) or not pip.is_inside_tree(): return
 	pip.visible = mph > 0.0
@@ -281,7 +280,7 @@ func gate_ring(g: int) -> void:
 	if not is_instance_valid(gate):
 		if g == 0: return
 		var b := CardIcon.Pen.new()
-		b.c = YELLOW
+		b.c = AMBER
 		b.ring(Vector2.ZERO, 0.5, 0.11)
 		gate = _pen_mesh(b, 9)
 		gate.scale = Vector3.ONE * 0.036
