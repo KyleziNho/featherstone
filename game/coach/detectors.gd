@@ -623,7 +623,7 @@ func _mirror(heading: String, event: String, when: float) -> void:
 		# One good mirror check covers signalling, slowing and turning at the same junction.
 		var j: Dictionary = act.get(event.trim_suffix(":out"), {})
 		var key := "mirror_out" if event.ends_with(":out") else "mirror"
-		if _any_look(from) or j.get(key, false):
+		if _any_look(from) or j.get(key, false) or _praised.has("mirror/" + event):      # praised already: never marked after
 			if not j.is_empty(): j[key] = true
 			_praise("mirror", event, key)
 		else: _mark(heading, "none", "driving", event, "mirror_out" if event.ends_with(":out") else "mirror", "Head direction only.")
