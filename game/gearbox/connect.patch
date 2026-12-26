@@ -1,0 +1,176 @@
+--- a/game/player/car_audio.gd
++++ b/game/player/car_audio.gd
+@@ -133,7 +133,11 @@
+ 		low = hi
+ 	goal = maxf(850.0, goal) + car.throttle * 700.0
+ 	_rpm = lerpf(_rpm, goal, 1.0 - exp(-dt * 5.0))
+-	_engine.pitch_scale = clampf(_rpm / 1000.0, 0.5, 4.0)
+-	_engine.volume_db = lerpf(-23.0, -13.0, clampf(car.throttle * 0.7 + v / 60.0, 0.0, 1.0))
++	var work := clampf(car.throttle * 0.7 + v / 60.0, 0.0, 1.0)
++	if car.gearbox:
++		_rpm = car.gearbox.rpm
++		work = clampf(car.gearbox.load * 0.7 + _rpm / 14000.0, 0.0, 1.0)
++	_engine.pitch_scale = clampf(_rpm / 1000.0, 0.1, 7.0)
++	_engine.volume_db = lerpf(-23.0, -13.0, work) if _rpm > 150.0 else -80.0
+ 	_road.volume_db = linear_to_db(clampf(v / 30.0, 0.0001, 1.0)) - 14.0
+ 	_road.pitch_scale = clampf(0.6 + v / 25.0, 0.6, 2.0)
+--- a/game/player/cockpit.gd
++++ b/game/player/cockpit.gd
+@@ -269,7 +269,7 @@
+ 	if art:
+ 		art.set_wheel_angle(wheel_deg)
+ 		art.set_speed(car.speed_mph)
+-		art.set_gear("P" if car.hold else "R" if car.reverse else "D")
++		art.set_gear(car.gearbox.gear_text() if car.gearbox else "P" if car.hold else "R" if car.reverse else "D")
+ 		art.set_indicator(car.indicator)
+ 		var lit: bool = art.is_indicator_lit()
+ 		if lit != blink_on: tick.emit(lit)
+@@ -277,7 +277,7 @@
+ 		return
+ 	spin.basis = Basis(Vector3.BACK, deg_to_rad(-wheel_deg))
+ 	speed_label.text = str(roundi(car.speed_mph))
+-	gear_label.text = "P" if car.hold else "R" if car.reverse else "D"
++	gear_label.text = car.gearbox.gear_text() if car.gearbox else "P" if car.hold else "R" if car.reverse else "D"
+ 	if car.indicator != 0:
+ 		_blink += dt
+ 		var on := fmod(_blink, 0.72) < 0.36
+--- a/game/player/main.gd
++++ b/game/player/main.gd
+@@ -39,7 +39,7 @@
+ var picked := {}                  ## the fault being looked at
+ var page := 0
+ var card_open := {}               ## the examiner's tell-me card
+-var settings := {"stick": false, "vignette": 1, "voice": true, "sharp": 1.0, "exam": false}
++var settings := {"stick": false, "vignette": 1, "voice": true, "sharp": 1.0, "exam": false, "manual": false}
+ var _save_wait := 0.0
+ var _card_age := 0.0
+ var _last_event := -1
+@@ -97,6 +97,7 @@
+ 	audio = CarAudio.new()
+ 	add_child(audio)
+ 	audio.setup(car)
++	_set_manual(settings.manual or args.has("manual"))
+ 	voice = Voice.new()
+ 	add_child(voice)
+ 	voice.on = settings.voice and not args.has("mute")
+@@ -648,10 +649,24 @@
+ 		{"id": "voice", "title": "Voice", "sub": "On" if settings.voice else "Off"},
+ 		{"id": "sharp", "title": "Sharpness", "sub": sharp + " (next start)"},
+ 		{"id": "exam", "title": "Fault counter", "sub": "Hidden until the end" if settings.exam else "Shown as you drive"},
++		{"id": "car", "title": "Car", "sub": "Manual" if car.gearbox else "Automatic"},
++		{"id": "clutch", "title": "Clutch help", "sub": {"gears": "Clutch works itself", "helped": "Easy clutch", "real": "Real clutch"}[car.gearbox.settings.help] if car.gearbox else "Manual only"},
+ 		{"id": "recentre", "title": "Recentre view"},
+ 		{"id": "back", "title": "Back"}], 2, at)
+ 
+ 
++## Manual or automatic. The automatic has no gearbox node at all.
++func _set_manual(on: bool) -> void:
++	settings.manual = on
++	if on == (car.gearbox != null): return
++	if not on:
++		car.gearbox.detach()
++		return
++	var g: Node = load("res://gearbox/gearbox.gd").new()
++	g.attach(car, rig, cockpit)
++	g.hint.connect(say_caption)
++
++
+ func _chosen(id: String) -> void:
+ 	audio.play("pick")
+ 	var bits := id.split(":", true, 1)
+@@ -685,6 +700,10 @@
+ 				cockpit.screen.hide_counts = settings.exam
+ 				cockpit.redraw()
+ 			_save(); _options(4)
++		"car": _set_manual(car.gearbox == null); _save(); _options(5)
++		"clutch":
++			if car.gearbox: car.gearbox.set_help({"gears": "helped", "helped": "real", "real": "gears"}[car.gearbox.settings.help])
++			_options(6)
+ 		"quit": get_tree().quit()
+ 		"retry": retry()
+ 		"menu": _menu()
+@@ -737,6 +756,7 @@
+ 			if state == State.DRIVE: _pause()
+ 			elif state == State.PAUSE: _resume()
+ 		"retry": if state != State.MENU: retry()
++		"repeat" when car.gearbox and not car.gearbox.running: car.gearbox.start()
+ 		"repeat": if state == State.DRIVE and coach and coach.has_method("repeat_last"): coach.repeat_last()
+ 		"ok": if panel.visible: panel.press()
+ 		"back": if panel.visible: _back()
+--- a/game/player/player_car.gd
++++ b/game/player/player_car.gd
+@@ -31,6 +31,7 @@
+ var body_scale := 1.0
+ var world: Node = null
+ var input: DriveInput
++var gearbox: Node = null    ## the manual car, game/gearbox. null = automatic
+ 
+ var body: Node3D            ## cockpit, camera and mirrors hang here
+ var _drive := 0.0
+@@ -89,6 +90,7 @@
+ 	_body = Vector2.ZERO; _body_v = Vector2.ZERO
+ 	reverse = false; hold = false; indicator = 0; _ind_dir = 0; _peak = 0.0
+ 	input.reset()
++	if gearbox: gearbox.reset()
+ 	global_transform = Transform3D(Basis(Vector3.UP, _yaw), t.origin)
+ 	_wheel_ok = false
+ 	if is_inside_tree():
+@@ -116,6 +118,9 @@
+ 
+ 
+ func toggle_reverse() -> void:
++	if gearbox:                      # same button, other job
++		gearbox.toggle_handbrake()
++		return
+ 	if speed_mph > Feel.GEAR_CHANGE_MPH:
+ 		gear_refused.emit()
+ 		return
+@@ -163,6 +168,9 @@
+ 
+ func _physics_process(dt: float) -> void:
+ 	input.sample(dt)
++	if gearbox:
++		gearbox.before(dt)
++		if hold: gearbox.handbrake = true; hold = false
+ 	throttle = input.throttle if enabled else 0.0
+ 	brake = input.brake if enabled else 1.0
+ 	if hold:
+@@ -197,6 +205,9 @@
+ 	v = move_toward(v, 0.0, stop * dt)
+ 	# Hill hold: the car never rolls against the gear it is in.
+ 	if v < 0.0 or ((braking or not enabled) and v < 0.06): v = 0.0
++	if gearbox:                      # engine, clutch, hills and stopping all come from there
++		old = speed * dir
++		v = gearbox.step(dt, speed, Feel.BRAKE_MAX * _brk, _pitch) * dir
+ 	accel = lerpf(accel, (v - old) / dt * dir, 1.0 - exp(-dt / 0.04))
+ 	speed = v * dir
+ 
+--- a/game/player/vr_rig.gd
++++ b/game/player/vr_rig.gd
+@@ -268,6 +268,7 @@
+ 		seen[i] = tracked(i)
+ 		pos[i] = to_wheel * hands[i].global_position
+ 		grips[i] = 0.0 if stick_only or menu_open else grip(i)
++	if car.gearbox: car.gearbox.vr_hands(self, grips, dt)      # left hand on the gear lever
+ 	grab.update(pos, grips, seen, dt, absf(car.speed))
+ 	var stick_x := stick(0).x if absf(stick(0).x) > absf(stick(1).x) else stick(1).x
+ 	if grab.any_held(): _on_stick = false
+@@ -281,6 +282,7 @@
+ 	input.vr_stick = 0.0 if menu_open else stick_x
+ 	input.vr_go = 0.0 if menu_open else _pedal(trigger(1))
+ 	input.vr_brake = 0.0 if menu_open else _pedal(trigger(0))
++	if car.gearbox: car.gearbox.vr_pedals(self)
+ 	for i in 2:
+ 		if grab.just_grabbed[i]: pulse(i, 160.0, 0.5, 0.04)
+ 		_place_glove(i, pos[i], seen[i])
+@@ -293,6 +295,10 @@
+ func _place_glove(i: int, p: Vector3, seen: bool) -> void:
+ 	var g := gloves[i]
+ 	g.visible = seen or grab.held[i]
++	if car.gearbox and car.gearbox.holds(i):
++		g.visible = true
++		g.global_transform = car.gearbox.glove_transform()
++		return
+ 	if grab.held[i] and wheel_pivot:
+ 		# Hold the hand on the rim so it looks like a real grip.
+ 		var flat := Vector2(p.x, p.y)
