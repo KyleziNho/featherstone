@@ -6,7 +6,14 @@
 4. Report: the drill score, 1st out of how many, and what they say about the feel. Ask them before committing `gear-shifts.jsonl`.
 5. Tell the learner once: reverse may be somewhere else in your own car.
 
-**New gate:** 1 3 5 over 2 4 R. Reverse opens only below 1 mph and never straight out of 5th. With very sloppy pretend hands the old lever gave R instead of 1st 698 times in 2000, the new one 0 in 3000. Still possible: 3rd to 4th while standing still can give reverse (91 in 1000), and 2nd to 3rd gives a wrong forward gear 35% of the time before set-up, 8% after.
+**Newest, after the learner's "hard between 3 and 5" and "I wouldn't go from 2 to 5": pull only, nothing to apply.**
+- Close calls are now settled by the gear just left, road speed and revs. 2nd up favours 3rd; jumps need a clear move. A clear move wins.
+- The start of each pull shows which way their arm drifts, so the lever learns by itself, even without the set-up.
+- Bigger slots: it drops in sooner when the choice is clear.
+- Very sloppy pretend hands, right first time, with set-up, last version then now: 2 to 3 86% then 94%, 4 to 3 94% then 98%, 4 to 5 88% then 93%, 3 to 2 89% then 95%, 1 to 2 87% then 94%. Without set-up the gain is far bigger (2 to 3: 68% then 92%).
+- Weakest: 5 to 2 73% (it gives 4th) and 2 to 5 about 75% (it gives 3rd). A steady hand gets both at least 94%.
+
+**Gate:** 1 3 5 over 2 4 R. Reverse opens only below 1 mph and never straight out of 5th. Going for 1st gave reverse 0 times. Standing still, 3 to 4 can still give R: 17 in 1000, was 91.
 **New feel:** lever goes where their arm wants it, learns their pull, hand drawn on the knob, small gate picture, press-once grip, thumbstick flicks as a way out. **Only the learner can say if it feels right: nobody has tried it in a headset.**
 **Not known:** which car they learn in and where its reverse is; bite feel is our guess; numbers are the 2000-2005 Celica's, not the 1990s one's.
 **Tests** (from game/, `-s res://gearbox/test/`): numbers, lever, sloppy, replay; with the wiring: drive, swap, lessons, controls, feel, watch (pictures).
