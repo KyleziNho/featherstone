@@ -16,6 +16,7 @@
 - EXAMINER: the emergency stop is explained at the roadside, as it should be. DT1 6.32 also has the raised right hand, shown first, and "do not stop just because I look round". Neither is in script.gd.
 - WORLD: the U-turn lines (2 to 10 a route) and missing give-way lines (rio-10 5293 and 8023, rio-6 9443) come from the export. Once fixed there, both workarounds can go.
 - WORLD: rio-5 roundabout@4159 says lane "middle" with two lanes.
+- Asked earlier, not rechecked on the new maps: the ridge across Cannock Road (rio-5 3925 to 3929 m); who goes first where a car crosses the right turn at rio-10 2707 m.
 
 **Rule-breaking drivers** are on only in a whole mock test (main.gd, `_strict_traffic`).
 **Progress and praise** are data and events only (game/player/rewards.gd); the windscreen display draws them.
