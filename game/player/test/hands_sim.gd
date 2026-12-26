@@ -189,9 +189,10 @@ func press_tests() -> void:
 	main.panel.chosen.disconnect(on); await menu()
 func dash_tests() -> void:
 	await reset(true)
-	ok("hints: what the buttons do", rig.hints.used.has("hold0") and rig.hints.used.has("go"), rig.hints.used.keys())
+	ok("hints: what the buttons do", rig.hints.used.has("thumb"), rig.hints.used.keys())
+	rig.hints.drive = HandHints.wanted(true, false)
 	rig.hints.used.clear(); at = [Vector3(0.18, 0.92, -0.22), Vector3(0.56, 0.92, -0.22)]; await wait(0.1)
-	ok("hints: by both hands when driving", rig.hints.text(0) == "L1  Hold\nL2  Brake" and rig.hints.text(1) == "R1  Hold\nR2  Go"); aim(Vector3(0.36, 0.95, -0.4), 70.0); await snap("hints")
+	ok("hints: by both hands when driving", rig.hints.text(1) == "Stick up  Go\nStick back  Brake" and rig.hints.text(0) == "", [rig.hints.text(0), rig.hints.text(1)]); aim(Vector3(0.36, 0.95, -0.4), 70.0); await snap("hints")
 	at = [OUT[0], OUT[1]]; await wait(0.1)       # the car's buttons, stalk, dial and horn: controls.gd
 	# L1 and R1 never arrive
 	await reset(); var said := []; rig.controls.noted.connect(func(x): said.append(x))

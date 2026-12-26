@@ -237,12 +237,29 @@ func _find_controls() -> void:
 	_rim_glow.visible = false
 
 
+var _flash := 0.0
+
+## The rim lights up for a moment: green when a hand has taken it, amber when it has let go.
+func flash_rim(took: bool) -> void:
+	_flash = 0.3
+	(_rim_glow.material_override as StandardMaterial3D).albedo_color = Color(0.20, 0.95, 0.45, 0.45) if took else Color(1.0, 0.60, 0.10, 0.40)
+	_rim_glow.visible = true
+
+
+func _fade_rim(dt: float) -> void:
+	if _flash <= 0.0: return
+	_flash -= dt
+	if _flash > 0.0: return
+	(_rim_glow.material_override as StandardMaterial3D).albedo_color = Color(0.10, 0.50, 0.65, 0.28)
+	_rim_glow.visible = is_glowing("wheel")
+
+
 ## Light an item up: "wheel", "selector", "stalk", "wiper" or "lever" (the manual's).
 func glow(item: String, on: bool) -> void:
 	if _glowing.get(item, on) == on: return
 	_glowing[item] = on
 	if item == "wheel":
-		_rim_glow.visible = on
+		_rim_glow.visible = on or _flash > 0.0
 		return
 	for m: MeshInstance3D in _parts[item]: m.material_overlay = _glow if on else null
 
@@ -427,6 +444,7 @@ func _dials() -> void:
 
 
 func update(car: PlayerCar, wheel_deg: float, dt: float) -> void:
+	_fade_rim(dt)
 	if art:
 		art.set_wheel_angle(wheel_deg)
 		art.set_speed(car.speed_mph)

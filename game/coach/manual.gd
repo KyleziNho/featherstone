@@ -227,7 +227,7 @@ func _shifts(clutch: float) -> void:
 			_gear_n += 1
 			# Through neutral is part of the same change.
 			var from: int = int(_shift.get("via", 0)) if gear == 0 and d.t - _shift.get("t", -99.0) < 4.0 else gear
-			_shift = {"t": d.t, "from": from, "to": g, "id": "gear:%d" % _gear_n, "hurt": false, "peak": 0.0, "up": -1.0, "live": d.v > 2.0 and from > 0 and g > 0}
+			_shift = {"t": d.t, "from": from, "to": g, "id": "gear:%d" % _gear_n, "hurt": false, "peak": 0.0, "up": -1.0, "mph": d.mph, "live": d.v > 2.0 and from > 0 and g > 0}
 			if _shift.live: d.led.chance("control_gears", _shift.id)
 		gear = g
 	if not _shift.get("live", false): return
@@ -247,7 +247,9 @@ func _shifts(clutch: float) -> void:
 		return
 	_shift.live = false
 	d.led.chance("control_clutch", _shift.id)
-	if _shift.peak > d.th.jolt:
+	# When the clutch works itself its roughness is not the learner's. Too low is about 12 mph for each gear (estimate).
+	var theirs: bool = _does("clutch") or _shift.to > _shift.from or _shift.mph > 12.0 * _shift.to
+	if _shift.peak > d.th.jolt and theirs:
 		if _shift.to < _shift.from and _does("gears"): d._mark("control_gears", "low", "serious" if _shift.hurt else "driving", _shift.id, "gear", "The gear slowed you suddenly.")
 		elif _does("clutch"): d._mark("control_clutch", "jerk", "driving", _shift.id, "gear")
 	elif _does("clutch") and _does("gears") and _shift.to > _shift.from and _suits() and _down_t < _shift.t - 1.0 and d.t - _change_said > 25.0:

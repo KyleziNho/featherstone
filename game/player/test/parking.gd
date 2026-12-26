@@ -25,6 +25,8 @@ func go() -> void:
 				var seg: Vector2 = c.geo.segs[c.k]
 				if c.k != last:
 					last = c.k
+					var q := ParkingGeo.pose_of(main.car.global_transform); var o: Vector3 = c.geo.poses[c.k]
+					if mode == "quiz": print("     step %d starts %.2f m and %.1f deg off" % [c.k + 1, Vector2(q.x - o.x, q.y - o.y).length(), rad_to_deg(angle_difference(o.z, q.z))])
 					main.car.set_robot({"brake": 0.5, "steer": -signf(seg.y) * minf(1.0, absf(seg.y) * ParkingGeo.radius()), "reverse": seg.x < 0})
 					await create_timer(1.2).timeout
 					if pics: main.args.view = ParkingCoach.STEPS[id].mirror; await snap("%s-%d-a" % [id, c.k]); main.args.erase("view")

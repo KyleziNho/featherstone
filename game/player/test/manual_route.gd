@@ -1,7 +1,7 @@
 extends "res://tests/full_mock.gd"
 ## The careful driver of tests/full_mock.gd, on the real route with real traffic and marking, in the MANUAL car.
 ## It takes over the pedals and the lever; steering, looks, signals and giving way are unchanged.
-##   godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/manual_route.gd -- --manual --mute --nosave --flat --from=700 --to=1900 [--level=gears|helped|real]
+##   godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/manual_route.gd -- --manual --mute --nosave --flat --from=700 --to=1900 [--help_level=gears|helped|real]
 var gas_i := 0.0; var waited := 0.0; var clutch := 0.0; var want_gear := 1; var step := "stand"; var step_t := 0.0; var changes := 0; var stalls := 0; var linked = null; var was_gear := 0
 
 
@@ -22,6 +22,12 @@ func _tick() -> void:
 func _done(how: String) -> void:
 	print("MANUAL level ", car.gearbox.settings.help if car.gearbox else "none", ", gear changes ", changes, ", stalls ", stalls)
 	super(how)
+
+
+## The manual's menu starts on its lessons, so the mock test is chosen by name.
+func press(k: Key) -> void:
+	if k == KEY_ENTER and main.state == 0 and not main._starting: main._chosen("mock"); await process_frame
+	else: await super(k)
 
 
 static func gear_for(mph: float, now: int) -> int:

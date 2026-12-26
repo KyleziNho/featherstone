@@ -270,7 +270,11 @@ func _at_junction(j: Dictionary, d: float) -> void:
 	var gives := round or control in ["giveway", "stop"]
 	var crossed_now: bool = d <= 0.0 and not j.crossed
 	var state: String = f.get("signals", {}).get(str(e.get("stop_id", "")), "")
-	_ped_state(j, d, f.get("peds", {}).get(id, "none"))
+	var beyond := _walk_beyond(j.e)
+	_ped_state(j, d + beyond, f.get("peds", {}).get(id, "none"))
+	if j.crossed and beyond > 0.0 and d + beyond <= 0.0 and not j.has("walked"):
+		j.walked = true
+		_walkers(j)
 	var red_long := _held(id + "r", state == "red") > 4.0
 
 	# Approach speed: could you still stop at the line? A clear give way may be rolled through gently.
@@ -318,7 +322,7 @@ func _at_junction(j: Dictionary, d: float) -> void:
 				if not ok: _mark("junction_obs", "nolook", "driving", id, "emerge", "Head direction only.")
 		if turn == "right" and not round and control != "stop" and not e.get("emerge", false): led.chance("judge_crossing", id)
 		_lane_choice(j, round)
-		_walkers(j)
+		if beyond <= 0.0: _walkers(j)
 		if not round: _cut_off(j)
 		if turn != "ahead" and not round: _turn_mirror(j, turn, id)
 
@@ -385,8 +389,18 @@ func _lane_choice(j: Dictionary, round: bool) -> void:
 	if str(e.get("laneSource", "general rule")) == "general rule":
 		led.couldnt_tell("position_lane", e.id, "The real lane arrows were not seen, so lane choice is not marked.")
 		return
+	if want == "middle" and int(e.get("lanes", f.get("lanes", 1))) < 3:
+		led.couldnt_tell("position_lane", e.id, "The map has no middle lane here, so lane choice is not marked.")
+		return
 	led.chance("position_lane", e.id)
 	if f.lane != want: _mark("position_lane", "choice", "driving", e.id, "lane")
+
+
+## At a big junction the people cross well past the stop line: how far past. You give way there, not at the line.
+func _walk_beyond(e: Dictionary) -> float:
+	if not e.get("side"): return 0.0
+	var far: float = float(e.side.get("s", 0.0)) - 2.5 - float(e.get("sLine", e.s))
+	return far if far > 8.0 else 0.0
 
 
 ## People crossing, or waiting to cross, the road you turn into or out of.
@@ -445,6 +459,7 @@ func _leave(j: Dictionary) -> void:
 		elif on.s > line: _mark("signals_timed", "late", "driving", id, "signal_in")
 		elif on.last_s < line - 6.0: _mark("signals_necessary", "dropped", "driving", id, "signal_in")
 		elif not tight and j.cross_t - on.t < th.signal_early_s and line - on.s < th.signal_early_m: _mark("signals_timed", "late", "driving", id, "signal_in")
+	elif j.at_line != 0 and _signal_for_another(id, line, "left" if j.at_line < 0 else "right"): pass
 	elif j.at_line != 0 and j.on.get("left" if j.at_line < 0 else "right", {}).get("secs_near", 0.0) > th.wrong_hold:
 		_mark("signals_correctly", "wrong", "driving", id, "signal_in")
 	# On the way out of a roundabout. Mini-roundabouts leave no time, so they are not marked.
@@ -465,6 +480,14 @@ func _leave(j: Dictionary) -> void:
 			if _any_look(from) or j.get("mirror_out", false): _praise("mirror", id + ":out", "mirror_out")
 			else: _mark("mirrors_direction", "none", "driving", id + ":out", "mirror_out", "Head direction only.")
 	_left_on = s if _ind != 0 else -1.0
+
+
+## A second set of lights inside a turn or on a roundabout: the signal on there is for that junction, not for these lights.
+func _signal_for_another(id: String, line: float, on: String) -> bool:
+	for o in events:
+		if o.id == id or not o.kind in ["turn", "roundabout"] or float(o.get("sLine", o.s)) >= line or float(o.get("sExit", o.s)) <= line: continue
+		if on == (str(o.get("signalOff", "left")) if o.kind == "roundabout" else str(o.get("turn", "ahead"))): return true
+	return false
 
 
 func _last_exit(e: Dictionary) -> float:

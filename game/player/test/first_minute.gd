@@ -2,6 +2,7 @@ extends SceneTree
 ## The controls lesson, with made-up hands and head: the whole of it, and every way it could go wrong.
 ## Also the spare brake and the warnings when one controller is off, in any level.
 ##   godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/first_minute.gd -- --simvr --mute --nosave
+##   the same with --hands=squeeze: L1 and R1 hold, as they did first
 ##   the same with --flat instead of --simvr: keys and pad
 ##   --pics=<folder>: only the pictures of each step (not headless)
 var main; var rig; var car; var cockpit; var bad := 0; var n_ok := 0
@@ -106,6 +107,7 @@ func never_on(i: int) -> void:
 	st.tracked[i] = false
 	rig.presence._gone[i] = 60.0; rig.presence.ever[i] = false
 	await wait(0.2)
+	rig.drive.thumb.braked = false          # nobody has braked with it yet
 	rig.spare._silent[i] = 1e6; rig.spare._life[i] = 1e6
 	await wait(0.1)
 
@@ -154,7 +156,7 @@ func hands() -> void:
 	offered()
 	pages()
 	await whole()
-	await no_grip()
+	if not by_rest(): await no_grip()
 	await thumb()
 	await wrong_order()
 	await no_brake()
@@ -165,6 +167,10 @@ func hands() -> void:
 	await road()
 	await skips()
 	await pause_and_repeat()
+
+
+func by_rest() -> bool: return rig.controls != null and rig.controls.rest
+func wheel_words(i: int) -> String: return ["Left", "Right"][i] + (" hand on the wheel" if by_rest() else " hand: hold wheel")
 
 
 func offered() -> void:
@@ -199,39 +205,39 @@ func pages() -> void:
 func whole() -> void:
 	await begin()
 	ok("starts in P, still, on the straight", car.gear == "P" and car.speed_mph < 0.1 and step() == WL)
-	ok("left hand first, by name", words() == "Left hand: hold wheel" and glove(0) == "LEFT L1" and glove(1) == "", [words(), glove(0)])
+	ok("left hand first, by name", words() == wheel_words(0) and glove(0) == ("LEFT" if by_rest() else "LEFT L1") and glove(1) == "", [words(), glove(0)])
 	ok("the wheel glows", rig.controls.hint == "wheel" and await blinks("wheel"))
 	ok("dash: its own face", cockpit.screen == null or cockpit.screen.face == "first")
-	await wait(4.5); ok("the words stay until it is done", words() == "Left hand: hold wheel")
+	await wait(4.5); ok("the words stay until it is done", words() == wheel_words(0))
 	await move(1, rim(60)); st.grip[1] = 1.0; await wait(1.0); ok("the right hand is not the left", step() == WL)
 	st.grip[1] = 0.0; await move(1, OUT[1]); await do_wheel(0); ok("left done, says so", step() == WR and words() == "Good", words())
-	await at_step(WR); ok("then the right hand", words() == "Right hand: hold wheel" and glove(1) == "RIGHT R1" and glove(0) == "", [words(), glove(1)])
+	await at_step(WR); ok("then the right hand", words() == wheel_words(1) and glove(1) == ("RIGHT" if by_rest() else "RIGHT R1") and glove(0) == "", [words(), glove(1)])
 	await do_wheel(1); await at_step(D)
-	ok("brake is asked for before the lever", words() == "Hold L2 to brake" and glove(0) == "LEFT L2" and rig.controls.hint == "", [words(), glove(0)])
+	ok("brake is asked for before the lever", words() == "Hold right stick back" and glove(1) == "RIGHT Stick" and rig.controls.hint == "", [words(), glove(0)])
 	st.trigger[0] = 0.7; await wait(0.2)
-	ok("then the lever: keep L2, take it with L1", words() == "Lever back to D" and glove(0) == "LEFT L2+L1" and await blinks("selector"), [words(), glove(0)])
+	ok("then the lever: keep the brake, take it with L1", words() == "Lever back to D" and glove(0) == "LEFT L1" and await blinks("selector"), [words(), glove(0)])
 	await do_lever(0, 3); ok("D done, with the brake on", step() == GO and car.gear == "D" and car.speed_mph < 0.1)
 	await at_step(GO); ok("says to let go of the brake", words() == "Let go of L2", words())
-	st.trigger[0] = 0.0; await wait(0.2); ok("then go, right hand", words() == "Squeeze R2 to go" and glove(1) == "RIGHT R2", words())
+	st.trigger[0] = 0.0; await wait(0.2); ok("then go, right hand", words() == "Push right stick forward" and glove(1) == "RIGHT Stick", words())
 	await wait(2.0); ok("creeping alone is not enough", step() == GO, car.speed_mph)
 	st.trigger[1] = 0.3; await passed(GO); ok("go done", step() == BRAKE and car.speed_mph > 3.0, car.speed_mph)
-	await at_step(BRAKE); ok("brake, left hand", words() == "Squeeze L2 to stop" and glove(0) == "LEFT L2", words())
+	await at_step(BRAKE); ok("brake, right thumb", words() == "Pull right stick back" and glove(1) == "RIGHT Stick", words())
 	st.trigger = [0.4, 0.0]; await passed(BRAKE, 6.0)
 	ok("stopped, parked in P", step() == LEFT and car.speed_mph < 0.3 and car.gear == "P" and words() == "Good. Parked in P.", words())
 	st.trigger[0] = 0.0; await at_step(LEFT); var p: Vector3 = car.global_position
-	ok("stalk down for left", words() == "Stalk down for left" and glove(0) == "LEFT L1" and await blinks("stalk"), words())
+	ok("stalk down for left", words() == "Stalk down for left" and glove(0) == "LEFT" and await blinks("stalk"), words())
 	await do_stalk(-1); await at_step(RIGHT); ok("then up for right, the left one is off", words() == "Stalk up for right" and car.indicator == 0, words())
 	await do_stalk(1); await at_step(SQ); ok("Square, left hand", words() == "Square button: left" and glove(0) == "LEFT Square" and car.indicator == 0, [words(), glove(0)])
 	rig._pressed("ax_button", 0); await wait(0.4); ok("Square signals left", step() == CR and car.indicator == -1)
 	await at_step(CR); ok("Cross, right hand", words() == "Cross button: right" and glove(1) == "RIGHT Cross", [words(), glove(1)])
 	rig._pressed("ax_button", 1); await wait(0.4); ok("Cross signals right", step() == R and car.indicator == 1)
-	await at_step(R); ok("brake first again", words() == "Hold L2 to brake", words())
+	await at_step(R); ok("brake first again", words() == "Hold right stick back", words())
 	st.trigger[0] = 0.7; await wait(0.2); ok("then the lever to R", words() == "Lever back to R" and await blinks("selector"), words())
 	ok("the car never moved while stopped", car.global_position.distance_to(p) < 0.01 and car.gear == "P")
 	await do_lever(0, 1); st.trigger[0] = 0.0; ok("R done, parked again", step() == FRONT and car.gear == "P" and words() == "Good. Parked in P.", [step(), car.gear, words()])
 	await at_step(FRONT); ok("says plainly it is the head", words() == "Turn your head, not just eyes", words())
 	await at_step(REAR)
-	var g: float = st.grip[1]; st.grip[1] = 0.0; await move(1, rim(60)); await wait(0.1); ok("a hand at the wheel does not light it when something else is asked", rig.controls.near[1] == "wheel" and not cockpit.is_glowing("wheel"), rig.controls.near); await move(1, OUT[1]); st.grip[1] = g
+	var g: float = st.grip[1]; st.grip[1] = 0.0; await move(1, rim(60)); await wait(0.1); ok("a hand at the wheel does not light it when something else is asked", (by_rest() or rig.controls.near[1] == "wheel") and not cockpit.is_glowing("wheel"), rig.controls.near); await move(1, OUT[1]); st.grip[1] = g
 	for n in TURN:
 		await at_step(n)
 		ok("look %d: asked for, in a frame" % n, words() == FirstMinute.LOOK_WORDS.hands[n] and await until(func(): return main.coach._frame.visible, 1.0), words())
@@ -243,7 +249,7 @@ func whole() -> void:
 	await wait(1.2)
 	ok("leads to the headset check", main.panel.visible and main.panel.index == 0 and main.panel.cards.map(func(c): return c.id) == ["learn", "counts", "retry", "menu"])
 	ok("nothing left lit or labelled", rig.controls.hint == "" and not main.coach._arrow.visible and not main.coach._frame.visible and (cockpit.screen == null or cockpit.screen.face == "status"))
-	main._chosen("retry"); await wait(0.6); ok("Again starts it again, in P", step() == WL and car.gear == "P" and not main.coach.done and words() == "Left hand: hold wheel")
+	main._chosen("retry"); await wait(0.6); ok("Again starts it again, in P", step() == WL and car.gear == "P" and not main.coach.done and words() == wheel_words(0))
 	main.coach.skip(); await wait(1.0)
 	main._chosen("learn"); await wait(0.6); ok("the headset check follows", main.coach is LearnCoach and car.gear == "D" and car.enabled)
 	main.coach.done = false; main.coach._drive_done(); ok("and does not ask for the looks twice", main.coach.done)
@@ -268,7 +274,7 @@ func no_grip() -> void:
 	await move(0, rim(-60)); await move(1, rim(60)); await wait(1.0)
 	ok("no grip: waits a moment", step() == WL)
 	ok("no grip: the wheel is then held by itself", await passed(WL, 4.0) and await passed(WR) and rig.controls.auto)
-	await at_step(D); st.trigger[0] = 0.7; await wait(0.1); ok("no grip: the label leaves out the dead button", glove(0) == "LEFT L2", glove(0))
+	await at_step(D); st.trigger[0] = 0.7; await wait(0.1); ok("no grip: the label leaves out the dead button", glove(0) == "LEFT", glove(0))
 	await move(0, place(0)); await wait(0.6); ok("no grip: a hand on the lever holds it", rig.controls.held[0] == "selector")
 	await move(0, place(0) + notch(3), 0.5); await passed(D); await move(0, OUT[0]); ok("no grip: D", step() == GO and car.gear == "D", car.gear)
 	st.trigger = [0.0, 0.3]; await passed(GO); st.trigger = [0.5, 0.0]; await passed(BRAKE, 6.0); st.trigger[0] = 0.0
@@ -282,18 +288,18 @@ func no_grip() -> void:
 
 func thumb() -> void:
 	await begin(); st.stick[0] = Vector2(0.7, 0.0); ok("thumbstick: counts as steering", await passed(WL) and await until(func(): return step() == D))
-	rig.stick_only = true; await begin(); ok("thumbstick option: the right words", words() == "Steer with a thumbstick" and glove(0) == "", words())
-	st.stick[1] = Vector2(-0.7, 0.0); ok("thumbstick option: done, once", await until(func(): return step() == D, 2.0)); rig.stick_only = false
+	rig.stick_only = true; await begin(); ok("thumbstick option: the right words", words() == "Steer with left stick" and glove(0) == "", words())
+	st.stick[0] = Vector2(-0.7, 0.0); ok("thumbstick option: done, once", await until(func(): return step() == D, 2.0)); rig.stick_only = false
 
 
 func wrong_order() -> void:
 	await begin(); var p: Vector3 = car.global_position
-	st.trigger[1] = 1.0; await wait(3.5); ok("R2 too early: the car stays, in P, same step", car.gear == "P" and car.global_position.distance_to(p) < 0.01 and step() == WL and words() == "Left hand: hold wheel", words())
+	st.trigger[1] = 1.0; await wait(3.5); ok("R2 too early: the car stays, in P, same step", car.gear == "P" and car.global_position.distance_to(p) < 0.01 and step() == WL and words() == wheel_words(0), words())
 	st.trigger[1] = 0.0; await do_stalk(-1); ok("stalk too early: nothing breaks", step() == WL and car.indicator == -1)
 	await do_lever(0, 3); ok("lever too early: still, same step", step() == WL and car.global_position.distance_to(p) < 0.01, car.gear)
 	st.trigger[0] = 0.0; await wait(0.2); ok("foot off: back in P by itself", car.gear == "P")
 	face(-60); await wait(0.5); ok("looking too early: nothing breaks", step() == WL); face(0)
-	await do_wheel(0); await at_step(WR); await do_wheel(1); await at_step(D); ok("carries on as normal", words() == "Hold L2 to brake", words())
+	await do_wheel(0); await at_step(WR); await do_wheel(1); await at_step(D); ok("carries on as normal", words() == "Hold right stick back", words())
 	await do_lever(0, 2); ok("only as far as N: still asks", step() == D and car.gear == "N" and words() == "Lever back to D", [car.gear, words()])
 	await do_lever(2, 3); ok("then D", step() == GO)
 	await at_step(GO); await do_lever(3, 1); await wait(0.1); ok("R when asked to go: D is asked for again", step() == D and car.speed_mph < 0.1, [step(), car.gear])
@@ -305,7 +311,7 @@ func wrong_order() -> void:
 	await begin_at(R); await do_lever(0, 3); ok("past R to D: still asks for R, the other way", step() == R and words() == "Lever forward to R", [car.gear, words()])
 	await do_lever(3, 1); ok("back to R: done", step() == FRONT)
 	await begin_at(D); await do_lever(0, 3); st.trigger = [0.0, 0.3]; await at_step(BRAKE); st.trigger[1] = 0.0
-	car.set_gear("N"); await wait(0.3); ok("N on the move: still the brake", step() == BRAKE and words() == "Squeeze L2 to stop")
+	car.set_gear("N"); await wait(0.3); ok("N on the move: still the brake", step() == BRAKE and words() == "Pull right stick back")
 	st.trigger[0] = 0.5; ok("and it stops", await passed(BRAKE, 6.0))
 
 
@@ -315,7 +321,7 @@ func no_brake() -> void:
 		await begin_at(n)
 		await move(0, place(0)); await wait(0.1); st.grip[0] = 1.0; await wait(0.1); await move(0, place(0) + notch(3 if n == D else 1), 0.5); await wait(0.6)
 		ok("no brake: the lever goes back to P", step() == n and car.gear == "P", car.gear)
-		ok("no brake: says why", words() == "Brake first: hold L2", words())
+		ok("no brake: says why", words() == "Brake: right stick back", words())
 		st.grip[0] = 0.0; await wait(0.2); await move(0, OUT[0]); await do_lever(0, 3 if n == D else 1); ok("no brake: with it, it works", step() == n + 1, step())
 	await begin_at(R); rig._pressed("by_button", 1); await wait(0.5); ok("Circle without the brake: not yet", step() == R and car.gear == "P")
 	st.trigger[0] = 0.7; await wait(0.2); rig._pressed("by_button", 1); await wait(0.5); ok("Circle with it: R", step() == FRONT)
@@ -329,7 +335,7 @@ func at_item(n: int) -> bool:
 
 ## Stuck: an arrow after 8 s, another way after 16 s. It never gives up and never moves on by itself.
 func help() -> void:
-	var want := {WL: ["Left hand: hold wheel", "Or steer with a thumbstick"], WR: ["Right hand: hold wheel", "Or steer with a thumbstick"], BRAKE: ["Squeeze L2 to stop", "Squeeze L2 to stop"], LEFT: ["Stalk down for left", "Or press Square"], RIGHT: ["Stalk up for right", "Or press Cross"], SQ: ["Square button: left", "Square button: left"], CR: ["Cross button: right", "Cross button: right"], D: ["Lever back to D", "Or press Circle until D"], R: ["Lever back to R", "Or press Circle"]}
+	var want := {WL: [wheel_words(0), "Or steer with left stick"], WR: [wheel_words(1), "Or steer with left stick"], BRAKE: ["Pull right stick back", "Pull right stick back"], LEFT: ["Stalk down for left", "Or press Square"], RIGHT: ["Stalk up for right", "Or press Cross"], SQ: ["Square button: left", "Square button: left"], CR: ["Cross button: right", "Cross button: right"], D: ["Lever back to D", "Or press Circle until D"], R: ["Lever back to R", "Or press Circle"]}
 	for n in want:
 		await begin_at(n)
 		if n in [D, R]:
@@ -383,12 +389,12 @@ func keys_through(who: String) -> void:
 func lost() -> void:
 	# the right one, when it is needed
 	await begin_at(D); await do_lever(0, 3); await at_step(GO); st.trigger = [0.0, 0.0]; st.tracked = [true, false]; await wait(4.0)
-	ok("right one lost: a short loss changes nothing", words() == "Squeeze R2 to go", words())
+	ok("right one lost: a short loss changes nothing", words() == "Push right stick forward", words())
 	await wait(3.0); ok("right one off: says so", words() == "Right controller off. Press PS", words()); ok("not on the wheel as well", not rig.presence._sign.visible)
-	st.tracked = [true, true]; await wait(1.0); ok("back again: carries on", step() == GO and words() == "Squeeze R2 to go", words())
+	st.tracked = [true, true]; await wait(1.0); ok("back again: carries on", step() == GO and words() == "Push right stick forward", words())
 	# the left one, on the move: the spare brake
 	st.trigger[1] = 0.3; await passed(GO); st.trigger[1] = 0.0; await at_step(BRAKE); st.tracked = [false, true]; await wait(8.0)
-	ok("left one off on the move: how to stop without it", words() == "Pull right stick back to stop" and step() == BRAKE, words())
+	ok("left one off on the move: how to stop without it", words() == "Pull right stick back" and step() == BRAKE, words())
 	st.stick[1] = Vector2(0.1, -0.9); ok("and it stops", await passed(BRAKE, 6.0)); st.stick[1] = Vector2.ZERO
 	await at_step(LEFT); ok("then the other hand is named", glove(1) == "RIGHT R1" and words() == "Stalk down for left", [words(), glove(1)])
 	await begin_at(SQ); st.tracked = [false, true]; await wait(8.0); ok("Square with the left one off: says so", words() == "Left controller off. Press PS", words())
@@ -397,13 +403,13 @@ func lost() -> void:
 	ok("lost with the lever in hand: let go, still, same step", rig.controls.held[0] == "" and step() == D and car.speed_mph < 0.1, car.gear)
 	st.trigger[0] = 0.0; st.grip[0] = 0.0; await wait(0.2); ok("no foot on the brake: back in P", car.gear == "P")
 	st.tracked = [true, true]; await wait(0.6); await do_lever(0, 3); ok("found again: D", step() == GO)
-	await begin(); st.tracked = [false, false]; await wait(9.0); ok("both lost: the keys", words() == "A and D steer", words()); st.tracked = [true, true]; await wait(1.0); ok("both back: the hands", words() == "Left hand: hold wheel", words())
+	await begin(); st.tracked = [false, false]; await wait(9.0); ok("both lost: the keys", words() == "A and D steer", words()); st.tracked = [true, true]; await wait(1.0); ok("both back: the hands", words() == wheel_words(0), words())
 	# the left one off from the very start, as in the learner's first drive
 	await begin(); await never_on(0); ok("left never on: says so first", words() == "Left controller off. Press PS", words())
 	await move(1, rim(60)); st.grip[1] = 1.0; await wait(3.0); ok("left never on: time to read it", step() == WL); ok("left never on: the right hand will do", await until(func(): return step() == D, 9.0))
-	await at_step(D); ok("left never on: no driving without a brake", words() == "Left controller off. Press PS", words())
+	await at_step(D); ok("left never on: the brake it can have", words() == "Hold right stick back", words())
 	st.trigger[1] = 1.0; await wait(2.0); ok("left never on: go does nothing", car.speed_mph < 0.1 and car.gear == "P"); st.trigger[1] = 0.0
-	await wait(16.0); ok("left never on: the other brake", words() == "Or pull right stick back", words())
+	await wait(16.0); ok("left never on: the other brake", words() == "Hold right stick back", words())
 	st.stick[1] = Vector2(0, -0.8); await wait(0.4); ok("with it, the lever", words() in ["Lever back to D", "Or press Circle until D"], words())
 	rig._pressed("by_button", 1); await wait(0.1); rig._pressed("by_button", 1); await wait(0.5); ok("D with one hand", step() == GO, car.gear)
 	await at_step(GO); ok("and the right words to let go", words() == "Let the stick go", words()); st.stick[1] = Vector2.ZERO; await wait(0.3); st.trigger[1] = 0.3; await passed(GO); st.trigger[1] = 0.0; await at_step(BRAKE)
@@ -453,7 +459,7 @@ func pause_and_repeat() -> void:
 	for k in 3:
 		await begin(); await do_wheel(0); await at_step(WR); main._menu(); await wait(0.2)
 	ok("from the menu, again and again", main.state == 0 and rig.controls.hint == "")
-	await begin(); ok("and it starts clean", step() == WL and car.gear == "P" and car.indicator == 0 and words() == "Left hand: hold wheel")
+	await begin(); ok("and it starts clean", step() == WL and car.gear == "P" and car.indicator == 0 and words() == wheel_words(0))
 	main.start_level("learn"); await wait(0.5); ok("other levels keep their usual hand labels", rig.hints.only.is_empty() and main.coach is LearnCoach)
 
 
@@ -477,7 +483,7 @@ func one_controller() -> void:
 	for s in [Vector2(0, 1), Vector2(-0.44, 0.9), Vector2(1, 0), Vector2(-1, 0), Vector2(0.75, -0.65), Vector2(-0.75, -0.65), Vector2(0, -0.45), Vector2(0.1, -0.55)]:
 		st.stick[1] = s; await wait(0.5); if rig.spare.pull > 0.0: ok("stick %s must not brake" % s, false)
 	ok("stick up, aside, diagonal or a little back: no brake", rig.spare.pull == 0.0)
-	st.stick[1] = Vector2.ZERO; await wait(0.2); st.stick[1] = Vector2(0, -0.8); await wait(0.06); st.stick[1] = Vector2.ZERO; await wait(0.1); ok("a flick: no brake", car.input.vr_brake == 0.0)
+	st.stick[1] = Vector2.ZERO; await wait(0.2); st.stick[1] = Vector2(0, -0.8); await wait(0.06); st.stick[1] = Vector2.ZERO; await wait(0.1); ok("a flick: hardly a brake, and gone", car.input.vr_brake < 0.25, car.input.vr_brake); await wait(0.3); ok("all gone", car.input.vr_brake < 0.01, car.input.vr_brake)
 	st.trigger[1] = 0.0; car.reset_to(main.world.spawn("")); await wait(0.2); st.trigger[1] = 0.6; await wait(4.0); st.trigger[1] = 0.0
 	var v: float = car.speed_mph; var said_now := main.caption.text as String
 	st.stick[1] = Vector2(0.1, -0.95); var t := 0.0

@@ -111,6 +111,7 @@ func update(on: bool) -> void:
 		if poke[i].over != "":
 			near = poke[i].over
 			if near != "skip": car.over(near, poke[i].depth)
+		rig.controls.poking[i] = poke[i].over != ""
 		rig.presence.pointing[i] = poke[i].over != "" or horn[i].over != "" or (id != "" and z > -0.02 and z < CarControls.CLOSE)
 	if cockpit.screen and cockpit.screen.near != near and (near == "skip" or cockpit.screen.near == "skip"):
 		cockpit.screen.near = near

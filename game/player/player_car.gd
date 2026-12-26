@@ -67,6 +67,13 @@ var _wheel_off := [0.0, 0.0, 0.0, 0.0]            ## seconds since it was on any
 var _bump_quiet := 0.0
 var _peak := 0.0            ## indicator self-cancel
 var _ind_dir := 0
+var _ind_from := 0.0        ## how far the wheel was already turned that way when it went on
+var _ind_turned := 0.0      ## how far the car has turned that way since, radians
+const CANCEL_SMALL := 30.0  ## degrees of wheel, with the car clearly turning a corner
+const CANCEL_TURNED := 0.35 ## 20 degrees of road
+const CANCEL_BIG := 60.0    ## degrees of wheel that are a turn whatever the car did
+const CANCEL_BACK := 0.5
+const CANCEL_BACK_KEYS := 0.2     ## taps on keys go up and down all through a corner
 var _ray: PhysicsRayQueryParameters3D
 var _way := "D"             ## R or D, kept while in P or N
 var _rest := false          ## out of P with no foot on the brake: stay put until a pedal is used
@@ -275,7 +282,7 @@ func _physics_process(dt: float) -> void:
 	_ease = minf(_ease + dt / 1.5, 1.0) if throttle > 0.05 else 1.0
 	throttle *= _ease
 	steer = move_toward(steer, clampf(input.steer, -1.0, 1.0), (Feel.STEER_RATE_WHEEL if input.source == "vr" and input.vr_wheel_live else Feel.STEER_RATE) * dt)
-	_self_cancel()
+	_self_cancel(dt)
 	_kerb_quiet -= dt
 	_bump_quiet -= dt
 
@@ -374,6 +381,10 @@ func _move(dt: float) -> void:
 	var hit := move_and_collide(motion, false, 0.02)
 	if not hit:
 		return
+	var o: Object = hit.get_collider_shape()
+	if o is Node and str(o.name).begins_with("c_road"):      # a step where two pieces of road meet is no crash
+		global_position += hit.get_remainder()
+		return
 	var n := hit.get_normal()
 	n.y = 0.0
 	if n.length() < 0.3:
@@ -391,16 +402,25 @@ func _move(dt: float) -> void:
 	move_and_collide(rest * 0.8, false, 0.02)
 
 
-func _self_cancel() -> void:
+## Like the cam behind a real wheel: after a clear turn towards the signal, it clicks off as the wheel comes back,
+## at half of the furthest it was turned. Measured on the wheel, not on what the road wheels make of it at speed:
+## that waited until it was nearly straight. A small turn (lane change, gentle bend) is not enough, as in many
+## real cars: then the driver cancels it.
+func _self_cancel(dt: float) -> void:
+	var wheel := Feel.steer_to_wheel(steer, absf(speed))
 	if indicator != input.indicator:
 		indicator = input.indicator
 		_ind_dir = indicator
-		_peak = 0.0
+		_ind_from = maxf(wheel * _ind_dir, 0.0)
+		_peak = _ind_from
+		_ind_turned = 0.0
 	if indicator == 0 or input.robot_owns_indicator():
 		return
-	var s := steer * _ind_dir
+	var s := wheel * _ind_dir
 	_peak = maxf(_peak, s)
-	if _peak > 0.16 and s < 0.04:
+	_ind_turned = maxf(_ind_turned - yaw_rate * _ind_dir * dt, 0.0)
+	var clear := (_peak > CANCEL_SMALL and _ind_turned > CANCEL_TURNED) or (_peak > CANCEL_BIG and _peak - _ind_from > CANCEL_SMALL)
+	if clear and s < _peak * (CANCEL_BACK if input.source == "vr" else CANCEL_BACK_KEYS):
 		input.indicator = 0
 		indicator = 0
 		indicator_cancelled.emit()

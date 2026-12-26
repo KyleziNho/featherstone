@@ -35,7 +35,7 @@ const GREEN := Color(0.50, 0.95, 0.65)
 ## What to say. "hands" are the headset controllers; the label on the glove adds LEFT or RIGHT and the button.
 ## A real UK stalk: down is left, up is right.
 const KEYS := {
-	"hands": {"go": "Squeeze R2 to go", "stop": "Squeeze L2 to stop", "foot": "Hold L2 to brake", "first": "Brake first: hold L2", "off": "Let go of L2", "steer": "Left hand: hold wheel", "D": "Lever back to D", "R": "Lever back to R", "past": "Lever forward to R", "left": "Stalk down for left", "right": "Stalk up for right", "not_left": "Wrong way. Push down", "not_right": "Wrong way. Push up"},
+	"hands": {"go": "Push right stick forward", "stop": "Pull right stick back", "foot": "Hold right stick back", "first": "Brake: right stick back", "off": "Let the stick go", "steer": "Left hand: hold wheel", "D": "Lever back to D", "R": "Lever back to R", "past": "Lever forward to R", "left": "Stalk down for left", "right": "Stalk up for right", "not_left": "Wrong way. Push down", "not_right": "Wrong way. Push up"},
 	"keys": {"go": "Hold W to go", "stop": "Hold S to stop", "foot": "Hold S to brake", "first": "Brake first: hold S", "off": "Let go of S", "steer": "A and D steer", "D": "Press R until D", "R": "Press R for reverse", "left": "Q to indicate left", "right": "E to indicate right", "not_left": "Wrong side. Press Q", "not_right": "Wrong side. Press E"},
 	"pad": {"go": "Hold RT to go", "stop": "Hold LT to stop", "foot": "Hold LT to brake", "first": "Brake first: hold LT", "off": "Let go of LT", "steer": "Left stick steers", "D": "Press B until D", "R": "Press B for reverse", "left": "LB to indicate left", "right": "RB to indicate right", "not_left": "Wrong side. Press LB", "not_right": "Wrong side. Press RB"},
 }
@@ -348,26 +348,27 @@ func _cue() -> Dictionary:
 		WHEEL_L, WHEEL_R:
 			var i := step - WHEEL_L
 			if _off(i): return _missing(i)
-			var c := {"id": "wheel", "words": k.steer if i == 0 else "Right hand: hold wheel", "glow": "wheel", "side": i, "button": _grip(i)}
-			if hands and rig.stick_only: return {"id": "wheel", "words": "Steer with a thumbstick", "glow": "wheel"}
-			if very: return {"id": "wheel", "words": "Or steer with a thumbstick", "glow": "wheel"}
+			var c := {"id": "wheel", "words": k.steer if i == 0 else "Right hand: hold wheel", "glow": "wheel", "side": i, "button": _grip(i, false)}
+			if hands and rig.controls.rest: c.words = ["Left", "Right"][i] + " hand on the wheel"
+			if hands and rig.stick_only: return {"id": "wheel", "words": "Steer with left stick", "glow": "wheel"}
+			if very: return {"id": "wheel", "words": "Or steer with left stick", "glow": "wheel"}
 			return c
 		D: return _lever_cue("D", k, hands, stuck, very)
 		R: return _lever_cue("R", k, hands, stuck, very)
 		GO:
 			if car.gear == "N": return _lever_cue("D", k, hands, stuck, very)
-			if _foot(): return {"id": "off", "words": k.off, "side": 0, "button": "L2"} if not _off(0) else {"id": "off", "words": "Let the stick go"}
+			if _foot(): return {"id": "off", "words": "Let go of L2" if hands and _l2() else k.off, "side": 0 if _l2() else 1, "button": "L2" if _l2() else "Stick"}
 			if _off(1): return _missing(1)
-			return {"id": "go", "words": k.go, "hand": 1, "side": 1, "button": "R2"}
+			return {"id": "go", "words": k.go, "side": 1, "button": "Stick"}
 		BRAKE:
-			if _off(0): return {"id": "spare", "words": "Pull right stick back to stop"}
-			return {"id": "brake", "words": k.stop, "hand": 0, "side": 0, "button": "L2"}
+			if hands and _off(0): return {"id": "spare", "words": k.stop, "side": 1, "button": "Stick"}
+			return _brake(k.stop, "Squeeze L2 to stop")
 		LEFT, RIGHT:
 			var side := "left" if left_side else "right"
 			var c := {"id": side, "words": k["not_" + side] if wrong else k[side], "glow": "stalk"}
 			var i := 1 if _off(0) else 0
 			c.side = i
-			c.button = _grip(i)
+			c.button = _grip(i) if i == 1 or stuck else ""         # an open left hand will do
 			if stuck: c.point = "stalk"
 			if very and not wrong and not _off(step - LEFT):
 				c.words = "Or press Square" if left_side else "Or press Cross"
@@ -385,20 +386,30 @@ func _cue() -> Dictionary:
 func _missing(i: int) -> Dictionary: return {"id": "asleep", "words": ControllerWatch.OFF[i]}
 
 
-## L1 or R1, but not when they do not work: then being there is enough.
-func _grip(i: int) -> String: return "" if rig.controls and rig.controls.auto else ["L1", "R1"][i]
+## Right stick back, or L2 when the right controller is off.
+func _brake(words_: String, l2: String) -> Dictionary:
+	if _off(1): return {"id": "brake", "words": l2, "hand": 0, "side": 0, "button": "L2"}
+	return {"id": "brake", "words": words_, "side": 1, "button": "Stick"}
 
 
-## Brake first, then the lever. L2 stays down while L1 takes it, both with the left hand.
+func _l2() -> bool: return rig.controls != null and rig.trigger(0) > 0.1
+
+
+## L1 or R1, but not when they do not work, or on the wheel and gear stick with hands that rest: being there is enough.
+func _grip(i: int, needed := true) -> String: return "" if rig.controls and (rig.controls.auto or rig.controls.rest and not needed) else ["L1", "R1"][i]
+
+
+## Brake first, then the lever: the right thumb stays back while the left hand takes it.
 func _lever_cue(to: String, k: Dictionary, hands: bool, stuck: bool, very: bool) -> Dictionary:
 	if not _foot() and car.speed_mph < 0.5:
-		if _off(0): return {"id": "asleep", "words": "Or pull right stick back"} if very else _missing(0)
-		return {"id": "foot", "words": k.first if _no_foot else k.foot, "hand": 0, "side": 0, "button": "L2"}
+		var b := _brake(k.first if _no_foot else k.foot, "Brake first: hold L2" if _no_foot else "Hold L2 to brake")
+		b.id = "foot"
+		return b
 	var c := {"id": "lever", "words": k[to], "glow": "selector"}
 	if hands and to == "R" and car.gear in ["N", "D"]: c.words = k.past
 	if hands:
 		c.side = 1 if _off(0) else 0
-		c.button = "L2+L1" if not _off(0) and _grip(0) != "" else _grip(c.side) if _off(0) else "L2"
+		c.button = _grip(c.side)
 	if stuck: c.point = "selector"
 	if very and not _off(1):
 		c.words = "Or press Circle until D" if to == "D" else "Or press Circle"
