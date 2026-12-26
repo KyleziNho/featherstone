@@ -161,7 +161,7 @@ func value(id: String) -> Array:
 
 func settings() -> void:
 	home(); main._chosen("more"); main._chosen("options")
-	for q in [["options", ["stick", "arrows", "exam"]], ["options2", ["shade", "voice", "sharp", "stop_at_fail"]]]:
+	for q in [["options", ["stick", "traffic", "exam"]], ["options2", ["arrows", "shade", "voice", "sharp", "stop_at_fail"]]]:
 		main._chosen(q[0])
 		for id in q[1]:
 			await wait(0.25)
@@ -170,7 +170,7 @@ func settings() -> void:
 			ok("setting %s: pressed" % id, pn.press())
 			await wait(0.25)
 			ok("  its value changes in front of you, on the same page", value(id) != was and pn.visible and pn.index == ids().find(id), [was, value(id)])
-	main.settings.merge({"stick": false, "sticky": false, "exam": false, "voice": true, "vignette": 1, "sharp": 1.0, "arrows": 2, "stop_at_fail": true}, true)
+	main.settings.merge({"stick": false, "sticky": false, "exam": false, "voice": true, "vignette": 1, "sharp": 1.0, "arrows": 2, "stop_at_fail": true, "traffic": "normal"}, true)
 	main.rig.stick_only = false; main.rig.drive.sticky = false
 
 

@@ -20,8 +20,8 @@ const WAITS := ["serious", "fault", "turn", "praise", "left"]     ## these keep 
 const LOOK := {                    ## picture, its colour, plate
 	"safety": ["warn", Color(1.0, 0.83, 0.0), Color(0.30, 0.03, 0.03)], "serious": ["quit", Color.WHITE, Color(0.62, 0.05, 0.04)],
 	"fault": ["warn", Color(1.0, 0.76, 0.25), Color(0.13, 0.09, 0.02)], "pick": ["tick", Color.WHITE, Color(0.05, 0.42, 0.20)],
-	"turn": ["ahead", Color(0.45, 0.82, 1.0), Color(0.03, 0.06, 0.10)], "say": ["wheel", Color.WHITE, Color(0.03, 0.045, 0.06)],
-	"guide": ["ahead", Color(1.0, 0.83, 0.0), Color(0.03, 0.045, 0.06)], "praise": ["tick", Color(0.50, 0.95, 0.65), Color(0.02, 0.13, 0.07)],
+	"turn": ["voice", Color(0.45, 0.82, 1.0), Color(0.03, 0.06, 0.10)], "say": ["wheel", Color.WHITE, Color(0.03, 0.045, 0.06)],
+	"guide": ["how", Color(1.0, 0.83, 0.0), Color(0.03, 0.045, 0.06)], "praise": ["tick", Color(0.50, 0.95, 0.65), Color(0.02, 0.13, 0.07)],
 	"left": ["flag", Color(0.45, 0.82, 1.0), Color(0.03, 0.045, 0.06)]}
 const AT := -1.50                  ## where along the car: over the bonnet, 1.6 m from the eyes, behind the nose so no other car can reach it
 const TEXT := 0.055                ## capitals 1.4 degrees high from there
@@ -118,6 +118,7 @@ func _process(dt: float) -> void:
 			if q.pages.size() > 1 and q.t > 1.7:
 				q.t = 0.0
 				q.page = (q.page + 1) % q.pages.size()
+		if road_clear and k == "turn": continue                              # its time stands still while a give-way line is behind it
 		if k == kind and visible or not k in WAITS: q.left -= dt
 		elif k in ["praise", "left"]: q.wait -= dt
 		if q.left <= 0.0 or q.wait <= 0.0: _slot.erase(k)
@@ -308,6 +309,8 @@ func _piece(a: float, b: float, high: float, c: Color, order: int) -> void:
 # --- Captions ------------------------------------------------------------------------------
 
 const SAFETY := ["Stop!", "Hold the wheel", "Hands on the wheel", "Stalled", "Left controller off", "Right controller off", "Left controller back", "Pull right stick", "Press PS"]
+## Car messages the driver has to act on: these stay with Help OFF. The others (Handbrake off, Good, Change up) are help.
+const ACT := ["Stop first", "Clutch down first", "Lift your hand", "Slide the lever", "Click the right stick", "Handbrake is on", "Handbrake off: press", "Pick a gear first", "Lever to 1st", "Too fast for", "Loading the road"]
 const SHORT := {                   ## what is said in full is shown in a few words
 	"Drive on when you are ready, please.": ["Drive on when ready", "ahead"], "Move off when you are ready, please.": ["Move off when ready", "ahead"], "Drive on when you are ready.": ["Drive on when ready", "ahead"],
 	"Thank you. Drive on when you are ready.": ["Drive on when ready", "ahead"],
@@ -350,9 +353,13 @@ static func brief(s: String) -> Array:
 	return [s.trim_suffix(".") if s.count(".") == 1 else s, ""]
 
 
+static func urgent(s: String) -> bool: return SAFETY.any(func(q): return s.begins_with(q))
+
+
 ## Everything that is said comes through here. `line` = "turn" for the examiner and the lessons, "say" for the car.
 func caption(s: String, line: String, secs: float) -> void:
-	var safe := SAFETY.any(func(q): return s.begins_with(q))
+	var safe := urgent(s)
+	if line == "say" and not safe and not main.help_on() and not ACT.any(func(q): return s.begins_with(q)): return
 	var b := brief(s)
 	if safe or s == "Loading the road...":
 		show_cue("safety" if safe else "say", b[0], b[1] if b[1] != "" else "hand" if "wheel" in s else "warn" if safe else "road", secs)

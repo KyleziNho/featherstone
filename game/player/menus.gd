@@ -20,6 +20,7 @@ const MORE := [
 	{"id": "how", "title": "How it works", "icon": "how"},
 	{"id": "car_page", "title": "Car", "icon": "lever"},
 ]
+const TRAFFIC := ["light", "normal", "busy"]
 const MODES := ["show", "quiz", "drive"]
 const MODE_NAMES := {"show": "Show me", "quiz": "Test me", "drive": "On my own"}
 const MODE_ICONS := {"show": "arrow", "quiz": "test", "drive": "wheel"}
@@ -212,21 +213,20 @@ func pause(kept: bool) -> void:
 func options(at := 0, second := false) -> void:
 	var s: Dictionary = main.settings
 	var steer := 2 if s.stick else 1 if s.sticky else 0
-	var sharp: Array = [0.7, 0.85, 1.0, 1.2]
 	if not second:
 		panel.open("Settings", "", [
 			{"id": "stick", "title": "Steering", "icon": "wheel", "value": ["Squeeze, hold", "Sticky hands", "Thumbstick"][steer], "step": [steer, 3], "quick": true},
 			{"id": "seat", "title": "Seat", "icon": "seat"},
-			{"id": "arrows", "title": "Arrows", "icon": "arrow", "value": ["Off", "Fade away", "On"][int(s.arrows)], "step": [2 - int(s.arrows), 3], "on": int(s.arrows) > 0, "quick": true},
+			{"id": "traffic", "title": "Traffic, next drive", "icon": "road", "value": str(s.traffic).capitalize(), "step": [TRAFFIC.find(s.traffic), 3], "quick": true},
 			{"id": "exam", "title": "Exam mode", "icon": "exam", "value": "On" if s.exam else "Off", "on": s.exam, "quick": true},
 			small("back", "Back", "back"), small("options2", "More settings", "more")], 2, at)
 		return
 	panel.open("More settings", "", [
+		{"id": "arrows", "title": "Arrows", "icon": "arrow", "value": ["Off", "Fade away", "On"][int(s.arrows)], "step": [2 - int(s.arrows), 3], "on": int(s.arrows) > 0, "quick": true},
 		{"id": "shade", "title": "Comfort shade", "icon": "shade", "value": ["Off", "Light", "Strong"][s.vignette], "step": [s.vignette, 3], "on": s.vignette > 0, "quick": true},
 		{"id": "voice", "title": "Voice", "icon": "voice", "value": "On" if s.voice else "Off", "on": s.voice, "quick": true},
-		{"id": "sharp", "title": "Sharpness, next start", "icon": "sharp", "value": "%d%%" % roundi(s.sharp * 100), "step": [maxi(sharp.find(s.sharp), 0), 4], "quick": true},
 		{"id": "stop_at_fail", "title": "Stop at a fail", "icon": "flag", "value": "On" if s.stop_at_fail else "Off", "on": s.stop_at_fail, "quick": true},
-		small("options", "Back", "back")], 2, at)
+		small("options", "Back", "back"), {"id": "sharp", "title": "Sharpness %d%%" % roundi(s.sharp * 100), "icon": "sharp", "small": true, "quick": true}], 2, at)
 
 
 # --- What is starting ----------------------------------------------------------------
@@ -272,6 +272,10 @@ func chosen(id: String) -> bool:
 		"arrows":
 			main.settings.arrows = (int(main.settings.arrows) + 2) % 3
 			if int(main.settings.arrows) == 1: main.settings.arrow_good = 0
+			main._save()
+			options(0, true)
+		"traffic":            # used when a drive starts: main.gd _set_traffic()
+			main.settings.traffic = TRAFFIC[(TRAFFIC.find(main.settings.traffic) + 1) % 3]
 			main._save()
 			options(2)
 		_: return false
