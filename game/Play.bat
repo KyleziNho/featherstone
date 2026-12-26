@@ -60,6 +60,9 @@ set "XR_RUNTIME_JSON=%XR_RUNTIME_JSON:/=\%"
 echo.
 echo  Getting the game ready. The first time can take a minute or two.
 "%EXE%" --headless --path "%HERE%." --import >nul 2>&1
+rem Sound files of the spoken lines, made on this computer, so that speaking never stops the game. Safe to fail: it speaks anyway.
+"%EXE%" --headless --xr-mode off --path "%HERE%." -s res://ui/voice_lines.gd >nul 2>&1
+powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%ui\make-voice.ps1" >nul 2>&1
 echo  Starting (%MODE%). Log: %LOG%
 if "%MODE%"=="flat" goto run_flat
 "%EXE%" --path "%HERE%." --log-file "%LOG%" -- %CAR%

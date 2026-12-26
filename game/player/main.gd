@@ -112,6 +112,7 @@ func _ready() -> void:
 	add_child(audio)
 	audio.setup(car)
 	voice = Voice.new()
+	voice.keep = not args.has("nosave")
 	add_child(voice)
 	voice.on = settings.voice and not args.has("mute")
 	car.body_scale = Feel.BODY_VR if rig.active else 1.0
