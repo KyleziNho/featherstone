@@ -5,16 +5,18 @@ extends Node3D
 ##
 ## SIZE: [shown, reach], metres from the part. A hand inside the shown shape always gets that part. Up to `reach` a
 ## near miss still counts, and between two parts the one whose shape is nearer wins: least().
-## While something is asked for, its shape is EXTRA bigger, on screen and for the hand.
+## While something is asked for, its shape is EXTRA bigger, on screen and for the hand, and it gets the near misses.
 ##
 ##   ask("lever", TouchAreas.HOLD)   show it: HOLD cyan, NOW amber. ask_only([[id, tint], ...]) = these and no others
 ##   done("lever")                    green for a moment
 ##   Otherwise a shape only shows, faintly, when a hand comes near something it can take.
 
 const Lever := preload("res://gearbox/gear_lever.gd")
-const SIZE := {"wheel": [0.045, Feel.GRAB_REACH], "stalk": [0.020, 0.075], "selector": [0.050, 0.12], "lever": [0.055, Lever.REACH], "brake": [0.045, 0.12],
+const SIZE := {"wheel": [0.035, Feel.GRAB_REACH], "stalk": [0.030, 0.090], "selector": [0.050, 0.12], "lever": [0.055, Lever.REACH], "brake": [0.045, 0.12],
 	"rear": [0.055, 0.17], "tilt": [0.020, 0.11], "finger": [0.026, 0.026], "screen": [0.0, 0.0]}
 const EXTRA := 0.015
+const PULL := 0.09                ## and between two parts it wins by this much more: they were just told to take it
+const ASKED_REACH := 0.16
 const HOLD := Color(0.35, 0.90, 1.0)
 const NOW := Color(1.0, 0.76, 0.25)
 const DONE := Color(0.50, 0.95, 0.65)
@@ -35,6 +37,7 @@ var _bead: MeshInstance3D
 var _arrow: Node3D
 var _path: PackedVector3Array = []
 var _t := 0.0
+var _pointing := false
 
 
 func _init(p_rig: VRRig) -> void:
@@ -48,7 +51,11 @@ func shown(id: String) -> float: return SIZE[id][0] + (EXTRA if asked.has(id) el
 
 
 ## How far a hand that is `far` from a part is outside its shape. Below 0 = inside. The smallest wins.
-func margin(id: String, far: float) -> float: return far - shown(id)
+func margin(id: String, far: float) -> float: return far - shown(id) - (PULL if asked.has(id) else 0.0)
+
+
+## The furthest a hand may be and still take it.
+func reach(id: String) -> float: return maxf(SIZE[id][1], ASKED_REACH) if asked.has(id) else SIZE[id][1]
 
 
 ## The two ends of the line a part's shape is drawn round, in the car's space, or [] when this car has no such part.
@@ -120,6 +127,11 @@ func squeeze(hand: int) -> void:
 
 ## An arrow, flat to the eye, its tip towards `way`. Vector3.INF = none.
 func point(at: Vector3, way := Vector3.DOWN) -> void:
+	_pointing = at != Vector3.INF
+	if _pointing: _point(at, way)
+
+
+func _point(at: Vector3, way: Vector3) -> void:
 	_arrow.visible = at != Vector3.INF
 	if not _arrow.visible: return
 	var z := (rig.eye() - at).normalized()
@@ -179,6 +191,13 @@ func _process(dt: float) -> void:
 				_bead.position = _path[i - 1].lerp(_path[i], go / d)
 				break
 			go -= d
+	# The rim hides these two from the seat, so an arrow in front of it points at them, and shows through.
+	if not _pointing:
+		var hidden := ["stalk", "tilt"].filter(func(id): return asked.has(id) and not line(id).is_empty())
+		if hidden.is_empty(): _point(Vector3.INF, Vector3.DOWN)
+		else:
+			var end: Vector3 = line(hidden[0])[-1]
+			_point(end + (rig.eye() - end).normalized() * 0.05 + Vector3(0, 0.06, 0), Vector3.DOWN)
 	var c := rig.cockpit
 	for id in SIZE:
 		if id == "screen": continue
@@ -219,11 +238,10 @@ func _draw(id: String, want: float, tint: Color, close: float, dt: float) -> voi
 	if id == "wheel":
 		if s[1] != r:
 			s[1] = r
-			var ring := TorusMesh.new()
-			ring.inner_radius = rig.grab.radius - r; ring.outer_radius = rig.grab.radius + r
-			ring.rings = 56; ring.ring_segments = 16
-			n.mesh = ring
-		n.transform = rig.car.body.global_transform.affine_inverse() * rig.wheel_pivot.global_transform * Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3.ZERO)
+			n.mesh = _arcs(rig.grab.radius, r)
+		var pivot := rig.wheel_pivot.global_transform.orthonormalized()
+		# It does not turn with the wheel: the hands go to a quarter to three.
+		n.transform = rig.car.body.global_transform.affine_inverse() * pivot * Transform3D(Basis(Vector3.BACK, -rig.wheel_pivot.rotation.z), Vector3.ZERO)
 		return
 	var l := line(id)
 	if l.is_empty(): n.visible = false; return
@@ -242,6 +260,35 @@ func _draw(id: String, want: float, tint: Color, close: float, dt: float) -> voi
 	var up := way.normalized() if way.length() > 0.001 else Vector3.UP
 	var side := up.cross(Vector3.RIGHT if absf(up.x) < 0.9 else Vector3.FORWARD).normalized()
 	n.transform = Transform3D(Basis.from_scale(Vector3(1, 1.0 / flat, 1)) * Basis(side, up, side.cross(up)), (l[0] + l[1]) * 0.5)
+
+
+## The wheel can be held anywhere round the rim. Shown are only the two parts where the hands belong, a quarter to three,
+## as thick as the real area: a whole ring would hide the dials and the screen.
+static func _arcs(big: float, r: float) -> ArrayMesh:
+	const HALF := 0.34              ## radians each way
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 0
+	for mid in [0.0, PI]:
+		# Round ends: the first and last rows are half a ball.
+		var rows := []
+		for k in 7: rows.append([mid - HALF, PI / 2 * (k / 6.0 - 1.0)])
+		for k in range(1, 12): rows.append([mid - HALF + HALF * 2.0 * k / 12.0, 0.0])
+		for k in 7: rows.append([mid + HALF, PI / 2 * k / 6.0])
+		for row in rows:
+			var out := Vector3(cos(row[0]), sin(row[0]), 0)
+			var on := Vector3(-sin(row[0]), cos(row[0]), 0)
+			for j in 17:
+				var a := TAU * j / 16.0
+				var normal := (out * cos(a) + Vector3.BACK * sin(a)) * cos(row[1]) + on * sin(row[1])
+				st.set_normal(normal)
+				st.add_vertex(out * big + normal * r)
+		for i in rows.size() - 1:
+			for j in 16:
+				var q := n + i * 17 + j
+				for v in [q, q + 1, q + 17, q + 1, q + 18, q + 17]: st.add_index(v)
+		n += rows.size() * 17
+	return st.commit()
 
 
 ## A finger on the door gets the nearest button, so a shape ends half way to the next one.

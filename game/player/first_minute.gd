@@ -37,7 +37,7 @@ const IN_VIEW := 0.6              ## radians from where the head points
 const HOLD := TouchAreas.HOLD
 const NOW := TouchAreas.NOW
 const KEYS := {"Hold the wheel": "A and D steer", "Move it to suit": "Arrows move the wheel", "Frame back window": "Arrows turn the mirror", "first": "Full stop: first gear", "second": "Full stop: second gear", "neutral": "N: neutral", "reverse": "B: reverse gear",
-	"off": "J: handbrake off", "on": "J: handbrake on", "go": "Hold W: go", "back": "Hold W: go back", "brake": "Hold S: stop", "up": "E: right", "down": "Q: left", "clutch": "Shift: clutch down", "start": "G: start",
+	"off": "J: handbrake", "on": "J: handbrake", "go": "Hold W: go", "back": "Hold W: go back", "brake": "Hold S: stop", "up": "E: right", "down": "Q: left", "clutch": "Shift: clutch down", "start": "G: start",
 	"rear": "Hold 2: middle mirror", "left": "Hold 1: left mirror", "right": "Hold 3: right mirror", "shoulder_r": "Shift 3: right shoulder", "shoulder_l": "Shift 1: left shoulder", "drive": "R: drive"}
 const PAD := {"Hold the wheel": "Left stick steers", "Move it to suit": "D-pad moves the wheel", "Frame back window": "D-pad turns the mirror", "first": "Right stick up-left", "second": "Right stick down-left", "neutral": "D-pad up: neutral", "reverse": "D-pad down: reverse",
 	"off": "B: handbrake off", "on": "B: handbrake on", "go": "Hold RT: go", "back": "Hold RT: go back", "brake": "Hold LT: stop", "up": "RB: right", "down": "LB: left", "clutch": "Clutch down", "start": "Click right stick",
@@ -350,7 +350,7 @@ func _sit(s: String) -> Dictionary:
 	if setup.good(s) and not (fit_only and not _touched): return _seen_mirror(s)
 	if not hands_on(): return {"id": s, "main": "Frame back window", "icon": "mirror"}
 	var side: int = -1 if s == "left" else 1
-	_by_stick = _by_stick or _cue_t > MORE and setup.moving == "" and not _off(0)
+	_by_stick = _by_stick or _cue_t > MORE and _shown.get("id") in ["pad", s] and setup.moving == "" and not _off(0)
 	if setup.touch_point("Pad/TouchUp") == null or _by_stick:
 		return {"id": s, "main": "Left stick turns it", "icon": "mirror", "left": "Stick"}
 	if setup.side != side: return {"id": s, "main": "Press %s" % s, "icon": "mirror", "touch": "Switch/Touch" + s.capitalize(), "ask": [["finger", HOLD]]}
@@ -424,10 +424,10 @@ func _stick_way(g: int) -> PackedVector3Array:
 
 ## The automatic: brake first, then the selector.
 func _selector(g: int, key: String) -> Dictionary:
-	if car.input.brake < 0.1: return _pedal("foot", "Hold the brake", "brake", 0, "L2  Brake", "stop") if not _off(0) else _stop()
 	if not hands_on(): return {"id": key, "main": key, "icon": "lever", "key": "drive" if g > 0 else "reverse"}
+	if car.input.brake < 0.1: return _pedal("foot", "Hold the brake", "brake", 0, "L2  Brake", "stop") if not _off(0) else _stop()
 	var foot := "L2  Keep down\n" if not _off(0) else ""
-	if _cue_t > MORE or _circle or _off(0):
+	if _cue_t > MORE and _shown.get("id") in ["take", key] or _circle or _off(0):
 		_circle = true
 		return {"id": "circle", "main": "Press Circle", "icon": "lever", "left": foot.strip_edges(), "right": "Circle" if foot != "" else "Stick  Keep back\nCircle"}
 	if not rig.controls.holding("selector"): return {"id": "take", "main": "Hold the lever", "icon": "lever", "ask": [["selector", HOLD]], "left": foot + _grip(0, "Hold")}
@@ -457,6 +457,8 @@ func _go(g: int) -> Dictionary:
 	if car.input.brake > 0.1 and car.speed_mph < 1.0 and hands_on() and (not _off(0) or rig.stick(1).y < -0.3):
 		return {"id": "lift", "main": "Let the brake go", "icon": "go", "left": "L2  Let go" if not own_clutch() and not _off(0) else _foot().strip_edges(), "right": "Stick  Let go" if own_clutch() or _off(0) else ""}
 	var key := "go" if g > 0 else "back"
+	if g > 0 and hands_on() and not rig.on_stick() and not _off(1) and game.hands_on_wheel() != -1 and not (rig.grab.held[0] or rig.grab.held[1]):
+		return {"id": "hold", "main": "Hold the wheel", "icon": "hands", "ask": [["wheel", HOLD]], "left": _foot().strip_edges(), "right": "" if _rests() else _grip(1, "Hold")}
 	if own_clutch() and gb.clutch > 0.05:
 		if car.input.throttle < 0.10: return _pedal("gas", "A little gas", key, 1, "R2  Go", "go").merged({"left": _foot().strip_edges()})
 		if gb.handbrake and gb.drive.grip < 0.05: return _pedal("bite", "Clutch up slowly", "clutch", 0, "L2  Clutch").merged({"right": "R2  Keep gas"})
@@ -581,10 +583,13 @@ func centre() -> void:
 # --- Showing it --------------------------------------------------------------------------------
 
 func _show(c: Dictionary) -> void:
+	if c.id != _shown.get("id"):
+		_cue_t = 0.0
+		c = _now()                       # the late hint of the cue before is not for this one
+		if c.get("ok", false): return
 	var by: Dictionary = KEYS if _flat == "keys" else PAD
 	if not hands_on(): c.main = by.get(c.get("key", c.main), c.main)
 	if c.main != words or c.id != _shown.get("id"):
-		if c.id != _shown.get("id"): _cue_t = 0.0
 		words = c.main
 		var why: String = c.get("why", "")
 		if not _spoken.has(words):

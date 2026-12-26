@@ -185,11 +185,11 @@ func press_tests() -> void:
 	await tip_to(1, card(opts, -0.05) + Vector3(0.4, 0, 0)); await tip_to(1, card(opts, -0.02)); await wait(0.7)
 	ok("sliding in from the side presses nothing", got.is_empty(), got)
 	ok("menu hint gone once used", rig.hints.text(1) == "", rig.hints.text(1))
-	main.settings.merge(JSON.parse_string("{\"stick\": false, \"sticky\": false}"), true); rig.stick_only = false; rig.drive.sticky = false
+	main.settings.merge(JSON.parse_string("{\"stick\": false, \"sticky\": false}"), true);
 	main.panel.chosen.disconnect(on); await menu()
 func dash(id: String, off: float) -> Vector3:
-	var n: int = DashScreen.CONTROLS.find_custom(func(c): return c[0] == id)
-	var u := (n + 0.5) / DashScreen.CONTROLS.size(); var v := 1.0 - 41.0 / 432.0
+	var c: Vector2 = DashScreen._tile(DashScreen.CONTROLS.find(id)).get_center()
+	var u := c.x / 768.0; var v := c.y / 432.0
 	cockpit.on_screen(Vector3.ZERO)
 	return car.body.global_transform.affine_inverse() * (cockpit.glass.global_transform * (cockpit._face * Vector3(u, v, off)))
 func dash_tests() -> void:

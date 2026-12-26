@@ -414,13 +414,19 @@ func vr_hands(p_rig: Node3D, grips: Array[float], dt: float) -> void:
 		rig.pulse(0, 45.0, clampf(0.08 + drive.grip * 0.5, 0.0, 0.4), 0.04)
 
 
+## The sizes are those of player/touch_areas.gd, when there is one.
+func _brake_is_nearer(d: float, knob: float) -> bool:
+	var a: Node = rig.get("areas")
+	return d < a.reach("brake") and a.margin("brake", d) < a.margin("lever", knob) if a else d < 0.12 and d - 0.045 < knob - 0.055
+
+
 func _hand_on_brake(grip: float, seen: bool, from_knob: Vector3) -> void:
 	var g: Node3D = _brake_node.get_node_or_null("GripHandbrake") if _brake_node else null
 	if g == null: return
 	var p: Vector3 = _root.global_transform.affine_inverse() * rig.hands[0].global_position
 	var d := p.distance_to(_root.global_transform.affine_inverse() * g.global_position)
 	var squeeze := grip > (0.35 if _hb_press else 0.55)
-	if squeeze and not _hb_press and seen and d < 0.12 and d - 0.045 < lever.far(from_knob) - 0.055:
+	if squeeze and not _hb_press and seen and _brake_is_nearer(d, lever.far(from_knob)):
 		_hb_hold = true
 		_hb_y = p.y
 	_hb_press = squeeze

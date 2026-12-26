@@ -145,7 +145,7 @@ func go() -> void:
 
 	# Seat: hand-set glass stays, a seat is remembered for this car.
 	var b: Vector2 = s.angles("left")
-	main._chosen("seat_f"); main._chosen("seat_u"); main.panel.clear(); await wait(0.8)
+	rig.move_seat(Vector3(0, 0.02, -0.04)); main.mirrors.adjust(rig.eye()); await wait(0.8)
 	ok("seat moved, hand-set glass stays", s.angles("left") == b and rig.seat.z < -0.02, rig.seat)
 
 	# Rolling: nothing can be moved.

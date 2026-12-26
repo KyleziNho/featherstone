@@ -86,7 +86,7 @@ func toggle_handbrake() -> void:
 	_resting = false
 	super()
 	if rig and rig.hints: rig.hints.use("handbrake")
-	hint.emit("Handbrake on" if handbrake else "Handbrake off")
+	if not taught: hint.emit("Handbrake on" if handbrake else "Handbrake off")
 
 
 func _moved(g: int) -> void:
@@ -203,7 +203,7 @@ func vr_hands(p_rig: Node3D, grips: Array[float], dt: float) -> void:
 	var a: TouchAreas = rig.areas
 	var ours: bool = not busy and minf(a.margin("lever", far), a.margin("brake", brake_far)) < a.margin("wheel", rim)
 	var by_hand: bool = settings.stick == "hand"
-	var near: bool = ours and rig.tracked(0) and (by_hand and far < TouchAreas.SIZE.lever[1] or brake_far < TouchAreas.SIZE.brake[1])
+	var near: bool = ours and rig.tracked(0) and (by_hand and far < TouchAreas.SIZE.lever[1] or brake_far < a.reach("brake"))
 	var mine: Array[float] = [grip, 0.0]
 	if holds(0):
 		if lost > HandControls.LOST:

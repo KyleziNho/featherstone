@@ -58,7 +58,7 @@ func set_on(yes: bool) -> void:
 ## A drive starts. In a lesson the lesson does the talking; in a mock test nobody does.
 func begin() -> void:
 	if not on(): return
-	box().taught = game.is_gears() or str(game.level.get("id")) == "learn"
+	box().taught = game.is_gears() or str(game.level.get("mode")) in ["first", "comfort"]
 	box().quiet = game.is_mock()
 	box().tips = game.help_on()
 	if not game.is_lesson(): box().want = 1

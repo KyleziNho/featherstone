@@ -387,7 +387,7 @@ func _near(p: Vector3) -> String:
 	var t := area("tilt")
 	if t.is_empty(): return ""
 	var far: float = t[0].distance_to(p)
-	if far < TouchAreas.SIZE.tilt[1] and rig.areas.margin("tilt", far) < rig.areas.margin("wheel", rig.areas.far("wheel", p)): return "lever"
+	if far < rig.areas.reach("tilt") and rig.areas.margin("tilt", far) < minf(rig.areas.margin("wheel", rig.areas.far("wheel", p)), rig.areas.margin("stalk", rig.areas.far("stalk", p))): return "lever"
 	return ""
 
 

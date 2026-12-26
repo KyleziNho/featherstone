@@ -345,7 +345,7 @@ func lesson() -> void:
 
 
 func first_time() -> void:
-	gb.settings.place = [0.02, 0.03, 0.01]; gb.apply(); ok("the stick stays where it is built, whatever was saved", gb.settings.place == [0.0, 0.0, 0.0] and not gb.options().any(func(o): return o.id == "place"))
+	var was: Vector3 = gb._stick.position; gb.settings.place = [0.02, 0.03, 0.01]; gb.apply(); await wait(0.1); ok("the stick stays where it is built, whatever was saved", gb._stick.position == was and not gb.options().any(func(o): return o.id == "place"))
 	# press-once grip and the controller goes: the right hand can still change gear
 	await level("learn"); if main.coach: main.coach.set_physics_process(false)
 	await begin(); gb.choose("hold"); await move(0, gate(Vector3.ZERO)); st.grip[0] = 1.0; await wait(0.1); st.grip[0] = 0.0; await wait(0.3)

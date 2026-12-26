@@ -27,7 +27,7 @@ func ok(n: String, yes: bool, x = "") -> void:
 func frame() -> void:
 	rig.sim_state = st
 	rig.camera.basis = Basis.from_euler(Vector3(deg_to_rad(head.y), -deg_to_rad(head.x), 0))
-	for i in 2: rig.hands[i].global_transform = car.body.global_transform * Transform3D(FIST, at[i])
+	for i in rig.hands.size(): rig.hands[i].global_transform = car.body.global_transform * Transform3D(FIST, at[i])
 	await process_frame
 	if not watching or not is_instance_valid(c) or c.done: return
 	clock += 1.0 / 90.0
@@ -72,8 +72,38 @@ func home(i: int) -> void:
 func press(button: String, i: int) -> void: rig._pressed(button, i); await wait(0.1)
 func off_hand(i: int) -> bool: return not st.tracked[i]
 
+func key(k: Key, on: bool) -> void:
+	var e := InputEventKey.new(); e.physical_keycode = k; e.keycode = k; e.pressed = on; Input.parse_input_event(e)
+
+func hold_key(k: Key, secs: float) -> void: key(k, true); await wait(secs); key(k, false); await wait(0.05)
+
+## --who=keys --flat: no headset. Does what the words on the screen say, nothing else.
+func act_keys() -> void:
+	var now := id(); var w: String = c._told.get("main", "")
+	await wait(0.4)
+	if now == "" or id() != now: return
+	if w.begins_with("Arrows"):
+		if c.step() == "wheel": await hold_key(KEY_UP, 0.3); key(KEY_TAB, true); await wait(0.1); key(KEY_TAB, false); return
+		var v := stick_for(c.step())
+		var k: Key = KEY_LEFT if v.x < 0 else KEY_RIGHT if v.x > 0 else KEY_UP if v.y > 0 else KEY_DOWN
+		var a: String = s.advice(c.step()); key(k, true)
+		for n in 60: if s.advice(c.step()) == a and id() == now: await wait(0.05)
+		key(k, false); return
+	var m := {"Full": KEY_PERIOD, "W": KEY_W, "S": KEY_S, "Shift": KEY_SHIFT}
+	var shifted := w.begins_with("Shift ")
+	if shifted: key(KEY_SHIFT, true)
+	var first := w.trim_prefix("Hold ").trim_prefix("Shift ").get_slice(":", 0).get_slice(" ", 0)
+	var k: Key = m.get(first, OS.find_keycode_from_string(first))
+	var long: bool = w.begins_with("Hold ") or shifted
+	key(k, true); await wait(0.05)
+	if long: for n in 60: if id() == now: await wait(0.05)
+	key(k, false)
+	if shifted: key(KEY_SHIFT, false)
+	await wait(0.05)
+
 ## One go at what is shown now.
 func act() -> void:
+	if arg.get("who", "") == "keys": await act_keys(); return
 	var now := id()
 	if now == "": await wait(0.05); return
 	if clumsy: await wait(rng.randf_range(0.6, 1.6))
@@ -116,6 +146,7 @@ func act() -> void:
 		"left", "right", "pad":
 			if not cue.has("touch"):
 				st.stick[0] = stick_for(c.step()); await wait(0.1); st.stick[0] = Vector2.ZERO; return
+			await home(0)
 			var i := 1 if not off_hand(1) else 0
 			var t: Node3D = c.areas.touch
 			var to: Transform3D = body() * t.global_transform.orthonormalized()
@@ -135,6 +166,7 @@ func act() -> void:
 			for n in 30: if id() == now: await wait(0.05)
 			await look_to(Vector2.ZERO)
 		"lift": st.trigger[0] = 0.0 if not "Keep down" in str(cue.get("left", "")) else 1.0; await wait(0.1)
+		"hold": await take("wheel", 1)
 		"circle": await press("by_button", 1)
 		"foot": st.trigger[0] = 0.6; await wait(0.1)
 		"clutch":
@@ -179,6 +211,27 @@ func stick_for(m: String) -> Vector2:
 	var a: String = s.advice(m)
 	return Vector2(-1 if a.ends_with("left") else 1 if a.ends_with("right") else 0, 1 if "up" in a.to_lower() else -1 if "down" in a.to_lower() else 0)
 
+## --pics=<folder>: what the driver sees at each new cue. Needs a window.
+var _shot := {}
+func shoot() -> void:
+	if not arg.has("pics") or id() == "": return
+	var key: String = "%s-%s" % [c.step(), id()]
+	if _shot.has(key): return
+	_shot[key] = true
+	await wait(0.35)
+	if not is_instance_valid(c) or c.done: return
+	var asks: Array = c._shown.get("ask", [])
+	var look := head
+	if not asks.is_empty() or c._shown.has("touch"):          # as a head does when it looks for the thing
+		var to: Vector3 = (c.areas.touch.global_position if c._shown.has("touch") else car.body.global_transform * aim(asks[0][0], 0) if asks[0][0] != "wheel" else rig.wheel_pivot.global_position)
+		var d: Vector3 = rig.camera.global_transform.affine_inverse() * to
+		look = head + Vector2(rad_to_deg(atan2(d.x, -d.z)), rad_to_deg(atan2(d.y, Vector2(d.x, d.z).length()))) * 0.6
+	var was := head
+	await look_to(look, 0.25)
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png("%s/%02d-%s.png" % [arg.pics, _shot.size(), key])
+	await look_to(was, 0.1)
+
 func go() -> void:
 	await create_timer(3.0).timeout
 	rig = main.rig; car = main.car; s = main.setup; rng.seed = int(arg.get("seed", "5"))
@@ -189,16 +242,18 @@ func go() -> void:
 	if who == "noleft": st.tracked[0] = false
 	if who == "noright": st.tracked[1] = false
 	if not st.tracked[0] or not st.tracked[1]: await wait(6.0)
-	main.start_level("learn", {"mode": "comfort"} if arg.has("fit") else {}); await wait(1.0)
+	main.start_level("learn", {"mode": "comfort"} if arg.has("fit") else {"mode": "first"}); await wait(1.0)
 	c = main.coach; watching = true
 	ok("it starts, no card in between", c is FirstMinute and main.state == main.State.DRIVE and not main.panel.visible)
 	var left := 700.0
 	var stuck := 0.0; var on := ""
 	while is_instance_valid(c) and not c.done and clock < left:
 		var before: String = c.step()
+		await shoot()
 		if who == "lazy": await wait(1.0); c.skip(); await wait(0.1)
 		else: await act()
 		if not is_instance_valid(c) or c.done: break
+		await shoot()
 		stuck = 0.0 if c.step() != on else stuck + 1
 		on = c.step()
 		if arg.has("fit") and s.session == c and (not c.step() in c.MIRRORS or s.good(c.step())) and c._t > 2.0 and c._gap <= 0.0: c.skip()
@@ -215,6 +270,6 @@ func go() -> void:
 	ok("at most four words, never twice the same", long_words.is_empty(), long_words.keys())
 	await wait(1.5)
 	ok("mirrors all good, nothing left lit", ["left", "rear", "right"].all(func(x): return s.good(x)) and c.areas.asked.is_empty() and s.session == null and s.asking == "")
-	if not arg.has("fit") and st.tracked[0] and st.tracked[1] and who != "lazy": ok("looks measured, no headset check needed", main.look.measured.size() == 5, [main.look.measured, c.meter.found, Look.odd(c.meter.found)])
+	if not arg.has("fit") and st.tracked[0] and st.tracked[1] and not who in ["lazy", "keys"]: ok("looks measured, no headset check needed", main.look.measured.size() == 5, [main.look.measured, c.meter.found, Look.odd(c.meter.found)])
 	ok("the end card is up", main.panel.visible and main.state == main.State.RESULT, main.panel.cards.map(func(x): return x.id))
 	print("TUTORIAL %s  %s  %d ok, %d failed" % ["PASS" if bad == 0 else "FAIL", who, good, bad]); quit(bad)
