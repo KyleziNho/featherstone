@@ -27,6 +27,7 @@ class Cued extends DriveLine:
 const REACT := 0.45
 var g: Guide
 var bad := 0
+var _was_clear := true
 var ind_now := 0
 var cue_t := 0.0
 var cue_id := ""
@@ -121,6 +122,9 @@ func _tick() -> void:
 	if ready and c.get("act") == "off": ind_now = 0
 	if c.is_empty() and coach.detectors.parked == false and g._dyn_kind == "" and ind_now == 1 and g._next_signal() == 0 and coach.detectors._junction().is_empty() and not a.has("keep"): ind_now = 0      # after moving off
 	r.indicator = ind_now
+	if a.has("meets") and not coach.last_frame.get("meet", {}).is_empty() and coach.last_frame.meet.clear != _was_clear:
+		_was_clear = coach.last_frame.meet.clear
+		print("FLIP s=%.1f v=%.1f %s | %s" % [g._nose, car.speed, coach.last_frame.meet, coach.detectors._meets])
 	if a.has("meets") and int(t * 90) % 9 == 0 and not coach.last_frame.get("meet", {}).is_empty(): var mm: Dictionary = coach.last_frame.meet; print("MEET s=%.1f v=%.1f acc %.2f dist %.1f clear %s seen %s entered %s brake %.2f gas %.2f gear %d cue %s" % [g._nose, car.speed, coach.last_frame.accel, mm.dist, mm.clear, mm.seen, mm.entered, car.brake, car.throttle, car.gearbox.gear if car.gearbox else 0, cue_id])
 	if a.has("riders") and int(t * 90) % 45 == 0:
 		var rr := ""
