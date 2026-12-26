@@ -385,6 +385,9 @@ func _lane_choice(j: Dictionary, round: bool) -> void:
 	if str(e.get("laneSource", "general rule")) == "general rule":
 		led.couldnt_tell("position_lane", e.id, "The real lane arrows were not seen, so lane choice is not marked.")
 		return
+	if want == "middle" and int(e.get("lanes", f.get("lanes", 1))) < 3:
+		led.couldnt_tell("position_lane", e.id, "The map has no middle lane here, so lane choice is not marked.")
+		return
 	led.chance("position_lane", e.id)
 	if f.lane != want: _mark("position_lane", "choice", "driving", e.id, "lane")
 
@@ -445,6 +448,7 @@ func _leave(j: Dictionary) -> void:
 		elif on.s > line: _mark("signals_timed", "late", "driving", id, "signal_in")
 		elif on.last_s < line - 6.0: _mark("signals_necessary", "dropped", "driving", id, "signal_in")
 		elif not tight and j.cross_t - on.t < th.signal_early_s and line - on.s < th.signal_early_m: _mark("signals_timed", "late", "driving", id, "signal_in")
+	elif j.at_line < 0 and events.any(func(o): return o.kind == "roundabout" and o.id != id and float(o.get("sLine", o.s)) < line and float(o.get("sExit", o.s)) > line): pass     # lights on the ring: left is the signal to leave
 	elif j.at_line != 0 and j.on.get("left" if j.at_line < 0 else "right", {}).get("secs_near", 0.0) > th.wrong_hold:
 		_mark("signals_correctly", "wrong", "driving", id, "signal_in")
 	# On the way out of a roundabout. Mini-roundabouts leave no time, so they are not marked.
