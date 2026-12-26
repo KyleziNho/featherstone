@@ -10,9 +10,9 @@ const PRACTISE := [
 	{"id": "guide", "title": "Perfect drive", "icon": "road"},
 	{"id": "park", "title": "Parking", "icon": "park"},
 	{"id": "gears", "title": "Manual gears", "icon": "lever"},
+	{"id": "meet", "title": "Parked cars", "icon": "road", "sub": "Go or wait?"},
 	{"id": "first", "title": "The controls", "icon": "wheel"},
-	# PLACE FOR: "Parked cars: go or wait?"  (icon "road"). One more and the page is full:
-	# PLACE FOR: "Find the controls"         then goes with "The controls" (icon "look")
+	# Full. PLACE FOR "Find the controls": under How it works (icon "look")
 ]
 const MORE := [
 	{"id": "options", "title": "Settings", "icon": "settings"},
@@ -71,6 +71,7 @@ func next() -> Dictionary:
 	var saved: Dictionary = main._read(main.RESUME_FILE)
 	if not saved.is_empty(): return {"id": "resume_test", "sub": "Your test, %d min in" % int(saved.minutes), "icon": "road"}
 	var headset: bool = main.rig.active or main.args.has("simvr")
+	if headset and main.manual.on() and main.manual.next_lesson() == "place": return {"id": "go:gears-place", "sub": "Set up the gear stick", "icon": "lever"}
 	if headset and not main.look.complete():
 		if not FileAccess.file_exists(FirstMinute.SEEN): return {"id": "first", "sub": "The controls", "icon": "wheel"}
 		return {"id": "learn", "sub": "Headset check", "icon": "look"}
@@ -111,6 +112,9 @@ func finished(r: Dictionary) -> void:
 func home(sub: String) -> void:
 	var go := next()
 	go.merge({"title": "Carry on", "hero": true})
+	if main.manual.on():
+		var note: String = main.manual._once(["record"])      # a line on the page, once, never a card of its own
+		if note != "": sub = note
 	panel.open("Featherstone Drive", sub, [go,
 		{"id": "practise", "title": "Practise", "icon": "wheel"},
 		{"id": "mock", "title": "Mock test", "icon": "test", "off": main.routes.is_empty()},
@@ -140,7 +144,7 @@ func how() -> void:
 
 func lessons() -> void:
 	var list := []
-	for id in ParkingGeo.IDS: list.append({"id": "lesson:" + id, "title": SHORT[id], "icon": id, "sub": ["", "1 of 3 done", "2 of 3 done", "All done"][learned(id)]})
+	for id in ParkingGeo.IDS: list.append({"id": "lesson:" + id, "title": SHORT[id], "icon": id, "sub": ["", "Next: test me", "Next: on my own", "All done"][learned(id)]})
 	panel.open("Parking", "", list + [small("practise", "Back", "back")], 2, maxi(ParkingGeo.IDS.find(next_lesson()), 0))
 
 
@@ -157,7 +161,7 @@ func routes(from := 0) -> void:
 	var all: bool = main.routes.size() <= 4
 	for r in main.routes.slice(from, from + (4 if all else 3)): list.append({"id": "go:" + r.id, "title": r.title, "icon": "road"})
 	if from + 3 < main.routes.size() and not all: list.append({"id": "routes:%d" % (from + 3), "title": "More routes", "icon": "more"})
-	panel.open("Mock test", "Practice routes, not official ones", list + [small("menu", "Back", "back")], 1)
+	panel.open("Mock test", "Practice routes, not official ones", list + [small("menu", "Back", "back")], 2)      # one under another it is taller than the windscreen
 
 
 var _last := {}
@@ -240,6 +244,7 @@ func starting(id: String, how: Dictionary) -> void:
 		banner.say(ParkingCoach.TITLES[p], p)
 	elif id == "learn": banner.say("The controls" if how.get("mode") == "first" else "Headset check", "wheel" if how.get("mode") == "first" else "look")
 	elif Guide.is_guide(how): banner.say("Perfect drive", "road")
+	elif id.begins_with("meet-"): banner.say("Go or wait?", "road")
 	elif how.has("resume"): banner.say("Your test goes on", "road")
 	elif how.has("from_s"): banner.say("That bit again", "again")
 	else: banner.say("Mock test", "test")

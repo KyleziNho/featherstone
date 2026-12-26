@@ -208,6 +208,8 @@ func vr_hands(p_rig: Node3D, grips: Array[float], dt: float) -> void:
 			mine[0] = 0.0
 			if lever.toggle: lever.held = false          # pressed-once grip: nothing else would let it go
 	elif not ours or _open_first or (squeeze and _since > LATE and far > 0.06): mine[0] = 0.0
+	# The handbrake is nearer the rim than the knob is, so the base would give that hand to the wheel.
+	if not lever.held and not busy: _hand_on_brake(mine[0], rig.tracked(0), hand - Vector3(0, Model.LEN, 0))
 	super(p_rig, mine, dt)
 	var on := holds(0)
 	if on: grips[0] = 0.0

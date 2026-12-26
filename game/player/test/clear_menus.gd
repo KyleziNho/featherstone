@@ -6,7 +6,7 @@ var pn: CardPanel
 var bad := 0
 var got := []
 const OLD := ["mock", "resume_test", "park", "learn", "how", "report", "options", "quit", "first", "counts", "stick", "shade", "voice", "sharp", "exam", "seat", "seat_c",
-	"lesson:reverse-bay", "lesson:parallel", "lesson:forward-bay", "lesson:pull-up-right", "go:rio-10", "go:rio-5", "go:rio-6", "go:rio-8", "go:rio-9", "stop_at_fail"]
+	"lesson:reverse-bay", "lesson:parallel", "lesson:forward-bay", "lesson:pull-up-right", "go:rio-10", "go:rio-5", "go:rio-6", "go:rio-8", "go:rio-9", "stop_at_fail", "meet"]
 
 func ok(n: String, c: bool, x = "") -> void:
 	print(("ok   " if c else "FAIL ") + n + "  " + str(x))

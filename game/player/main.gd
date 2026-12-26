@@ -276,9 +276,8 @@ func _title(id: String) -> String:
 ## extra: {} for a new test, {resume, pose} to carry on, {from_s} to try one bit again.
 func start_level(id: String, extra := {}) -> void:
 	if _starting: return
-	if rig.active and (not _seated or rig.seat_watch.away):
-		_sit_first(start_level.bind(id, extra))
-		return
+	if not _testing() and extra.get("mode") != "first": FirstMinute.remember()      # seen the menu and picked something else: the controls are no longer suggested first
+	if rig.active and (not _seated or rig.seat_watch.away): _sit_quietly()
 	_starting = true
 	panel.clear()
 	menus.starting(id, extra)
@@ -299,11 +298,16 @@ func start_level(id: String, extra := {}) -> void:
 
 
 func is_test() -> bool:
-	return str(level.get("id")) != "learn" and not is_lesson() and not is_gears()
+	return str(level.get("id")) != "learn" and not is_lesson() and not is_gears() and not is_meeting()
 
 
 func is_gears() -> bool:
 	return str(level.get("id")).begins_with("gears-")
+
+
+## Parked cars: go or wait?
+func is_meeting() -> bool:
+	return str(level.get("id")).begins_with("meet-")
 
 
 ## Manual or automatic, with its own cockpit, mirrors and seat height.
@@ -340,7 +344,7 @@ func retry() -> void:
 	_script_t = 0.0
 	_save_wait = 0.0
 	if cockpit.screen:
-		cockpit.screen.face = "test" if is_test() else "lesson" if is_lesson() or is_gears() else "status"
+		cockpit.screen.face = "test" if is_test() else "lesson" if is_lesson() or is_gears() or is_meeting() else "status"
 		cockpit.screen.strip = is_test()
 		cockpit.screen.hide_counts = settings.exam
 		cockpit.screen.help = help_word()
@@ -389,6 +393,7 @@ func _load_world(want: String) -> void:
 	world_name = want
 	if want.begins_with("park-"): world = ParkingLot.new()
 	elif want.begins_with("gears-"): world = load("res://gearbox/gear_road.gd").new()
+	elif want.begins_with("meet-"): world = MeetingRoad.new()
 	elif want != "learn":
 		for path in ["res://world/world.tscn", "res://world/world.gd"]:
 			if world == null and ResourceLoader.exists(path):
@@ -417,7 +422,12 @@ func _make_coach() -> void:
 		remove_child(coach)
 		coach.queue_free()
 		coach = null
-	if world is ParkingLot:
+	if world is MeetingRoad:
+		coach = MeetingCoach.new()
+		coach.help = help_on
+		coach.lesson.connect(_lesson)
+		coach.restart.connect(retry)
+	elif world is ParkingLot:
 		coach = ParkingCoach.new()
 		coach.in_vr = rig.active or args.has("simvr")
 		coach.mirrors = mirrors
@@ -537,6 +547,7 @@ func _finished(r: Dictionary) -> void:
 		_hide_caption()
 		rig.menu_open = true
 		if is_gears(): manual.lesson_done(r)
+		elif is_meeting(): coach.card(panel)
 		elif is_lesson(): menus.lesson_end(r)
 		else: menus.plain_end(r)
 		return
@@ -649,8 +660,7 @@ func _bit_done(r: Dictionary) -> void:
 # --- Cards ----------------------------------------------------------------
 
 func _menu() -> void:
-	_after_seat = Callable()
-	rig.seat_watch.asked = false
+	_stop_waiting()
 	_autosave()
 	state = State.MENU
 	car.enabled = false
@@ -743,27 +753,28 @@ func _options(at := 0) -> void: menus.options(at)
 
 # --- Seat ---------------------------------------------------------------------
 
-var _seated := false             ## has sat back and been centred since the game started
-var _after_seat := Callable()    ## what to do once that has happened
+var _seated := false             ## has been centred at the wheel since the game started
+var _sitting := false            ## waiting for a still head, to do that
 
 
-## Once per start, before the first drive. The headset's place when it was being put on is no guide.
-func _sit_first(then: Callable) -> void:
-	_after_seat = then
-	rig.menu_open = true
-	panel.open("Sit back, look ahead", "Hold still for 2 seconds", [{"id": "seat_skip", "title": "Skip"}], 1)
+## The first drive after the headset went on: where it was then is no guide to the seat. No card and no question:
+## the first time the head is still while the car stands, the view is centred. Driving off ends the wait.
+func _sit_quietly() -> void:
+	_sitting = true
 	rig.seat_watch.ask()
 
 
 func _seat_found() -> void:
-	if not _after_seat.is_valid(): return
-	var then := _after_seat
-	_after_seat = Callable()
+	if not _sitting: return
+	_sitting = false
 	rig.seat_watch.asked = false
 	rig.seat_watch.away = false
 	_seated = true
-	audio.play("pick")
-	then.call_deferred()
+
+
+func _stop_waiting() -> void:
+	_sitting = false
+	rig.seat_watch.asked = false
 
 
 func _seat(at := 0) -> void:
@@ -793,6 +804,7 @@ func _saved_seat() -> Vector3:
 
 func _chosen(id: String) -> void:
 	if rig.hints and menu_hands.used: rig.hints.use("pick0"); rig.hints.use("pick1")
+	if coach is MeetingCoach and coach.chosen(id): return
 	var bits := id.split(":", true, 1)
 	match bits[0]:
 		"go": start_level(bits[1])
@@ -814,6 +826,7 @@ func _chosen(id: String) -> void:
 			menus.lessons()
 		"clutch_next": manual.next_help()
 		"learn": start_level("learn")
+		"meet": start_level("meet-guide")
 		"first", "not_now":
 			if not _testing(): FirstMinute.remember()
 			if id == "first": start_level("learn", {"mode": "first"})
@@ -858,7 +871,6 @@ func _chosen(id: String) -> void:
 		"seat_d": _nudge_seat(Vector3(0, -0.02, 0), 3)
 		"seat_c": _act("recentre_now")
 		"seat_done": mirrors.adjust(rig.eye()); _save(); _options(1)
-		"seat_skip": _seat_found()
 		"stick":
 			# Squeeze and hold, then sticky hands, then thumbstick.
 			var was: bool = settings.sticky
@@ -975,6 +987,7 @@ func _control(id: String) -> void:
 
 ## A fingertip on the screen, or a palm on the middle of the wheel for the horn.
 func _touch(dt: float) -> void:
+	if _sitting and car.speed_mph > 0.5: _stop_waiting()
 	if dash_hands: dash_hands.update(state == State.DRIVE and not panel.visible, dt)
 
 

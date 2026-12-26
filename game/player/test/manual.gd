@@ -352,13 +352,13 @@ func lesson() -> void:
 func first_time() -> void:
 	main._menu(); main.settings.told = []; gb.settings.erase("clean")
 	var ids := func() -> Array: return main.panel.cards.map(func(c): return c.id)
-	main.manual.welcome(); ok("first card: set up the stick, lit, and moves are saved on this PC only", ids.call()[0] == "go:gears-place" and main.panel.index == 0 and "record" in main.settings.told)
+	main._menu(); ok("Carry on is: set up the stick, lit, and moves are saved on this PC only", ids.call()[0] == "go:gears-place" and main.panel.index == 0 and "record" in main.settings.told and main.panel.find_children("*", "Label3D", true, false).any(func(l): return "this PC only" in l.text))
 	var over := func(id: String) -> void:
 		main.level = {"id": "gears-" + id}; main.manual.lesson_done({"lesson": id, "good": "x", "fix": "y"})
 	over.call("place"); ok("then the drill", ids.call()[0] == "go:gears-drill" and ids.call().size() <= 4 and "reverse" in main.settings.told, ids.call())
 	over.call("drill"); ok("then Moving off", ids.call()[0] == "go:gears-move" and ids.call().size() <= 4, ids.call())
-	main._menu(); main.manual.welcome(); ok("next start: Moving off", ids.call()[0] == "go:gears-move", ids.call())
-	var told: int = main.settings.told.size(); main.manual.welcome(); main.manual.welcome(); ok("messages come once", main.settings.told.size() == told, main.settings.told)
+	main._menu(); main.manual.welcome(); ok("a start asks nothing: the menu is still there", "practise" in ids.call()); main._chosen("buttons"); ok("the Buttons page: Moving off next", ids.call()[0] == "go:gears-move", ids.call())
+	var told: int = main.settings.told.size(); main._menu(); main._chosen("buttons"); main._menu(); main._chosen("buttons"); ok("messages come once", main.settings.told.size() == told, main.settings.told)
 	for p in ["car_page", "gear_page", "clutch_page", "lever:", "lever:page1"]:
 		main._chosen(p); ok("page %s: four cards at most" % p, ids.call().size() <= 4 and main.panel.visible, ids.call())
 	main._chosen("lever:page0"); main._chosen("lever:hold"); ok("press once can be chosen", gb.settings.hold == "press" and gb.lever.toggle); main._chosen("lever:hold")
