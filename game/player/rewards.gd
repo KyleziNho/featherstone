@@ -42,7 +42,7 @@ func setup(p_main: Node) -> void:
 	for c in [pop, moments, progress]: add_child(c)
 	for n in [[659.3, 880.0], [587.3, 784.0], [698.5, 932.3], [784.0, 1046.5]]: _chimes.append(_player(_notes(n, 0.10, 0.42, 9.0), -23.0))
 	for n in [[392.0, 493.9, 587.3], [349.2, 440.0, 523.3], [440.0, 554.4, 659.3]]: _warm.append(_player(_notes(n, 0.05, 1.0, 4.5), -21.0))
-	glance.left_zone.connect(func(z: String, secs: float): if secs > 0.05: main._note("glance %s %.2f s" % [z, secs]))
+	glance.left_zone.connect(func(z: String, secs: float): if secs > 0.05: main._note("glance %s %.2f s" % [z, secs], true))
 
 
 ## Call after coach.start(). saved: from a test that was carried on.

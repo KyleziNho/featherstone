@@ -111,9 +111,20 @@ func adjust(eye_local: Vector3) -> void:
 		m.basis = Basis.looking_at(-n, Vector3.UP)
 
 
-func _process(_dt: float) -> void:
+## In a headset a late frame means the next one has two steps of driving to do as well, and can be late again, and so on:
+## the game sticks at half speed. A mirror is the one thing that can wait, so while frames are late only every other
+## frame draws one.
+var _drew := false
+static func give_way(dt: float, drew: bool) -> bool: return drew and dt > 1.4 / Engine.physics_ticks_per_second
+
+
+func _process(dt: float) -> void:
 	if camera == null: return
 	if not _aimed: adjust(to_local(camera.global_position))
+	if get_viewport().use_xr and give_way(dt, _drew):
+		_drew = false
+		return
+	_drew = true
 	for _i in _order.size():
 		var id := _order[_next]
 		_next = (_next + 1) % _order.size()

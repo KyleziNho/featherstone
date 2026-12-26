@@ -1,6 +1,6 @@
 class_name Hud
 extends Node3D
-## The one driving display: a line of words with a picture, low in the windscreen over the bonnet, and a thin strip
+## The one driving display: a line of words with a picture, low in the windscreen over the bonnet, and a strip
 ## that shows how much of the test is done. Nothing else may put words in front of the driver. One thing at a time.
 ##
 ##   main.hud.show_cue("guide", "Mirror, then left", "mirror", 4.0)   words, picture (CardIcon) and seconds; 0 = until drop()
@@ -8,13 +8,13 @@ extends Node3D
 ##   main.hud.progress = 0.4                   0 to 1; -1 = no strip. By itself it follows the test route, until `auto` is false
 ##   main.hud.shown.connect(func(kind, words)) it is really in view now: play its sound here
 ##
-## Kinds, most important first: safety, serious, fault, pick, turn (directions and lesson steps), say (car messages), guide, praise, left (how long is left).
+## Kinds, most important first: safety, serious, fault, pick, turn (directions and lesson steps), say (car messages), guide, praise, step (what the lesson wants now, until it is done: step_words.gd), left (how long is left).
 ## Help OFF and exam mode: no fault, guide or praise. rewards.gd picks the moment for praise, never near a junction or in a manoeuvre.
 ## About 5 words. Longer ones are shown in turns.
 
 signal shown(kind: String, words: String)
 
-const ORDER := ["safety", "serious", "fault", "pick", "turn", "say", "guide", "praise", "left"]
+const ORDER := ["safety", "serious", "fault", "pick", "turn", "say", "guide", "praise", "step", "left"]
 const HELP_ONLY := ["fault", "guide", "praise"]
 const WAITS := ["serious", "fault", "turn", "praise", "left"]     ## these keep their time while something else is in view. The rest go stale
 const LOOK := {                    ## picture, its colour, plate
@@ -22,15 +22,18 @@ const LOOK := {                    ## picture, its colour, plate
 	"fault": ["warn", Color(1.0, 0.76, 0.25), Color(0.13, 0.09, 0.02)], "pick": ["tick", Color.WHITE, Color(0.05, 0.42, 0.20)],
 	"turn": ["voice", Color(0.45, 0.82, 1.0), Color(0.03, 0.06, 0.10)], "say": ["wheel", Color.WHITE, Color(0.03, 0.045, 0.06)],
 	"guide": ["how", Color(1.0, 0.83, 0.0), Color(0.03, 0.045, 0.06)], "praise": ["tick", Color(0.50, 0.95, 0.65), Color(0.02, 0.13, 0.07)],
-	"left": ["flag", Color(0.45, 0.82, 1.0), Color(0.03, 0.045, 0.06)]}
+	"step": ["how", Color(0.45, 0.82, 1.0), Color(0.03, 0.06, 0.10)], "left": ["flag", Color(0.45, 0.82, 1.0), Color(0.03, 0.045, 0.06)]}
 const AT := -1.50                  ## where along the car: over the bonnet, 1.6 m from the eyes, behind the nose so no other car can reach it
 const TEXT := 0.055                ## capitals 1.4 degrees high from there
 const LEAST := 0.9                 ## a line that is a little too long gets this much smaller before it is cut in two
-const HIGH := 0.069
-const STRIP := 0.010
-const DOT := 0.015                 ## the test's own parts on the strip
+const HIGH := 0.060
+const STRIP := 0.019
+const PIN := 0.027                 ## the "you are here" marker
+const DOT := 0.007                 ## the test's own parts on the strip: quiet
+const DONE := Color(0.45, 0.82, 1.0)
+const REST := Color(0.15, 0.18, 0.22)
 const LONG := 0.5                  ## the strip, whatever the words are
-const GAP := 0.006
+const GAP := 0.005
 const WIDE := 0.90                 ## the widest plate; the pillars are further out
 const TALL := HIGH + GAP + STRIP
 const KEEP := 1.5                  ## degrees below level that always stay free, so the road ahead is never covered
@@ -55,7 +58,12 @@ var _line: Node3D
 var band: Array = []              ## [from, to]: the sat-nav part
 var marks: Array = []             ## [[kind, 0 to 1, todo / now / done / gone]]
 var _calm := 0.0
+var _due := false                 ## how long is left, to be said at the next quiet moment
+var _left := {}                   ## the newest progress
+var _shift := 0.0                 ## metres to the left, off a marker on the road
+var keep: Array = []              ## what the words must not cover, as lists of world points: the stop arrow, its spot (park_marks.gd)
 var _seat := Vector3.INF
+var _rim: Array = []              ## the top of the wheel, which may be moved
 var _drawn: Array = []
 
 
@@ -107,9 +115,16 @@ func _process(dt: float) -> void:
 	if main == null: return
 	dt = minf(dt, 0.1)               # a road that loads takes nothing off the reading time
 	if main.state == main.State.MENU and not main._starting: _slot.clear()
+	_dodge(dt)
 	place()
 	_calm = _calm + dt if not _busy() else 0.0
 	if auto: progress = _route_share()
+	if _due and _calm > 1.0 and _slot.keys().all(func(k): return k == "step") and main.state == main.State.DRIVE and not main._starting:
+		_due = false
+		show_cue("left", str(_left.words), "flag", 3.0)
+	var step := StepWords.now(main) if main.state == main.State.DRIVE else []
+	if step.is_empty(): drop("step")
+	else: show_cue("step", step[0], step[1], 0.0)
 	for k in _slot.keys():
 		var q: Dictionary = _slot[k]
 		if k in HELP_ONLY and not main.help_on(): _slot.erase(k); continue
@@ -180,6 +195,9 @@ static func split(s: String) -> PackedStringArray:
 	if width(s) <= room: return [s]
 	for part in s.replace(": ", ". ").split(". ", false):
 		var now := ""
+		if width(part.strip_edges()) <= room:
+			out.append(part.strip_edges())
+			continue
 		for w in part.strip_edges().split(" ", false):
 			if now != "" and (width(now + " " + w) > room or now.ends_with(",")):
 				out.append(now.trim_suffix(","))
@@ -194,20 +212,47 @@ static func split(s: String) -> PackedStringArray:
 ## Fixed to the car. It only moves when the seat is moved or the car is changed.
 func place() -> void:
 	var eye: Vector3 = main.rig.eye()
-	if eye == _seat: return
+	var rim := PanelPlace.wheel(main.cockpit)
+	if eye == _seat and rim == _rim: return
 	_seat = eye
-	position = spot(eye, main.cockpit.kind)
+	_rim = rim
+	position = spot(eye, main.cockpit.kind, rim) - Vector3(_shift, 0, 0)
 	basis = Basis.looking_at(position - eye, Vector3.UP)
 
 
+## Beside a marker on the road, never over it. It goes back when the marker has gone.
+func _dodge(dt: float) -> void:
+	var want := 0.0
+	if not keep.is_empty() and kind != "":
+		var eye: Vector3 = main.rig.eye()
+		var inv: Transform3D = main.car.body.global_transform.affine_inverse()
+		var home := spot(eye, main.cockpit.kind, PanelPlace.wheel(main.cockpit))
+		var half := (_plate.mesh as QuadMesh).size.x * 0.5
+		for thing in keep:
+			var box := Rect2()
+			var some := false
+			for w in thing:
+				var p: Vector3 = inv * w
+				if p.z > AT - 0.1: continue
+				var q := eye + (p - eye) * (eye.z - AT) / (eye.z - p.z)
+				box = box.expand(Vector2(q.x, q.y)) if some else Rect2(q.x, q.y, 0, 0)
+				some = true
+			if some and box.grow(0.03).intersects(Rect2(home.x - half, home.y - TALL * 0.5, half * 2.0, TALL)): want = maxf(want, home.x + half + 0.03 - box.position.x)
+		want = maxf(want, _shift)          # until the marker has gone: no jumping about
+	var was := _shift
+	_shift = move_toward(_shift, minf(want, 0.85), dt * 2.5) if visible else want
+	if _shift != was: _seat = Vector3.INF
+
+
 ## As low as the dash and the bonnet let it be seen, never touching them, and never up on the road ahead.
-static func spot(eye: Vector3, car: String) -> Vector3:
+static func spot(eye: Vector3, car: String, rim: Array = []) -> Vector3:
 	var deep := eye.z - AT
 	var y := -9.0
 	var skin := 0.0
 	for p in EDGE.get(car, EDGE.automatic):
 		skin = p[1]
 		if p[0] > AT: y = maxf(y, eye.y + (p[1] + 0.008 - eye.y) * deep / (eye.z - p[0]))
+	if not rim.is_empty(): y = maxf(y, eye.y + (float(rim[0]) + 0.004 - eye.y) * deep / maxf(eye.z - float(rim[1]), 0.1))
 	y = minf(y, eye.y - deep * tan(deg_to_rad(KEEP)) - TALL)
 	return Vector3(clampf(eye.x, 0.30, 0.40), maxf(y, skin + CLEAR) + TALL * 0.5, AT)
 
@@ -281,8 +326,12 @@ func told(d: Dictionary) -> void:
 	progress = float(d.get("at", -1.0)) if not d.is_empty() else -1.0
 	band = d.get("band", [])
 	marks = d.get("marks", [])
-	for q in [0.25, 0.5, 0.75]:
-		if was >= 0.0 and was < q and progress >= q and str(d.get("words", "")) != "": show_cue("left", str(d.words), "flag", 3.0)
+	# At the start, half way and with five minutes to go. It waits for a quiet moment and then says what is true by then.
+	var last := float(_left.get("minutes", -1.0))
+	_left = d
+	if progress < 0.0 or str(d.get("words", "")) == "": _due = false; drop("left"); return
+	var mins := float(d.get("minutes", -1.0))
+	if (was < 0.0 or was > progress + 0.05) and progress < 0.1 or was >= 0.0 and was < 0.5 and progress >= 0.5 or last > 5.0 and mins >= 0.0 and mins <= 5.0: _due = true
 
 
 func _strip() -> void:
@@ -292,18 +341,23 @@ func _strip() -> void:
 	if not on or now == _drawn: return
 	_drawn = now.duplicate(true)
 	for q in _line.get_children(): q.queue_free(); _line.remove_child(q)
-	_piece(0.0, 1.0, STRIP, Color(0.04, 0.05, 0.07), 30)
-	if band.size() == 2: _piece(band[0], band[1], STRIP, Color(0.50, 0.42, 0.90), 31)
-	_piece(0.0, maxf(progress, STRIP / LONG), STRIP, Color(0.45, 0.82, 1.0), 32)
+	# Bright = done, dim = still to come, a white marker where they are. The sat-nav part and the test's parts are quiet.
+	_piece(0.0, 1.0, STRIP, REST, 30)
+	if band.size() == 2: _piece(maxf(band[0], progress), maxf(band[1], progress), STRIP * 0.24, Color(0.42, 0.40, 0.62), 31, -STRIP * 0.26)
 	for m in marks:
-		if m.size() < 3 or m[2] == "gone": continue
-		var at := clampf(float(m[1]), 0.0, 1.0)
-		_piece(at - DOT * 0.5 / LONG, at + DOT * 0.5 / LONG, DOT, {"done": Color(0.50, 0.95, 0.65), "now": Color(1.0, 0.83, 0.0)}.get(m[2], Color(0.85, 0.90, 0.95)), 33)
+		if m.size() < 3 or m[2] == "gone" or float(m[1]) <= progress: continue
+		var at := clampf(float(m[1]), DOT / LONG, 1.0 - DOT / LONG)
+		_piece(at - DOT * 0.5 / LONG, at + DOT * 0.5 / LONG, DOT, Color(0.50, 0.56, 0.62), 32, STRIP * 0.12)
+	_piece(0.0, maxf(progress, STRIP / LONG), STRIP, DONE, 33)
+	var here := clampf(progress, STRIP * 0.5 / LONG, 1.0 - STRIP * 0.5 / LONG)
+	_piece(here - PIN * 0.5 / LONG, here + PIN * 0.5 / LONG, PIN, Color(0.03, 0.04, 0.06), 34)
+	_piece(here - PIN * 0.36 / LONG, here + PIN * 0.36 / LONG, PIN * 0.72, Color.WHITE, 35)
 
 
-func _piece(a: float, b: float, high: float, c: Color, order: int) -> void:
+func _piece(a: float, b: float, high: float, c: Color, order: int, up := 0.0) -> void:
+	if b - a < 0.001: return
 	var p := CardPanel.plate(Vector2((b - a) * LONG, high), c, high * 0.5, order)
-	p.position = Vector3(((a + b) * 0.5 - 0.5) * LONG, 0, (order - 30) * 0.001)
+	p.position = Vector3(((a + b) * 0.5 - 0.5) * LONG, up, (order - 30) * 0.001)
 	_line.add_child(p)
 
 # --- Captions ------------------------------------------------------------------------------

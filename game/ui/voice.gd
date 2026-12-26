@@ -3,12 +3,13 @@ extends Node
 ## Speaks lines with the computer's own voice, a British one if it has it. Captions show either way.
 
 var on := true
+var loud := 80
 var _voice := ""
 ## What was asked for and has not been heard to the end: {text, kind, t}. The first one is being spoken.
 var queue: Array = []
 var talking := func() -> bool: return DisplayServer.tts_is_speaking()      ## tests put their own voice here
-var start := func(text: String): DisplayServer.tts_speak(text, _voice, 80, 1.0, 1.05)
-var stop := func(): DisplayServer.tts_stop()
+var start := func(text: String): DisplayServer.tts_speak(text, _voice, loud, 1.0, 1.05)
+var stop: Callable = _cut
 var _clock := 0.0
 var _began := -1.0               ## when the first one was started, -1 = not yet
 const STALE := 9.0               ## seconds: a direction that waited longer is not worth saying any more
@@ -43,6 +44,15 @@ func speak(text: String, kind := "") -> void:
 			stop.call(); queue.clear(); _began = -1.0
 		queue.append({"text": text, "kind": kind, "t": _clock})
 	_next()
+
+
+## Stopping a line that is being spoken freezes the whole game for 0.2 s on Windows. Paused first, it takes 0.1 ms
+## (test/voice_cost.gd). Never from another thread: that crashes the engine.
+static func _cut() -> void:
+	if not DisplayServer.tts_is_speaking(): return
+	DisplayServer.tts_pause()
+	DisplayServer.tts_stop()
+	DisplayServer.tts_resume()
 
 
 func hush() -> void:

@@ -15,11 +15,6 @@ enum State { MENU, DRIVE, PAUSE, RESULT }
 const RESUME_FILE := "user://resume.dat"
 const REPORT_FILE := "user://last-report.dat"
 
-const PANEL_AT := Vector3(0.35, 1.155, -0.66)      ## inside the windscreen, so no pillar covers it
-const PANEL_SCALE := 0.62
-## This share of the distance and size, so a finger reaches it, and how much lower: clear of the roof, the windscreen
-## top and the middle mirror in each car. test/hud.gd checks every page.
-const PANEL_FIT := {"automatic": [0.62, -0.02], "celica": [0.50, -0.04]}
 const LAYER_UI := 1 << 19
 
 var args := {}
@@ -37,6 +32,7 @@ var look := Look.new()
 var setup: Node                   ## mirrors, wheel and seat, set by the learner: game/setup
 var panel: CardPanel
 var caption := {"text": ""}        ## what was said last, in full. What is shown: hud
+var panel_place := PanelPlace.new()      ## where the cards stand: ui/panel_place.gd
 var hud := Hud.new()             ## the one driving display: ui/hud.gd
 var veil: MeshInstance3D
 var world: Node
@@ -192,10 +188,7 @@ func _ready() -> void:
 
 ## Cards sit in front of this car's driver.
 func _place_ui() -> void:
-	var fit: Array = PANEL_FIT.get(cockpit.kind, PANEL_FIT.automatic)
-	var away := (PANEL_AT - VRRig.EYE) * float(fit[0]) + Vector3(0, fit[1], 0)
-	panel.position = VRRig.EYE + away + rig.low
-	panel.basis = Basis.looking_at(away, Vector3.UP).scaled(Vector3.ONE * PANEL_SCALE * float(fit[0]))
+	panel_place.place()
 
 
 func _ui() -> void:
@@ -204,6 +197,8 @@ func _ui() -> void:
 	panel.chosen.connect(_chosen)
 	panel.picked.connect(func(_id): audio.play("pick"))
 	menus = Menus.new(self, panel)
+	panel_place.setup(self, panel)
+	add_child(panel_place)
 	_place_ui()
 	car.body.add_child(hud)
 	hud.setup(self)
@@ -422,9 +417,19 @@ func _load_world(want: String) -> void:
 	while not ready_now[0] and waited < 30.0:
 		await get_tree().process_frame
 		waited += get_process_delta_time()
+	_light_shadows()
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	car.reset_to(world.spawn(""))
+
+
+## Four layers of sun shadow took a quarter of the drawing time on the processor (test/draw_cost.gd): the road is gone
+## through once more for each. Two do, the near one reaching as far as the car in front.
+func _light_shadows() -> void:
+	for n in world.find_children("*", "DirectionalLight3D", true, false):
+		if n.directional_shadow_mode != DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS: continue
+		n.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		n.directional_shadow_split_1 = 0.14
 
 
 func _make_coach() -> void:
@@ -1112,6 +1117,8 @@ func _process(dt: float) -> void:
 	if _beat > 5.0:
 		_beat = 0.0
 		_heartbeat()
+	if dt > 1.4 / Engine.physics_ticks_per_second: _late += 1
+	_worst = maxf(_worst, dt)
 	if clock > 3.0 and _frame_ms.size() < 20000:
 		_frame_ms.append(dt * 1000.0)
 		_gpu_ms.append(RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()))
@@ -1216,8 +1223,8 @@ func _hide_caption() -> void:
 
 
 ## Short log for finding faults: user://headset-test.log, and the engine's own log.
-func _note(text: String) -> void:
-	print("GAME ", text)
+func _note(text: String, quiet := false) -> void:
+	if not quiet: print("GAME ", text)         # printing takes a millisecond: not for things that happen all the time
 	if _notes == null: _notes = FileAccess.open("user://test-run.log" if args.has("nosave") or args.has("simvr") else "user://headset-test.log", FileAccess.WRITE)
 	if _notes:
 		_notes.store_line("%8.2f  %s" % [Time.get_ticks_msec() / 1000.0, text])
@@ -1225,10 +1232,16 @@ func _note(text: String) -> void:
 
 
 ## Every few seconds in a headset: what the controllers say and how fast it runs.
+## At the end of the line: frames that came late, the longest one, and what the processor spends on drawing the last one.
+var _late := 0
+var _worst := 0.0
 func _heartbeat() -> void:
+	var late := "late %d  longest %.0f ms  draw %.1f ms" % [_late, _worst * 1000.0, RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid()) + RenderingServer.get_frame_setup_time_cpu()]
+	_late = 0
+	_worst = 0.0
 	if not rig.active: return
 	var r := func(i: int) -> String: return "%s grip %.2f trigger %.2f stick %s held %s" % ["tracked" if rig.tracked(i) else "NOT TRACKED", rig.grip(i), rig.trigger(i), rig.stick(i).snapped(Vector2(0.01, 0.01)), rig.grab.held[i]]
-	_note("fps %d  gpu %.1f ms  head %s  | L %s | R %s | wheel %.0f  %.0f mph" % [Engine.get_frames_per_second(), RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), rig.camera.position.snapped(Vector3.ONE * 0.01), r.call(0), r.call(1), rig.grab.angle, car.speed_mph])
+	_note("fps %d  gpu %.1f ms  head %s  | L %s | R %s | wheel %.0f  %.0f mph  | %s" % [Engine.get_frames_per_second(), RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), rig.camera.position.snapped(Vector3.ONE * 0.01), r.call(0), r.call(1), rig.grab.angle, car.speed_mph, late])
 
 
 ## The menu names the problem when the controllers are missing, and clears it when they appear.

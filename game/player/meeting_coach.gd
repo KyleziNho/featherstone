@@ -299,6 +299,9 @@ func chosen(id: String) -> bool:
 			# The picture stands on top of the two cards.
 			var tall := 0.0
 			for q in panel.get_children(): if q is MeshInstance3D and q.mesh is QuadMesh: tall = maxf(tall, q.mesh.size.y)
+			panel.extra = 0.04 + MeetingReplay.WIDE * MeetingReplay.SIZE.y / MeetingReplay.SIZE.x
+			panel.wide = maxf(panel.wide, MeetingReplay.WIDE)
+			if panel.fit.is_valid(): panel.fit.call()
 			replay.transform = panel.transform * Transform3D(Basis.IDENTITY, Vector3(0, tall - CardPanel.BOTTOM + 0.02 + MeetingReplay.WIDE * MeetingReplay.SIZE.y / MeetingReplay.SIZE.x * 0.5, 0.0))
 			replay.play(plan, frames, rules.marks, rules.moment)
 		_: return false

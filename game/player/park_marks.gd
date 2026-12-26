@@ -32,7 +32,7 @@ func _init(c: ParkingCoach) -> void:
 	add_child(stop)
 
 
-func _exit_tree() -> void: if is_instance_valid(hud): hud.drop("guide")
+func _exit_tree() -> void: if is_instance_valid(hud): hud.drop("guide"); hud.keep = []
 
 
 ## A finish in the road itself is only a joint between two steps, never a place to show as a stop.
@@ -52,6 +52,20 @@ func arrow_free() -> bool:
 
 
 func update(dt: float, strength: float) -> void:
+	_update(dt, strength)
+	if hud: hud.keep = _must_see() if stop.visible else []
+
+
+## The end of the outline, and the arrow over it.
+func _must_see() -> Array:
+	var p := coach.stop_pose() if coach.phase == "move" else ParkingGeo.pose_of(coach.car.global_transform)
+	var side_: Vector3 = ParkingGeo.to_world(ParkingGeo.at(p, 0.0, 0.92), 0.0) - ParkingGeo.to_world(ParkingGeo.at(p, 0.0, 0.0), 0.0)
+	var arrow := []
+	for e in [-0.4, 0.4]: for h in [0.0, 1.0]: arrow.append(stop.at + side_ * e * stop.size + Vector3.UP * (stop.up + stop.size * h))
+	return [[stop.at - side_, stop.at + side_], arrow]
+
+
+func _update(dt: float, strength: float) -> void:
 	if strength <= 0.02:
 		hush()
 		return
@@ -129,6 +143,7 @@ func _low() -> Vector3:
 
 
 func _show_sign(id: String) -> void:
+	if id != "" and coach._gear_words(coach._back()) != "": id = ""        # the gear comes first: ui/step_words.gd shows it
 	if id == _sign_id and (id == "" or hud == null or hud.has("guide")): return
 	_sign_id = id
 	if hud == null: return

@@ -11,6 +11,7 @@ signal changed(d: Dictionary)
 
 const PACE := 1.12               ## careful drives took this much longer than the plan speeds, with waits
 const TRUST := 240.0             ## seconds of the learner's own driving before their pace counts half
+const RISE := 45.0               ## held up longer than planned: one minute more at a time, and never sooner than this
 const STOP_SECS := {"normal_stop": 30.0, "manoeuvre": 75.0, "emergency": 45.0}
 const CELL := 5.0
 const LEAP := 60.0               ## a jump further than this must last before it is believed
@@ -21,6 +22,7 @@ var on := true                   ## the learner's choice (Options)
 var marks: Array = []            ## {id, kind, at, state}: todo, now, done or gone (not going to happen)
 var fraction := 0.0
 var minutes := -1
+var _rose := 0.0                 ## seconds since a minute was last added
 var words := ""
 var length := 0.0
 var _coach: Node
@@ -43,6 +45,7 @@ func begin(coach: Node, saved := {}) -> void:
 	marks = []
 	fraction = 0.0
 	minutes = -1
+	_rose = 0.0
 	words = ""
 	_s = -1.0
 	_spent = 0.0
@@ -107,6 +110,7 @@ func _physics_process(dt: float) -> void:
 			_far += dt
 			if _far > 2.0: _go_to(s, false)
 	_wait -= dt
+	_rose += dt
 	if _wait <= 0.0 or ex.phase == "done":
 		_wait = 0.25
 		_update()
@@ -135,7 +139,10 @@ func _update() -> void:
 		for e in ex.events:
 			if STOP_SECS.has(e.kind) and not ex._said.has(e.id) and float(e.s) > _s - 40.0 and (e.kind != "emergency" or ex.use_emergency): secs += STOP_SECS[e.kind]
 		var m := secs / 60.0
-		if minutes < 0 or absf(m - minutes) > 0.7: minutes = roundi(m)
+		if minutes < 0 or m < minutes - 0.7: minutes = roundi(m)
+		elif m > minutes + 0.7 and _rose >= RISE:
+			minutes += 1
+			_rose = 0.0
 		words = "Nearly there" if minutes < 1 else "About %d min left" % minutes
 	_tell()
 
