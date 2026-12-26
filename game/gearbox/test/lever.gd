@@ -34,7 +34,7 @@ func change(l: RefCounted, a: int, b: int, style: int, fps: int, lift := false) 
 		p.x += lean * (p.y - s.y)
 		drift = drift * 0.9 + Vector2(rng.randfn(0, 0.0012), rng.randfn(0, 0.0012))
 		p += drift
-		l.update(dt, Vector3(p.x, 0.045 if lift and i * dt > 0.05 else 0.0, p.y) + off, 1.0 if i > 0 else 0.0, true)
+		l.update(dt, Vector3(p.x, 0.09 if lift and i * dt > 0.05 else 0.0, p.y) + off, 1.0 if i > 0 else 0.0, true)
 	l.update(dt, Vector3.ONE, 0.0, true)
 	for i in fps: l.update(dt, Vector3.ONE, 0.0, true)
 	l.moved_to.disconnect(rec)
