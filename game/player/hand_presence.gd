@@ -123,6 +123,7 @@ func place(i: int, at: Transform3D, on: String, seen: bool, squeeze: float, firs
 	var m := models[i]
 	m.transform = _shown[i]
 	m.faded = not seen and (lost_for[i] > FADE_AFTER or not ever[i])
+	m.pose = HandModel.Pose.WHEEL if on == "wheel" else HandModel.Pose.LEVER if on == "selector" else HandModel.Pose.RELAXED
 	var point := pointing[i] and on == ""
 	if "pointing" in m: m.pointing = point
 	_curl[i] = lerpf(_curl[i], 0.92 if on != "" else maxf(squeeze, 0.8 if point else 0.0), 1.0 - exp(-dt * 30.0))
