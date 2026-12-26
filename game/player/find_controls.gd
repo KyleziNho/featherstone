@@ -111,7 +111,7 @@ func _process(dt: float) -> void:
 
 func _how_words() -> String:
 	if game.rig.controls and not game.rig.no_controllers():
-		return "Press again. In real cars, lift" if opened else HOW[now()]
+		return "Press again. In real cars, lift" if opened else game.cockpit.controls.place.get("how", {}).get(now(), HOW[now()])
 	if _by == "pad": return "Now close it" if opened else ControlKeys.PAD_WORDS[now()]
 	return "Now close it" if opened else "Press " + ControlKeys.KEYS[now()]
 

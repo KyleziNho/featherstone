@@ -8,6 +8,11 @@ const LAYER := 1 << 18
 const WASH := 3.6                ## seconds: spray, then three sweeps
 const HEAT := 3.0
 const DROP := 0.50               ## metres the side window goes down
+## Glass per cockpit. front: [half width, narrower at the top by, foot y, height, foot z, back by, bulge]; back: the same
+## without the bulge; side: [foot x, in by, foot y, height, front z at the foot, at the top, rear z].
+const PANES := {
+	"automatic": {"front": [0.72, 0.155, 0.968, 0.452, -1.052, 0.775, 0.055], "back": [0.63, 0.08, 0.94, 0.44, 1.82, -0.30], "side": [0.722, 0.127, 0.955, 0.475, -0.95, -0.24, 0.42]},
+	"celica": {"front": [0.72, 0.155, 0.848, 0.366, -1.045, 0.800, 0.060], "back": [0.64, 0.10, 0.890, 0.250, 1.80, -0.68], "side": [0.722, 0.145, 0.835, 0.375, -0.95, -0.22, 0.60]}}
 const PANE := "shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled, depth_draw_never;
 uniform float wash = -1.0;   // seconds since the washer started, below 0 = off
@@ -78,6 +83,7 @@ void fragment() {
 var front: MeshInstance3D
 var back: MeshInstance3D
 var side: MeshInstance3D
+var _side: Array
 var _front: ShaderMaterial
 var _back: ShaderMaterial
 var _wash: Array[float] = [-1.0, -1.0]        ## front, rear
@@ -95,13 +101,21 @@ func _init() -> void:
 	_front.set_shader_parameter("pivots", Vector4(0.08, 0.62, 0.50, deg_to_rad(98)))
 	_back.set_shader_parameter("pivots", Vector4(0.02, 0.02, 0.34, deg_to_rad(150)))
 	_back.set_shader_parameter("rear", 1.0)
-	front = _pane(func(x: float, t: float) -> Vector3: return Vector3(x * (0.72 - 0.155 * t), 0.968 + 0.452 * t - 0.012 * x * x, -1.052 + 0.775 * t - 0.055 * (1.0 - x * x) * (1.0 - 0.3 * t)), 0.897, _front, LAYER)
+
+
+## Once, for the cockpit in use ("plain" has the automatic's glass).
+func build(kind: String) -> void:
+	var g: Dictionary = PANES.get(kind, PANES.automatic)
+	var f: Array = g.front
+	var b: Array = g.back
+	_side = g.side
+	front = _pane(func(x: float, t: float) -> Vector3: return Vector3(x * (f[0] - f[1] * t), f[2] + f[3] * t - 0.012 * x * x, f[4] + f[5] * t - f[6] * (1.0 - x * x) * (1.0 - 0.3 * t)), Vector2(f[3], f[5]).length(), _front, LAYER)
 	# The rear window is seen in the middle mirror, whose camera does not draw the cockpit's own layer.
-	back = _pane(func(x: float, t: float) -> Vector3: return Vector3(x * (0.63 - 0.08 * t), 0.94 + 0.44 * t, 1.82 - 0.30 * t), 0.53, _back, 1)
+	back = _pane(func(x: float, t: float) -> Vector3: return Vector3(x * (b[0] - b[1] * t), b[2] + b[3] * t, b[4] + b[5] * t), Vector2(b[3], b[5]).length(), _back, 1)
 	var s := ShaderMaterial.new()
 	s.shader = Shader.new()
 	s.shader.code = SIDE
-	side = _pane(func(x: float, t: float) -> Vector3: return Vector3(0.722 - 0.127 * t, 0.955 + 0.475 * t, lerpf(lerpf(-0.95, -0.24, t), 0.42, x * 0.5 + 0.5)), 0.49, s, LAYER)
+	side = _pane(func(x: float, t: float) -> Vector3: return Vector3(_side[0] - _side[1] * t, _side[2] + _side[3] * t, lerpf(lerpf(_side[4], _side[5], t), _side[6], x * 0.5 + 0.5)), _side[3], s, LAYER)
 	side.visible = true
 
 
@@ -143,7 +157,7 @@ func fog(which: int, k: float) -> void:
 
 ## 0 = shut, 1 = open.
 func window(open: float) -> void:
-	side.position = Vector3(0.127, -0.475, 0.0) * open * (DROP / 0.475)
+	side.position = Vector3(_side[1], -_side[3], 0.0) * open * (DROP / 0.475)
 	side.visible = open < 0.98
 
 

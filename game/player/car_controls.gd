@@ -4,8 +4,8 @@ extends Node3D
 ##   horn                       middle of the wheel
 ##   wash_front, wash_rear      right-hand stalk: pull towards you, push away
 ##   lights                     dial between the wheel and the driver's door
-##   demist_front, demist_rear  two buttons under the heater dials
-##   hazard                     red triangle under the centre screen
+##   demist_front, demist_rear  two buttons in the middle of the dash, by the heater or the screen
+##   hazard                     red triangle in the middle of the dash
 ##   window                     switch on the driver's door
 ## None of it depends on the gears, so it is the same in a manual and an automatic, and either hand can press
 ## anything. This is one common layout; cars differ. dash_hands.gd and hand_controls.gd find the hands, use() does the job.
@@ -22,6 +22,16 @@ const FACE := Color(0.035, 0.037, 0.042)
 const WHITE := Color(0.80, 0.84, 0.88)
 const RED := Color(0.85, 0.03, 0.02)
 const GREEN := Color(0.06, 0.95, 0.20)
+## Where each one goes, per cockpit: [centre in the car's space, tilt back, turn]. The wheel, right-hand stalk and
+## dials are found by node, and what is drawn on them is placed in that node's own space. A new cockpit needs a line here.
+const PLACES := {
+	"automatic": {"demist": [Vector3(0, 0.7085, -0.4715), -15.0, 0.0], "hazard": [Vector3(0, 0.838, -0.4845), -8.0, 0.0], "lights": [Vector3(0.672, 0.790, -0.505), -14.0, -14.0], "window": [Vector3(0.690, 0.6885, -0.285), -72.0, 0.0],
+		"horn": Vector3(0, -0.024, 0.0236), "disc": 0.0250, "lamp": Vector3(0.106, 0.0455, 0.0012), "arrows": Vector3(0.0735, 0.0475, 0.0016)},
+	"celica": {"demist": [Vector3(0, 0.8024, -0.5096), -14.0, 0.0], "hazard": [Vector3(0, 0.8679, -0.5239), -14.0, 0.0], "lights": [Vector3(0.630, 0.806, -0.500), -8.0, -8.0], "window": [Vector3(0.702, 0.5685, -0.285), -72.0, 0.0],
+		"horn": Vector3(0, -0.036, 0.0236), "disc": 0.0300, "lamp": Vector3(0.106, 0.0520, 0.0012), "arrows": Vector3(0.0597, 0.0455, 0.0016),
+		"how": {"demist_front": "Button above the middle screen", "demist_rear": "Button above the middle screen"}},
+	"plain": {"demist": [Vector3(0, 0.772, -0.398), -15.0, 0.0], "hazard": [Vector3(0, 0.842, -0.422), -8.0, 0.0], "lights": [Vector3(0.665, 0.790, -0.330), -14.0, -14.0], "window": [Vector3(0.700, 0.6925, -0.225), -72.0, 0.0],
+		"horn": Vector3(0, 0, 0.0092), "disc": 0.0092, "lamp": Vector3(0.105, 0.042, 0.002), "arrows": Vector3(0.128, 0.004, 0.002)}}
 const CODE := "shader_type spatial;
 // COLOR = linear colour. UV2.x = which control, UV2.y = 0 body, 1 symbol, 2 lamp in a button, 3 dash tell-tale, 4 only when glowing.
 uniform vec4 state[9];   // on, glow, metres pressed in
@@ -55,6 +65,7 @@ var touch_z := 1.0               ## metres in front of the face found by the las
 var hint := ""                   ## id that blinks until this is cleared
 var window_open := 0.0           ## 0 shut .. 1 open
 var glass := GlassFx.new()
+var place := {}                  ## this cockpit's line of PLACES
 
 var _window_to := 0.0
 var _opened := false             ## open or on its way, so the next press completes "open and close"
@@ -129,32 +140,45 @@ func _sym(id: String, t: Transform3D, size: float, c := WHITE, kind := 1.0, tag_
 	Symbols.add(_st, Symbols.shapes(id), t.translated_local(Vector3(0, 0, 0.0009)), size, c, Vector2(IDS.find(id if tag_id == "-" else tag_id), kind))
 
 
+static func _at(p: Array) -> Transform3D: return _tilt(p[0], p[1], p[2])
+
+
+## Which line of PLACES this cockpit uses.
+static func kind_of(cockpit: Cockpit) -> String:
+	if cockpit.art == null: return "plain"
+	var k := str(cockpit.art.get("kind"))
+	return k if PLACES.has(k) else "automatic"
+
+
 func setup(cockpit: Cockpit) -> void:
 	var art := cockpit.art != null
+	var kind := kind_of(cockpit)
+	place = PLACES[kind]
+	glass.build(kind)
 	var axes := PackedVector3Array()
 	axes.resize(IDS.size())
 	_begin()
 	# Two demister buttons under the heater dials. The lamp along the bottom lights when on.
 	for i in 2:
 		var id: String = ["demist_front", "demist_rear"][i]
-		var t := _tilt(Vector3(-0.047 + i * 0.094, 0.7085, -0.4715) if art else Vector3(-0.047 + i * 0.094, 0.772, -0.398), -15.0)
+		var t := _at(place.demist).translated_local(Vector3(-0.047 + i * 0.094, 0, 0))
 		_block(t, Vector2(0.084, 0.044), 0.030, FACE, id)
 		_sym(id, t.translated_local(Vector3(0, 0.0030, 0)), 0.038)
 		_block(t.translated_local(Vector3(0, -0.0180, 0.0008)), Vector2(0.046, 0.0045), 0.001, Color(1.0, 0.46, 0.04), id, 0.0004, 2)
 		_spot(id, t, Vector2(0.042, 0.022))
 	# Hazard lights.
-	var h := _tilt(Vector3(0, 0.838, -0.4845) if art else Vector3(0, 0.842, -0.422), -8.0)
+	var h := _at(place.hazard)
 	_block(h, Vector2(0.040, 0.038), 0.022 if art else 0.05, FACE, "hazard")
 	_sym("hazard", h, 0.027, RED)
 	_spot("hazard", h, Vector2(0.020, 0.019))
 	# Headlight dial on its own small panel, where the wheel does not hide it.
-	var d := _tilt(Vector3(0.672, 0.790, -0.505) if art else Vector3(0.665, 0.790, -0.330), -14.0, -14.0)
+	var d := _at(place.lights)
 	_block(d, Vector2(0.064, 0.088), 0.085, DARK, "lights", 0.005)
 	_sym("lights", d.translated_local(Vector3(0, 0.0275, 0)), 0.026)
 	Symbols.add(_st, [["c", Vector2.ZERO, 0.7, 0.24]], d.translated_local(Vector3(-0.0245, -0.006, 0.0009)), 0.009, WHITE, Vector2(IDS.find("lights"), 1))
 	_spot("lights", d.translated_local(Vector3(0, -0.006, 0.018)), Vector2(0.030, 0.042))
 	# Window switch on the driver's armrest, facing up.
-	var w := _tilt(Vector3(0.690, 0.6885, -0.285), -72.0) if art else _tilt(Vector3(0.700, 0.6925, -0.285), -72.0)
+	var w := _at(place.window)
 	if not art: _block(_tilt(Vector3(0.700, 0.676, -0.16), -90.0), Vector2(0.10, 0.36), 0.03, DARK)
 	_block(w, Vector2(0.050, 0.046), 0.010, FACE, "window")
 	_sym("window", w, 0.034)
@@ -184,18 +208,18 @@ func setup(cockpit: Cockpit) -> void:
 		_end(cockpit.wiper)
 	# Horn: its symbol on the hub, and a soft disc that shows only when it glows.
 	_begin()
-	var hub := Transform3D(Basis.IDENTITY, Vector3(0, -0.024, 0.0236) if art else Vector3(0, 0, 0.0092))
+	var hub := Transform3D(Basis.IDENTITY, place.horn)
 	_sym("horn", hub, 0.030 if art else 0.050)
-	Symbols.add(_st, [["c", Vector2.ZERO, 0.9, 0.16]], Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.0250 if art else 0.0092)), 0.115, WHITE, Vector2(IDS.find("horn"), 4))
+	Symbols.add(_st, [["c", Vector2.ZERO, 0.9, 0.16]], Transform3D(Basis.IDENTITY, Vector3(0, 0, place.disc)), 0.115, WHITE, Vector2(IDS.find("horn"), 4))
 	_end(cockpit.art.model.get_node("SteeringWheel") if art else cockpit.spin)
 	# Dash: green dipped beam tell-tale, and both arrows for the hazard lights.
 	var face: Node3D = cockpit.art.model.get_node_or_null("ClusterFrame") if art else cockpit.face
 	if face:
 		_begin()
-		_sym("lights", Transform3D(Basis.IDENTITY, Vector3(0.106, 0.0455, 0.0012) if art else Vector3(0.105, 0.042, 0.002)), 0.021 if art else 0.026, GREEN, 3.0)
+		_sym("lights", Transform3D(Basis.IDENTITY, place.lamp), 0.021 if art else 0.026, GREEN, 3.0)
 		_end(face)
 		_begin()
-		for s in [-1.0, 1.0]: _sym("left" if s < 0.0 else "right", Transform3D(Basis.IDENTITY, Vector3(0.0735 * s, 0.0475, 0.0016) if art else Vector3(0.128 * s, 0.004, 0.002)), 0.0165 if art else 0.026, GREEN, 1.0, "")
+		for s in [-1.0, 1.0]: _sym("left" if s < 0.0 else "right", Transform3D(Basis.IDENTITY, Vector3(place.arrows.x * s, place.arrows.y, place.arrows.z)), 0.0165 if art else 0.026, GREEN, 1.0, "")
 		_arrows = _end(face)
 		_arrows.visible = false
 	_mat.set_shader_parameter("axis", axes)

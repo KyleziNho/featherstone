@@ -67,7 +67,7 @@ func go() -> void:
 	if pics != "": await look(); print("BAD ", bad); quit(bad); return
 	if flat: await by_keys("keys"); await by_keys("pad"); await practice_flat()
 	else:
-		await each(); await washers(); await rolling(); await accidents(); await practice(); await cards()
+		await each(); await washers(); await rolling(); await one_hand(); _swept = bad; await sweeps(); await accidents(); await practice(); await cards()
 	print("BAD ", bad); quit(bad)
 ## Everything goes through main._control, so listen to what it writes in the log.
 func watch() -> void:
@@ -159,10 +159,78 @@ func rolling() -> void:
 			"wash_front", "wash_rear":
 				var home: Vector3 = await hold_wiper(i); st.grip[i] = 1.0; await wait(0.05); await move(i, home + cockpit.wiper_pull() * (0.03 if id == "wash_front" else -0.03), 0.12)
 			_: await tip_to(i, spot(id, 0.05), 0.35); await tip_to(i, spot(id, -0.012), 0.12)
-		await wait(0.05); st.grip[i] = 0.0
+		await wait(0.12); st.grip[i] = 0.0
 		ok("driving, %s hand on the wheel: %s" % [["left", "right"][j], id], c.call() and got.size() == 1 and rig.grab.held[j], [got, box.touch(car.body.global_transform.affine_inverse() * rig.fingertip(i)), box.touch_z, rig.controls.near, rig.controls.held])
 		await move(i, OUT[i], 0.2)
 		ok("   still steady in lane", absf(main.world.locate(car.global_position).y - x0) < 0.25 and car.speed_mph > 12.0, [snappedf(main.world.locate(car.global_position).y - x0, 0.01), snappedf(car.speed_mph, 0.1)])
+## The left controller has dropped out: the right hand does everything, parked and while driving.
+func one_hand() -> void:
+	for driving in [false, true]:
+		for id in CarControls.SHOW:
+			await start(); st.tracked = [false, true]; at[0] = Vector3.ZERO; car.hold = not driving; got.clear()
+			if driving: car.reset_to(main.world.spawn("")); car.speed = 9.0; car.enabled = true
+			await move(1, rim(75), 0.1); st.grip[1] = 1.0; st.trigger[1] = 0.25; await wait(0.3)
+			var x0: float = main.world.locate(car.global_position).y; var t0: Vector3 = car.global_position; st.grip[1] = 0.0; await wait(0.05)
+			await do_it(id, 1); if id == "window": await do_it(id, 1)
+			var want := [id, id] if id == "window" else [id]
+			ok("right hand only, %s: %s" % ["driving" if driving else "parked", id], got == want, got)
+			if driving: ok("   still in lane", absf(main.world.locate(car.global_position).y - x0) < 0.4 and t0.distance_to(car.global_position) > 5.0, [snappedf(main.world.locate(car.global_position).y - x0, 0.01), snappedf(t0.distance_to(car.global_position), 0.1), snappedf(car.speed_mph, 0.1)])
+			await move(1, rim(75), 0.2); st.grip[1] = 1.0; await wait(0.1); ok("   and takes the wheel again", rig.grab.held[1], rig.controls.held); st.grip[1] = 0.0; st.trigger[1] = 0.0
+	st.tracked = [true, true]; at = [OUT[0], OUT[1]]; await wait(0.2)## A free hand going somewhere else, at several speeds and heights: over the wheel to the rim, the lever and the stalks,
+## and over every button, dial and switch from four sides. Nothing may switch. Then a proper push still must.
+func sweeps() -> void:
+	await start(); car.hold = true; got.clear()
+	var hub := func(x: float, y: float, z: float) -> Vector3: return cockpit.pivot.transform * Vector3(x, y, z)
+	for i in 2:
+		var s := 1.0 if i == 1 else -1.0
+		for secs in [0.12, 0.25, 0.5]:
+			for deep in [0.03, 0.0, -0.03]:
+				for path in [[Vector3(0.22 * s, 0.0, 0.04), Vector3(-0.20 * s, 0.02, deep)], [Vector3(0.05 * s, -0.25, 0.10), Vector3(0.02 * s, 0.19, deep)], [Vector3(0.04 * s, -0.25, 0.12), Vector3(-0.17 * s, 0.08, deep)],
+						[Vector3(0.17 * s, 0.10, 0.06), Vector3(-0.30 * s, -0.20, deep)], [Vector3(-0.17 * s, -0.10, deep), Vector3(0.18 * s, 0.06, 0.05)]]:
+					for with_tip in [true, false]:
+						at[i] = hub.call(path[0].x, path[0].y, path[0].z + 0.10); await wait(0.05)
+						if with_tip: await tip_to(i, hub.call(path[0].x, path[0].y, path[0].z), 0.1); await tip_to(i, hub.call(path[1].x, path[1].y, path[1].z), secs)
+						else: await move(i, hub.call(path[0].x, path[0].y, path[0].z), 0.1); await move(i, hub.call(path[1].x, path[1].y, path[1].z), secs)
+						if not got.is_empty(): ok("sweep over the wheel", false, [got.duplicate(), i, secs, deep, path, with_tip]); got.clear()
+		await move(i, OUT[i], 0.1)
+	ok("sweeping over the wheel never sounds the horn", got.is_empty() and bad_sweeps() == 0)
+	# to the lever and the stalks and back again, straight across the hub, and right through it
+	for i in 2:
+		for to in [Cockpit.SELECTOR_AT + Vector3(0, 0.15, 0), cockpit.stalk_point(1.0), cockpit.wiper_point(1.2), hub.call(0.0, 0.05, -0.20)]:
+			for secs in [0.2, 0.4]:
+				await move(i, hub.call(0.10 if i == 1 else -0.10, -0.12, 0.16), 0.15); await move(i, to, secs); await wait(0.05); await move(i, hub.call(0.0, 0.0, 0.14), secs); await move(i, OUT[i], 0.2)
+				if not got.is_empty(): ok("reaching past the wheel", false, [got.duplicate(), i, to, secs]); got.clear()
+	for id in box.spots:
+		var i := 0 if id in ["demist_front", "demist_rear", "hazard"] else 1
+		for secs in [0.12, 0.25, 0.45]:
+			for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+				var a: Vector3 = box.spots[id].t * Vector3(-d.x * 0.10, -d.y * 0.10, 0.035); var b: Vector3 = box.spots[id].t * Vector3(d.x * 0.10, d.y * 0.10, -0.035)
+				await tip_to(i, a, 0.1); await tip_to(i, b, secs)
+				if not got.is_empty(): ok("brushing over " + id, false, [got.duplicate(), secs, d]); got.clear()
+				await move(i, OUT[i], 0.08)
+	ok("brushing past the buttons switches nothing", box.on.is_empty() and box.window_open == 0.0 and bad_sweeps() == 0)
+	# the same with no grip button, when the stalk takes a hand that rests on it
+	rig.controls._grip_seen.fill(false); rig.controls.auto = true
+	for secs in [0.2, 0.5]: await move(1, cockpit.wiper_point(1.25) + Vector3(0.05, 0.12, 0.08), 0.2); await move(1, cockpit.wiper_point(1.25) + Vector3(-0.02, -0.12, -0.05), secs); await move(1, OUT[1], 0.2)
+	ok("brushing the stalk washes nothing", got.is_empty(), got); rig.controls.auto = false; rig.controls._grip_seen.fill(true)
+	# real pushes: slow, normal and quick, by finger and by palm, and in and out at once
+	for secs in [0.08, 0.15, 0.5]:
+		for tip in [true, false]:
+			got.clear(); var far: Vector3 = hub.call(0.01, 0.0, 0.10); var near: Vector3 = hub.call(0.0, 0.01, 0.012)
+			if tip: await tip_to(1, far); await tip_to(1, near, secs)
+			else: await move(1, far); await move(1, near, secs)
+			await wait(0.15); ok("horn: a %s push of %.2f s sounds it once" % ["finger" if tip else "palm", secs], got == ["horn"], got); await move(1, far, 0.15); await wait(0.05)
+	got.clear(); await tip_to(1, hub.call(0, 0, 0.08)); await tip_to(1, hub.call(0, 0, 0.018), 0.08); await tip_to(1, hub.call(0, 0, 0.09), 0.08); await wait(0.1); ok("horn: a quick tap sounds it once", got == ["horn"], got); await move(1, OUT[1])
+	# a slanting reach, as from the seat: still a press
+	for id in box.spots:
+		var i := 0 if id in ["demist_front", "demist_rear", "hazard"] else 1
+		for slant in [Vector2(0.03, 0), Vector2(-0.03, 0), Vector2(0, -0.03)]:
+			got.clear(); await tip_to(i, box.spots[id].t * Vector3(slant.x, slant.y, 0.05), 0.25); await tip_to(i, box.spots[id].t * Vector3(0, 0, -0.012), 0.2); await wait(0.1); ok("%s: pressed at a slant" % id, got == [id], got); await tip_to(i, spot(id, 0.06), 0.15)
+		await move(i, OUT[i])
+	box.reset(); await wait(0.1)
+var _swept := 0
+func bad_sweeps() -> int:
+	var n := bad - _swept; _swept = bad; return n
 ## Ordinary driving with both hands must never touch a control.
 func accidents() -> void:
 	await start(); car.hold = true; var wrong := []
@@ -217,8 +285,8 @@ func accidents() -> void:
 	await tip_to(0, spot("demist_front", 0.03)); st.tracked = [false, true]; await wait(0.2); at[0] = Vector3.ZERO; await wait(0.3); st.tracked = [true, true]; await wait(0.1); ok("a lost hand presses nothing", got.is_empty(), got); at = [OUT[0], OUT[1]]; await wait(0.1)
 	main._pause(); await tip_to(0, spot("demist_front", 0.05)); await tip_to(0, spot("demist_front", -0.012)); await wait(0.1); ok("paused: nothing works", got.is_empty() and box.on.is_empty(), got); main._resume(); await move(0, OUT[0])
 # --- practice --------------------------------------------------------------------------
-func do_it(id: String) -> void:
-	var i := 0 if id.begins_with("demist") else 1
+func do_it(id: String, hand := -1) -> void:
+	var i := hand if hand >= 0 else (0 if id.begins_with("demist") else 1)
 	match id:
 		"horn": await tip_to(i, cockpit.pivot.transform * Vector3(0, 0, 0.08)); await tip_to(i, cockpit.pivot.transform * Vector3(0, 0, 0.015), 0.12); await tip_to(i, cockpit.pivot.transform * Vector3(0, 0, 0.09), 0.1)
 		"wash_front", "wash_rear":
