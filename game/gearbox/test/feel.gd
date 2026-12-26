@@ -29,18 +29,25 @@ func run() -> void:
 	while main.coach == null or not main.coach.has_method("own_clutch"): await physics_frame
 	main.rig.sim_state = st
 	gb = main.car.gearbox
-	gb.settings.help = "gears"; gb.settings.place = [0.0, 0.0, 0.0]; gb.lever.lean = 0.10; gb.settings.hold = "hold"; gb.settings.stick = "hand"; gb.settings.gate = "5r"; gb.apply()
+	gb.settings.help = "gears"; gb.settings.land = [0.0, 0.0, 0.0]; gb.lever.lean = 0.10; gb.settings.hold = "hold"; gb.settings.stick = "hand"; gb.settings.gate = "5r"; gb.apply()
 	if FileAccess.file_exists(LOG): DirAccess.remove_absolute(LOG)
 	gb.rec.file = LOG
 	main.retry(); await secs(0.3)
 	var over := []
 	main.coach.finished.connect(func(r): over.append(r))
 	aim()
-	check(main.coach.steps[0].do.begins_with("Left hand"), "set-up asks for the hand first")
+	check(main.coach.steps[0].do.begins_with("Rest your hand"), "set-up asks for the hand first")
 	var k0: Vector3 = gb._stick.position
-	await hand(Vector3(-0.03, 0.27 + 0.06, 0.08), 0.3)
-	st.grip[0] = 1.0; await secs(1.2); st.grip[0] = 0.0; await secs(0.2)
-	check((gb._stick.position - k0).distance_to(Vector3(-0.03, 0.06, 0.08)) < 0.01, "lever moved to the hand: %s" % str(gb.settings.place))
+	var stick0: Transform3D = gb._stick.global_transform; var boot0: Vector3 = gb._art_node("Gaiter").position; var seat0: Vector3 = main.rig.seat
+	await hand(Vector3(-0.03, 0.27 + 0.06, 0.10), 0.3)
+	st.grip[0] = 1.0; await secs(0.6); st.grip[0] = 0.0; await secs(0.2)
+	check(main.coach.steps[main.coach.k].do.contains("seat") and main.rig.seat == seat0, "hand far off: offers a seat move, moves nothing yet: %s | %s" % [main.coach.steps[main.coach.k].do, main.coach.steps[main.coach.k].note])
+	st.grip[0] = 1.0; await secs(0.5); var part: Vector3 = main.rig.seat - seat0; st.grip[0] = 0.0; await secs(0.3)
+	check(part.length() > 0.01 and part.length() < 0.03 and (main.rig.seat - seat0).distance_to(part) < 0.003, "seat moves slowly, only while they hold: %s" % part)
+	st.grip[0] = 1.0; await secs(3.0); st.grip[0] = 0.0; await secs(0.3)
+	check((main.rig.seat - seat0).z < -0.07 and (main.rig.seat - seat0).y < -0.03, "seat came closer and lower: %s" % (main.rig.seat - seat0))
+	check(gb._stick.global_transform.is_equal_approx(stick0) and gb._art_node("Gaiter").position == boot0, "the stick and its boot have not moved")
+	check(not gb.settings.has("place"), "no place for the stick is kept")
 	aim(); await hand(Vector3(0.02, 0.28, 0.02))
 	check(gb.lever.glow and gb.shown.halo.visible, "near: glows")
 	st.grip[0] = 1.0; await secs(0.1)
@@ -91,7 +98,7 @@ func run() -> void:
 	gb.choose("stick")
 	for o in gb.options(): check(o.title.length() < 24, "menu row: %s: %s" % [o.title, o.sub])
 	gb.choose("gate"); check(gb.lever.six and gb.lever.pattern().begins_with("R"), "six-speed gate can be chosen"); gb.choose("gate")
-	gb.choose("place"); check(gb._stick.position.distance_to(k0) < 0.001, "lever put back")
+	check(gb._stick.position == k0, "the stick is where it was built, after everything")
 	var on_wheel: Vector3 = (main.cockpit.pivot.global_transform * Vector3(-0.185, 0, 0))
 	aim(); p = gb._root.global_transform.affine_inverse() * on_wheel; await hand(p, 0.1)
 	st.grip[0] = 1.0; await secs(0.1); check(main.rig.grab.held[0] and not gb.lever.held, "hand on the wheel takes the wheel"); st.grip[0] = 0.0

@@ -171,7 +171,7 @@ func buttons() -> void:
 
 # --- Gear lessons, res://gearbox/gear_lessons.gd ---------------------------------------------------
 
-## The stick is never moved to the hand, so that lesson is left out.
+## Setting up the grab area is a step of Get comfortable, so that lesson is not offered a second time.
 static func order() -> Array: return Lessons.ORDER.filter(func(id): return id != "place")
 
 

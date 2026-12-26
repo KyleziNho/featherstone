@@ -30,10 +30,11 @@ const MPH := 2.23694
 ## usb: {clutch/brake/go: {device, axis, rest, full}}; used whenever it is set.
 ## gate: "5r" = 1 3 5 over 2 4 R; "6" = the old six-speed, R left of 1st with a lift.
 var settings := {"help": "gears", "pedals": "left_foot", "gate": "5r", "lift_for_reverse": true, "usb": {},
-	"hold": "hold", "stick": "hand", "picture": true, "record": true, "place": [0.0, 0.0, 0.0], "lean": 0.10}
+	"hold": "hold", "stick": "hand", "picture": true, "record": true, "land": [0.0, 0.0, 0.0], "lean": 0.10}
 ## hold: "hold" the grip, or "press" once to take the lever and again to let go.
 ## stick: "hand" = the left hand moves the lever; "flick" = thumbstick forward or back, one gear at a time.
-## place: how far the learner has moved the lever to suit their arm, metres. lean: see gear_lever.gd.
+## land: where this hand comes down, from the knob, in the car as it was with seat 0. Only the grab area reaches there: the
+## stick stays where the car has it, always. lean: see gear_lever.gd.
 
 var drive := Drive.new()
 var lever := Lever.new()
@@ -48,7 +49,8 @@ var rec := ShiftLog.new()
 ## For the drill and the set-up lesson.
 var asked := 99: set = _set_asked  ## the gear just asked for, 99 = nothing asked
 var drill := false               ## standing still, no clutch needed
-var placing := false             ## the lever is being moved, not used
+var placing := false             ## the hand is being measured: the lever takes nothing
+var _land_for := Vector3.INF
 var clutch := 0.0                ## pedal 0..1, 1 = down
 var handbrake := true: set = set_handbrake
 var rpm: float: get = _get_rpm
@@ -113,12 +115,18 @@ static func saved() -> Dictionary:
 func attach(p_car: Node3D, p_rig: Node3D = null, p_cockpit: Node3D = null, use_saved := true) -> void:
 	name = "Gearbox"
 	car = p_car; rig = p_rig; cockpit = p_cockpit
-	if use_saved: settings.merge(saved(), true)
+	if use_saved:
+		var old := saved()
+		settings.merge(old, true)
+		var l: Variant = settings.lean
+		if not (l is float) or not is_finite(l) or l < -0.15 or l > lever.LEAN_MAX: settings.lean = 0.10
+		# Older versions moved the stick to the hand. It is back where the car has it, for good.
 	car.set("gearbox", self)
 	sounds = Sounds.new()
 	add_child(sounds)
 	car.add_child(self)
-	lever.lean = clampf(float(settings.lean), -0.15, lever.LEAN_MAX)
+	lever.lean = float(settings.lean)
+	if settings.erase("place") and use_saved: save()
 	lever.allow = _allow
 	lever.may_reverse = reverse_open
 	lever.moved_to.connect(_moved)
@@ -156,7 +164,6 @@ func apply() -> void:
 	lever.need_lift = settings.lift_for_reverse
 	lever.toggle = settings.hold == "press"
 	rec.on = settings.record
-	_put()
 	var six: bool = str(settings.gate) == "6"
 	if six != lever.six and lever.gear in [-1, 6]: lever.reset(0); drive.set_gear(0)
 	lever.six = six
@@ -382,11 +389,12 @@ func vr_hands(p_rig: Node3D, grips: Array[float], dt: float) -> void:
 	_rig_ran = Engine.get_physics_frames()
 	var hand: Vector3 = _root.global_transform.affine_inverse() * (rig.hands[0] as Node3D).global_position
 	hand.y -= Model.LEN
+	_reach()
 	var free: bool = not rig.grab.held[0]
 	# Between the wheel and the lever, the nearer one gets the hand.
 	if free and not lever.held and rig.wheel_pivot and rig.grab.has_method("rim_distance"):
 		var rim: float = rig.grab.rim_distance(rig.wheel_pivot.global_transform.affine_inverse() * (rig.hands[0] as Node3D).global_position)
-		if rim < (hand - Vector3(lever.pos.x, 0, lever.pos.y)).length() * 0.8: free = false
+		if rim < 0.07 or rim < lever.far(hand) * 0.8: free = false
 	var use: bool = free and not _hb_hold and not placing and settings.stick == "hand"
 	if not lever.held and free: _hand_on_brake(grips[0], rig.tracked(0), hand)
 	lever.revs = _revs()
@@ -410,7 +418,7 @@ func _hand_on_brake(grip: float, seen: bool, from_knob: Vector3) -> void:
 	var p: Vector3 = _root.global_transform.affine_inverse() * rig.hands[0].global_position
 	var d := p.distance_to(_root.global_transform.affine_inverse() * g.global_position)
 	var squeeze := grip > (0.35 if _hb_press else 0.55)
-	if squeeze and not _hb_press and seen and d < 0.12 and d < (from_knob - Vector3(lever.pos.x, 0, lever.pos.y)).length():
+	if squeeze and not _hb_press and seen and d < 0.12 and (d < 0.06 or d < lever.far(from_knob)):
 		_hb_hold = true
 		_hb_y = p.y
 	_hb_press = squeeze
@@ -454,7 +462,7 @@ func _write(dt: float, hand: Vector3, grip: float) -> void:
 		rec.end(gear)
 		_held_was = false
 	if lever.held and not _held_was and not car.input.has_robot() and (not rig.get("_sim") or rec.file != ShiftLog.FILE):
-		rec.begin({"kind": "drill" if drill else "drive", "from": gear, "want": asked if asked != 99 else null, "gate": settings.gate, "lean": snappedf(lever.lean, 0.001), "help": settings.help, "place": settings.place, "hold": settings.hold, "mph": roundi(car.speed_mph), "knob": [snappedf(lever.pos.x, 0.0001), snappedf(lever.pos.y, 0.0001)]})
+		rec.begin({"kind": "drill" if drill else "drive", "from": gear, "want": asked if asked != 99 else null, "gate": settings.gate, "lean": snappedf(lever.lean, 0.001), "help": settings.help, "land": settings.land, "hold": settings.hold, "mph": roundi(car.speed_mph), "knob": [snappedf(lever.pos.x, 0.0001), snappedf(lever.pos.y, 0.0001)]})
 		_told = [-9.0, -1, 99.0]
 	if lever.held:
 		var b: Basis = _root.global_basis.orthonormalized().inverse() * (rig.hands[0] as Node3D).global_basis.orthonormalized()
@@ -472,27 +480,50 @@ func _set_asked(g: int) -> void:
 	if g != 99: rec.event("ask", g)
 
 
-## Moves the lever to where the left hand is now.
-func place_here() -> void:
-	if _root == null or rig == null: return
-	var at: Vector3 = _stick.get_parent().global_transform.affine_inverse() * (rig.hands[0] as Node3D).global_position
-	var d: Vector3 = at - (_rest[_stick] as Transform3D).origin - Vector3(0, Model.LEN + 0.03, 0)
-	d = d.clamp(Vector3(-0.08, -0.06, -0.10), Vector3(0.05, 0.12, 0.16))
-	settings.place = [snappedf(d.x, 0.001), snappedf(d.y, 0.001), snappedf(d.z, 0.001)]
-	lever.reset(0); drive.set_gear(0)
-	_put()
+const LAND_MIN := Vector3(-0.12, -0.06, -0.12)
+const LAND_MAX := Vector3(0.08, 0.12, 0.12)
+const ABOVE := 0.03                     ## a palm on the knob is this far above its middle
+
+
+## The hand rests where it thinks the stick is, and squeezes. Remembers where that is, for the grab area only.
+## Answers the small seat move that would bring this hand to the knob, or zero.
+func land_here() -> Vector3:
+	if _root == null or rig == null: return Vector3.ZERO
+	var d: Vector3 = _root.global_transform.affine_inverse() * (rig.hands[0] as Node3D).global_position - Vector3(0, Model.LEN + ABOVE, 0)
+	_keep_land(d)
+	if Vector2(d.y, d.z).length() < 0.06: return Vector3.ZERO
+	var move := Vector3(0, clampf(-d.y, -0.05, 0.05), clampf(-d.z, -0.10, 0.10))
+	var seat := _seat()
+	return (seat + move).clamp(rig.SEAT_MIN, rig.SEAT_MAX) - seat if "SEAT_MIN" in rig else Vector3.ZERO
+
+
+func _seat() -> Vector3: return rig.seat if rig and "seat" in rig else Vector3.ZERO
+
+
+func _keep_land(d: Vector3) -> void:
+	d = d.clamp(LAND_MIN * 2.0, LAND_MAX * 2.0) - _seat()
+	settings.land = [snappedf(d.x, 0.001), snappedf(d.y, 0.001), snappedf(d.z, 0.001)]
+	_land_for = Vector3.INF
 	save()
 
 
-func _put() -> void:
-	if _root == null: return
-	var p: Array = settings.place
-	var d := Vector3(p[0], p[1], p[2])
-	var at: Vector3 = (_rest[_stick] as Transform3D).origin + d
-	_root.position = at
-	_stick.position = at
-	var boot := _art_node("Gaiter")
-	if boot: boot.position = _rest[boot].origin + d
+## The grab area for the seat as it is now: moving the seat moves the hand with it. It ends well before the steering
+## wheel and the handbrake, so it never takes a hand that is meant for them.
+func _reach() -> void:
+	var seat := _seat()
+	if seat == _land_for: return
+	_land_for = seat
+	var a: Array = settings.land
+	var d := (Vector3(a[0], a[1], a[2]) + seat).clamp(LAND_MIN, LAND_MAX)
+	var knob := Vector3(0, Model.LEN, 0)
+	var hb: Node3D = _brake_node.get_node_or_null("GripHandbrake") if _brake_node else null
+	for i in 20:
+		var p: Vector3 = _root.global_transform * (knob + d)
+		var clear: bool = hb == null or hb.global_position.distance_to(p) > 0.11
+		if clear and rig.wheel_pivot and rig.grab.has_method("rim_distance"): clear = rig.grab.rim_distance(rig.wheel_pivot.global_transform.affine_inverse() * p) > 0.13
+		if clear: break
+		d *= 0.9
+	lever.land = d
 
 
 ## Rows for a menu, so new choices need no change in main.gd: [{id, title, sub}]. Then choose(id).
@@ -502,8 +533,7 @@ func options() -> Array:
 		{"id": "hold", "title": "Grip button", "sub": "Hold it" if settings.hold == "hold" else "Press once, press again to let go"},
 		{"id": "picture", "title": "Small gear picture", "sub": "On" if settings.picture else "Off"},
 		{"id": "gate", "title": "Gears", "sub": "5, reverse right and back" if settings.gate == "5r" else "6, reverse left of 1st, lift the hand"},
-		{"id": "record", "title": "Save my gear changes", "sub": "On this PC, to improve the stick" if settings.record else "Off"},
-		{"id": "place", "title": "Lever place", "sub": "Standard" if settings.place.all(func(x): return absf(x) < 0.001) else "Moved. Choose to put it back"}]
+		{"id": "record", "title": "Save my gear changes", "sub": "On this PC, to improve the stick" if settings.record else "Off"}]
 
 
 func choose(id: String) -> void:
@@ -512,7 +542,6 @@ func choose(id: String) -> void:
 		"hold": settings.hold = "press" if settings.hold == "hold" else "hold"
 		"picture", "record": settings[id] = not settings[id]
 		"gate": settings.gate = "6" if settings.gate == "5r" else "5r"
-		"place": settings.place = [0.0, 0.0, 0.0]
 	apply()
 	save()
 
@@ -684,7 +713,6 @@ func _dress() -> void:
 	# Low and to the left of the road, about as far down as the rev counter.
 	var eye: Vector3 = rig.eye if rig and rig.get("eye") is Vector3 else Vector3(0.37, 1.085, 0.10)
 	shown.build_picture(cockpit, eye + Vector3(-0.27, -0.17, -0.72), eye)
-	_put()
 	_show_gate()
 
 
@@ -709,7 +737,7 @@ func _process(dt: float) -> void:
 		if _ticks[0][0] <= 0.0:
 			var k: Array = _ticks.pop_front()
 			_pulse(k[1], k[2], k[3])
-	if shown: shown.update(dt, lever.held, lever.glow, lever.pos, gear, reverse_open(), settings.picture)
+	if shown: shown.update(dt, lever.held, lever.glow, lever.pos, gear, reverse_open(), settings.picture, (rig.hands[0] as Node3D).global_transform if rig and _rig_ran >= 0 else null)
 	var art: Variant = cockpit.get("art")
 	_hb_pose = lerpf(_hb_pose, 1.0 if handbrake else 0.0, 1.0 - exp(-dt * 14.0))
 	if art and art.has_method("set_lever"):

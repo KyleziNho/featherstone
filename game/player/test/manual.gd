@@ -355,7 +355,7 @@ func first_time() -> void:
 	main._menu(); ok("the drill first, lit, and moves are saved on this PC only", ids.call()[0] == "go:gears-drill" and main.panel.index == 0 and "record" in main.settings.told and main.panel.find_children("*", "Label3D", true, false).any(func(l): return "this PC only" in l.text))
 	var over := func(id: String) -> void:
 		main.level = {"id": "gears-" + id}; main.manual.lesson_done({"lesson": id, "good": "x", "fix": "y"})
-	gb.settings.place = [0.02, 0.03, 0.01]; gb.apply(); ok("the stick stays where it is built, whatever was saved", gb.settings.place == [0.0, 0.0, 0.0] and not gb.options().any(func(o): return o.id == "place"))
+	ok("nothing offers to move the stick", not gb.settings.has("place") and not gb.options().any(func(o): return o.id == "place"))
 	over.call("drill"); ok("then Moving off", ids.call()[0] == "go:gears-move" and "reverse" in main.settings.told and ids.call().size() <= 4, ids.call())
 	main._menu(); main.manual.welcome(); ok("a start asks nothing: the menu is still there", "practise" in ids.call()); main._chosen("buttons"); ok("the Buttons page: Moving off next", ids.call()[0] == "go:gears-move", ids.call())
 	var told: int = main.settings.told.size(); main._menu(); main._chosen("buttons"); main._menu(); main._chosen("buttons"); ok("messages come once", main.settings.told.size() == told, main.settings.told)
