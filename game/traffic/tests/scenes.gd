@@ -121,9 +121,22 @@ func _next() -> void:
 ## Keeps to its own lane until it goes, instead of starting to move out early.
 func _side() -> float:
 	if not now.has("tuck"): return 0.0
-	var home: float = w.track.wrong_side if w.track else 0.0
-	bag.off = move_toward(bag.get("off", 0.0), -1.4 if stop_for > 0.0 and s > stop - 12.0 and home > 0.0 or bag.get("off", 0.0) < 0.0 and stop_for > 0.0 else 0.0, 0.12 * v / 90.0 + (0.004 if stop_for > 0.0 and home > 0.0 else 0.0))
+	# Their lane is 2.75 m from the line oncoming cars drive on.
+	var p := line.at(s)
+	var k: int = w.traffic.meeting.get("pin", 1 if s < 8060.0 else 2)
+	var home := 0.0
+	for l in w.traffic.lines:
+		for q in l.pins:
+			if q.pin != k or q.own: continue
+			var z: Vector3 = l.project(p.x, p.y, q.at + w.traffic.pins[k].s - s, 40)
+			home = minf(0.0, z.z - 2.75)
+			bag.along = angle_difference(line.dir(s), l.dir(z.x) + PI)
+	bag.off = move_toward(bag.get("off", 0.0), maxf(home, -2.0) if stop_for > 0.0 and s > stop - 16.0 else 0.0, 0.35 * v / 90.0)
+	bag.yaw = move_toward(bag.get("yaw", 0.0), bag.get("along", 0.0) if bag.off < -0.05 else 0.0, 0.1 * v / 90.0)
 	return bag.off
+
+
+func _yaw() -> float: return bag.get("yaw", 0.0)      # straight along the road, not still turning out of the roundabout
 
 
 func _hook() -> float:
@@ -132,6 +145,7 @@ func _hook() -> float:
 		print("  TR ", _who())
 	if stop_for > 0.0 and s > stop - 14.0:
 		if v < 0.05: stop_for -= 1.0 / 90.0
+		if now.has("tuck") and stop_for <= 0.0 and not w.traffic.meeting.get("clear", true) and not w.traffic.meeting.get("invited", false): stop_for = 0.1     # then goes when it can
 		return maxf(0.0, stop - s + 0.5)
 	return 1e9
 

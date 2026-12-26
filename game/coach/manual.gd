@@ -58,6 +58,15 @@ func step() -> void:
 	if not d.estop.is_empty(): _est_t = d.t
 	m = d.f.get("manual", {})
 	if m.is_empty(): return
+	if m.get("checking", false):      # the controls check, not driving
+		_run.clear()
+		_go = {}
+		_shift = {}
+		_roll = 0.0
+		_fwd = 0.0
+		gear = int(m.gear)
+		_hb = bool(m.get("handbrake", false))
+		return
 	mine = m.get("learner", {})
 	if str(mine) != _set:
 		_set = str(mine)
