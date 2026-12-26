@@ -115,6 +115,7 @@ func setup(w: Node) -> void:
 		lines.append(l)
 	for i in lines.size():
 		var l := lines[i]
+		if _turns_back(l): continue
 		var s := 12.0
 		while s < l.L - 260.0:
 			var p := l.at(s)
@@ -131,6 +132,17 @@ func setup(w: Node) -> void:
 
 
 const RIDERS := ["cyclist_hivis", "motorbike", "cyclist", "cyclist_hivis", "motorbike_large", "cyclist"]
+
+
+## A few exported lines swing round in the road just before a junction. Nobody drives those.
+func _turns_back(l: DriveLine) -> bool:
+	for u in range(14, int(l.L) - 14, 2):
+		var turn := 0.0
+		for k in 6: turn += angle_difference(l.dir(u - 6.0 + k * 2.0), l.dir(u - 4.0 + k * 2.0))
+		if absf(turn) < 2.2: continue
+		var p := l.at(u)
+		if not world.road_at(p.x, p.y, p.z).get("ring", false): return true
+	return false
 
 
 func _make(i: int) -> Dictionary:
