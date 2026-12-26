@@ -7,11 +7,18 @@
 - Show-me controls: horn, wash_front, wash_rear, lights, demist_front, demist_rear, window. Touch the centre screen, or keys H and 4 to 9. They light a button and make a sound only.
 - Parking lessons: parking_geo.gd (paths), parking_lot.gd (place), parking_coach.gd (steps, arrows). Show me, Test me, On my own.
 
-## Open fault, first priority
-- Real headset: VR starts, but no hands are seen and the car cannot be driven. The coordinator has this.
-- The action map only has Touch, Index and khr simple. Godot ignores a controller whose profile is not in the map.
-- Gloves are drawn only when get_has_tracking_data() is true (vr_rig.gd, _place_glove).
-- Evidence: game\last-run.log and %APPDATA%\Godot\app_userdata\Featherstone Drive\headset-test.log. Look for "Controllers:" and "NOT TRACKED".
+## Hands (26 December, tested with fake controllers only, not yet in the headset)
+- hand_presence.gd: both hands always drawn. Lost: fades where it was, "Press PS on the left controller" after 5 s (2.5 s if never seen).
+- hand_controls.gd: reach, glow, squeeze, move, for the selector and the stalk. wheel_grab.gd is the wheel.
+- Stalk is on the LEFT of the wheel. Down = left, up = right, as the model shows and as real cars do (NEXT-STEPS.md had it the other way round).
+- player_car.gd `gear`: P R N D, `set_gear()`. `hold` and `reverse` still work and are the same thing underneath.
+- In a mock test the trigger waits in P for the lever; after 2.5 s of go it slides over by itself. Keys, pad, robot, parking lessons and the thumbstick option just drive off.
+- Out of P with no foot on the brake, the car waits for a pedal. With the brake on, letting go creeps.
+- menu_hands.gd, dash_hands.gd, ui/poke.gd: poke with a fingertip, or point and pull either trigger.
+- hand_hints.gd: L1 Hold, L2 Brake, R1 Hold, R2 Go, by each hand until used once.
+- No grip value after 3 s at the wheel: hands hold by themselves. The log says "grip button works" or "no grip button".
+- seat_watch.gd: first recentre waits for a still, upright head; later ones only in a menu.
+- Tests that pass --nosave or --simvr write user://test-run.log, so the player's headset-test.log is kept.
 
 ## Half done
 - "On my own" parking has only been checked for its verdict maths, not driven from start to finish.
@@ -19,7 +26,7 @@
 - The window and washers do not move anything you can see.
 
 ## Next
-1. Controllers in the headset. 2. Drive a whole mock test. 3. Check text size and panel reach in the headset.
+1. Try the hands in the headset, and read the log for the grip line. 2. Drive a whole mock test. 3. Check text size and panel reach in the headset.
 
 ## Known faults
 - Door mirrors at the normal setting show no ground nearer than about 6 to 8 m. Parking lessons tilt them down 7 degrees (Mirrors.DIP). Mock tests do not, so bay lines are harder to see there.
@@ -32,6 +39,7 @@
 - First: godot --headless --import
 - godot --headless --fixed-fps 90 -s res://player/test/unit.gd
 - godot --headless --fixed-fps 90 -s res://player/test/headset_sim.gd -- --level=learn --simvr --mute --nosave
+- godot --headless --fixed-fps 90 -s res://player/test/hands_sim.gd -- --simvr --mute --nosave   (--mock: real route, heavy. --pics: pictures, not headless)
 - godot --headless --fixed-fps 90 -s res://player/test/parking.gd -- --mute --nosave --flat
 - godot --resolution 1600x900 -s res://player/test/mock_flow.gd -- --mute --nosave --flat
 - Pictures go to user://. Start flags are listed at the top of main.gd, for example --level=park-parallel --mode=show.

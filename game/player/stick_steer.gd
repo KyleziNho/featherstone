@@ -8,8 +8,13 @@ var _goal := 0.0
 
 
 func reset() -> void:
-	steer = 0.0
-	_goal = 0.0
+	follow(0.0)
+
+
+## Something else is steering. Stay with it, so that taking over starts from there.
+func follow(now: float) -> void:
+	steer = now
+	_goal = now
 
 
 ## Sideways part of the stick, -1 to 1. The dead zone is round, and grows towards straight up and

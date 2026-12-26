@@ -49,10 +49,8 @@ const GRAB_REACH := 0.20             ## hand this close to the rim can take hold
 const GRAB_SLIDE := 0.08             ## a hand squeezed long before it arrives takes hold this close
 const GRAB_LATE := 0.6               ## seconds a squeeze still counts while the hand is on its way
 const STICKY_BREAK := 0.55           ## sticky hands only: this far from the rim lets go. A squeezed hand never does
-const TOUCH_REACH := 0.055           ## touch grip: a hand resting this close...
-const TOUCH_WAIT := 0.35             ## ...for this long takes hold without any button
-const TOUCH_BREAK := 0.16            ## and pulling it this far away lets go
-const LOST_HOLD := 2.5               ## seconds a hand that cannot be seen keeps its hold
+const LOST_HOLD := 3.0               ## seconds a hand that cannot be seen keeps its hold
+const LOST_STICK := 0.5              ## seconds before the thumbstick or keys may take over from it
 const LOST_BLINK := 0.35             ## a loss this short is caught up smoothly; after a longer one the wheel stays put
 const HAND_CALM := 1.6               ## Hz. Hand shake quicker than this is smoothed at speed, with a still hand
 const HAND_CALM_SLOW := 3.0          ## the same at a crawl
@@ -67,9 +65,9 @@ const DETENT_DEG := 15.0             ## a light tick in the hand every so often
 const DRIVE_ACCEL := 3.5             ## m/s^2 best pull; 0 to 30 mph in about 4.5 s, a normal small automatic
 const POWER_PER_KG := 52.0           ## W/kg, fades the pull as speed rises
 const GO_CURVE := 1.1               ## >1 = gentle first half of the trigger
-const CRUISE_BASE := 4.6             ## m/s a feather-light pedal settles at...
-const CRUISE_SPAN := 37.0            ## ...plus this much at full, so a steady trigger holds a steady speed
-const CRUISE_CURVE := 1.55
+const CRUISE_BASE := 2.2             ## m/s a feather-light pedal settles at...
+const CRUISE_SPAN := 33.2            ## ...plus this much at full, so a steady trigger holds a steady speed
+const CRUISE_CURVE := 1.25           ## 20 mph at a quarter pull, 30 at about 0.4, 60 at 0.8
 const CRUISE_EASE := 2.6             ## m/s below that speed where the pull starts to ease off
 const GO_LAG := 0.16
 const REVERSE_SCALE := 0.55
@@ -107,6 +105,7 @@ const TILT_LAG := 0.10
 const KERB_STEP := 0.035             ## m, sudden wheel height change that counts as a kerb
 const KERB_MEMORY := 0.15            ## seconds over which the change is judged
 const GEAR_CHANGE_MPH := 2.0
+const LEVER_WAIT := 2.5              ## seconds of go in P before the lever slides over by itself
 
 ## Largest steer (0..1) that asks for no more than `lateral` m/s^2 at this speed.
 static func steer_limit(v: float, lateral: float) -> float:

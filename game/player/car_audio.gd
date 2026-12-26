@@ -61,6 +61,8 @@ func setup(p_car: PlayerCar) -> void:
 	_one.bump = _player(_burst(0.30, 48.0, 1.0), -2.0)
 	_one.good = _player(_chime([660.0, 880.0, 1320.0]), -14.0)
 	_one.pick = _player(_burst(0.03, 900.0, 0.4), -18.0)
+	_one.grab = _player(_burst(0.06, 330.0, 1.0), -7.0)      # a hand takes the wheel, lever or stalk
+	_one.drop = _player(_burst(0.03, 210.0, 0.6), -15.0)
 	_one.mark = _player(_chime([520.0, 390.0]), -20.0)
 	_one.horn = _player(_tone([415.0, 523.0], 0.45), -9.0)
 	_one.wash = _player(_noise(0.8, 0.25), -20.0)

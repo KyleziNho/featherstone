@@ -6,7 +6,11 @@ func key(k: Key, on: bool) -> void:
 	var e := InputEventKey.new(); e.physical_keycode = k; e.pressed = on; Input.parse_input_event(e)
 func go(n: int, robot = null, at := Transform3D(Basis.IDENTITY, Vector3(-1.85, 0, 48))) -> void:
 	phase = n; t = 0.0; car.reset_to(at); car.set_robot(robot); p0 = car.global_position; hits = 0; ymin = 9.0; ymax = -9.0; maxstep = 0.0; lasty = car.global_position.y; steermax = 0.0; pts = []
+var waited := 0.0
 func tick() -> void:
+	# Without --level=learn it used to sit in the menu for ever; a phase that never ended hung it too.
+	waited += 1.0 / Engine.physics_ticks_per_second
+	if waited > 120.0: print("HANDLING STUCK in phase ", phase, " (it needs --level=learn)"); quit(1); return
 	car = main.car
 	if not main.coach: return
 	main.coach.set_physics_process(false); car.enabled = true
@@ -21,7 +25,7 @@ func tick() -> void:
 		3:
 			if t > 8: print("creep settles at %.1f mph; 8 s covers %.1f m" % [car.speed_mph, car.global_position.distance_to(p0)]); go(4, {"brake": 0.12, "throttle": 0.0})
 		4:
-			if t > 4: print("light brake holds: moved %.2f m" % car.global_position.distance_to(p0)); go(5, {"steer": 1.0, "throttle": 0.12}, Transform3D(Basis.IDENTITY, Vector3(60, 0, -20)))
+			if t > 4: print("light brake holds: moved %.2f m" % car.global_position.distance_to(p0)); go(5, {"steer": 1.0}, Transform3D(Basis.IDENTITY, Vector3(60, 0, -20)))
 		5:
 			pts.append(car.global_position)
 			if t > 25:

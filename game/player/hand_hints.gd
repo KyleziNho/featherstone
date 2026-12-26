@@ -1,0 +1,47 @@
+class_name HandHints
+extends Node3D
+## Small labels by each hand saying what its buttons do. Each goes for good once it has been used.
+
+const WORDS := {"hold0": "L1  Hold", "brake": "L2  Brake", "hold1": "R1  Hold", "go": "R2  Go", "pick0": "L2  Choose", "pick1": "R2  Choose"}
+const DRIVE := [["hold0", "brake"], ["hold1", "go"]]
+
+var used := {}
+var _tags: Array[Node3D] = []
+var _words: Array[Label3D] = []
+
+
+func _init() -> void:
+	name = "HandHints"
+	for i in 2:
+		var tag := Node3D.new()
+		tag.visible = false
+		add_child(tag)
+		tag.add_child(CardPanel.plate(Vector2(0.092, 0.046), Color(0.03, 0.045, 0.06, 0.92), 0.010, 12))
+		var l := CardPanel.text("", 0.0155)
+		l.position.z = 0.002
+		l.render_priority = 13
+		tag.add_child(l)
+		_tags.append(tag)
+		_words.append(l)
+
+
+func use(what: String) -> void: used[what] = true
+
+
+func text(i: int) -> String: return _words[i].text if _tags[i].visible else ""
+
+
+func update(rig: VRRig, in_menu: bool) -> void:
+	if not in_menu:
+		if rig.trigger(0) > 0.3 and rig.input.vr_brake > 0.0: use("brake")
+		if rig.trigger(1) > 0.3 and rig.input.vr_go > 0.0: use("go")
+	for i in 2:
+		var s := ""
+		for id in ([("pick%d" % i)] if in_menu else DRIVE[i]):
+			if not used.has(id): s += ("\n" if s != "" else "") + WORDS[id]
+		var on := s != "" and rig.tracked(i)
+		_tags[i].visible = on
+		if not on: continue
+		if _words[i].text != s: _words[i].text = s
+		var p := rig.gloves[i].position + Vector3(-0.085 if i == 0 else 0.085, 0.045, 0.02)     # outside the hand, off the road
+		_tags[i].transform = Transform3D(Basis.looking_at(p - VRRig.EYE, Vector3.UP), p)

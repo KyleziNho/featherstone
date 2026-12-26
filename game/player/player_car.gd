@@ -8,11 +8,22 @@ extends CharacterBody3D
 signal kerb(strength: float)
 signal bumped(other: Object, speed: float)
 signal gear_refused
+signal gear_changed(gear: String)     ## P, R, N or D, however it was chosen
+signal gear_needed(gear: String)      ## go was pressed in P or N: ask for the lever
+signal indicator_cancelled            ## it switched itself off after a turn
 
 var throttle := 0.0
 var brake := 0.0
 var steer := 0.0
-var reverse := false
+var gear := "D"             ## P, R, N or D. Change it with set_gear()
+var reverse: bool:          ## the way the car will go, also while it is in Park
+	get: return _way == "R"
+	set(v): _set_way("R" if v else "D")
+var hold: bool:             ## in Park. Go lets it out again unless lever_first is on
+	get: return gear == "P"
+	set(v):
+		if v != (gear == "P"): _change("P" if v else _way)
+var lever_first := false    ## hands are there to work the lever, so the trigger waits for them (a while)
 var indicator := 0
 var look_target := ""       ## from the head: "", left, right, rear, shoulder_l, shoulder_r
 var head_yaw := 0.0         ## degrees right of straight ahead
@@ -27,7 +38,6 @@ var accel := 0.0
 var lateral_accel := 0.0
 var yaw_rate := 0.0
 var enabled := true         ## false = parked (menus)
-var hold := false           ## in Park: no creep until the go pedal is pressed
 var body_scale := 1.0
 var world: Node = null
 var input: DriveInput
@@ -52,6 +62,11 @@ var _bump_quiet := 0.0
 var _peak := 0.0            ## indicator self-cancel
 var _ind_dir := 0
 var _ray: PhysicsRayQueryParameters3D
+var _way := "D"             ## R or D, kept while in P or N
+var _rest := false          ## out of P with no foot on the brake: stay put until a pedal is used
+var _braked := false
+var _ask := 0.0             ## seconds of go while waiting for the lever
+var _ease := 1.0            ## softens a pedal that was already down when the gear went in
 
 const WHEELS := [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]
 
@@ -89,7 +104,8 @@ func reset_to(t: Transform3D) -> void:
 	_drive = 0.0; _brk = 0.0; _cruise = 0.0; _creep = 0.0; _vy = 0.0
 	throttle = 0.0; brake = 0.0; steer = 0.0
 	_body = Vector2.ZERO; _body_v = Vector2.ZERO
-	reverse = false; hold = false; indicator = 0; _ind_dir = 0; _peak = 0.0
+	_way = "D"; _rest = false; _ask = 0.0; _ease = 1.0; _change("D")
+	indicator = 0; _ind_dir = 0; _peak = 0.0
 	input.reset()
 	global_transform = Transform3D(Basis(Vector3.UP, _yaw), t.origin)
 	_wheel_ok = false
@@ -121,7 +137,72 @@ func toggle_reverse() -> void:
 	if speed_mph > Feel.GEAR_CHANGE_MPH:
 		gear_refused.emit()
 		return
-	reverse = not reverse
+	_shift("D" if reverse else "R")
+
+
+## True when the car is rolling too fast for this gear.
+func refuses(g: String) -> bool:
+	var v := speed * Feel.MPH
+	match g:
+		"P": return absf(v) > Feel.GEAR_CHANGE_MPH
+		"R": return v > Feel.GEAR_CHANGE_MPH
+		"D": return v < -Feel.GEAR_CHANGE_MPH
+	return false
+
+
+## The gear selector. False, with gear_refused, when the car is rolling too fast for it.
+func set_gear(g: String) -> bool:
+	if g == gear: return true
+	if refuses(g):
+		gear_refused.emit()
+		return false
+	_shift(g)
+	return true
+
+
+func _shift(g: String) -> void:
+	if gear == "P":
+		_rest = input.brake < 0.1
+		_braked = false
+		if input.throttle > 0.05: _ease = 0.0
+	if g in ["R", "D"]: _way = g
+	elif absf(speed) < 0.3: _way = "D"
+	_change(g)
+
+
+func _set_way(w: String) -> void:
+	_way = w
+	if gear in ["R", "D"]: _change(w)
+
+
+func _change(g: String) -> void:
+	if g == gear: return
+	gear = g
+	_ask = 0.0
+	if g == "P": _rest = false
+	gear_changed.emit(g)
+
+
+## Go in P or N. Keys, a pad and the test robot just drive off. With hands in a headset the lever
+## is asked for first, and slides over by itself if go is held, so nobody is ever stuck.
+func _leave_rest(dt: float) -> void:
+	var go := throttle > 0.05 and brake < 0.1
+	if gear in ["P", "N"]:
+		if not go:
+			_ask = 0.0
+			return
+		var to := _way if gear == "P" or refuses("D") else "D"
+		if lever_first and input.go_by_hand:
+			if _ask == 0.0: gear_needed.emit(to)
+			_ask += dt
+			throttle = 0.0
+			if _ask < Feel.LEVER_WAIT: return
+			_ease = 0.0
+		_way = to
+		_change(to)
+	elif _rest:
+		if brake > 0.2: _braked = true
+		if go or (_braked and brake < 0.1): _rest = false
 
 
 func set_robot(d: Variant) -> void:
@@ -167,9 +248,10 @@ func _physics_process(dt: float) -> void:
 	input.sample(dt)
 	throttle = input.throttle if enabled else 0.0
 	brake = input.brake if enabled else 1.0
-	if hold:
-		if throttle > 0.05 and brake < 0.1: hold = false
-		else: brake = maxf(brake, 0.6)
+	if gear == "P" or gear == "N" or _rest: _leave_rest(dt)
+	if gear == "P" or _rest: brake = maxf(brake, 0.6)
+	_ease = minf(_ease + dt / 1.5, 1.0) if throttle > 0.05 else 1.0
+	throttle *= _ease
 	steer = move_toward(steer, clampf(input.steer, -1.0, 1.0), (Feel.STEER_RATE_WHEEL if input.source == "vr" and input.vr_wheel_live else Feel.STEER_RATE) * dt)
 	_self_cancel()
 	_kerb_quiet -= dt
@@ -187,11 +269,13 @@ func _physics_process(dt: float) -> void:
 	pull *= clampf((_cruise - v) / Feel.CRUISE_EASE, 0.0, 1.0)
 	if reverse: pull *= Feel.REVERSE_SCALE
 	pull *= clampf((top - v) * 1.5, 0.0, 1.0)
+	if gear == "N": pull = 0.0
 	var braking := brake > Feel.BRAKE_HOLD
 	var creep_v := Feel.CREEP_MPH / Feel.MPH
 	if braking:
 		pull *= 0.15                # a foot on the brake wins
 	_creep = move_toward(_creep, clampf(1.0 - brake / Feel.CREEP_BRAKE, 0.0, 1.0), dt / (Feel.CREEP_RISE if not braking else 0.1))
+	if gear == "N": _creep = 0.0
 	if v < creep_v and not braking:
 		pull = maxf(pull, Feel.CREEP_ACCEL * _creep * clampf((creep_v - v) * 1.4, 0.0, 1.0))
 	var stop := Feel.BRAKE_MAX * _brk
@@ -201,6 +285,7 @@ func _physics_process(dt: float) -> void:
 	stop += Feel.AIR * v * v
 	if v > creep_v:
 		stop += (Feel.COAST + Feel.COAST_PER_MS * v) * clampf((v - _cruise) / 1.5, 0.0, 1.0)     # engine drag, once the pedal asks for less than this
+	elif gear == "N": stop += Feel.COAST
 	v += (pull - 9.81 * sin(_pitch) * dir) * dt
 	v = move_toward(v, 0.0, stop * dt)
 	# Hill hold: the car never rolls against the gear it is in.
@@ -295,3 +380,4 @@ func _self_cancel() -> void:
 	if _peak > 0.16 and s < 0.04:
 		input.indicator = 0
 		indicator = 0
+		indicator_cancelled.emit()

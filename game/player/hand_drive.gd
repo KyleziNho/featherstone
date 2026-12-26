@@ -3,20 +3,27 @@ extends RefCounted
 ## Everything between the controllers and the car's controls, so the rig needs only one call:
 ## who is steering (hands or thumbstick), the pedals, the feel in the hands and the recording.
 
-signal took_hold(hand: int)           ## play a click: the hold must be unmistakable
-signal let_go(hand: int)
-
 var grab := WheelGrab.new()
 var recorder: DriveRecorder           ## null = do not record
 var stick_only := false
+var sticky := false                   ## squeeze to hold, squeeze again to let go
 var on_stick := false                 ## the thumbstick (or keys) steered last, no hand on the wheel since
 var _stick_rest := 9.0                ## seconds since the thumbstick was used
 
 
+## The thumbstick is being used, or was a moment ago.
+func thumb_busy(sticks: Array[Vector2]) -> bool:
+	return _stick_rest < 1.5 or StickSteer.pick(sticks[0], sticks[1]) != 0.0
+
+
 ## pos: hands in the wheel's space. grips: what is left for the wheel (0 when a hand is busy elsewhere).
-## unseen: seconds each hand has been out of sight. other: keys or a pad are steering.
+## other: keys or a pad are steering. auto: L1 and R1 do not work, so grips come from being near.
 ## pulse: func(hand, hz, strength, seconds).
-func update(pos: Array[Vector3], grips: Array[float], raw_grips: Array[float], triggers: Array[float], sticks: Array[Vector2], seen: Array[bool], dt: float, car: PlayerCar, menu_open: bool, pulse: Callable, other := false) -> void:
+##
+## Who steers: a hand that holds and can be seen; else the thumbstick or keys when they are used; else
+## a hand that holds but is lost, for a while; else nobody, and the wheel straightens. Whoever takes
+## over starts from where the steering is now, so a change never jerks the car.
+func update(pos: Array[Vector3], grips: Array[float], raw_grips: Array[float], triggers: Array[float], sticks: Array[Vector2], seen: Array[bool], dt: float, car: PlayerCar, menu_open: bool, pulse: Callable, other := false, auto := false) -> void:
 	var input := car.input
 	var v := absf(car.speed)
 	var x := 0.0 if menu_open else StickSteer.pick(sticks[0], sticks[1])
@@ -24,11 +31,11 @@ func update(pos: Array[Vector3], grips: Array[float], raw_grips: Array[float], t
 	var squeezes: Array[float] = [0.0, 0.0]
 	if stick_only or menu_open: grab.let_go()
 	else: squeezes = grips
-	grab.touch_ok = _stick_rest > 1.5 and not (stick_only or menu_open)
+	grab.sticky = sticky and not auto          # without a button there is no second squeeze
 	var before := grab.angle
 	grab.update(pos, squeezes, seen, dt, v)
 	var firm := false
-	for i in 2: firm = firm or (grab.held[i] and seen[i])
+	for i in 2: firm = firm or (grab.held[i] and grab.lost_for(i) < Feel.LOST_STICK)
 	if firm: on_stick = false
 	elif not menu_open and (x != 0.0 or other):
 		on_stick = true
@@ -43,10 +50,8 @@ func update(pos: Array[Vector3], grips: Array[float], raw_grips: Array[float], t
 	input.vr_go = 0.0 if menu_open else pedal(triggers[1])
 	input.vr_brake = 0.0 if menu_open else pedal(triggers[0])
 	for i in 2:
-		if grab.just_grabbed[i]: took_hold.emit(i)
-		elif grab.just_dropped[i] and not menu_open: let_go.emit(i)
 		if grab.buzz[i] != null and not menu_open: pulse.call(i, grab.buzz[i][0], grab.buzz[i][1], grab.buzz[i][2])
-	if recorder and not menu_open: recorder.update(dt, car, grab, raw_grips, triggers, sticks, pos, seen)
+	if recorder and not menu_open: recorder.update(dt, car, grab, raw_grips, triggers, sticks, pos, seen, auto)
 
 
 static func pedal(x: float) -> float:

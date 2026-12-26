@@ -18,6 +18,7 @@ var vr_wheel := 0.0             ## -1..1 steer at the road wheels, from Feel.whe
 var vr_stick := 0.0             ## -1..1 thumbstick, dead zone already taken off (StickSteer)
 
 var source := "keyboard"
+var go_by_hand := false         ## go comes from a headset controller, not from keys, a pad or the robot
 var _robot: Variant = null
 var _key_steer := 0.0
 var _pad_steer := 0.0
@@ -43,6 +44,11 @@ func robot_owns_indicator() -> bool:
 func reset() -> void:
 	steer = 0.0; throttle = 0.0; brake = 0.0; indicator = 0
 	_key_steer = 0.0; _pad_steer = 0.0; _stick.reset(); _go = 0.0; _stop = 0.0
+
+
+## Keys or a pad are steering.
+func flat_steer() -> bool:
+	return absf(_key_steer) > 0.01 or absf(_pad_steer) > 0.02
 
 
 func signal_toggle(dir: int) -> void:
@@ -91,12 +97,13 @@ func sample(dt: float) -> void:
 	throttle = maxf(_go, p_go)
 	brake = maxf(_stop, p_stop)
 
+	go_by_hand = vr_on and _robot == null and vr_go > throttle
 	if vr_on:
-		_stick.update(vr_stick, v, dt)
 		if vr_wheel_live:
 			steer = vr_wheel
-			_stick.reset()
+			_stick.follow(car.steer)
 		else:
+			_stick.update(vr_stick, v, dt)
 			steer = clampf(steer + _stick.steer, -1.0, 1.0)
 		throttle = maxf(throttle, vr_go)
 		brake = maxf(brake, vr_brake)

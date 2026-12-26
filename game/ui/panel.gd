@@ -28,6 +28,9 @@ static var _shader: Shader
 var cards: Array = []            ## {id, rect, back, off}
 var index := 0
 var cols := 1
+const PRESS_TIME := 0.09          ## how long a card stays pushed in before it acts
+var _fire := 0.0
+var _push := 0.0
 
 
 func _init() -> void:
@@ -144,6 +147,8 @@ func clear() -> void:
 		c.queue_free()
 	cards.clear()
 	visible = false
+	_fire = 0.0
+	_push = 0.0
 
 
 func _paint() -> void:
@@ -151,7 +156,7 @@ func _paint() -> void:
 		var on: bool = i == index
 		var m: ShaderMaterial = cards[i].back.material_override
 		m.set_shader_parameter("col", LIVE if on and not cards[i].off else Color(0.18, 0.24, 0.30) if on else CARD)
-		cards[i].back.position.z = 0.016 if on else 0.006
+		cards[i].back.position.z = (0.022 if on else 0.006) - (_push if on else 0.0)
 
 
 func move(d: Vector2i) -> bool:
@@ -168,6 +173,57 @@ func press() -> bool:
 	if not visible or index >= cards.size() or cards[index].off: return false
 	chosen.emit(cards[index].id)
 	return true
+
+
+## A press by hand: the card goes in and lights up first, then acts.
+func press_soft() -> void:
+	if not visible or index >= cards.size() or cards[index].off or _fire > 0.0: return
+	_fire = PRESS_TIME
+	_push = 0.020
+	_paint()
+	(cards[index].back.material_override as ShaderMaterial).set_shader_parameter("col", Color(0.30, 0.78, 1.0))
+
+
+func pressing() -> bool: return _fire > 0.0
+
+
+func _process(dt: float) -> void:
+	if _fire <= 0.0: return
+	_fire -= dt
+	if _fire <= 0.0:
+		_push = 0.0
+		_paint()
+		press()
+
+
+## The card in line with a fingertip: x = its number or -1, y = metres in front of its face.
+func under(tip: Vector3) -> Vector2:
+	if not visible: return Vector2(-1, 1)
+	var p := global_transform.affine_inverse() * tip
+	for i in cards.size():
+		if not cards[i].off and cards[i].rect.grow(0.008).has_point(Vector2(p.x, p.y)):
+			return Vector2(i, (p.z - 0.022) * global_basis.z.length())
+	return Vector2(-1, 1)
+
+
+## Highlight a card, pushed in by some metres.
+func point_to(i: int, depth: float) -> void:
+	var push := clampf(depth / maxf(global_basis.z.length(), 0.01), 0.0, 0.020)
+	if i == index and is_equal_approx(push, _push): return
+	index = i
+	_push = push
+	_paint()
+
+
+## True when this ray meets a card. Changes nothing.
+func faces(from: Vector3, dir: Vector3) -> bool:
+	var inv := global_transform.affine_inverse()
+	var o := inv * from
+	var d := inv.basis * dir
+	if d.z > -0.01 or o.z <= 0.0: return false
+	var p := o + d * (-o.z / d.z)
+	for c in cards: if c.rect.has_point(Vector2(p.x, p.y)): return true
+	return false
 
 
 ## Ray in world space. Returns the hit point on the board, or null; moves the highlight.

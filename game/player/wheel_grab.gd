@@ -8,19 +8,16 @@ extends RefCounted
 ## round the wheel matters, so it may drift to anywhere comfortable and still steer: the hold is
 ## soft, but a squeezed hand never drops it. Nothing here ever makes the wheel jump.
 
-enum Grip { HOLD, STICKY, TOUCH }     ## squeeze and keep squeezing; squeeze on, squeeze off; no button
+## When L1 and R1 never arrive, hand_controls.gd supplies the squeeze, so nothing here needs to know.
 
 var angle := 0.0                      ## what the wheel shows
 var speed := 0.0                      ## deg/s of that
 var radius := 0.185
 var lock := Feel.WHEEL_LOCK_DEG
-var mode := Grip.HOLD
+var sticky := false                   ## squeeze to hold, squeeze again to let go
 var held: Array[bool] = [false, false]
 var just_grabbed: Array[bool] = [false, false]
 var just_dropped: Array[bool] = [false, false]
-var by_touch: Array[bool] = [false, false]      ## held without a button
-var grip_seen := false                ## a real squeeze has arrived, so the buttons work
-var touch_ok := true                  ## false while the thumbstick is in use
 var buzz: Array = [null, null]        ## [Hz, strength, seconds] for each hand this frame, or null
 
 var _raw := 0.0                       ## where the hands say the wheel is, before smoothing
@@ -32,7 +29,6 @@ var _pace: Array[float] = [0.0, 0.0]  ## smoothed deg/s of each hand
 var _lost: Array[float] = [0.0, 0.0]
 var _raw_lost: Array[float] = [0.0, 0.0]      ## where the wheel was when the hand vanished
 var _catch: Array[float] = [0.0, 0.0] ## degrees still to catch up after a short loss
-var _rest: Array[float] = [0.0, 0.0]  ## seconds a hand has been resting on the rim
 var _notch := 0
 var _stop_quiet := 0.0
 
@@ -47,14 +43,17 @@ func reset() -> void:
 	_raw = 0.0
 	_notch = 0
 	held = [false, false]
-	by_touch = [false, false]
-	_rest = [0.0, 0.0]
 
 
 ## Both hands off, whatever is squeezed: a menu opened, or the thumbstick took over.
 func let_go() -> void:
 	for i in 2: if held[i]: _drop(i)
 	_since = [9.0, 9.0]
+
+
+## Seconds since this hand could last be seen.
+func lost_for(i: int) -> float:
+	return _lost[i]
 
 
 ## The wheel is being turned by something else (thumbstick, keys): show it there.
@@ -100,62 +99,50 @@ func update(hands: Array[Vector3], grips: Array[float], tracked: Array[bool], dt
 # --- Taking hold and letting go ----------------------------------------------
 
 func _hold(i: int, p: Vector3, grip: float, seen: bool, dt: float) -> void:
-	if grip > Feel.GRAB_ON: grip_seen = true
 	var squeeze := grip > (Feel.GRAB_OFF if _squeezed[i] else Feel.GRAB_ON)
 	var pressed := squeeze and not _squeezed[i]
 	_squeezed[i] = squeeze
 	_since[i] = 0.0 if pressed else _since[i] + dt
 	if held[i]:
-		if by_touch[i] and squeeze and mode != Grip.TOUCH: by_touch[i] = false       # a real squeeze takes over
-		if not by_touch[i]:
-			if mode == Grip.STICKY:
-				if pressed and not just_grabbed[i]:
-					_drop(i)
-					_since[i] = 9.0            # this squeeze has done its job
-					return
-			elif not squeeze:
+		if sticky:
+			if pressed:
 				_drop(i)
+				_since[i] = 9.0            # this squeeze has done its job
 				return
+		elif not squeeze:
+			_drop(i)
+			return
 	if not seen:
 		if _lost[i] == 0.0: _raw_lost[i] = _raw
 		_lost[i] += dt
-		_rest[i] = 0.0
 		if held[i] and _lost[i] > Feel.LOST_HOLD: _drop(i)
+		if squeeze and not sticky: _since[i] = 0.0     # still squeezing when it comes back: take hold again
 		return
 	var near := rim_distance(p)
 	if held[i]:
-		if by_touch[i] and (near > Feel.TOUCH_BREAK or not touch_ok): _drop(i)
-		elif mode == Grip.STICKY and near > Feel.STICKY_BREAK: _drop(i)
+		if sticky and near > Feel.STICKY_BREAK: _drop(i)
 		else: _follow(i, p, dt)
 		return
 	_lost[i] = 0.0
 	# A squeeze counts a little before the hand arrives, and a hand that slides on to the rim holds too.
-	if squeeze and near < (Feel.GRAB_REACH if _since[i] < Feel.GRAB_LATE else Feel.GRAB_SLIDE) and not (mode == Grip.STICKY and _since[i] > Feel.GRAB_LATE):
-		_take(i, p, mode == Grip.TOUCH)
-		return
-	# No squeeze has ever arrived (or touch grip was chosen): resting a hand on the rim is enough.
-	_rest[i] = _rest[i] + dt if near < Feel.TOUCH_REACH and touch_ok and (mode == Grip.TOUCH or not grip_seen) else 0.0
-	if _rest[i] > Feel.TOUCH_WAIT: _take(i, p, true)
+	if squeeze and near < (Feel.GRAB_REACH if _since[i] < Feel.GRAB_LATE else Feel.GRAB_SLIDE) and not (sticky and _since[i] > Feel.GRAB_LATE):
+		_take(i, p)
 
 
-func _take(i: int, p: Vector3, touch: bool) -> void:
+func _take(i: int, p: Vector3) -> void:
 	held[i] = true
-	by_touch[i] = touch
 	just_grabbed[i] = true
 	_clock[i] = clock(p)
 	_off[i] = _raw - _clock[i]
 	_pace[i] = 0.0
 	_catch[i] = 0.0
 	_lost[i] = 0.0
-	_rest[i] = 0.0
 	buzz[i] = [160.0, 0.85, 0.07]         # unmistakable: the first player could not tell
 
 
 func _drop(i: int) -> void:
 	held[i] = false
-	by_touch[i] = false
 	just_dropped[i] = true
-	_rest[i] = 0.0
 	buzz[i] = [110.0, 0.25, 0.025]
 
 

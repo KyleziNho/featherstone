@@ -5,7 +5,12 @@ extends RefCounted
 ## 5 MB in all, roughly an hour and a half. It stays on this computer.
 ##
 ## grip, trigger and sticks are the biggest seen since the last line, so a quick squeeze is not missed.
-## rim_* is metres from hand to rim, -1 when the hand cannot be seen. held: 0 no, 1 squeezed, 2 by touch.
+## rim_* is metres from hand to rim, -1 when the hand cannot be seen. held: 0 no, 1 with L1 or R1,
+## 2 by itself because no grip ever arrived.
+##
+## Reading it. grip_l and grip_r stay 0.00 for the whole drive: the buttons never arrive (SteamVR binding).
+## grip above 0.35 with held 0 and rim over 0.20: squeezed, but out of reach. held 1 and wheel_deg moving
+## with it: it did hold, and the player could not tell.
 
 const PATH := "user://drive-trace.csv"
 const OLD := "user://drive-trace-old.csv"
@@ -22,14 +27,14 @@ var _max := PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0])
 var _held := ["0", "0"]
 
 
-func update(dt: float, car: PlayerCar, grab: WheelGrab, grips: Array[float], triggers: Array[float], sticks: Array[Vector2], pos: Array[Vector3], seen: Array[bool]) -> void:
+func update(dt: float, car: PlayerCar, grab: WheelGrab, grips: Array[float], triggers: Array[float], sticks: Array[Vector2], pos: Array[Vector3], seen: Array[bool], auto := false) -> void:
 	_t += dt
 	_wait += dt
 	var now := [grips[0], grips[1], triggers[0], triggers[1], sticks[0].x, sticks[0].y, sticks[1].x, sticks[1].y]
 	for i in 8: if absf(now[i]) > absf(_max[i]): _max[i] = now[i]
 	var changed := false
 	for i in 2:
-		var h := "0" if not grab.held[i] else "2" if grab.by_touch[i] else "1"
+		var h := "0" if not grab.held[i] else "2" if auto else "1"
 		changed = changed or h != _held[i]
 		_held[i] = h
 	if _wait < 0.1 and not changed: return      # taking hold and letting go get their own line
