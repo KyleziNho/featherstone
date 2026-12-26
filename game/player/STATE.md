@@ -20,6 +20,15 @@
 - seat_watch.gd: first recentre waits for a still, upright head; later ones only in a menu.
 - Tests that pass --nosave or --simvr write user://test-run.log, so the player's headset-test.log is kept.
 
+## Steering and pedals (26 December, tested with made-up hands only, not yet in the headset)
+- hand_drive.gd decides who steers: a hand that holds, else thumbstick or keys, else a lost hand (3 s), else the wheel straightens. Every change starts from the present steering.
+- wheel_grab.gd: soft lock. A squeezed hand never drops the wheel, however far it drifts. The drawn hand stays on its bit of rim. Options > Steering: squeeze and hold, sticky hands, thumbstick.
+- feel.gd: 200 degrees centre to lock, linear below 9 mph, calmer in the middle up to 40 mph (`wheel_to_steer`). The rim always matches the hands; only the road wheels change.
+- stick_steer.gd: up and down never steer. Car and pedal numbers are in feel.gd.
+- drive_recorder.gd: 10 lines a second in a headset, user://drive-trace.csv. The top of that file says how to read it.
+- test/feel_bench.ps1 measures before and after and draws the pictures.
+- **Not like a real car:** a real wheel needs about 500 degrees to full lock, so a tight left takes roughly 270 degrees there against about 115 here, with pull-push. The last moment of a gentle stop eases off by itself; in a real car the foot must do that. No force in the wheel.
+
 ## Half done
 - "On my own" parking has only been checked for its verdict maths, not driven from start to finish.
 - No full 12 km test has been driven through this menu. Only the first metres and jumps were tested.
@@ -38,6 +47,9 @@
 ## How to test (from the game folder, "godot" = the engine program)
 - First: godot --headless --import
 - godot --headless --fixed-fps 90 -s res://player/test/unit.gd
+- godot --headless --fixed-fps 90 -s res://player/test/handling.gd -- --level=learn --mute --nosave --flat
+- powershell -File player\test\feel_bench.ps1 -Out <folder>
+- Set APPDATA to a spare folder first, so tests never touch the player's own files.
 - godot --headless --fixed-fps 90 -s res://player/test/headset_sim.gd -- --level=learn --simvr --mute --nosave
 - godot --headless --fixed-fps 90 -s res://player/test/hands_sim.gd -- --simvr --mute --nosave   (--mock: real route, heavy. --pics: pictures, not headless)
 - godot --headless --fixed-fps 90 -s res://player/test/parking.gd -- --mute --nosave --flat

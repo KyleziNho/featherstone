@@ -289,7 +289,7 @@ func _physics_process(dt: float) -> void:
 	v += (pull - 9.81 * sin(_pitch) * dir) * dt
 	v = move_toward(v, 0.0, stop * dt)
 	# Hill hold: the car never rolls against the gear it is in.
-	if v < 0.0 or ((braking or not enabled) and v < 0.06): v = 0.0
+	if v < 0.0 or ((braking or not enabled) and v < 0.015): v = 0.0
 	accel = lerpf(accel, (v - old) / dt * dir, 1.0 - exp(-dt / 0.04))
 	speed = v * dir
 
