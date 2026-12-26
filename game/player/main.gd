@@ -274,6 +274,7 @@ func start_level(id: String, extra := {}) -> void:
 	level = {"id": id, "seed": Time.get_ticks_usec() % 100000, "controls": DashScreen.CONTROLS.map(func(c): return c[0])}
 	level.merge(extra, true)
 	_note("level %s %s" % [id, extra.keys()])
+	if id.begins_with("gears-"): _set_manual(true)
 	if world_name != id:
 		say_caption("Loading the road...")
 		await get_tree().process_frame
@@ -287,7 +288,16 @@ func start_level(id: String, extra := {}) -> void:
 
 
 func is_test() -> bool:
-	return str(level.get("id")) != "learn" and not is_lesson()
+	return str(level.get("id")) != "learn" and not is_lesson() and not is_gears()
+
+
+func is_gears() -> bool:
+	return str(level.get("id")).begins_with("gears-")
+
+
+## Manual or automatic, with its own cockpit, mirrors and seat height.
+func _set_manual(on: bool) -> void: manual.set_on(on)
+func _pick_gears() -> void: manual.lessons(0)
 
 
 func is_lesson() -> bool:
@@ -310,6 +320,7 @@ func retry() -> void:
 		var at := float(level.get("from_s", 0.0))
 		if level.has("resume"): at = float(level.resume.get("s", -1.0))
 		world.car_moved(at)
+	manual.begin()
 	car.hold = is_test()
 	rig.lever_wanted = is_test()
 	rig.grab.reset()
@@ -317,7 +328,7 @@ func retry() -> void:
 	_script_t = 0.0
 	_save_wait = 0.0
 	if cockpit.screen:
-		cockpit.screen.face = "test" if is_test() else "lesson" if is_lesson() else "status"
+		cockpit.screen.face = "test" if is_test() else "lesson" if is_lesson() or is_gears() else "status"
 		cockpit.screen.strip = is_test()
 		cockpit.screen.hide_counts = settings.exam
 		cockpit.screen.nav = {}
@@ -363,6 +374,7 @@ func _load_world(want: String) -> void:
 		world = null
 	world_name = want
 	if want.begins_with("park-"): world = ParkingLot.new()
+	elif want.begins_with("gears-"): world = load("res://gearbox/gear_road.gd").new()
 	elif want != "learn":
 		for path in ["res://world/world.tscn", "res://world/world.gd"]:
 			if world == null and ResourceLoader.exists(path):
@@ -395,6 +407,11 @@ func _make_coach() -> void:
 		coach = ParkingCoach.new()
 		coach.in_vr = rig.active or args.has("simvr")
 		coach.mirrors = mirrors
+		coach.moved.connect(func(): _fade = 1.0; rig.grab.reset())
+		coach.lesson.connect(_lesson)
+	elif is_gears():
+		coach = load("res://gearbox/gear_lessons.gd").new()
+		coach.in_vr = rig.active or args.has("simvr")
 		coach.moved.connect(func(): _fade = 1.0; rig.grab.reset())
 		coach.lesson.connect(_lesson)
 	elif world is TestPad and level.get("mode") == "first":
@@ -500,6 +517,9 @@ func _finished(r: Dictionary) -> void:
 		if state != State.RESULT: return
 		_hide_caption()
 		rig.menu_open = true
+		if is_gears():
+			manual.lesson_done(r)
+			return
 		if is_lesson():
 			var next: Array = {"show": ["quiz", "Now test me"], "quiz": ["drive", "Now on your own"]}.get(r.mode, ["show", "Show me again"])
 			panel.open(r.good, r.fix, [{"id": "mode:" + next[0], "title": next[1]}, {"id": "retry", "title": "Again"}, {"id": "park", "title": "Other lessons"}, {"id": "menu", "title": "Menu"}], 2, 0, [["Set your own reference points with your instructor.", "", CardPanel.DIM]])
@@ -629,12 +649,13 @@ func _menu() -> void:
 		{"id": "mock", "title": "Mock test", "sub": "Do the headset check first" if first else "About 30 minutes" if routes.size() != 1 else routes[0].title, "off": routes.is_empty()},
 		{"id": "resume_test", "title": "Resume", "sub": "%d minutes in" % int(saved.minutes) if not saved.is_empty() else "Nothing saved", "off": saved.is_empty()},
 		{"id": "park", "title": "Parking lesson", "sub": "Four ways to park, step by step"},
+		{"id": "gears", "title": "Manual gears", "sub": "Short lessons"},
 		{"id": "learn", "title": "Headset check", "sub": "Two minutes"},
 		{"id": "how", "title": "How it works", "sub": "Controls, and what counts"},
 		{"id": "report", "title": "Last report", "sub": "" if not report.is_empty() else "None yet", "off": report.is_empty()},
 		{"id": "options", "title": "Options"},
 		{"id": "quit", "title": "Quit"}]
-	panel.open("Featherstone Drive", ("No controllers. Press PS on both, or use arrows and Enter. C recentres" if rig.no_controllers() else "Touch a card, or point and pull") if headset else "Arrows and Enter, or the mouse", list, 2, 3 if first or routes.is_empty() else 1 if not saved.is_empty() else 0)
+	panel.open("Featherstone Drive", ("No controllers. Press PS on both, or use arrows and Enter. C recentres" if rig.no_controllers() else "Touch a card, or point and pull") if headset else "Arrows and Enter, or the mouse", list, 2, 4 if first or routes.is_empty() else 1 if not saved.is_empty() else 0)
 
 
 func _pick_route() -> void:
@@ -814,12 +835,14 @@ func _chosen(id: String) -> void:
 		"fault": _fault_card(bits[1])
 		"headings": _headings(int(bits[1]))
 		"lesson": _pick_mode(bits[1])
+		"gears": manual.lessons(int(bits[1]) if bits.size() > 1 else 0)
 		"mode": start_level(level.id if state == State.RESULT and is_lesson() else picked.lesson, {"mode": bits[1]})
 	match id:
 		"mock": _pick_route()
 		"park":
 			if state != State.MENU: _menu()
 			_pick_lesson()
+		"clutch_next": manual.next_help()
 		"learn": start_level("learn")
 		"first", "not_now":
 			if not _testing(): FirstMinute.remember()

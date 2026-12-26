@@ -18,6 +18,11 @@ const LOST_WORDS := ["Left controller lost. Press PS", "Right stick back: brake"
 
 var lost := 0.0                  ## seconds since the left controller could last be seen
 var quiet := false               ## exam conditions: no tips, only what you need to go on driving
+var taught := false              ## a gear lesson is running and says what to do itself
+var _eased := false              ## the clutch works itself only because the left controller is gone
+var _was_help := 0
+var _kept_clutch := 0.0
+var _unjudged := 0.0             ## seconds for which nothing about gears is held against the learner
 var _resting := false            ## after a pause or a card: stands still until a pedal is used
 var _squeezed := false
 var _since := 9.0
@@ -37,6 +42,10 @@ var lit := false                 ## the lever is lit up
 
 func attach(p_car: Node3D, p_rig: Node3D = null, p_cockpit: Node3D = null, use_saved := true) -> void:
 	super(p_car, p_rig, p_cockpit, use_saved)
+	# The examiner hears of a stall or a start only when both hands were there.
+	for c in drive.restarted.get_connections(): drive.restarted.disconnect(c.callable)
+	drive.restarted.connect(func():
+		if _unjudged <= 0.0: restarted.emit({"in_gear": gear != 0, "clutch_down": clutch > 0.8, "handbrake": handbrake}))
 	car.set_gear("D")
 	if cockpit:                          # only one lever: hands cannot find the automatic's any more
 		_selector = cockpit.selector
@@ -87,7 +96,7 @@ func before(dt: float) -> void:
 ## goes over by itself in the end.
 func _prompt(dt: float) -> void:
 	var go: float = car.input.throttle
-	if car.input.has_robot() or not car.enabled or go < 0.1 or (gear == 0 and car.speed_mph > 1.0) or not running or drive.help != Drive.Help.GEARS:
+	if taught or checking() or car.input.has_robot() or not car.enabled or go < 0.1 or (gear == 0 and car.speed_mph > 1.0) or not running or drive.help != Drive.Help.GEARS:
 		_ask = 0.0
 		return
 	if gear != 0 and not handbrake:
@@ -178,13 +187,48 @@ func glove_transform() -> Transform3D:
 
 # --- The left controller is gone ------------------------------------------------------------------
 
+## Nothing that a lost controller caused is a fault: the examiner is told nothing about gears until it is back.
+func coach_frame() -> Dictionary: return {} if _unjudged > 0.0 else super()
+
+
+func _stalled() -> void:
+	if _unjudged <= 0.0:
+		super()
+		return
+	sounds.play("stall")
+	say("Click the right stick to start")
+
+
+## With the clutch on L2 and L2 gone, the clutch works itself. The right hand keeps its brake and go, so nothing
+## it holds changes job. Once L2 is back the car stops and shows the controls again, as for any change.
+func _ease(gone_now: bool) -> void:
+	if gone_now and not _eased and _map != "l2_brake":
+		_eased = true
+		_was_help = drive.help
+		drive.help = Drive.Help.GEARS
+		_map = "l2_brake"
+		_check.clear(); _check_on = false
+		clutch = 0.0
+		if not running: drive.start()
+	elif _eased and lost <= 0.0:
+		_eased = false
+		drive.help = _was_help as Drive.Help
+
 func gone() -> bool: return rig != null and lost > SPARE and rig.spare._silent[0] > SPARE
 
 
 func vr_pedals(p_rig: Node3D) -> void:
+	var there: bool = lost <= 0.0 or p_rig.trigger(0) > 0.03
+	if lost > 0.3 and not there: _unjudged = 3.0
+	else: _unjudged = maxf(_unjudged - get_process_delta_time(), 0.0)
+	if not p_rig.menu_open: _ease(lost > 2.0 and gone())
 	super(p_rig)
 	if p_rig.menu_open: return
 	var input: DriveInput = car.input
+	if _map != "l2_brake":           # the foot stays where it was on the clutch too
+		if there: _kept_clutch = _vr_clutch
+		else: _vr_clutch = _kept_clutch
+		return
 	# A foot that was on the brake stays on it until go is pressed: losing L2 must not let the car run on.
 	if lost <= 0.0 or p_rig.trigger(0) > 0.03: _kept = input.vr_brake
 	elif input.vr_go > 0.1: _kept = 0.0

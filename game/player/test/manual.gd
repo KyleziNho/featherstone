@@ -96,7 +96,7 @@ func go() -> void:
 	ok("--manual: starts with the gear lever", gb is ManualGearbox and gb.settings.help == "gears")
 	if gb == null: quit(1); return
 	await level("learn")
-	for t in ["one_lever", "drive", "wheel_or_lever", "handbrake", "reverse", "prompts", "drop_out", "never_on", "pauses", "keys", "switch"]:
+	for t in ["one_lever", "drive", "wheel_or_lever", "handbrake", "reverse", "prompts", "drop_out", "never_on", "pauses", "keys", "switch", "lesson", "levels"]:
 		if arg.has("only") and not arg.only in t: continue
 		print("-- ", t); await call(t)
 	print("BAD ", bad, " of ", bad + n_ok); quit(mini(bad, 100))
@@ -281,6 +281,70 @@ func keys() -> void:
 	await tap(KEY_J); ok("J: handbrake", not gb.handbrake); key(KEY_W, true); await wait(2.0); key(KEY_W, false); ok("W goes", car.speed_mph > 4.0, car.speed_mph)
 	await tap(KEY_PERIOD); await wait(0.4); ok("full stop: 2nd", gb.gear == 2); key(KEY_S, true); await wait(3.0); ok("S stops", car.speed == 0.0)
 	await tap(KEY_R); await wait(0.5); ok("R: reverse", gb.gear == -1); key(KEY_S, false)
+
+
+func doing() -> String: return str(main.cockpit.screen.lesson.get("do", ""))
+
+
+## The Moving off lesson, once, with hands.
+func lesson() -> void:
+	main._menu(); main._chosen("gears"); await wait(0.1)
+	ok("menu: four cards at most, Moving off first and lit", main.panel.cards.size() <= 4 and main.panel.cards[0].id == "go:gears-move" and main.panel.index == 0, main.panel.cards.map(func(c): return c.id))
+	main._chosen("gears:1"); ok("second page", main.panel.cards.size() <= 4 and main.panel.cards[0].id == "go:gears-roundabout")
+	main._chosen("gears:2"); ok("last page ends in Menu", main.panel.cards.size() <= 4 and main.panel.cards[-1].id == "menu")
+	rest(); said.clear()
+	await level("gears-move"); gb = car.gearbox; await wait(0.3)
+	ok("lesson: on the dash and as a caption", doing() == "Lever into 1st" and main.caption.text == "Lever into 1st", [doing(), main.caption.text])
+	await change(1); ok("then look round", doing().begins_with("Look all round"), doing())
+	await until(func(): return doing().begins_with("Handbrake off"), 4.0); ok("then the handbrake", doing().begins_with("Handbrake off"), doing())
+	await move(1, rim(60)); st.grip[1] = 1.0
+	st.trigger[1] = 0.4; await wait(0.2); rig._pressed("by_button", 1)
+	await until(func(): return doing().begins_with("Mirrors"), 5.0); st.trigger = [0.4, 0.0]
+	await until(func(): return doing().begins_with("Handbrake on"), 6.0); ok("stopped", car.speed_mph < 0.2 and doing().begins_with("Handbrake on"), doing())
+	rig._pressed("by_button", 1); st.trigger[0] = 0.0; await change(0); await wait(0.2)
+	ok("first of three done, clean", main.coach.turn == 1 and main.coach.clean_turns == 1, [main.coach.turn, main.coach.tips])
+
+
+## The two levels with the clutch on L2: the check before driving, a drive, and the left controller going.
+func levels() -> void:
+	for id in ["helped", "real"]:
+		await level("learn"); if main.coach: main.coach.set_physics_process(false)
+		gb.settings.help = "gears"; gb.apply(); gb._map = "l2_brake"; await begin()
+		gb.settings.help = id; gb.apply(); await wait(0.5)
+		ok(id + ": stands still and says L2 is the clutch", gb.checking() and took("L2 is the CLUTCH now"), said)
+		st.trigger[1] = 0.5; await wait(0.3); st.trigger[1] = 0.0; await wait(0.2); ok("  go does nothing yet", car.speed == 0.0 and gb.checking())
+		st.trigger[0] = 1.0; await wait(0.2); st.trigger[0] = 0.0; await wait(0.2)
+		st.stick[1] = Vector2(0, -1); await wait(0.2); st.stick[1] = Vector2.ZERO; await wait(0.2)
+		st.trigger[1] = 1.0; await wait(0.2); st.trigger[1] = 0.0; await wait(0.2)
+		ok("  each pressed once: ready", not gb.checking() and gb._map == "left_foot")
+		await change(1); ok("  clutch up: 1st does not go in", gb.gear != 1, gb.gear)
+		gb.lever.reset(0); st.trigger[0] = 1.0; await wait(0.2); await change(1); ok("  clutch down: it does", gb.gear == 1, gb.gear)
+		rig._pressed("by_button", 1); st.trigger[1] = 0.35
+		await foot(0.0, 2.6); await wait(1.0); ok("  off the bite and away", car.speed_mph > 5.0 and gb.running, [car.speed_mph, gb.running])
+		st.trigger[1] = 0.0; await foot(1.0, 0.15); await change(2); await foot(0.0, 0.8); ok("  2nd", gb.gear == 2 and gb.running)
+		# the left controller goes, nothing arrives
+		st.tracked[0] = false; st.trigger[0] = 0.0; st.trigger[1] = 0.3; await wait(1.0)
+		ok("  lost: the examiner is told nothing about gears", gb.coach_frame().is_empty())
+		await wait(2.0); ok("  still running, the clutch works itself", gb.running and gb.drive.help == 0 and car.speed_mph > 3.0, [gb.running, car.speed_mph])
+		st.trigger[1] = 0.0; st.stick[1] = Vector2(0, -0.95); await wait(3.5); ok("  right stick back stops it, no stall", car.speed == 0.0 and gb.running, car.speed_mph)
+		st.stick[1] = Vector2.ZERO; st.tracked[0] = true; await wait(0.8); ok("  back: shows the controls again before driving", gb.checking() and gb.drive.help == ["gears", "helped", "real"].find(id), gb.check_text())
+		st.trigger[0] = 1.0; await wait(0.2); st.trigger[0] = 0.0; await wait(0.2); st.stick[1] = Vector2(0, -1); await wait(0.2); st.stick[1] = Vector2.ZERO; await wait(0.2)
+		st.trigger[1] = 1.0; await wait(0.2); st.trigger[1] = 0.0; await wait(3.2); ok("  and the marking goes on", not gb.checking() and not gb.coach_frame().is_empty())
+		# stall and start again
+		st.trigger[0] = 1.0; await wait(0.2); await change(1); if gb.handbrake: rig._pressed("by_button", 1)
+		st.trigger[0] = 0.0; await wait(1.2); ok("  clutch let go with no gas: stalls", not gb.running)
+		st.trigger[0] = 1.0; await wait(0.2)
+		if id == "real": rig._pressed("primary_click", 1)
+		await wait(1.0); ok("  clutch down%s: runs again" % ("" if id == "helped" else ", right stick click"), gb.running)
+		rest(); await wait(0.1)
+	gb.settings.help = "gears"; gb.apply(); gb._map = "l2_brake"
+
+
+## The clutch foot to a place, taking so long.
+func foot(to: float, secs: float) -> void:
+	var a: float = st.trigger[0]
+	var n := maxi(1, roundi(secs * 90.0))
+	for k in n: st.trigger[0] = lerpf(a, to, (k + 1.0) / n); await wait(0.01)
 
 
 func switch() -> void:

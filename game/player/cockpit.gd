@@ -14,6 +14,7 @@ var gear_label: Label3D
 var status_label: Label3D
 var arrows: Array[MeshInstance3D] = []
 var art: Node3D
+var kind := "automatic"       ## or "celica", the manual
 var _screen: SubViewport
 var screen: DashScreen
 var glass: Node3D
@@ -97,7 +98,8 @@ func sheet(rows: Array, m: Material) -> void:
 	_add(st.commit(), Transform3D.IDENTITY, dm)
 
 
-func setup(kind := "automatic") -> void:
+func setup(which := "automatic") -> void:
+	kind = which
 	art = _find_art(kind)
 	if art:
 		_adopt()
@@ -111,11 +113,11 @@ func setup(kind := "automatic") -> void:
 
 
 ## The art cockpit, only if it loads completely; anything less and the plain one is used.
-func _find_art(kind: String) -> Node3D:
+func _find_art(which: String) -> Node3D:
 	if OS.get_cmdline_user_args().has("--plain") or not ResourceLoader.exists("res://art/art.gd"): return null
 	var s: Script = load("res://art/art.gd")
 	if s == null or not s.can_instantiate(): return null
-	var n: Variant = s.call("cockpit", kind)
+	var n: Variant = s.call("cockpit", which)
 	if n is Node3D and n.get("model") != null and n.has_method("set_wheel_angle") and n.has_method("mirror_aim") and n.model.has_node("SteeringWheel"): return n
 	if n is Node: n.free()
 	return null
@@ -123,9 +125,10 @@ func _find_art(kind: String) -> Node3D:
 
 ## Swap to the other car's inside: "automatic" or "celica". Wheel, screen and stalk stay the same objects for
 ## everyone who holds on to them. Without art (--plain) the one plain cockpit does for both.
-func use(kind: String) -> void:
-	if art == null or art.kind == kind: return
-	var other := _find_art(kind)
+func use(which: String) -> void:
+	if kind == which: return
+	kind = which
+	var other := _find_art(which) if art else null
 	if other == null: return
 	for item in _parts: glow(item, false)
 	remove_child(art)
@@ -153,8 +156,8 @@ func _fit_art() -> void:
 	var letter: Node3D = art.model.get_node_or_null("ClusterFrame/GearLetter")
 	if art.manual and letter:            # the real one shows no gear, but a learner looks for it: small, in the rev counter
 		letter.visible = true
-		letter.position = Vector3(-0.052, -0.026, 0.0016)
-		letter.scale = Vector3.ONE * 0.62
+		letter.position = Vector3(-0.0835, 0.016, 0.0016)
+		letter.scale = Vector3.ONE * 0.55
 		letter.modulate = Color(0.35, 1.0, 0.55)
 	selector = art.model.get_node_or_null("Selector")
 	stalk = art.model.get_node_or_null("IndicatorStalk")
