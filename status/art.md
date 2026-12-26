@@ -5,7 +5,7 @@
 - **Practice places:** `game/art/yard.gd` (ArtYard) dresses the car park, street, learn loop, gear road and meeting road. Driving surfaces, bays, kerbs and collisions are where they were; five more parked cars stand at the far bays.
 - `Art.flat(name)` = a ground material that needs no UVs. Kerbs: `shaders/kerb.gdshader`.
 - **Touch glow:** `shaders/touch.gdshader`, used by `player/touch_areas.gd`, which decides the sizes.
-- Pictures: `test/route.gd`, `test/touch.gd` (how to run: top of each file).
+- Pictures: `player/test/parking_pics.gd` (route), `art/test/touch.gd` (glow and practice roads); how to run: top of each file.
 - **No headset has tried any of this.** Look first at: flicker of the route in the distance, posts close to the face, and whether the glow round the wheel is too much.
 
 ## Celica: how to switch it on
