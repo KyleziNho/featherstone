@@ -4,28 +4,6 @@ extends RefCounted
 ## hud.gd asks every frame: [words, picture], or [] for nothing. The full sentences are still spoken.
 ## Never shorter than what it teaches: two parts are shown in turns.
 
-## Parking: the step itself, then what to watch or where to stop. By the coach's own sentence.
-const PARK := {
-	"Drive past your bay, a metre from the lines.": ["Drive past your bay. A metre from the lines", "Stop: bay just behind shoulder"],
-	"Full lock right. Creep forward to 45 degrees.": ["Full lock right. Creep to 45 degrees", "Near corner in left mirror. Then a bit more, to 45"],
-	"Wheels straight. Look all round, then reverse.": ["Wheels straight. Look all round, reverse", "Aim the car at the bay"],
-	"Full lock left. Reverse slowly.": ["Full lock left. Reverse slowly", "Stop: parallel with the lines"],
-	"Wheels straight. Reverse in.": ["Wheels straight. Reverse in", "Same gap in both mirrors"],
-	"Pull up level with the parked car, a metre away.": ["Level with the parked car. A metre away", "Stop: cars side by side"],
-	"Look all round. Full lock left, reverse to 45 degrees.": ["Look all round. Full lock left. Reverse to 45 degrees", "Front swings out: traffic?"],
-	"Wheels straight. Reverse a little.": ["Wheels straight. Reverse a little", "Stop: front past parked car"],
-	"Full lock right. Reverse until parallel.": ["Full lock right. Reverse until parallel", "Front swings in. Watch parked car's back corner"],
-	"Stay wide and drive towards the bay.": ["Stay wide. Drive to the bay", "Bay with space either side"],
-	"Full lock left. Creep round.": ["Full lock left. Creep round", "Watch the near corner"],
-	"Wheels straight. Roll in.": ["Wheels straight. Roll in", "Even gaps in both mirrors. Stop inside the lines"],
-	"Mirrors, then your right blind spot.": ["Mirrors. Right blind spot", "Cross only if nobody must slow down"],
-	"Steer gently right.": ["Steer gently right", "Look for oncoming cars"],
-	"Straight across.": ["Straight across", "Aim well up the kerb"],
-	"Gently left to straighten up.": ["Gently left to straighten", "Close to the kerb. Not touching it"],
-	"Roll forward and stop.": ["Roll forward and stop", "Kerb level with your side"],
-	"Look all round. Reverse two car lengths.": ["Look all round. Reverse 2 car lengths", "Look out of the back window. Glance in the mirror"]}
-
-
 static func now(game: Node) -> Array:
 	var c: Node = game.coach
 	if not is_instance_valid(c) or game.is_test() or not game.car.enabled: return []
@@ -36,17 +14,8 @@ static func now(game: Node) -> Array:
 	return []
 
 
-static func _parking(c: ParkingCoach) -> Array:
-	if c.phase == "free": return ["Parked? Pause. Choose 'I have parked'", "how"] if c._still > 4.0 and c._reversed > 1.0 else []
-	if c.phase != "move": return []
-	if c._told_stop: return ["Stop", "stop"]
-	# Nothing moves without the gear, so that comes first.
-	var gear := c._gear_words(c._back())
-	if gear != "": return [gear, "gear"]
-	var w: Array = PARK.get(c.steps[c.k].do, [c.steps[c.k].do, c.steps[c.k].look])
-	var left: float = c.measure()[0]
-	if c.mode != "show" or left > maxf(c._len * 0.5, minf(1.5, c._len * 0.6)): return [w[0], "back" if c._back() else "ahead"]
-	return [w[1], "stop" if w[1].begins_with("Stop") else "look"]
+## Parking: the coach's one cue, at most four words.
+static func _parking(c: ParkingCoach) -> Array: return [c.cue.main, c.cue.icon] if c.cue.has("main") else []
 
 
 ## The dash says the same: what to do, and the one tip that goes with it.

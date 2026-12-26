@@ -1,509 +1,606 @@
 class_name ParkingCoach
 extends Node
-## Parking lessons. "show": you drive one step at a time with arrows and are told when to stop.
-## "quiz": you choose the steering and when to stop, with no arrows. "drive": the whole thing alone.
-## The reference points suit this car only: set your own with your instructor.
+## A parking lesson, driven in one go from start to finish. The car is never moved: when it strays, the route on the
+## road bends to where it is now (parking_plan.gd), with a correction if that is what it takes.
+## Guidance off (help() = 0): the same lesson with no route, no cues and no tips.
+## Drawing: park_marks.gd. Words on the display: cue, through ui/step_words.gd.
+##
+## Sources: gov.uk "Understanding your driving test result" (what is marked), DVSA examiner guidance DT1 1.27 (what is
+## asked: two car lengths, inside the bay, out to the left or right), Highway Code 202 (look all round, mainly through
+## the rear window). Ours, not from a source: every number here, and 60 cm as close enough to the kerb.
 
-signal say(text: String)
+signal say(text: String)               ## the examiner: spoken and shown
+signal speak(text: String, now: bool)  ## spoken only, the display shows the cue
 signal finished(result: Dictionary)
-signal ask(card: Dictionary)
-signal lesson(d: Dictionary)          ## for the centre screen
-signal moved                          ## the car was put back, so blink the view
+signal lesson(d: Dictionary)           ## for the small screen: {icon, main, next}
+signal bent                            ## the route has a new shape
 
-const LAYER_UI := 1 << 19             ## seen by the driver, not by mirrors
-const LAYER_MIRROR := 1 << 17         ## seen only in mirrors
-const YELLOW := Color(1.0, 0.83, 0.0)
-const NEAR := 0.45                    ## metres from the ideal spot that still counts
-const NEAR_H := 7.0                   ## degrees
 const TITLES := {"reverse-bay": "Reverse into a bay", "parallel": "Parallel park", "forward-bay": "Drive into a bay", "pull-up-right": "Pull up on the right"}
-const WHEEL := ["left", "straight", "right"]
-
-## aims: [what, label, height]. what = a point, a line [from, to], or a number for the kerb at that y.
-## The first one that really shows in the mirror gets the arrow.
-const STEPS := {
-	"reverse-bay": {"mirror": "left", "steps": [
-		{"do": "Drive past your bay, a metre from the lines.", "look": "Stop when the bay is just behind your shoulder.", "aims": [[Vector2(1.25, 0), "your bay starts here"]], "out": "Look over your left shoulder for this one"},
-		{"do": "Full lock right. Creep forward to 45 degrees.", "look": "The near corner of your bay comes into the left mirror. Then a little more, to 45 degrees.", "aims": [[Vector2(-1.25, 0), "near corner"]]},
-		{"do": "Wheels straight. Look all round, then reverse.", "look": "Aim the car at the bay. The corner comes closer in the mirror.", "aims": [[Vector2(-1.25, 0), "near corner"]]},
-		{"do": "Full lock left. Reverse slowly.", "look": "Your back swings round that corner. Stop when you are parallel with the lines.", "aims": [[Vector2(-1.25, 0), "keep a gap here"], [[Vector2(-1.25, -4.9), Vector2(-1.25, -1.5)], "now parallel with this line"]]},
-		{"do": "Wheels straight. Reverse in.", "look": "Keep the same gap to the line in both mirrors.", "aims": [[[Vector2(-1.25, -4.9), Vector2(-1.25, 0)], "even gap to this line"]]}]},
-	"parallel": {"mirror": "left", "steps": [
-		{"do": "Pull up level with the parked car, a metre away.", "look": "Stop when the two cars are side by side.", "aims": [[Vector2(2.04, 2.01), "its back corner", 0.7]], "out": "Look over your left shoulder for this one"},
-		{"do": "Look all round. Full lock left, reverse to 45 degrees.", "look": "Your front swings out to the right, so check for traffic.", "aims": [[0.0, "kerb"]]},
-		{"do": "Wheels straight. Reverse a little.", "look": "Stop once your front is clear of the parked car.", "aims": [[0.0, "kerb"]]},
-		{"do": "Full lock right. Reverse until parallel.", "look": "Your front swings in behind the parked car. Watch its back corner.", "aims": [[0.0, "kerb runs level with you"]]}]},
-	"forward-bay": {"mirror": "left", "steps": [
-		{"do": "Stay wide and drive towards the bay.", "look": "Pick a bay with space either side.", "aims": [[Vector2(1.25, 0), "near corner"]], "out": "Look ahead for this one"},
-		{"do": "Full lock left. Creep round.", "look": "Watch the near corner. Your back wheels cut in closer than the front.", "aims": [[Vector2(1.25, 0), "back wheels must clear this"]], "out": "Look left for it, out of the window"},
-		{"do": "Wheels straight. Roll in.", "look": "Even gaps in both mirrors. Stop inside the lines.", "aims": [[[Vector2(1.25, -4.9), Vector2(1.25, 0)], "even gap to this line"]], "out": "Look out of the side windows for the lines"}]},
-	"pull-up-right": {"mirror": "right", "steps": [
-		{"do": "Mirrors, then your right blind spot.", "look": "Only cross when nobody has to slow down.", "aims": [[Vector2(20, 3.65), "anyone behind?"]]},
-		{"do": "Steer gently right.", "look": "Look well ahead for oncoming cars.", "aims": [[7.3, "right kerb"]], "out": "Look ahead now, not in the mirror"},
-		{"do": "Straight across.", "look": "Aim for a spot well up the kerb.", "aims": [[7.3, "right kerb"]], "out": "Look ahead now, not in the mirror"},
-		{"do": "Gently left to straighten up.", "look": "Finish close to the kerb without touching it.", "aims": [[7.3, "right kerb"]]},
-		{"do": "Roll forward and stop.", "look": "The kerb should run level with the side of the car.", "aims": [[7.3, "even gap to the kerb"]]},
-		{"do": "Look all round. Reverse two car lengths.", "look": "Mainly look out of the back window. Glance in the mirror to keep the gap even.", "aims": [[7.3, "keep this gap even"]]}]}}
+const STRAY := 0.12                    ## metres off the route before it bends...
+const STRAY_H := 3.5                   ## ...or degrees
+const AHEAD := 1.1                     ## the wheel cue aims at the route this far on
+const FULL := 0.75                     ## share of full lock that is called full lock
+const SOME := 0.20
+const WHEEL_IN := 0.14                 ## the wheel is there
+const WHEEL_OUT := 0.30                ## and now it is not
+const LOOK_EVERY := 5.0                ## seconds of reversing before another look is asked for
+const LOOK_GIVE_UP := 8.0              ## seconds of asking: perhaps the headset cannot tell
+const KERB_CLOSE := 0.60
+const PLAN_TIME := 12                  ## ticks a plan takes in a test, about what the other thread needs
 
 var car: PlayerCar
 var mirrors: Mirrors
+var hud: Hud
+var marks: ParkMarks
 var in_vr := false
+var help := func() -> float: return 1.0
 var id := ""
-var mode := "show"
-var k := 0
+var mode := ""                         ## there is only one way now
+var phase := "idle"                    ## drive, rest (a leg is done), done, idle
 var geo := {}
-var steps := []
-var phase := "idle"                   ## ask, move, stop, free, done, idle
-var right := 0                        ## quiz answers right first time
-var stops := 0                        ## quiz stops in the right place
+var leg := {}
+var n := 0                             ## which leg
+var parts: Array = []                  ## what is still to drive, see ParkingPlan. The first is being driven
+var at := 0.0                          ## metres along it
+var want := 0.0                        ## where the wheel should be now, -1 to 1
+var cue := {}                          ## {main, next, icon}
 var touches := 0
-var redo := 0
-var aim := {}                         ## {point, label, seen}
-var looked := {}
-var _from := Vector3.ZERO
-var _len := 0.0
-var _told_stop := false
-var _told_look := false
-var _told_gear := false
-var _tried := false
+var bends := 0                         ## for the tests
+var plans := 0
+var stuck := 0                         ## searches that found nothing
+var step_in_thread := true             ## false in tests: the same answer every time
+
+static var _told_own := false
+var _plan: ParkingPlan
+var _plans: Array = []
+var _job := -1                         ## the search on the other thread
+var _wait := 0
+var _ready_plans := false
 var _still := 0.0
-var _touched := ""
-var _out: Array[String] = []
-var _wait := 0.0
+var _off := 0.0
+var _off_h := 0.0
+var _bend_wait := 0.0
+var _search_wait := 0.0
+var _wheel_ok := false
+var _begun := false                    ## this part has started to roll
+var _asked := 0.0                      ## seconds the look has been asked for
+var _seen := {}                        ## looks since the last standstill
+var _no_look := 0.0                    ## seconds of reversing since the last look round
+var _look_cue := 0.0
+var _blind := false                    ## reversed without looking first
+var _long_blind := false
+var _looks_known := false
+var _moved := 0.0
 var _reversed := 0.0
-var _arrow: MeshInstance3D
-var _arrow_m: MeshInstance3D
-var _label: Label3D
-var _trail: MeshInstance3D
+var _rest := 0.0
+var _touch_cue := 0.0
+var _touch := ""
+var _touch_quiet := 0.0
+var _end := {}                         ## how the car stood when the parking itself was done
+var _shunts := 0
+var _way := 0
+var _out: Array[String] = []
+var _say_wait := 0.0
+var _cue_age := 0.0
+var _said := {}                        ## words -> when they were last spoken
+var _clock := 0.0
+var _new := {}
+var _new_for := 0.0
 var _shown := 0
-var hud: Hud                          ## the driving display
-var marks: ParkMarks                  ## which way to steer, where to look, where to stop: park_marks.gd
-var help := func() -> float: return 1.0      ## how much of the arrows is left, from Settings
 
 
 func start(level: Dictionary, p_car: PlayerCar, _world: Node) -> void:
+	_join_thread()
 	car = p_car
 	id = str(level.id).trim_prefix("park-")
-	mode = str(level.get("mode", "show"))
 	geo = ParkingGeo.lesson(id)
-	steps = STEPS[id].steps
 	if not car.kerb.is_connected(_on_kerb):
 		car.kerb.connect(_on_kerb)
 		car.bumped.connect(_on_bump)
-	if _arrow == null: _build()
+	if marks == null:
+		marks = ParkMarks.new(self)
+		marks.hud = hud
+		add_child(marks)
 	marks.hush()
-	k = 0; right = 0; stops = 0; touches = 0; redo = 0; _reversed = 0.0
-	_out.clear(); _wait = 0.0; _touched = ""
-	if mode == "drive":
-		if car.gearbox: car.gearbox.want = 0
-		_put(geo.poses[1 if id == "parallel" else 0])
-		phase = "free"
-		_still = 0.0
-		_out.append("Your turn. Take it slowly.")
-		if id == "pull-up-right": _out.append("Then reverse two car lengths.")
-	else: _begin(0)
+	touches = 0; bends = 0; plans = 0; stuck = 0; _moved = 0.0; _reversed = 0.0; _blind = false; _long_blind = false; _looks_known = false; _end = {}; _shunts = 0; _way = 0
+	_out.clear(); _said.clear(); _say_wait = 0.0; _touch = ""; _touch_cue = 0.0; cue = {}; _new = {}
+	car.hold = true          # it stands until a pedal is used. The only time it is held
+	if _plans.is_empty() or _plans[0].get_meta("id") != id:
+		_plans.clear()
+		for l in geo.legs:
+			var q := ParkingPlan.new()
+			q.set_meta("id", id)
+			_plans.append(q)
+	_leg(0)
 
 
-func _on_kerb(_s: float) -> void: _touched = "You touched the kerb."
-func _on_bump(_o: Object, _v: float) -> void: _touched = "You touched the other car."
+func _exit_tree() -> void: _join_thread()
 
 
-func _put(p: Vector3) -> void:
-	var g: Node = car.gearbox
-	var was: Array = [g.gear, g.handbrake] if g else []
-	car.reset_to(ParkingGeo.car_at(p))
-	car.hold = true
-	marks.hush()
-	if g and mode != "drive": g.put_back(was[0], was[1], _back())
-	moved.emit()
+func _on_kerb(_s: float) -> void: _touched("kerb")
+func _on_bump(_o: Object, _v: float) -> void: _touched("car")
 
 
-func _back() -> bool: return geo.segs[k].x < 0.0
+func _touched(what: String) -> void:
+	if phase != "drive" or _touch_quiet > 0.0: return
+	touches += 1
+	_touch_quiet = 1.5
+	_touch = what
+	if helping():
+		_touch_cue = 1.6
+		if touches == 1: _line("That was the %s. Never mind, steer away from it and carry on." % ("kerb" if what == "kerb" else "other car"))
 
 
-## What the gears still need before this step can start. "" = ready.
-func _gear_words(back: bool) -> String:
-	if car.gearbox: return car.gearbox.missing(back)
-	return "" if car.reverse == back else "Press %s for %s" % ["Circle" if in_vr else "R", "reverse" if back else "forward"]
+func helping() -> bool: return help.call() > 0.0
+
+
+# --- Legs --------------------------------------------------------------------------------------
+
+func _leg(k: int) -> void:
+	n = k
+	leg = geo.legs[k]
+	_plan = _plans[k]
+	_plan.set_meta("at", pose().x if leg.get("shift", false) else 0.0)
+	parts = []
+	at = 0.0
+	phase = "drive"
+	_still = 0.0; _rest = 0.0; _moved = 0.0; _reversed = 0.0
+	_part_begins()
+	_out.clear()
+	say.emit(leg.say)
+	_say_wait = 1.2 + str(leg.say).length() * 0.06
+	if helping():
+		_line(leg.tip)
+		if not _told_own:
+			_told_own = true
+			_line("Your instructor's own reference points come first.")
+	_search()
+
+
+func pose() -> Vector3: return ParkingGeo.pose_of(car.global_transform)
+
+
+func _part_begins() -> void:
+	_stopping = false
+	_begun = false; _asked = 0.0; _no_look = 0.0; _look_cue = 0.0; _seen = {}; _wheel_ok = false
+
+
+## The way the car should go now: -1 back, 1 forward.
+func way() -> int:
+	if parts.is_empty(): return -1 if leg.back and str(leg.kind) != "bay" and str(leg.kind) != "kerb" else 1
+	return -1 if parts[0].back else 1
+
+
+# --- The route -----------------------------------------------------------------------------------
+
+func _search() -> void:
+	if _job >= 0 or _wait > 0: return
+	plans += 1
+	var p := pose()
+	var rolling := 0 if absf(car.speed) < 0.15 else -1 if car.speed < 0.0 else 1
+	if step_in_thread: _job = WorkerThreadPool.add_task(_find.bind(_plan, leg, geo, p, rolling), true, "parking route")
+	else:
+		_find(_plan, leg, geo, p, rolling)
+		_wait = PLAN_TIME
+
+
+static func _find(q: ParkingPlan, l: Dictionary, g: Dictionary, p: Vector3, rolling: int) -> void:
+	if q.library.is_empty(): q.setup(l, g.cars, g.low, g.high)
+	q.wide = g.wide
+	q.count_from(q.get_meta("at", 0.0))
+	q.begin(p, rolling)
+	while not q.work(1000): pass
+
+
+func _join_thread() -> void:
+	if _job >= 0: WorkerThreadPool.wait_for_task_completion(_job)
+	_job = -1
+	_wait = 0
+
+
+func _collect() -> void:
+	if _job >= 0:
+		if not WorkerThreadPool.is_task_completed(_job): return
+		WorkerThreadPool.wait_for_task_completion(_job)
+		_job = -1
+	elif _wait > 0:
+		_wait -= 1
+		if _wait > 0: return
+	else: return
+	var found: Array = _plan.found.get("parts", [])
+	if found.is_empty():
+		stuck += 1
+		_search_wait = 0.4
+		return
+	# The car has rolled on meanwhile: start from where it is now.
+	var p := pose()
+	var a: Dictionary = found[0]
+	var s := _where(a, p, 0.0)
+	if s > a.len - 0.1 and found.size() > 1 or _err(a, s, p) > 0.03:
+		var b := _plan.bend(p, a, maxf(a.len - s, 0.3))
+		if not b.is_empty(): found = [b] + found.slice(1)
+	_take(found)
+
+
+func _take(p_parts: Array) -> void:
+	var same: bool = not parts.is_empty() and not p_parts.is_empty() and parts[0].back == p_parts[0].back
+	parts = p_parts
+	if not same: marks.fresh()
+	at = clampf(_where(parts[0], pose(), 0.0), 0.0, parts[0].len) if not parts.is_empty() else 0.0
+	if not same: _part_begins()
+	bent.emit()
+
+
+## Metres along a part, straight on beyond both ends.
+static func _where(a: Dictionary, p: Vector3, s: float) -> float:
+	var dir := -1.0 if a.back else 1.0
+	for i in 3:
+		var q := ParkingPlan.along(a, s)
+		s += clampf(((p.x - q.x) * cos(q.z) + (p.y - q.y) * sin(q.z)) * dir, -1.0, 1.0)
+	return s
+
+
+static func _err(a: Dictionary, s: float, p: Vector3) -> float:
+	var q := ParkingPlan.along(a, s)
+	return Vector2(p.x - q.x, p.y - q.y).length() + absf(angle_difference(p.z, q.z))
+
+
+func left() -> float: return parts[0].len - at if not parts.is_empty() else 1e9
+
+
+func _follow(dt: float) -> void:
+	_bend_wait -= dt
+	_search_wait -= dt
+	if parts.is_empty():
+		if _search_wait <= 0.0: _search()
+		return
+	var p := pose()
+	var a: Dictionary = parts[0]
+	at = _where(a, p, at)
+	var q := ParkingPlan.along(a, at)
+	_off = Vector2(p.x - q.x, p.y - q.y).length()
+	_off_h = absf(rad_to_deg(angle_difference(p.z, q.z)))
+	var togo: float = a.len - at
+	var rolling := 0 if absf(car.speed) < 0.12 else -1 if car.speed < 0.0 else 1
+	var dir := -1 if a.back else 1
+	if parts.size() > 1:
+		# Stopped by the line, or already going the other way: the next part, from right here.
+		var here := _still > 0.12 and togo < 0.45
+		if here or (rolling == -dir and togo < 2.5 and _begun):
+			if _next_part(p): return
+			if togo < 0.15 and _search_wait <= 0.0: _look_again()
+			elif here and togo < 0.45 and togo > 0.15: pass       # a little further, as the line shows
+	elif _still > 1.0 and togo < 0.3 and not verdict()[0] and _search_wait <= 0.0: _look_again()
+	var loose := 1.0 + 1.5 * smoothstep(0.9, 0.3, togo) if parts.size() > 1 else 1.0
+	if (_off > STRAY * loose or _off_h > STRAY_H * loose or at < -0.4) and _bend_wait <= 0.0 and absf(car.speed) > 0.05:
+		_bend_wait = 0.10
+		_bend(p, a, togo)
+	elif togo < -0.35 and rolling == dir and _search_wait <= 0.0: _look_again()
+
+
+func _look_again() -> void:
+	_search_wait = 0.5
+	_search()
+
+
+func _next_part(p: Vector3) -> bool:
+	var b: Dictionary = _bent(p, parts[1], parts[1].len)
+	if b.is_empty(): return false
+	_take([b] + parts.slice(2))
+	return true
+
+
+func _bend(p: Vector3, a: Dictionary, togo: float) -> void:
+	var b := _bent(p, a, togo) if togo > 0.25 else {}
+	if b.is_empty():
+		if _search_wait <= 0.0: _look_again()
+		return
+	parts[0] = b
+	at = 0.0
+	bends += 1
+	bent.emit()
+
+
+## The same part from here. The last bit stays straight for as long as it can.
+func _bent(p: Vector3, a: Dictionary, togo: float) -> Dictionary:
+	if a.segs.is_empty(): return {}
+	var last: Vector2 = a.segs[-1]
+	var run := minf(last.x, togo * 0.6) if last.y == 0.0 else 0.0
+	var dir := -1.0 if a.back else 1.0
+	for share in ([1.0, 0.6, 0.25, 0.0] if run > 0.3 else [0.0]):
+		var r: float = run * share
+		var b := _plan.bend(p, {"end": ParkingGeo.step(a.end, -dir * r, 0.0), "back": a.back}, togo - r)
+		if b.is_empty(): continue
+		if r > 0.0 and _plan.clear(b.end, [Vector2(r, 0.0)], dir) < 0.0: continue
+		return ParkingPlan.part(p, b.segs + [Vector2(r, 0.0)], a.back)
+	return {}
+
+
+# --- The wheel ------------------------------------------------------------------------------------
+
+static func wheel_for(k: float) -> float: return clampf(-atan(k * Feel.WHEELBASE) / Feel.MAX_ROAD_WHEEL, -1.0, 1.0)
+
+
+## Aims at the route a little way on, so the mark glides from one lock to the other as the car rolls.
+func _aim() -> void:
+	if parts.is_empty(): return
+	var a: Dictionary = parts[0]
+	var p := pose()
+	var q := ParkingPlan.along(a, maxf(at, 0.0) + AHEAD)
+	var d := Vector2(q.x - p.x, q.y - p.y)
+	var side := d.y * cos(p.z) - d.x * sin(p.z)
+	want = wheel_for(2.0 * side / maxf(d.length_squared(), 0.3))
+
+
+## The turn that is due: at this place on the route or just past it. Small ones are left to the mark.
+func _turn(s: float) -> float:
+	var a: Dictionary = parts[0]
+	var dir := -1.0 if a.back else 1.0
+	var from := 0.0
+	for q in a.segs:
+		if s < from + q.x - 0.25 and q.x > 0.9: return wheel_for(q.y)
+		if s < from + q.x: break
+		from += q.x
+	return wheel_for(angle_difference(ParkingPlan.along(a, s).z, ParkingPlan.along(a, s + 0.9).z) / 0.9 * dir)
+
+
+static func turn_words(w: float) -> Array:
+	if absf(w) < SOME: return ["Wheel straight", "wheel"]
+	var side := "left" if w < 0.0 else "right"
+	return ["Full lock " + side, "wheel-%s-2" % side] if absf(w) > FULL else ["A little " + side, "wheel-%s-1" % side]
+
+
+func _go_words() -> Array:
+	if leg.kind in ["right", "rejoin"]: return ["Drive on gently", "ahead"]
+	return ["Reverse slowly", "back"] if way() < 0 else ["Forward slowly", "ahead"]
+
+
+## What comes after the turn that is on now.
+func _then() -> String:
+	var a: Dictionary = parts[0]
+	var now: String = turn_words(_turn(at + 0.3))[0]
+	var from := 0.0
+	for q in a.segs:
+		if from > at + 0.3 and q.x > 0.6:
+			var w: String = turn_words(wheel_for(q.y))[0]
+			if w != now: return w
+		from += q.x
+	return "Stop at the line"
+
+
+# --- One cue at a time -------------------------------------------------------------------------------
+
+func _gear_cue() -> Dictionary:
+	var back := way() < 0
+	if car.gearbox:
+		if car.gearbox.missing(back) == "": return {}
+		if car.gearbox.gear < 1 if not back else car.gearbox.gear != -1: return {"main": "Reverse gear" if back else "First gear", "next": "Handbrake off" if car.gearbox.handbrake else _go_words()[0], "icon": "gear"}
+		return {"main": "Handbrake off", "next": _go_words()[0], "icon": "gear"}
+	if car.reverse == back: return {}
+	return {"main": "Press %s: %s" % ["Circle" if in_vr else "R", "reverse" if back else "forward"], "next": _go_words()[0], "icon": "gear"}
+
+
+## Which look is still to come before this part, or "". Looks that cannot be told are asked for, then left.
+func _look_due() -> Array:
+	if _begun or _asked > LOOK_GIVE_UP: return []
+	if way() < 0:
+		if not _seen.has("shoulder_l"): return ["Look all round", "Left shoulder", "shoulder-left"]
+		if not _seen.has("shoulder_r"): return ["Look all round", "Right shoulder", "shoulder-right"]
+		return []
+	if at > 0.5: return []
+	match str(leg.get("look", "")):
+		"right": if not _seen.has("shoulder_r"): return ["Check behind, right", "Right shoulder", "shoulder-right"]
+		"left": if not _seen.has("shoulder_l"): return ["Check behind, left", "Left shoulder", "shoulder-left"]
+		"both":
+			if not (_seen.has("shoulder_r") or _seen.has("right")): return ["Look both ways", "Look right", "look"]
+			if not (_seen.has("shoulder_l") or _seen.has("left")): return ["Look both ways", "Look left", "look"]
+	return []
+
+
+func _cue_now() -> Dictionary:
+	if phase == "rest": return {"main": "Parked" if n == 0 else "Good", "next": str(geo.legs[n + 1].get("go", "Reverse slowly")) if n + 1 < geo.legs.size() else "", "icon": "tick"}
+	if parts.is_empty(): return {"main": TITLES[id] if n == 0 else leg.get("go", "Reverse slowly"), "next": "", "icon": id if n == 0 else _go_words()[1]}
+	var dir := way()
+	var v := car.speed * dir
+	var togo := left()
+	var go := _go_words()
+	if v < -0.25: return {"main": "Stop", "next": go[0], "icon": "stop"}
+	# Once it says Stop it means it, until the car stands.
+	if v > 0.12 and togo < 0.05 + v * 0.5 + v * v * 0.35 or togo < 0.12: _stopping = true
+	elif _still > 0.5 or togo > 2.0: _stopping = false
+	if _stopping:
+		return {"main": "Stop", "next": ("Reverse slowly" if parts[1].back else "Forward slowly") if parts.size() > 1 else "", "icon": "stop"}
+	if _touch_cue > 0.0: return {"main": "Kerb touched" if _touch == "kerb" else "Car touched", "next": turn_words(want)[0], "icon": "warn"}
+	var g := _gear_cue()
+	if not g.is_empty() and v < 0.3: return g
+	var l := _look_due()
+	if not l.is_empty(): return {"main": l[0], "next": l[1], "icon": l[2]}
+	var off := absf(car.steer - want)
+	if off < WHEEL_IN: _wheel_ok = true
+	elif off > WHEEL_OUT: _wheel_ok = false
+	var turn := turn_words(_turn(at + (0.15 if v < 0.12 else 0.30 + v * 0.3)))
+	if _look_cue > 0.0: return {"main": "Look all round", "next": turn[0], "icon": "look"}
+	# Standing: first the wheel, then go. Rolling: the turn that is due stays up until the wheel is there.
+	if not _wheel_ok: return {"main": turn_words(want)[0] if v < 0.12 else turn[0], "next": go[0], "icon": turn_words(want)[1] if v < 0.12 else turn[1]}
+	return {"main": go[0], "next": _then(), "icon": go[1]}
+
+
+func _set_cue(dt: float) -> void:
+	_cue_age += dt
+	var c := _cue_now() if helping() else {}
+	if c.get("next", "") == c.get("main", "-"): c.next = ""
+	# A new cue must hold for a moment, and the old one be read, except Stop.
+	if c.get("main", "") != cue.get("main", ""):
+		if c.get("main", "") != _new.get("main", ""): _new_for = 0.0
+		_new = c
+		_new_for += dt
+		if not cue.is_empty() and not c.is_empty() and c.main != "Stop" and (_new_for < 0.12 or _cue_age < 0.7): return
+		cue = c
+		_cue_age = 0.0
+		if not c.is_empty(): _speak_cue(c)
+	else:
+		_new = {}
+		if c.get("next", "") != cue.get("next", "") or c.get("icon", "") != cue.get("icon", ""): cue = c
+
+
+## The voice says the same words, but not over and over.
+func _speak_cue(c: Dictionary) -> void:
+	var stop: bool = c.main == "Stop"
+	if stop: _out.clear()
+	elif _say_wait > 0.0 or not _out.is_empty() or parts.is_empty(): return
+	if _clock - float(_said.get(c.main, -99.0)) < (1.5 if stop else 6.0): return
+	_said[c.main] = _clock
+	var how := ""
+	if c.icon == "gear" and car.gearbox and not _said.has("how " + c.main):          # how, once
+		_said["how " + c.main] = _clock
+		how = ". " + car.gearbox.missing(way() < 0)
+	speak.emit(c.main + how, stop)
+	_say_wait = 0.9 + (c.main + how).length() * 0.05
 
 
 func _line(text: String) -> void: _out.append(text)
 
 
-static func wheel_of(seg: Vector2) -> int:
-	return 0 if seg.y == 0.0 else -1 if seg.y > 0.0 else 1
-
-
-func _begin(n: int) -> void:
-	if n > 0 and mode == "show": marks.done()
-	k = n
-	if car.gearbox: car.gearbox.want = -1 if _back() else 1
-	_told_stop = false; _told_look = false; _told_gear = false; _tried = false; _still = 0.0; _touched = ""
-	looked = {}
-	var want: Vector3 = geo.poses[n]
-	var now := ParkingGeo.pose_of(car.global_transform)
-	if n == 0 or Vector2(now.x - want.x, now.y - want.y).length() > NEAR or absf(angle_difference(now.z, want.z)) > deg_to_rad(NEAR_H):
-		if n > 0: _line("I have lined you up for the next part.")
-		_put(want)
-		now = want
-	car.hold = true
-	_from = now
-	_measure_from()
-	if mode == "quiz":
-		phase = "ask"
-		ask.emit({"id": "steer", "title": "Next you reverse" if geo.segs[n].x < 0.0 else "Next you go forward", "q": "Where does the wheel go?", "options": ["Steer left", "Straight", "Steer right"]})
-	else:
-		phase = "move"
-		_line(steps[n].do)
-		_tell_gear()
-		_line(steps[n].look)
-
-
-## The manual is told its gear with the step, not after: nothing moves without it.
-func _tell_gear() -> void:
-	if car.gearbox == null: return
-	var w := _gear_words(_back())
-	if w != "": _line(w)
-	_told_gear = true
-
-
-func answer(i: int) -> void:
-	if phase != "ask": return
-	var ok := i - 1 == wheel_of(geo.segs[k])
-	if not _tried and ok: right += 1
-	_tried = true
-	if not ok:
-		var back: bool = geo.segs[k].x < 0.0 and geo.segs[k].y != 0.0
-		ask.emit({"id": "steer", "title": "Not that one", "q": "In reverse, the back goes the way you steer." if back else "Have another go.", "options": ["Steer left", "Straight", "Steer right"]})
-		return
-	phase = "move"
-	_line("Yes. " + steps[k].do)
-	_tell_gear()
-	_line("You decide when to stop.")
-
-
 func repeat_last() -> void:
-	if phase == "move": _line(steps[k].do)
+	if not cue.is_empty(): speak.emit(cue.main, true)
 
 
-## The step runs to its proper finish from wherever it really began, so small errors do not add up.
-func _measure_from() -> void:
-	var seg: Vector2 = geo.segs[k]
-	var end: Vector3 = geo.poses[k + 1]
-	if seg.y == 0.0: _len = (Vector2(end.x, end.y) - Vector2(_from.x, _from.y)).dot(Vector2(cos(_from.z), sin(_from.z))) * signf(seg.x)
-	else: _len = angle_difference(_from.z, end.z) / seg.y * signf(seg.x) if absf(seg.x * seg.y) < 3.0 else absf(seg.x)
-	_len = maxf(_len, 0.2)
-
-
-## Where this step ends, from wherever it really began: the same place _measure_from and measure() count to.
-func stop_pose() -> Vector3:
-	var seg: Vector2 = geo.segs[k]
-	return ParkingGeo.step(_from, _len * signf(seg.x), seg.y)
-
-
-## Standing still at the end of the step: near enough for the coach to go on, and not past it.
-func stopped_right() -> bool: return phase == "move" and car.speed_mph < 0.25 and absf(measure()[0]) < 0.45
-
-
-## How far along the step the car is, and how far it has strayed: [metres left, metres off, degrees off].
-func measure() -> Array:
-	var seg: Vector2 = geo.segs[k]
-	var p := ParkingGeo.pose_of(car.global_transform)
-	var done := 0.0
-	if seg.y == 0.0:
-		done = (Vector2(p.x, p.y) - Vector2(_from.x, _from.y)).dot(Vector2(cos(_from.z), sin(_from.z))) * signf(seg.x)
-	else:
-		done = angle_difference(_from.z, p.z) / seg.y * signf(seg.x)
-	var ideal := ParkingGeo.step(_from, clampf(done, 0.0, _len + 3.0) * signf(seg.x), seg.y)
-	return [_len - done, Vector2(p.x - ideal.x, p.y - ideal.y).length(), rad_to_deg(absf(angle_difference(p.z, ideal.z)))]
-
-
-func _again(why: String) -> void:
-	redo += 1
-	_out.clear()
-	_line(why)
-	_line("Let's do that part again.")
-	_put(geo.poses[k])
-	_from = geo.poses[k]
-	_measure_from()
-	_told_stop = false; _still = 0.0; _touched = ""
-	looked = {}
-
+# --- Every tick -----------------------------------------------------------------------------------------
 
 func _physics_process(dt: float) -> void:
-	if car == null or phase in ["idle", "done"] or not car.enabled: return      # says nothing while paused
-	if not _out.is_empty():
-		_wait -= dt
-		if _wait <= 0.0:
-			var t: String = _out.pop_front()
-			_wait = 1.0 + t.length() * 0.062
-			say.emit(t)
-	if car.speed < 0.0: _reversed -= car.speed * dt
-	if car.look_target != "": looked[car.look_target] = true
+	if car == null or phase in ["idle", "done"] or not car.enabled: return
+	_clock += dt
+	_touch_quiet -= dt
+	_touch_cue -= dt
+	_say_wait -= dt
+	if _say_wait <= 0.0 and not _out.is_empty():
+		var t: String = _out.pop_front()
+		if helping(): speak.emit(t, false)
+		_say_wait = 1.0 + t.length() * 0.062
+	_collect()
+	var v := absf(car.speed)
 	_still = _still + dt if car.speed_mph < 0.25 else 0.0
-	match phase:
-		"move": _moving()
-		"free": _free()
-
-
-func _moving() -> void:
-	var seg: Vector2 = geo.segs[k]
-	var back := seg.x < 0.0
-	if _touched != "":
-		touches += 1
-		_again(_touched)
-		return
-	var m := measure()
-	var left: float = m[0]
-	var gone := _len - left
-	if car.reverse != back and not _told_gear and (back or car.throttle > 0.05):
-		_told_gear = true
-		_line(_gear_words(back) + ".")
-	if gone < -0.7:
-		_again("That was the wrong way. Check the gear.")
-		return
-	if back and not _told_look and gone > 0.15:
-		_told_look = true
-		if not looked.has("shoulder_l") and not looked.has("shoulder_r"): _line("Look all round before you reverse.")
-	if m[1] > 0.75 or m[2] > 13.0:
-		_again("Keep the wheel straight here." if seg.y == 0.0 else "Turn the wheel first, then roll.")
-		return
-	if mode == "show" and not _told_stop and left < 0.03 + absf(car.speed) * 0.32:
-		_told_stop = true
-		_out.clear()
-		_wait = 0.0
-		_line("Stop.")
-	if left < -1.3:
-		_again("That was too far.")
-		return
-	if _still > (0.5 if mode == "show" else 1.0):
-		if left < 0.45:
-			if mode == "quiz":
-				stops += 1
-				_line("Good stop.")
-			_next()
-		elif mode == "quiz" and gone > _len * 0.45:
-			_line("A bit early, by %.1f metres." % left)
-			_next()
-
-
-func _next() -> void:
-	if k + 1 < steps.size():
-		_begin(k + 1)
-		return
-	phase = "done"
-	car.enabled = false
-	var v := verdict()
-	var fix := "Not straight on the day? Pull out a little and correct it."
-	if id == "pull-up-right": fix = "Then check all round and move back over when clear."
-	finished.emit({"good": "Parked" if v[0] else "Nearly", "fix": str(v[1]) + " " + (("Steering %d of %d. Stops %d of %d." % [right, steps.size(), stops, steps.size()]) if mode == "quiz" else fix), "mode": mode, "touches": touches, "redo": redo})
-
-
-## Same words as the web lesson. [ok, words]
-func verdict() -> Array:
-	var p := ParkingGeo.pose_of(car.global_transform)
-	var c := ParkingGeo.corners(p)
-	if id.ends_with("bay"):
-		var mid := (c[0] + c[1] + c[2] + c[3]) * 0.25
-		var bay := roundf(mid.x / ParkingGeo.BAY_W) * ParkingGeo.BAY_W
-		for q in c:
-			if q.y > 0.05 or q.y < -5.05 or absf(q.x - bay) > ParkingGeo.BAY_W * 0.5: return [false, "Not inside the lines yet. Pull out a little and correct it."]
-		return [true, "Parked. Inside the lines." if bay == 0.0 else "Inside the lines, one bay over."]
-	var kerb := 0.0 if id == "parallel" else ParkingGeo.ROAD
-	var d := 1e9
-	var front := 1e9
-	for q in c:
-		d = minf(d, absf(q.y - kerb))
-		front = minf(front, q.x)
-	if d > 0.6: return [false, "You are %.1f metres from the kerb. Get closer." % d]
-	if absf(sin(p.z)) > sin(deg_to_rad(5.0)): return [false, "Close to the kerb, but not straight."]
-	if id == "parallel" and front < 2.04: return [false, "Level with the parked car. You need to be behind it."]
-	if id == "parallel" and front > 2.04 + 8.2: return [false, "Neat, but too far back. Finish within two car lengths."]
-	if id == "pull-up-right" and _reversed < 6.0: return [false, "Good. Now reverse about two car lengths."]
-	return [true, "Good. Straight, and %d centimetres from the kerb." % roundi(d * 100)]
-
-
-func _free() -> void:
-	if _touched != "":
-		touches += 1
-		_line(_touched)
-		_touched = ""
-	if _still > 2.5 and _reversed + car.global_position.distance_to(ParkingGeo.car_at(geo.poses[0]).origin) > 2.0:
-		if verdict()[0]: manoeuvre_done()
-
-
-func manoeuvre_done() -> void:
-	if phase != "free": return
-	var v := verdict()
-	if not v[0]:
-		_line(v[1])
-		return
-	phase = "done"
-	car.enabled = false
-	finished.emit({"good": "Parked", "fix": v[1] + " " + ("No touches." if touches == 0 else "You touched something %d times." % touches if touches > 1 else "You touched something once."), "mode": mode, "touches": touches, "redo": 0})
-
-
-# --- Arrows -------------------------------------------------------------------
-
-func _build() -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	# Unit arrow, tip at the origin, pointing down: black edge behind, yellow in front.
-	for d in [[0.045, Color(0.05, 0.05, 0.05), 0.0], [0.0, YELLOW, 0.002]]:
-		var e: float = d[0]
-		st.set_color(d[1])
-		for v in [Vector2(0, -e * 1.6), Vector2(-0.30 - e * 1.6, 0.40 + e), Vector2(0.30 + e * 1.6, 0.40 + e), Vector2(-0.12 - e, 0.38), Vector2(-0.12 - e, 1.0 + e), Vector2(0.12 + e, 1.0 + e), Vector2(-0.12 - e, 0.38), Vector2(0.12 + e, 1.0 + e), Vector2(0.12 + e, 0.38)]:
-			st.add_vertex(Vector3(v.x, v.y, d[2]))
-	var mesh := st.commit()
-	_arrow = _sign(mesh, LAYER_UI)
-	_arrow_m = _sign(mesh, LAYER_MIRROR)
-	_label = Label3D.new()
-	_label.font_size = 72
-	_label.outline_size = 22
-	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_label.no_depth_test = true
-	_label.layers = LAYER_UI
-	add_child(_label)
-	marks = ParkMarks.new(self)
-	marks.hud = hud
-	add_child(marks)
-	_trail = _sign(null, LAYER_UI)
-	(_trail.material_override as StandardMaterial3D).no_depth_test = false
-
-
-func _sign(mesh: Mesh, layer: int) -> MeshInstance3D:
-	var m := MeshInstance3D.new()
-	m.mesh = mesh
-	m.layers = layer
-	m.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.vertex_color_use_as_albedo = true
-	mat.vertex_color_is_srgb = true
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.no_depth_test = true
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.render_priority = 20
-	m.material_override = mat
-	m.visible = false
-	add_child(m)
-	return m
-
-
-## Where a road point shows in the door mirror: Vector2 from -1 to 1 across and up, or null if it does not.
-func in_mirror(p: Vector3) -> Variant:
-	var cam: Camera3D = mirrors.camera_of(STEPS[id].mirror)
-	var q := cam.global_transform.affine_inverse() * p
-	if q.z > -cam.near * 1.05: return null
-	var at := Vector2(q.x, q.y) * cam.near / -q.z - Vector2(cam.frustum_offset)
-	var half := Vector2(cam.size * mirrors.aspect_of(STEPS[id].mirror), cam.size) * 0.5
-	at /= half
-	if absf(at.x) > 0.93 or absf(at.y) > 0.93: return null
-	# Not hidden behind my own car or a parked one.
-	var glass: Vector3 = mirrors.glass[STEPS[id].mirror].global_position
-	var inv := car.body.global_transform.affine_inverse()
-	if AABB(Vector3(-0.86, 0.22, -2.0), Vector3(1.72, 1.2, 4.0)).intersects_segment(inv * glass, inv * p): return null
-	var ray := PhysicsRayQueryParameters3D.create(glass, p.lerp(glass, 0.03), 4)
-	if not car.get_world_3d().direct_space_state.intersect_ray(ray).is_empty(): return null
-	return at
-
-
-func _pick() -> Dictionary:
-	mirrors.aim(STEPS[id].mirror)
-	var first := {}
-	var g: Vector3 = mirrors.glass[STEPS[id].mirror].global_position
-	for a in steps[k].aims:
-		var pts: Array = [a[0]]
-		if a[0] is float:
-			pts = []
-			for i in 50: pts.append(Vector2(g.x - 4.0 + i * 0.5, a[0]))
-		elif a[0] is Array:
-			pts = []
-			for i in 21: pts.append(a[0][0].lerp(a[0][1], i / 20.0))
-		var up: float = a[2] if a.size() > 2 else 0.11 if a[0] is float else 0.01
-		var best: Variant = null
-		var far := 1e9
-		for p in pts:
-			var w := ParkingGeo.to_world(p, up)
-			var q: Variant = in_mirror(w)
-			if q == null: continue
-			var d: float = (q as Vector2).distance_to(Vector2(0, -0.2))
-			if d < far:
-				far = d
-				best = {"point": w, "label": a[1], "seen": true, "at": q}
-		if best: return best
-		if first.is_empty():
-			var p: Vector2 = a[0] if a[0] is Vector2 else a[0][1] if a[0] is Array else Vector2(g.x - 6.0, a[0])
-			first = {"point": ParkingGeo.to_world(p, up), "label": a[1], "seen": false}
-	return first
-
-
-func _process(dt: float) -> void:
-	if car == null or _arrow == null: return
-	var left: float = help.call()
-	var on := mode == "show" and phase == "move"
-	marks.update(dt, left if mode == "show" else 0.0)
-	for n in [_arrow, _arrow_m, _label, _trail]: n.visible = on and left > 0.0
-	if on:
-		aim = _pick()
-		var eye: Vector3 = mirrors.camera.global_position
-		var p: Vector3 = aim.point
-		var to := Vector3(eye.x - p.x, 0, eye.z - p.z)
-		_arrow.global_transform = Transform3D(Basis.looking_at(-to.normalized(), Vector3.UP).scaled(Vector3.ONE * clampf(to.length() * 0.16, 0.5, 1.6)), p)
-		_label.global_position = p + Vector3.UP * (_arrow.scale.y + 0.18)
-		_label.pixel_size = clampf(to.length(), 2.0, 14.0) * 0.00042
-		_label.text = aim.label
-		_arrow_m.visible = aim.seen and left > 0.0
-		if aim.seen:
-			# Flat to the glass and a fixed size in it, tip on the reflected point.
-			var cam: Camera3D = mirrors.camera_of(STEPS[id].mirror)
-			var deep := -(cam.global_transform.affine_inverse() * p).z
-			var b := cam.global_basis
-			if aim.at.y > 0.15: b = b * Basis(Vector3.BACK, PI)          # near the top: point up at it instead
-			_arrow_m.global_transform = Transform3D(b.scaled(Vector3.ONE * 0.36 * cam.size * deep / cam.near), p)
-		_draw_trail()
-		if not marks.arrow_free():           # one marker at a time
-			for n in [_arrow, _arrow_m, _label]: n.visible = false
+	_moved += v * dt
+	if car.speed < 0.0: _reversed += v * dt
+	var now := 0 if v < 0.15 else -1 if car.speed < 0.0 else 1
+	if now != 0:
+		if _way != 0 and now != _way: _shunts += 1
+		_way = now
+	_looks(dt, v)
+	if phase == "rest":
+		_rest += dt
+		if _rest > 1.8 or v > 0.2: _leg(n + 1)
+	else:
+		if helping():
+			_follow(dt)
+			if phase == "drive": _aim()
+		elif not parts.is_empty():
+			parts = []
+			bent.emit()
+		_finish_now()
+	if car.gearbox: car.gearbox.want = way() if helping() else 0
+	_set_cue(dt)
 	_shown += 1
-	if _shown % 6 == 0: lesson.emit(_screen())
+	if _shown % 6 == 0: lesson.emit({} if cue.is_empty() else {"icon": cue.icon, "main": cue.main, "next": cue.next})
 
 
-func _screen() -> Dictionary:
-	var d := {"title": TITLES[id], "steer": car.steer, "want": null, "do": "", "look": "", "note": ""}
-	if phase == "free":
-		d.do = "On your own"
-		d.look = "Pause and choose 'I have parked' for a verdict." if _reversed > 1.0 else "No arrows this time."
-	elif phase in ["move", "ask"]:
-		d.title += "   %d of %d" % [k + 1, steps.size()]
-		var back: bool = geo.segs[k].x < 0.0
-		if phase == "ask": d.do = "Which way?"
-		else:
-			d.do = steps[k].do
-			if mode == "show":
-				d.want = clampf(-geo.segs[k].y * ParkingGeo.radius(), -1.0, 1.0)
-				d.look = steps[k].look
-				d.note = ("Arrow is in the %s mirror: %s" % [STEPS[id].mirror, aim.get("label", "")]) if aim.get("seen", false) else str(steps[k].get("out", "Not in the mirror yet"))
-			var gears := _gear_words(back)
-			if gears != "": d.note = gears
-	return d
+func _looks(dt: float, v: float) -> void:
+	if car.look_ok: _looks_known = true
+	var l := car.look_target
+	if l != "": _seen[l] = true
+	if l.begins_with("shoulder"): _no_look = 0.0; _look_cue = 0.0
+	var back := car.speed < -0.15
+	if not parts.is_empty() and not _begun:
+		if v < 0.1 and _gear_cue().is_empty(): _asked += dt
+	if back:
+		if not _begun and not _was_back and not (_seen.has("shoulder_l") or _seen.has("shoulder_r")): _blind = true
+		_no_look += dt
+		if _no_look > LOOK_EVERY and _look_cue <= 0.0 and left() > 1.0: _look_cue = 1.8; _no_look = LOOK_EVERY - 4.0
+		if _no_look > LOOK_EVERY - 0.1: _long_blind = true
+	_look_cue -= dt
+	if v > 0.15 and (car.speed < 0.0) == (way() < 0): _begun = true
+	if v > 0.15: _was_back = back
+	if _still > 0.5 and _was_back: _was_back = false; _seen = {}
 
 
-## Where the back wheels will run in this step.
-func _draw_trail() -> void:
-	var seg: Vector2 = geo.segs[k]
-	var key := [k, _from, id]
-	if _trail.get_meta("key", []) == key: return
-	_trail.set_meta("key", key)
-	var im := ImmediateMesh.new()
-	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-	im.surface_set_color(Color(YELLOW, 0.85))
-	var n := maxi(4, ceili(absf(seg.x) / 0.22))
-	for l in [-0.75, 0.75]:
-		for i in range(0, n, 2):
-			var a := ParkingGeo.step(_from, seg.x * i / n, seg.y)
-			var b := ParkingGeo.step(_from, seg.x * (i + 1) / n, seg.y)
-			var v := [ParkingGeo.at(a, 0, l - 0.05), ParkingGeo.at(b, 0, l - 0.05), ParkingGeo.at(b, 0, l + 0.05), ParkingGeo.at(a, 0, l + 0.05)]
-			for j in [0, 1, 2, 0, 2, 3]: im.surface_add_vertex(ParkingGeo.to_world(v[j], 0.02))
-	im.surface_end()
-	_trail.mesh = im
-	_trail.global_transform = Transform3D.IDENTITY
+var _was_back := false
+var _stopping := false
+
+
+# --- Is it done? ------------------------------------------------------------------------------------------
+
+func _finish_now() -> void:
+	if _moved < 1.5: return
+	# Handbrake on, or P: the learner says it is finished, as on the test.
+	var secured: bool = _still > 1.0 and (car.gearbox.handbrake if car.gearbox else car.gear == "P")
+	var ok: bool = verdict()[0]
+	if helping():
+		if ok and _still > 0.7 and (parts.is_empty() or parts.size() == 1 and (left() < 0.5 or _still > 2.5)): _leg_done()
+	elif ok and _still > 2.0 or secured and _reversed + _moved > 4.0: _leg_done()
+
+
+## "I have parked", from the pause page.
+func manoeuvre_done() -> void:
+	if phase == "drive": _leg_done()
+
+
+func _leg_done() -> void:
+	_join_thread()
+	if leg.kind in ["bay", "kerb", "right"]: _end = {"ok": verdict()[0], "words": verdict()[1]}
+	elif leg.kind == "right-back" and not verdict()[0]: _end = {"ok": false, "words": verdict()[1]}
+	parts = []
+	marks.done()
+	_still = 0.0
+	if n + 1 < geo.legs.size():
+		phase = "rest"
+		_rest = 0.0
+		return
+	phase = "done"
+	cue = {}
+	lesson.emit({})
+	finished.emit(result())
+
+
+## One line on how it stands, one thing to fix.
+func result() -> Dictionary:
+	var good: bool = _end.get("ok", verdict()[0]) and touches == 0
+	var fix := ""
+	if touches > 0: fix = "Next time: more room, so nothing gets touched."
+	elif not _end.get("ok", true): fix = "Next time: correct it before you finish."
+	elif _looks_known and _blind: fix = "Next time: look all round before you reverse."
+	elif _looks_known and _long_blind: fix = "Next time: keep looking round as you reverse."
+	elif _shunts > {"reverse-bay": 2, "parallel": 1, "forward-bay": 1, "pull-up-right": 2}[id]: fix = "Next time: slower, so it needs fewer goes."
+	return {"good": "Parked" if good else "Nearly", "ok": good, "fix": (str(_end.get("words", "")) + " " + fix).strip_edges(), "mode": "show", "touches": touches, "redo": 0}
+
+
+## Judged from where the car really is. [ok, words]
+func verdict() -> Array:
+	var p := pose()
+	var c := ParkingGeo.corners(p)
+	match str(leg.get("kind", "")):
+		"bay":
+			var mid := (c[0] + c[1] + c[2] + c[3]) * 0.25
+			var bay := roundf(mid.x / ParkingGeo.BAY_W) * ParkingGeo.BAY_W
+			for q in c: if q.y > 0.05 or q.y < -5.05 or absf(q.x - bay) > ParkingGeo.BAY_W * 0.5 - 0.02: return [false, "Not inside the lines."]
+			var lean := absf(rad_to_deg(angle_difference(p.z, PI / 2 if sin(p.z) > 0.0 else -PI / 2)))
+			return [true, "Inside the lines and straight." if lean < 3.0 else "Inside the lines, a little crooked."]
+		"aisle":
+			for q in c: if q.y < 0.3 or q.y > 9.0: return [false, "Not clear of the bays yet."]
+			return [absf(cos(p.z)) > 0.94, "Out."]
+		"kerb", "right", "right-back":
+			var kerb := 0.0 if leg.kind == "kerb" else ParkingGeo.ROAD
+			var d := 1e9
+			for q in c: d = minf(d, absf(q.y - kerb))
+			var straight := absf(sin(p.z)) < sin(deg_to_rad(5.0))
+			if d > KERB_CLOSE or not straight and d > KERB_CLOSE * 0.5: return [false, "%d centimetres from the kerb." % (roundi(d * 20.0) * 5)]
+			if not straight: return [false, "Close to the kerb, but not straight."]
+			if leg.kind == "kerb":
+				var nose := minf(c[1].x, c[2].x)
+				if nose < 2.3: return [false, "Too close to the car in front."]
+				if maxf(c[0].x, c[3].x) > 2.04 + 4.0 * Feel.HALF_LENGTH + 0.3: return [false, "More than two car lengths back."]
+			if leg.kind == "right-back" and _reversed < 6.5: return [false, "Two car lengths, please."]
+			return [true, "Straight, %d centimetres from the kerb." % (roundi(d * 20.0) * 5)]
+		"rejoin":
+			for q in c: if q.y > ParkingGeo.ROAD * 0.5: return [false, "Not back on the left yet."]
+			return [absf(sin(p.z)) < 0.12, "Back on the left."]
+	return [false, ""]

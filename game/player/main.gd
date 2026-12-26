@@ -447,9 +447,9 @@ func _make_coach() -> void:
 		coach.in_vr = rig.active or args.has("simvr")
 		coach.mirrors = mirrors
 		coach.hud = hud
-		coach.hud = hud
-		coach.moved.connect(func(): _fade = 1.0; rig.grab.reset())
-		coach.help = func() -> float: return 0.0 if panel.visible else StopMarks.strength(settings)
+		coach.help = func() -> float: return 1.0 if help_on() else 0.0
+		coach.step_in_thread = not args.has("onethread")
+		coach.speak.connect(func(t: String, now: bool): voice.speak(manual.words(t), "now" if now else ""))
 		coach.lesson.connect(_lesson)
 	elif is_gears():
 		coach = load("res://gearbox/gear_lessons.gd").new()
