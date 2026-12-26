@@ -44,6 +44,8 @@ func _ready() -> void:
 	me.global_transform = w.spawn_at(s)
 	await get_tree().physics_frame
 	w.traffic.player = me
+	w.traffic.rule_breakers = not a.has("polite")
+	if a.has("rule"): w.traffic.only_rule = a.rule; w.traffic.rule_every = Vector2(5, 10); w.traffic._rule_t = 5.0
 	w.car_moved(s)
 	while give < line.gives.size() and line.gives[give].s < s + 2.1: give += 1
 	w.track.left_route.connect(func(): stat.left += 1)
@@ -107,7 +109,7 @@ func _physics_process(dt: float) -> void:
 			for q in c.line.stops:
 				if q.s > was.s + c.hl and q.s <= c.s + c.hl:
 					var st: String = w.signal_state(q.id)
-					if st == "red": stat.others.red += 1; stat.others.ran.append([int(s), c.id, snappedf(c.v, 0.1)])
+					if st == "red": stat.others.red += 1; stat.others.ran.append([int(s), c.id, snappedf(c.v, 0.1), c.breaking])
 			for q in c.line.gives:
 				if q.s > was.s + c.hl and q.s <= c.s + c.hl: stat.others.gave += 1
 		for o in t.cars: # and never drive through each other
@@ -212,6 +214,7 @@ func _done() -> void:
 		stat.physics_ms = [0.5, 0.95, 0.99, 0.999].map(func(q): return snappedf(cost[int(q * (cost.size() - 1))], 0.01))
 		stat.coach_ms = [0.5, 0.95, 0.99, 0.999].map(func(q): return snappedf(cost2[int(q * (cost2.size() - 1))], 0.01))
 		stat.meets = stat.meets.map(func(q): return [int(q.s), q.side, q.by, q.why, snappedf(q.held_s, 0.1), q.clear_in])
+		stat.broken = w.traffic.broken.map(func(q): return [q.rule, q.s, q.room, q.v])
 		stat.s = int(s); stat.cars = w.traffic.cars.size()
 		print("DRIVE ", JSON.stringify(stat))
 		get_tree().quit()
