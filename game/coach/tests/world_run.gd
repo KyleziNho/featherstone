@@ -145,7 +145,7 @@ func done(name: String, want: Array, ignore := []) -> void:
 
 func cases() -> void:
 	var P := ["position_normal", "mirrors", "signals", "junction", "move_off", "progress", "control_footbrake"]     # not what these cases are about
-	for q in [["hazard", _hazard], ["wrongway", _wrong_way], ["stop", _stop], ["view", _look_ahead], ["lane", _lane], ["parallel", _par], ["pullout", _pull_out], ["overtake", _over], ["keepleft", _keep], ["pretend", _pretend], ["basics", _basics], ["emerge", _emerge], ["meet", _meet], ["riders", _bikes], ["breakers", _breakers], ["signals", _signals], ["traffic", _traffic], ["strays", _strays]]:
+	for q in [["hazard", _hazard], ["wrongway", _wrong_way], ["stop", _stop], ["view", _look_ahead], ["lane", _lane], ["parallel", _par], ["pullout", _pull_out], ["overtake", _over], ["keepleft", _keep], ["pretend", _pretend], ["basics", _basics], ["emerge", _emerge], ["meet", _meet], ["riders", _bikes], ["breakers", _breakers], ["signals", _signals], ["zebra", _zebra], ["traffic", _traffic], ["strays", _strays]]:
 		if only == "" or q[0].contains(only): await q[1].call(P)
 
 func _hazard(P: Array) -> void:
@@ -397,6 +397,36 @@ func _emerge(P: Array) -> void:
 				print("     entry ", w.traffic.last_entry)
 				done("%s, %s" % [g.id, ["lets it pass first", "pulls out on a car", "creeps over the line, then pulls out on a car"][how]], ["junction_obs/conflict/" + _sev()] if go_out and logf.has("conflicts") else [], P.filter(func(a): return a != "junction") + ["junction_speed", "junction_right", "junction_left", "junction_cut", "following", "awareness", "eta", "lights"])
 				break
+
+
+## The zebra 16 m after Three Tuns Island (rio-10, 6595 m), reached the way the learner reaches it: round the island.
+func _zebra(_P: Array) -> void:
+	var z: Dictionary = w.data.route.events.filter(func(a): return a.get("type", "") == "zebra" and absf(a.sLine - 6595.0) < 5.0)[0]
+	var who: Dictionary = w.people.list.filter(func(a): return a.e.id == z.id)[0]
+	signals = true
+	for how in ["waits for them", "nobody there", "steps up when you are already at the line", "drives past someone waiting", "drives at someone crossing"]:
+		await begin(z.sLine - 105.0, 24.0)
+		for ped in w.people.list: ped.rolled = true
+		var show := func() -> void:
+			who.state = "waiting"; who.t = 0.0; who.side = 1
+			who.node = w.people._figure(); w.people.add_child(who.node); w.people._place(who, 0.0)
+		if how in ["waits for them", "drives past someone waiting"]: show.call()
+		await go(20.0, 13, 0.0, 2.0, z.sLine - 27.0)          # to the give-way line and round
+		await go(20.0, 13, 0.0, 2.0, z.sLine - 9.0)
+		match how:
+			"waits for them":
+				await go(4.0, 0, 0.0, 2.6)
+				while who.state in ["waiting", "crossing"]: await go(0.5, 0)
+			"drives at someone crossing":
+				show.call()
+				who.state = "crossing"; who.t = 1.2
+			"steps up when you are already at the line":
+				await go(20.0, 13, 0.0, 2.0, z.sLine - 4.0)
+				show.call()
+		await go(7.0, 20)
+		done("zebra after Three Tuns: %s" % how, {"drives past someone waiting": ["pedestrian_crossings/waiting/driving"], "drives at someone crossing": ["pedestrian_crossings/crossing/serious"]}.get(how, []))
+		if who.node: w.people._gone(who)
+	signals = false
 
 
 ## What the traffic does by itself: nobody turns round in the road, nobody rolls over a give-way line uncleared.
