@@ -28,7 +28,9 @@
 - A pause stops the car dead. Carrying on from a pause at speed counts down 3 s first.
 - T, Backspace and pad Y restart a practice bit at once, but ask before throwing away a whole test.
 - Hands are only marked while a controller that can be seen is driving. Keys, a pad or the thumbstick are never marked for it.
-- Captions wrap to two lines, 0.60 m wide, to stay clear of the windscreen pillar.
+- Everything shown while driving goes through ui/hud.gd: `main.hud.show_cue(kind, words, icon, secs)`, `drop(kind)`. One thing at a time, low in the windscreen, fixed to the car. Nothing else may draw words in front of the driver. test/hud.gd checks every card and label against both cars at the seat limits; run it after any change to the cockpit art.
+- ui/voice.gd: a direction is always spoken to the end. Car messages wait or are only shown; after a safety message the direction is said again.
+- Settings > Traffic (light, normal, busy) needs `traffic.set_density` (main 2742473). Until that is merged it does nothing.
 - look.gd refuses angles no head can have. Files without "version": 2 are ignored: the first look.json was written by a test, not by the learner. Until the headset check is done again, looks are neither marked nor praised.
 
 ## Steering and pedals (26 December, tested with made-up hands only, not yet in the headset)

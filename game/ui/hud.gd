@@ -20,8 +20,8 @@ const WAITS := ["serious", "fault", "turn", "praise", "left"]     ## these keep 
 const LOOK := {                    ## picture, its colour, plate
 	"safety": ["warn", Color(1.0, 0.83, 0.0), Color(0.30, 0.03, 0.03)], "serious": ["quit", Color.WHITE, Color(0.62, 0.05, 0.04)],
 	"fault": ["warn", Color(1.0, 0.76, 0.25), Color(0.13, 0.09, 0.02)], "pick": ["tick", Color.WHITE, Color(0.05, 0.42, 0.20)],
-	"turn": ["ahead", Color(0.45, 0.82, 1.0), Color(0.03, 0.06, 0.10)], "say": ["wheel", Color.WHITE, Color(0.03, 0.045, 0.06)],
-	"guide": ["ahead", Color(1.0, 0.83, 0.0), Color(0.03, 0.045, 0.06)], "praise": ["tick", Color(0.50, 0.95, 0.65), Color(0.02, 0.13, 0.07)],
+	"turn": ["voice", Color(0.45, 0.82, 1.0), Color(0.03, 0.06, 0.10)], "say": ["wheel", Color.WHITE, Color(0.03, 0.045, 0.06)],
+	"guide": ["how", Color(1.0, 0.83, 0.0), Color(0.03, 0.045, 0.06)], "praise": ["tick", Color(0.50, 0.95, 0.65), Color(0.02, 0.13, 0.07)],
 	"left": ["flag", Color(0.45, 0.82, 1.0), Color(0.03, 0.045, 0.06)]}
 const AT := -1.50                  ## where along the car: over the bonnet, 1.6 m from the eyes, behind the nose so no other car can reach it
 const TEXT := 0.055                ## capitals 1.4 degrees high from there
