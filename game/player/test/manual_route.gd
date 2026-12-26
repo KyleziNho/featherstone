@@ -3,6 +3,7 @@ extends "res://tests/full_mock.gd"
 ## It takes over the pedals and the lever; steering, looks, signals and giving way are unchanged.
 ##   godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/manual_route.gd -- --manual --mute --nosave --flat --from=700 --to=1900 [--help_level=gears|helped|real]
 var gas_i := 0.0; var waited := 0.0; var clutch := 0.0; var want_gear := 1; var step := "stand"; var step_t := 0.0; var changes := 0; var stalls := 0; var linked = null; var was_gear := 0
+var off_in := 1                  ## the gear it moves off in. 3 is a mistake on purpose
 
 
 func _tick() -> void:
@@ -63,12 +64,12 @@ func _pedals(r: Dictionary, dt: float) -> void:
 		"stand":
 			clutch = 0.0 if easy or gb.gear == 0 else 1.0
 			gas = 0.0
-			want_gear = -1 if back else 1
+			want_gear = -1 if back else off_in
 			if waited > 3.0: r.handbrake = true
 			if waited > 3.5 and not easy: want_gear = 0
 			if need_go: _to("ready")
 		"ready":                       # clutch down, 1st, then up to the bite with the handbrake still on
-			want_gear = -1 if back else 1
+			want_gear = -1 if back else off_in
 			gas = 0.0
 			if not easy: clutch = 1.0
 			if gb.gear == want_gear and step_t > 0.4: _to("bite")
