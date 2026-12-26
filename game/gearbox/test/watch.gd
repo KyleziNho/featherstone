@@ -37,7 +37,7 @@ func run() -> void:
 	st.grip[0] = 1.0
 	while true:
 		for n in [1, 2, 3, 4, 5, 6, 0, -1, 0]:
-			var a: Vector2 = L.slot(gb.gear); var b: Vector2 = L.slot(n)
+			var a: Vector2 = gb.lever.slot(gb.gear); var b: Vector2 = gb.lever.slot(n)
 			var way := [a, Vector2(a.x, 0), Vector2(b.x, 0), b]
 			for k in 3:
 				for i in 10:

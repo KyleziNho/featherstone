@@ -28,7 +28,10 @@ static func _cyl(bottom: float, top: float, h: float) -> CylinderMesh:
 	return c
 
 
-func build(top_gear := 6) -> void:
+var pattern: Label3D
+
+
+func build(text := "1 3 5\n2 4 R") -> void:
 	var dark := _mat(Color(0.05, 0.05, 0.055), 0.85)
 	var steel := _mat(Color(0.7, 0.71, 0.73), 0.25, 0.9)
 	lever = Node3D.new(); lever.name = "GearLever"; add_child(lever)
@@ -41,7 +44,8 @@ func build(top_gear := 6) -> void:
 	_part(s, Vector3(0, LEN, 0), _knob, lever)
 	var k := Node3D.new(); k.name = "GearKnob"; k.position.y = LEN; lever.add_child(k)
 	var l := Label3D.new()
-	l.text = "R 1 3 5\n   2 4 6" if top_gear == 6 else "R 1 3 5\n   2 4  "
+	l.text = text
+	pattern = l
 	l.font_size = 64; l.pixel_size = 0.00011; l.outline_size = 0; l.shaded = false; l.layers = LAYER
 	l.position = Vector3(0, LEN + 0.0268, 0); l.rotation.x = -PI / 2
 	lever.add_child(l)

@@ -40,4 +40,5 @@ Menu > Manual gears: moving off, hill start, stopping, gears for roundabouts, ge
 "Triggers cannot teach your foot the bite. Your real car does that." And in "Clutch works itself": "In your real car, press the clutch for every change."
 
 ## Reverse
-Left and forward, beside 1st, lift the hand as you push left. Six gears are sourced; the reverse position is likely but NOT confirmed. **Ask which car they learn in**: `settings.gears = 5` and `settings.lift_for_reverse = false` are there, other reverse positions are not yet.
+The gate is now **1 3 5 over 2 4 R**: the learner kept hitting R instead of 1st, so nothing is left of 1st any more. Reverse is right and back. It opens only below 1 mph, and never straight out of 5th: let the lever rest in the middle first, as the lock in many real boxes makes you ([patent US5289734A](https://patents.google.com/patent/US5289734A/en)). The old six-speed gate is `settings.gate = "6"`.
+**Tell the learner once: "Reverse may be somewhere else in your own car. Look at its gear knob."**

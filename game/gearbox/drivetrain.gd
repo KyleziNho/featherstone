@@ -142,10 +142,10 @@ func too_fast_for(g: int, v: float) -> bool:
 
 
 ## Lowest and highest gear that suit this speed: about 1300 to 4000 rpm. Advice only, E.
-static func sensible(v: float) -> Vector2i:
+static func sensible(v: float, top := 5) -> Vector2i:
 	var lo := 1
 	var hi := 1
-	for g in range(1, S.TOP_GEAR + 1):
-		if S.rpm_at(g, v) > 4000.0 and g < S.TOP_GEAR: lo = g + 1
+	for g in range(1, top + 1):
+		if S.rpm_at(g, v) > 4000.0 and g < top: lo = g + 1
 		if S.rpm_at(g, v) > 1300.0: hi = g
 	return Vector2i(lo, maxi(lo, hi))

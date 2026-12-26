@@ -7,7 +7,7 @@ extends RefCounted
 const RATIO := {-1: -3.250, 0: 0.0, 1: 3.166, 2: 1.904, 3: 1.310, 4: 1.031, 5: 0.864, 6: 0.725}
 const FINAL := 4.312
 const WHEEL_R := 0.298               ## S: worked back from the AA speeds
-const TOP_GEAR := 6
+const TOP_GEAR := 6                 ## gears we have numbers for. How many are in use: gear_lever.gd top_gear
 const MASS := 1240.0                 ## E: about 1160 kg plus driver
 const SPIN_MASS := 35.0              ## E: wheels and gears turning
 const ENGINE_I := 0.15               ## E: kg m2 with flywheel
