@@ -16,7 +16,7 @@ window.FS_ROUTES_META = {checked:"2026-12-26",notes:[short strings],roadworks:[{
 window.FS_ROUNDABOUTS = [{id,name,roads,center:[lat,lon],km (from centre),priority 1-3,signals:bool,mini:bool,
  img:"img/rb/<id>.jpg",imgBox:{n,s,e,w} (exact lat/lon bounds, web mercator),imgCredit,
  arms:[{id,name,bearing (deg from centre, 0=N),oneWay:"in|out|both",lanesIn,entry:[lat,lon],exit:[lat,lon]}] in CLOCKWISE order,
- moves:[{from,to,exitNo,lane:"left|right|...",laneSource:"osm|markings seen in imagery|general rule",signalOn:"left|none|right",signalOff:"left",path:[[lat,lon]...] following the real carriageway clockwise,note}],
+ moves:[{from,to,exitNo,lane:"left|middle|right|single" or "" = not known (say so, never ask or score it),laneSource:"osm|markings seen in imagery|general rule",signalOn:"left|none|right",signalOff:"left",path:[[lat,lon]...] following the real carriageway clockwise,note}],
  gotcha:"<=25 words",confidence}]
 ids: kebab-case, e.g. m54-j1-featherstone, m54-j2-fordhouses
 
