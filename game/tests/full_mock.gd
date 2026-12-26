@@ -9,6 +9,7 @@ extends SceneTree
 ##   --route=<id>      rio-10 (default), rio-5, rio-8
 ##   --lift=<m>        hold this far right of the lane line      --seedcars=<n>   different traffic
 ##   --wrong_at=<s>    put the car on another road there, then follow the way back       --trace   a line every 10 s
+##   --rules=<n>     drivers who break a rule, n to 2n seconds apart, also with --from      --only_rule=<name>  just that one (see traffic.gd, RULES)
 ## --simvr in place of --flat marks as if a headset were on with no controllers found.
 ## Set APPDATA to an empty folder first: this writes real save files.
 var main; var a := {}
@@ -21,6 +22,7 @@ var off_max := 0.0; var up_t := 0.0; var up_at := []; var tight := []
 var did_pause := false; var over := false; var res := {}; var asked := 0
 var last_st := 0.0; var max_mph := 0.0; var waits := []; var wait_t := 0.0
 var left := 0; var said_wait := {}; var off_t := 0.0; var was_clear := false; var flips := []; var shown := 0.0; var box := []; var boxed := -99.0; var wrong_t := -1.0; var other = null; var back := false
+var bar := []; var bar_back := 0.0; var pops := []; var pop_bad := []
 const LOOKS := ["rear", "right", "left", "shoulder_r", "shoulder_l"]
 const YAWS := [-20.0, 45.0, -45.0, 85.0, -88.0]
 
@@ -57,7 +59,18 @@ func _hook() -> void:
 	if not car.bumped.is_connected(_bump):
 		car.bumped.connect(_bump)
 		car.kerb.connect(func(k): print("KERB s=%d t=%d %.2f lat %.2f mph %.1f" % [s, t, k, w.track.lat, car.speed_mph]))
+	if a.has("rules"): w.traffic.rule_breakers = true; w.traffic.rule_every = Vector2(float(a.rules), float(a.rules) * 2.0); w.traffic._rule_t = 5.0
+	if a.has("only_rule"): w.traffic.only_rule = a.only_rule
+	var w_ = main.rewards
+	if not w_.pop.popped.is_connected(_popped): w_.pop.popped.connect(_popped)
 	give = 0
+
+
+func _popped(kind: String, _icon: String, words: String) -> void:
+	pops.append([int(s), kind, words])
+	print("POP s=%d t=%d %s: %s" % [s, t, kind, words])
+	if main._cap_left > 0.0 or t - coach.detectors._haz_t < 2.0 or main.settings.exam: pop_bad.append(int(s))
+	for q in faults: if q.t > coach.detectors.t - 5.0: pop_bad.append(int(s))
 
 
 ## Pedal that holds this speed, and pedal that slows by this much (m/s2).
@@ -337,6 +350,10 @@ func _tick() -> void:
 			up_t += dt
 			if up_at.is_empty() or s - up_at[-1][1] > 3.0: up_at.append([int(s), int(s), f.wheels_up, snappedf(float(f.get("lat", 0)), 0.01), snappedf(float(f.get("kerb_gap", 9)), 0.01)])
 			else: up_at[-1][1] = int(s); up_at[-1][2] = maxi(up_at[-1][2], f.wheels_up)
+	var pr = main.rewards.progress
+	if int(t * 90.0) % 90 == 0:
+		if not bar.is_empty(): bar_back = maxf(bar_back, bar[-1][1] - pr.fraction)
+		bar.append([t, pr.fraction, pr.minutes])
 	# black box: the last 6 s of everyone near, printed when something goes wrong
 	if int(t * 90.0) % 27 == 0:
 		var near := []
@@ -389,6 +406,13 @@ func _done(how: String) -> void:
 	coach.ledger.finish()
 	print("SUMMARY ", how, " s=", int(s), " of ", int(line.L), " drive_s=", int(t), " counters=", coach.ledger.counters(), " left_route=", left, " max_lat=", snappedf(off_max, 0.01), " max_mph=", snappedf(max_mph, 0.1), " waits=", waits)
 	for f in coach.ledger.faults: print("MARKED s=%d %s %s/%s %s | %s" % [f.s, f.severity, f.heading, f.kind, f.place, f.why])
+	print("RULES on=%s broken %d: %s" % [w.traffic.rule_breakers, w.traffic.broken.size(), w.traffic.broken])
+	if not bar.is_empty():
+		var out := bar.map(func(q): return absf((t - q[0]) / 60.0 - maxf(q[2], 0)))
+		print("BAR ended at %.3f (%s), went back %.4f, minutes: said %d at first, drive took %.1f, worst %.1f out, marks %s" % [main.rewards.progress.fraction, main.rewards.progress.words, bar_back, bar[0][2], t / 60.0, out.max() if how == "finished" else -1.0, main.rewards.progress.marks.map(func(q): return [q.id, q.state])])
+		var by := {}
+		for q in pops: by[q[1]] = by.get(q[1], 0) + 1
+		print("POPS ", pops.size(), " ", by, " at a bad moment ", pop_bad, " | counted ", coach.goods)
 	print("WHEELS_UP [from, to, wheels, lat, kerb_gap] ", up_at)
 	print("FULL_LOCK near ", tight)
 	for q in lines: print("SAID ", q)

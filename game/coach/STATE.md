@@ -38,7 +38,7 @@ Vine Island lane choice is still not marked: the lane count is known, the arrows
 ## Meeting traffic, riders, rule-breakers (26 Dec, evening)
 - Meeting: DT1 levels. Late = driving, made them wait = serious, hard braking, swerve or hit = dangerous. Traffic decides who should have waited (`meeting`), so cars and marking use one rule. Waiting behind the parked car is praised. Being held up is never judged as pulling up.
 - Stopping to give way is not judged as pulling up, however long, unless they signal left (or 60 s pass).
-- Cyclists, motorbikes, bike boxes, rule-breakers: checks are written and pass made-up drives only. **They cannot fire in the game until traffic.gd sends `kind` and `breaking`**, and bike boxes need `sBox` in the map data.
+- Bike boxes and rule-breakers: checks are written and pass made-up drives only. Bike boxes need `sBox` in the map data, rule-breakers need `Car.breaking` from traffic.gd.
 
 ## Known limits
 - `gap()` in traffic.gd used to say "clear" with a car about to arrive. Fixed by WORLD on 26 Dec; `world_run -- --only=emerge` guards it.

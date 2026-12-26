@@ -1,36 +1,30 @@
 class_name Rewards
 extends Node
-## Sounds, buzzes, ticks and words for good driving, and the first page of the report.
+## Sounds and buzzes for good driving, what the display in the windscreen should say, and the first page of the report.
 ## The examiner decides (its `good` signal, from the same test as the marking); this only shows it.
 ## In exam conditions it is silent. The coach keeps the totals in `goods` either way.
 
+signal praised(words: String, icon: String, kind: String)       ## show for about PraisePop.SHOW seconds, until praise_over
+signal praise_over
+signal faulted(words: String, severity: String, sure: bool)     ## practice only. sure = false: may not have been the learner
+
 const GREEN := Color(0.50, 0.95, 0.65)
-const TICK_SECS := 0.45
 const QUIET := 2.0               ## seconds between chimes, so they do not become noise
-const WORDS := {
-	"gave_way": ["Good waiting", "Nicely waited"],
-	"rider": ["Plenty of room", "Good space for the rider"],
-	"hazard": ["Well spotted", "Good reaction"],
-	"hill_start": ["Smooth hill start", "No rolling back"],
-	"clean_junction": ["Tidy junction", "Nice junction"],
-	"clean_roundabout": ["Tidy roundabout", "Lovely roundabout"],
-}
+const EVERYDAY := ["mirror", "junction", "blind_spot", "look_round", "gear_change"]      ## a chime at once; words only now and then
 
 var main: Node
 var helped := false              ## help was on during a marked test: the result says so
 var paused := false              ## a fault pauses the streak, the next clean junction carries it on
-var glance := Glance.new()       ## for the log and for which mirror gets the tick, never to judge
+var glance := Glance.new()       ## for the log and for which hand to buzz, never to judge
 var _coach: Node
 var _chimes: Array = []
 var _warm: Array = []
 var _last := {}
-var _last_words := ""
 var _wait := 0.0
-var _praise := 0.0
+var pop := PraisePop.new()
+var moments := GoodMoments.new()
+var progress: TestProgress
 var _t := -99.0
-var _tick: Node3D
-var _tick_left := 0.0
-var _mat: StandardMaterial3D
 var _rng := RandomNumberGenerator.new()
 
 
@@ -38,9 +32,16 @@ func setup(p_main: Node) -> void:
 	main = p_main
 	process_physics_priority = -5         # knows where the head is before the examiner judges this moment
 	_rng.randomize()
+	pop.allowed = on
+	pop.busy = _busy
+	pop.during = _during
+	pop.popped.connect(_popped)
+	pop.over.connect(praise_over.emit)
+	progress = TestProgress.new(main)
+	progress.on = main.settings.get("progress", true)
+	for c in [pop, moments, progress]: add_child(c)
 	for n in [[659.3, 880.0], [587.3, 784.0], [698.5, 932.3], [784.0, 1046.5]]: _chimes.append(_player(_notes(n, 0.10, 0.42, 9.0), -23.0))
 	for n in [[392.0, 493.9, 587.3], [349.2, 440.0, 523.3], [440.0, 554.4, 659.3]]: _warm.append(_player(_notes(n, 0.05, 1.0, 4.5), -21.0))
-	_make_tick()
 	glance.left_zone.connect(func(z: String, secs: float): if secs > 0.05: main._note("glance %s %.2f s" % [z, secs]))
 
 
@@ -51,8 +52,9 @@ func begin(coach: Node, saved := {}) -> void:
 	helped = saved.get("helped", false)
 	glance.clear()
 	_t = -99.0
-	_hide_tick()
-	_praise = 0.0
+	pop.clear()
+	moments.begin(_coach)
+	progress.begin(_coach, saved.get("progress", {}))
 	if _coach:
 		if not _coach.good.is_connected(_good): _coach.good.connect(_good)
 		if not _coach.fault.is_connected(_fault): _coach.fault.connect(_fault)
@@ -62,7 +64,7 @@ func begin(coach: Node, saved := {}) -> void:
 func on() -> bool: return is_instance_valid(_coach) and not main.settings.exam
 
 
-func state() -> Dictionary: return {"paused": paused, "helped": helped}
+func state() -> Dictionary: return {"paused": paused, "helped": helped, "progress": progress.state()}
 
 
 ## Junctions and roundabouts with nothing marked, by the examiner's own count.
@@ -70,8 +72,10 @@ func streak() -> int:
 	return int(_coach.goods.get("clean_junction", 0)) + int(_coach.goods.get("clean_roundabout", 0)) if is_instance_valid(_coach) else 0
 
 
-func _fault(_f: Dictionary) -> void:
+func _fault(f: Dictionary) -> void:
+	if not main.settings.exam: faulted.emit(str(f.get("show", "")), str(f.get("severity", "")), bool(f.get("sure", true)))
 	paused = true                # what was earned stays
+	pop.fault()
 	_dash()
 
 
@@ -85,23 +89,35 @@ func _physics_process(dt: float) -> void:
 
 func _process(dt: float) -> void:
 	_wait -= dt
-	if _tick_left > 0.0:
-		_tick_left -= dt
-		_mat.albedo_color.a = clampf(_tick_left / 0.2, 0.0, 1.0)
-		if _tick_left <= 0.0: _hide_tick()
-	if _praise > 0.0:
-		_praise -= dt
-		if _praise <= 0.0: _dash()
+	if is_instance_valid(_coach) and main.car.enabled: pop.tick(dt)
 
 
 func _good(kind: String, id: String) -> void:
 	main._note("good %s %s" % [kind, id])
 	if kind.begins_with("clean_"): paused = false
-	if WORDS.has(kind): _well_done(_words(kind, id))
-	else: _chime(kind)
+	if kind in EVERYDAY: _chime(kind)
+	# The lane could not be judged there, so do not praise the whole roundabout.
+	if not (kind == "clean_roundabout" and _coach.ledger.unsure.get("position_lane", {}).has(id)): pop.offer(kind, id)
+	if kind.begins_with("clean_"): _dash()
 
 
-## The mirror or shoulder looked at last, only to know where to draw the tick and which hand to buzz.
+## Praise waits until the junction or the manoeuvre is behind them.
+func _during() -> bool:
+	var ex: RefCounted = _coach.examiner
+	var det: RefCounted = _coach.detectors
+	return det.act.values().any(func(j): return j.t60 >= 0.0) or not det.man.is_empty() or (ex and not ex._man.is_empty())
+
+
+## Not while the examiner is speaking, something is happening, or a fault may be on its way.
+func _busy() -> bool:
+	if main._cap_left > 0.0 or main.panel.visible: return true
+	var ex: RefCounted = _coach.examiner
+	if ex and (not ex.out.is_empty() or ex._quiet > 0.0): return true
+	var det: RefCounted = _coach.detectors
+	return det.t - det._haz_t < 2.0 or not det.estop.is_empty() or not det._conf.is_empty() or det.t - det._meet_t < 1.0 or not _coach.ledger._wait.is_empty()
+
+
+## The mirror or shoulder looked at last, only to know which hand to buzz.
 func side_of(kind: String) -> String:
 	var side := ""
 	var latest := _t - 8.0
@@ -121,35 +137,27 @@ func _chime(kind: String) -> void:
 	if side in ["left", "right"]: main.rig.pulse(0 if side == "left" else 1, 160.0, 0.25, 0.04)
 	else: main.rig.pulse_both(160.0, 0.18, 0.03)
 	if not main.rig.active: main._pad_rumble(0.12, 0.05)
-	if kind == "mirror" and side != "": _show_tick(side)
 
 
-func _well_done(words: String) -> void:
-	if not on(): return
-	_wait = QUIET
-	_play(_warm, "warm")
-	_praise = 3.0
-	_dash(words)
+func _popped(kind: String, icon: String, words: String) -> void:
+	main._note("pop %s: %s" % [kind, words])
+	if kind not in EVERYDAY:
+		_wait = QUIET
+		_play(_warm, "warm")
+		if not main.rig.active: main._pad_rumble(0.12, 0.05)
+		else: main.rig.pulse_both(160.0, 0.18, 0.03)
+	praised.emit(words, icon, kind)
 
 
-func _words(kind: String, id: String) -> String:
-	var list: Array = WORDS[kind].duplicate()
-	# The lane could not be judged there, so do not praise the whole roundabout.
-	if kind == "clean_roundabout" and _coach.ledger.unsure.get("position_lane", {}).has(id): list = ["Good observation", "Well signalled"]
-	list.erase(_last_words)
-	_last_words = list[_rng.randi_range(0, list.size() - 1)]
-	return _last_words
-
-func _dash(words := "") -> void:
+func _dash() -> void:
 	var s: DashScreen = main.cockpit.screen
 	if s == null: return
-	s.praise = words if words != "" else s.praise if _praise > 0.0 else ""
 	s.streak = streak() if on() else 0
 	s.streak_paused = paused
 	main.cockpit.redraw()
 
 
-# --- Sound and tick -----------------------------------------------------------
+# --- Sound -----------------------------------------------------------
 
 func _player(w: AudioStreamWAV, db: float) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
@@ -180,58 +188,13 @@ func _play(list: Array, kind: String) -> void:
 	list[i].play()
 
 
-func _make_tick() -> void:
-	_mat = StandardMaterial3D.new()
-	_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_mat.disable_fog = true
-	_mat.albedo_color = GREEN
-	_tick = Node3D.new()
-	for b in [[0.018, Vector3(-0.0095, -0.0045, 0), 45.0], [0.036, Vector3(0.0085, 0.0015, 0), -45.0]]:
-		var m := MeshInstance3D.new()
-		var q := BoxMesh.new()
-		q.size = Vector3(0.007, b[0], 0.002)
-		m.mesh = q
-		m.material_override = _mat
-		m.layers = main.LAYER_UI
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		m.position = b[1]
-		m.rotation_degrees.z = b[2]
-		_tick.add_child(m)
-	_tick.visible = false
-	main.car.body.add_child(_tick)
-
-
-## Beside the glass, never over the road ahead: above the middle and left mirrors, under the right.
-## Under the left mirror the door would hide it.
-func _show_tick(side: String) -> void:
-	var glass: Node3D = main.mirrors.glass.get(side)
-	if glass == null: return
-	var box := glass.global_transform * (glass as VisualInstance3D).get_aabb() if glass is VisualInstance3D else AABB(glass.global_position, Vector3.ZERO)
-	var body: Transform3D = main.car.body.global_transform.affine_inverse()
-	var at := body * box.get_center()
-	at.y += (box.size.y * 0.5 + 0.028) * (-1.0 if side == "right" else 1.0)
-	var eye: Vector3 = main.rig.eye()
-	at += (eye - at).normalized() * 0.05
-	_tick.position = at
-	_tick.basis = Basis.looking_at(at - eye, Vector3.UP)
-	_mat.albedo_color.a = 1.0
-	_tick.visible = true
-	_tick_left = TICK_SECS
-
-
-func _hide_tick() -> void:
-	_tick_left = 0.0
-	if _tick: _tick.visible = false
-
-
 # --- First page of the report ----------------------------------------------------
 
 ## What went well, best first, from the examiner's own totals. Never speed.
 static func good_things(r: Dictionary) -> Array:
 	var w: Dictionary = r.get("goods", {})
 	var out := []
-	for q in [["clean_roundabout", "%d clean roundabout%s"], ["clean_junction", "%d clean junction%s"], ["gave_way", "Gave way well, %d time%s"], ["rider", "Gave %d rider%s room"], ["hazard", "%d hazard%s spotted in time"],
+	for q in [["clean_roundabout", "%d clean roundabout%s"], ["clean_junction", "%d clean junction%s"], ["lane", "Right lane at %d roundabout%s"], ["corner", "%d bend%s at a good speed"], ["slowed", "Slowed in good time, %d time%s"], ["gave_way", "Gave way well, %d time%s"], ["rider", "Gave %d rider%s room"], ["hazard", "%d hazard%s spotted in time"],
 			["hill_start", "%d good hill start%s"], ["gear_change", "%d smooth gear change%s"], ["blind_spot", "%d blind spot check%s"], ["junction", "Looked properly at %d junction%s"], ["mirror", "%d mirror check%s in time"], ["look_round", "Looked round before reversing"]]:
 		var n := int(w.get(q[0], 0))
 		if n > 0: out.append(q[1] % [n, "" if n == 1 else "s"] if "%" in q[1] else q[1])
@@ -273,6 +236,7 @@ static func open_report(panel: CardPanel, r: Dictionary, worst: Array, tones: Di
 		var f: Dictionary = worst[0]
 		list.append({"id": "fault:" + str(f.id), "title": "Fix next: " + str(f.get("show", f.get("name"))), "sub": str(f.get("spot", "See it, then try again"))})
 		list.append({"id": "page:0", "title": "All faults"})
+	if r.get("goods", {}).size() > 1: list.append({"id": "well", "title": "What went well"})
 	list.append({"id": "headings:0", "title": "By heading"})
 	list.append({"id": "untested", "title": "Not tested here"})
 	list.append(Menus.small("menu", "Menu", "menu"))

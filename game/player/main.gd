@@ -46,7 +46,7 @@ var picked := {}                  ## the fault being looked at
 var page := 0
 var card_open := {}               ## the examiner's tell-me card
 var settings := {"stick": false, "sticky": false, "vignette": 1, "voice": true, "sharp": 1.0, "exam": false, "manual": false, "car_asked": false, "told": [], "seat": [0.0, 0.0, 0.0],
-	"help": true, "arrows": 2, "arrow_good": 0, "learned": {}, "fixed": "", "stop_at_fail": true}      ## see menus.gd and stop_marks.gd
+	"help": true, "arrows": 2, "arrow_good": 0, "learned": {}, "fixed": "", "stop_at_fail": true, "progress": true}      ## see menus.gd and stop_marks.gd
 signal help_changed(on: bool)     ## the Help button on the dash screen, or exam mode: ask help_on()
 var menus: Menus
 var test_over := TestOver.new(self)      ## a fail ends the mock test: test_over.gd
@@ -315,6 +315,12 @@ func _set_manual(on: bool) -> void: manual.set_on(on)
 func _pick_gears() -> void: manual.lessons(0)
 
 
+## Other drivers only break rules in a whole mock test: never in a lesson, a guided drive or a bit tried again.
+func _strict_traffic() -> void:
+	if world and "traffic" in world and world.traffic and "rule_breakers" in world.traffic:
+		world.traffic.rule_breakers = is_test() and not level.has("from_s") and str(level.get("mode", "")) == ""
+
+
 func is_lesson() -> bool:
 	return str(level.get("id")).begins_with("park-")
 
@@ -337,6 +343,7 @@ func retry() -> void:
 		if level.has("resume"): at = float(level.resume.get("s", -1.0))
 		world.car_moved(at)
 	manual.begin()
+	_strict_traffic()
 	car.hold = is_test()
 	rig.lever_wanted = is_test()
 	rig.grab.reset()
@@ -557,6 +564,9 @@ func _finished(r: Dictionary) -> void:
 	r.whole = whole
 	r.with_help = rewards.helped
 	if whole:
+		r.reached_end = rewards.progress.whole()
+		if not _testing():
+			r.last = WentWell.keep(r, _read(REPORT_FILE))
 		report = r
 		if not _testing():
 			_write(REPORT_FILE, r)
@@ -842,6 +852,12 @@ func _chosen(id: String) -> void:
 		"resume_test": _resume_test()
 		"report": _report_open()
 		"untested": _untested()
+		"well": WentWell.open(panel, report)
+		"progress":
+			settings.progress = not settings.progress
+			rewards.progress.on = settings.progress
+			rewards.progress._tell()
+			_save(); _options(6)
 		"bit": start_level(report.route, {"from_s": float(picked.retry_s)})
 		"parked":
 			_resume()

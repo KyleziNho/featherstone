@@ -80,6 +80,23 @@ func _plan() -> Array:
 			"ok": func(): return _nobody_hurt() and _room_ok() and _meets().all(func(m): return m.by != "player") and stat.t < 90.0},
 		{"name": "bike: cyclist coming the other way at the parked car", "from": 7880, "to": 8010, "set": func(): _oncoming(1, 1, 45.0, 13.0, "cyclist"),
 			"ok": func(): return _nobody_hurt() and _meets().all(func(m): return m.by != "player" and m.held_s < 1.0) and stat.t < 60.0},
+		{"name": "bike: a car turns up halfway through passing", "from": 9560, "to": 9900, "v": 5.0, "stop": 9562.0, "stop_for": 40.0, "set": func(): _on("cyclist", 9650.0); bag.passer = _on("hatchback", 9635.0),
+			"each": func():
+				if not bag.has("late") and bag.passer.off > 1.2: bag.late = _facing("van", 9745.0),
+			"ok": func(): return _nobody_hurt() and bag.has("late") and _room_ok() and stat.others.stuck < 6.0 and stat.t < 90.0},
+		{"name": "rule: tailgater, and the learner makes an emergency stop", "rule": "tailgates", "from": 9400, "to": 9800, "v": 12.0, "set": func(): _on("hatchback", 9375.0),
+			"each": func():
+				if bag.get("close", 0.0) < 5.0 and w.traffic.cars.any(func(c): return c.breaking == "tailgates"): bag.close = bag.get("close", 0.0) + 1.0 / 90.0
+				bag.slam = bag.get("close", 0.0) >= 5.0 and not bag.has("done")
+				if bag.slam: v = maxf(0.0, v - 3.0 / 90.0)      # with the 5 below: 8 m/s2
+				if bag.slam and v == 0.0: bag.done = true,
+			"ok": func(): return _nobody_hurt() and bag.has("done") and stat.conflicts.all(func(q): return q[2] == "other") and stat.t < 90.0},
+		{"name": "rule: the car in front stops for nothing", "rule": "stops_suddenly", "from": 9560, "to": 9800, "v": 12.0, "set": func(): _on("hatchback", 9618.0),
+			"ok": func(): return _nobody_hurt() and w.traffic.broken.size() >= 1 and stat.t < 90.0},
+		{"name": "rule: oncoming car over the line", "rule": "over_line", "from": 9560, "to": 9800, "v": 12.0, "set": func(): _facing("hatchback", 9730.0),
+			"ok": func(): return _nobody_hurt() and w.traffic.broken.size() >= 1 and stat.conflicts.is_empty() and stat.t < 60.0},
+		{"name": "rule: switched off", "from": 9400, "to": 9800, "v": 12.0, "off": true, "set": func(): _on("hatchback", 9450.0); _facing("van", 9600.0); _on("saloon", 9375.0),
+			"ok": func(): return _nobody_hurt() and w.traffic.broken.is_empty()},
 		{"name": "bike: motorbike in the queue", "from": 8090, "to": 8270, "set": func(): _put(2, true, 1, 1.0, 13.0, "motorbike"); _oncoming(2, 2, 45.0),
 			"ok": func(): return _nobody_hurt() and stat.t < 60.0},
 		{"name": "bike: learner pulls up in front of a cyclist", "from": 9600, "to": 9800, "v": 12.0, "stop": 9700.0, "stop_for": 15.0, "set": func(): _on("cyclist", 9650.0),
@@ -153,6 +170,9 @@ func _next() -> void:
 	w.traffic.still = 0.0; w.traffic._id = 0; w.traffic._rng.seed = 7
 	w.traffic._tick = 100
 	w.traffic._physics_process(0.0)
+	w.traffic.only_rule = now.get("rule", ""); w.traffic._rule = ""
+	w.traffic.rule_breakers = now.has("rule")
+	w.traffic.rule_every = Vector2(200, 200); w.traffic._rule_t = 1.0; w.traffic._breaker = null; w.traffic.broken.clear()
 	now.set.call()
 
 
@@ -178,6 +198,8 @@ func _yaw() -> float: return bag.get("yaw", 0.0)      # straight along the road,
 
 
 func _hook() -> float:
+	if now.has("each"): now.each.call()
+	if bag.get("slam", false): return 0.0
 	if a.has("trace") and stat.t > log_t:
 		log_t += 1.0
 		print("  TR ", _who())

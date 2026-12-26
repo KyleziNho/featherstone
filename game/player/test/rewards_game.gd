@@ -5,6 +5,10 @@ extends SceneTree
 var main
 var bad := 0
 var pics := ""
+var words := ""                  ## what the display would be showing
+var icon := ""
+var bar := {}
+var faults := []
 
 
 func _initialize() -> void:
@@ -42,6 +46,15 @@ func glance(yaw: float, pitch: float, secs: float) -> void:
 	main.look_pitch = 0.0
 
 
+## No direction being spoken, nothing said a moment ago: a pop may show.
+func quiet() -> void:
+	main._hide_caption()
+	main.coach.examiner.out.clear()
+	main.coach.examiner._quiet = 0.0
+	main.coach.ledger._wait.clear()
+	main.rewards.pop.clear()
+
+
 func playing(list: Array) -> bool: return list.any(func(p): return p.playing)
 
 
@@ -55,6 +68,11 @@ func go() -> void:
 	await wait(1.0)
 	var w = main.rewards
 	var c = main.coach
+	w.praised.connect(func(x, i, _k): words = x; icon = i)
+	w.praise_over.connect(func(): words = "")
+	w.faulted.connect(func(x, sev, sure): faults.append([x, sev, sure]))
+	w.progress.changed.connect(func(d): bar = d)
+	bar = w.progress.data()
 	ok("listens to the real examiner", w._coach == c and c.good.is_connected(w._good))
 	await glance(82.0, -4.0, 0.3)
 	ok("nothing while still parked", c.goods.is_empty() and not playing(w._chimes))
@@ -71,70 +89,72 @@ func go() -> void:
 	ok("the examiner agrees", led.chances.get("move_off_safely", {}).has(id) and not led.misses.get("move_off_safely", {}).has(id), led.faults.map(func(f): return f.show))
 	main.car.set_robot({"brake": 1.0})
 	await wait(1.0)
-	for v in [["left", -46.0, -6.0], ["rear", -20.0, 6.0], ["right", 32.0, -9.0]]:
-		if pics == "": break
-		main.car.set_robot(null)
-		for i in 12:
-			main.look_yaw = -v[1]; main.look_pitch = v[2] + 3.0
-			if i == 6: w._wait = 0.0; w._show_tick(v[0])
-			await process_frame
-		await snap("tick-" + v[0])
-		# straight ahead: the tick must not be over the road
-		w._wait = 0.0
-		main.look_yaw = 0.0; main.look_pitch = 0.0
-		for i in 4: await process_frame
-		w._show_tick(v[0])
-		await process_frame
-		await snap("ahead-" + v[0])
 	c.goods.clean_junction = 2
+	main.say_caption("Turn left, please.")
+	c._good("clean_roundabout", "spoken")
+	await wait(0.6)
+	ok("no praise while a direction is being given", words == "" and main.cockpit.screen.streak == 3)
+	quiet()
 	c._good("clean_roundabout", "test")
-	ok("praise is on the dash", main.cockpit.screen.praise in Rewards.WORDS.clean_roundabout and main.cockpit.screen.streak == 3 and playing(w._warm))
-	await wait(0.3)
+	await wait(0.4)
+	ok("praise is sent, with its picture", icon == "ring" and words in PraisePop.KINDS.clean_roundabout[2] and main.cockpit.screen.streak == 4 and playing(w._warm), words)
+	ok("the bar is there too, just begun", bar.get("at", 1.0) < 0.05 and bar.words.begins_with("About"), bar)
 	await snap("dash-praise")
 	await wait(3.2)
-	ok("and goes away", main.cockpit.screen.praise == "")
+	ok("and goes away", words == "")
 	var f := {"severity": "driving", "heading": "x", "show": "Signalled too late"}
 	main.coach.fault.emit(f)
 	main.coach.counters.emit({"driving": 1, "serious": 0, "dangerous": 0, "last": f.show})
 	await wait(0.3)
-	ok("a fault pauses the streak", main.cockpit.screen.streak == 3 and main.cockpit.screen.streak_paused)
+	ok("a fault pauses the streak", main.cockpit.screen.streak == 4 and main.cockpit.screen.streak_paused and faults == [["Signalled too late", "driving", true]], faults)
 	await snap("dash-paused")
 	c._good("gave_way", "test")
 	ok("  letting someone cross does not restart it", main.cockpit.screen.streak_paused)
 	c._good("clean_junction", "test")
-	ok("  the next clean junction does", main.cockpit.screen.streak == 4 and not main.cockpit.screen.streak_paused)
+	ok("  the next clean junction does", main.cockpit.screen.streak == 5 and not main.cockpit.screen.streak_paused)
+	quiet()
 	c.ledger.couldnt_tell("position_lane", "unsure", "x")
-	ok("roundabout with its lane not judged: no praise for the whole of it", not w._words("clean_roundabout", "unsure").ends_with("roundabout"))
-	# the tick goes by the mirror looked at last (a robot at the wheel has no head)
+	c._good("clean_roundabout", "unsure")
+	await wait(0.5)
+	ok("roundabout with its lane not judged: no praise for the whole of it", words == "", words)
+	# the buzz goes by the mirror looked at last (a robot at the wheel has no head)
 	main.car.set_robot(null)
 	main.car.hold = true
 	for v in [["left", -46.0, -6.0], ["rear", -20.0, 6.0], ["right", 32.0, -9.0]]:
 		await glance(v[1], v[2], 0.4)
-		w._wait = 0.0; w._hide_tick()
+		w._wait = 0.0
 		c._good("mirror", "test")
-		ok("  mirror praise knows it was the %s one" % v[0], w.side_of("mirror") == v[0] and w._tick.visible, w.side_of("mirror"))
+		ok("  mirror praise knows it was the %s one" % v[0], w.side_of("mirror") == v[0], w.side_of("mirror"))
 	main.coach.examiner._set_mode("satnav")
 	await wait(0.5)
-	w._well_done("Well signalled")
-	await wait(0.3)
+	quiet()
+	c._good("gave_way", "wait:test")
+	await wait(0.5)
 	await snap("dash-nav")
 	main.coach.examiner._set_mode("examiner")
-	w._praise = 0.0
+	w.pop.clear()
 	# Exam conditions
 	main._chosen("exam")
 	await wait(1.3)
 	main.panel.clear()
 	for p in w._chimes + w._warm: p.stop()
 	w._wait = 0.0
-	w._hide_tick()
 	var had: int = c.goods.mirror
 	c._good("mirror", "test")
+	quiet()
 	c._good("clean_roundabout", "test")
 	w._good("mirror", "late")          # even if one slipped through
-	ok("exam conditions: silent, no words, no tick, no streak", main.settings.exam and not playing(w._chimes + w._warm) and not w._tick.visible and main.cockpit.screen.praise == "" and main.cockpit.screen.streak == 0)
-	ok("  but still counted, and the coach sends nothing", c.goods.mirror == had + 1 and c.goods.clean_roundabout == 2 and c.exam)
+	ok("exam conditions: silent, no words, no streak", main.settings.exam and not playing(w._chimes + w._warm) and words == "" and main.cockpit.screen.streak == 0)
+	ok("  but still counted, and the coach sends nothing", c.goods.mirror == had + 1 and c.goods.clean_roundabout == 4 and c.exam)
 	await wait(0.3)
+	ok("  no pop later either, but the progress stays", words == "" and not bar.is_empty())
+	main.coach.fault.emit(f)
+	ok("  nor a fault", faults.size() == 1)
 	await snap("dash-exam")
+	main._chosen("progress")
+	ok("the bar can be switched off", bar.is_empty() and not main.settings.progress)
+	main._chosen("progress")
+	ok("  and on again", not bar.is_empty())
 	main._chosen("exam")
 	main.menus.options(3)
 	await snap("options")
@@ -145,7 +165,7 @@ func go() -> void:
 	var before: int = w.streak()
 	main.start_level("rio-10", {"resume": saved, "pose": main.car.global_transform, "seed": 1})
 	while main._starting or main.state != 1: await process_frame
-	ok("counts come back after resuming", w.streak() == before and before == 5 and main.coach.goods.blind_spot == 1, main.coach.goods)
+	ok("counts come back after resuming", w.streak() == before and before == 7 and main.coach.goods.blind_spot == 1, main.coach.goods)
 	# Report
 	var r: Dictionary = main.coach.ledger.result()
 	var kinds: Array = main.coach.ledger.marking.headings.filter(func(h): return h.id in ["junction_cut", "mirrors_signal", "signals_timed"])
