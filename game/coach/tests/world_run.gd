@@ -31,7 +31,9 @@ func _ready() -> void:
 	trace = "--trace" in OS.get_cmdline_user_args()
 	w = load("res://world/world.gd").new()
 	add_child(w)
-	w.load_scene("rio-10")
+	var scene := "rio-10"
+	for q in OS.get_cmdline_user_args(): if q.begins_with("--scene="): scene = q.substr(8)
+	w.load_scene(scene)
 	line = w.route_line
 	me.sync_to_physics = false
 	me.add_to_group("player_car")
@@ -145,7 +147,7 @@ func done(name: String, want: Array, ignore := []) -> void:
 
 func cases() -> void:
 	var P := ["position_normal", "mirrors", "signals", "junction", "move_off", "progress", "control_footbrake"]     # not what these cases are about
-	for q in [["hazard", _hazard], ["wrongway", _wrong_way], ["stop", _stop], ["view", _look_ahead], ["lane", _lane], ["parallel", _par], ["pullout", _pull_out], ["overtake", _over], ["keepleft", _keep], ["pretend", _pretend], ["basics", _basics], ["emerge", _emerge], ["meet", _meet], ["riders", _bikes], ["breakers", _breakers], ["signals", _signals]]:
+	for q in [["hazard", _hazard], ["wrongway", _wrong_way], ["stop", _stop], ["view", _look_ahead], ["lane", _lane], ["choice", _choice], ["parallel", _par], ["pullout", _pull_out], ["overtake", _over], ["keepleft", _keep], ["pretend", _pretend], ["basics", _basics], ["emerge", _emerge], ["meet", _meet], ["riders", _bikes], ["breakers", _breakers], ["signals", _signals]]:
 		if only == "" or q[0].contains(only): await q[1].call(P)
 
 func _hazard(P: Array) -> void:
@@ -228,6 +230,36 @@ func _lane(P: Array) -> void:
 		print("     lane read as ", logf.get("lane"), ", chances ", seen)
 		await go(3.0, 12)
 		done("Three Tuns, %s lane" % ("left (route needs right)" if wrong else "right"), ["position_lane/choice/driving"] if wrong else [], P + ["position_normal"])
+
+## Every roundabout on this route whose lanes are drawn: in the advised lane, one to each side, and moving late.
+func _choice(P: Array) -> void:
+	P = P.filter(func(q): return q != "position_normal")
+	for e in w.data.route.events:
+		if e.kind != "roundabout" or not e.has("approach"): continue
+		var a: Dictionary = e.approach
+		var said: String = e.get("lane", "")
+		var known: bool = said != "" and str(e.get("laneSource", "general rule")) != "general rule"
+		if not known and int(a.n) < 4 and said != "": continue      # general-rule advice: one like it is enough
+		var width := float(a.width)
+		var at := float(e.sLine)
+		for k in int(a.n) + 4:
+			var late: bool = k >= int(a.n)
+			var lane: int = k if not late else int(a.mine)
+			if late and (int(a.n) < 3 or not known): continue
+			var first: int = lane if not late else (0 if (k - int(a.n)) % 2 == 0 else int(a.n) - 1)       # late: from the left, then from the right
+			var blind: bool = k >= int(a.n) + 2              # and again without looking
+			await begin(at - 75.0, 24.0)
+			look = not blind
+			if blind: me.look_target = ""; me.head_yaw = 0.0
+			await go(20.0, 20, (first - int(a.mine)) * width, 2.0, at - 24.0)
+			await go(20.0, 14, (lane - int(a.mine)) * width, 2.0, at + 1.5)
+			var there: String = str(logf.get("lane"))
+			await go(4.0, 14)          # then onto the route line, as the road bends away from the lane
+			led.finish()
+			var bad_lane: bool = known and lane != int(a.mine)
+			var why: Array = led.unsure.keys() if led.get("unsure") is Dictionary else []
+			print("     ", e.id, " read as ", there, " off ", snappedf(off, 0.1), " all marks ", led.faults.map(func(q): return "%s/%s/%s@%d" % [q.heading, q.kind, q.severity, int(q.s - at)]), " unsure ", why)
+			done("%s advice '%s', lane %d of %d%s" % [e.id, said, lane + 1, int(a.n), " moving late from %d%s" % [first + 1, ", not looking" if blind else ""] if late else ""], ["position_lane/choice/driving"] if bad_lane else ["mirrors_direction/none/driving"] if blind else [], P.filter(func(q): return q != "mirrors") + ["mirrors_speed", "mirrors_signal", "position_normal", "lights"])
 
 func _par(P: Array) -> void:
 	var m: Dictionary = w.data.places.manoeuvre

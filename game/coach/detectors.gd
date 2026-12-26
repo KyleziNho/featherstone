@@ -72,6 +72,7 @@ var _ride_t := -99.0              ## last time moving out for one was right
 var _ride_slow := false           ## and it was slow enough to cross a solid line for (HC rule 129)
 var _rude := {}                   ## id -> {t, v, react}: a driver breaking a rule right in front of us
 var _hit_t := -99.0
+var _sure := ""
 var _nice := {}                   ## hazard -> when we last praised it
 var _broke := {}                  ## id -> last time that driver was breaking a rule
 var _off_t := -99.0               ## last time we set off from the side of the road
@@ -973,7 +974,9 @@ func _passing() -> void:
 func _position() -> void:
 	var lane := str(f.get("lane", ""))
 	var near := not _next_event(40.0, 15.0).is_empty()
-	if lane != "" and _lane != "" and lane != _lane and not near and mph > 10.0 and float(f.get("sideways", 9.0)) > 1.4:
+	# Close to a junction the lanes only count where they are drawn on the way in (lane_sure).
+	var sure := str(f.get("lane_sure", ""))
+	if lane != "" and _lane != "" and lane != _lane and (not near or sure != "" and sure == _sure) and mph > 10.0 and float(f.get("sideways", 9.0)) > 1.4:
 		_n += 1
 		var from: float = t - th.mirror_before - 2.0
 		var id := "lane:%d" % _n
@@ -983,6 +986,7 @@ func _position() -> void:
 			if _any_look(from): _praise("mirror", id)
 			else: _mark("mirrors_direction", "none", "driving", id, "mirror", "Head direction only.")
 	_lane = lane
+	_sure = sure
 	var plain := not near and v > 3.0 and stopping.is_empty() and estop.is_empty() and s >= 0.0
 	if plain and f.has("lat"): led.chance("position_normal", _slot())
 	if _held("off", plain and absf(float(f.get("lat", 0.0))) > th.lane_off and absf(float(f.get("lat", 0.0))) < 2.5) > th.lane_hold: _maybe_mark("off", "driving")

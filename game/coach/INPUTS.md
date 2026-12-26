@@ -88,7 +88,7 @@ Events in data.route.events, by s: {id, kind, s, sLine, sExit, ...}
 - manoeuvre: type "forward_bay"/"reverse_bay"/"parallel"/"reverse_right"
 - emergency: s = start of a straight quiet stretch, sEnd
 
-Also sent: sideways (m moved across in 3 s), passing (bool), gap.safe.
+Also sent: sideways (m moved across in 3 s), lane_sure (event id while on an approach whose lanes are drawn, else ""), passing (bool), gap.safe.
 hazards may carry `event`: the crossing it belongs to, so it is marked once with that crossing.
 Optional map data, read if present: route event `approach` {from, n, width, mine, source}; data.boxes, data.solid, data.bays; people.list entries whose e is a `turn` event. Without them: "couldn't tell".
 
