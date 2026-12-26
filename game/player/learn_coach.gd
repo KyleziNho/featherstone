@@ -72,8 +72,8 @@ func _next(n: int) -> void:
 		_pause = 3.8 if _intro else 0.8
 		return
 	match n:
-		0: say.emit("Hold the wheel with L1 and R1. Pull R2 to go.")
-		1: say.emit("Pull the right trigger gently. Get to 15." if in_vr else "Hold W to go. Get to 15.")
+		0: say.emit("Hands on the wheel. Right stick forward to go.")
+		1: say.emit("Push forward gently. Get to 15." if in_vr else "Hold W to go. Get to 15.")
 		2: say.emit("Good. Stay in the left lane round the bend.")
 		3: say.emit("Slow a little before the left bend.")
 		4: say.emit("Stop between the cones ahead.")
@@ -101,7 +101,7 @@ func _physics_process(dt: float) -> void:
 			if car.speed_mph > 14.0: _next(2)
 			elif t > 9.0 and car.speed_mph < 6.0 and not _reminded:
 				_reminded = true
-				say.emit("It rolls by itself. Squeeze more to speed up.")
+				say.emit("It rolls by itself. Push further to speed up.")
 		2:
 			if progress > world.length * 0.40: _next(3)
 		3:

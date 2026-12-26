@@ -44,7 +44,7 @@ var report := {}
 var picked := {}                  ## the fault being looked at
 var page := 0
 var card_open := {}               ## the examiner's tell-me card
-var settings := {"stick": false, "sticky": false, "vignette": 1, "voice": true, "sharp": 1.0, "exam": false, "manual": false, "car_asked": false, "told": [], "seat": [0.0, 0.0, 0.0]}
+var settings := {"stick": false, "sticky": false, "rest": true, "vignette": 1, "voice": true, "sharp": 1.0, "exam": false, "manual": false, "car_asked": false, "told": [], "seat": [0.0, 0.0, 0.0]}
 var _save_wait := 0.0
 const CAPTION_WIDE := 0.60        ## metres of words that fit between the pillars from the driver's seat
 const HANDS_SAY := 0.7            ## seconds with no hand on the wheel before "Hold the wheel" is said
@@ -99,6 +99,8 @@ func _ready() -> void:
 	rig.setup(car, args.has("simvr"), args.has("flat") or args.has("simvr"))
 	rig.stick_only = settings.stick
 	rig.drive.sticky = settings.sticky
+	if args.get("hands") == "squeeze": settings.rest = false      # tests
+	if rig.controls: rig.controls.rest = settings.rest
 	cockpit = Cockpit.new()
 	cockpit.name = "Cockpit"
 	car.body.add_child(cockpit)
@@ -120,6 +122,7 @@ func _ready() -> void:
 	rewards.setup(self)
 	add_child(ControllerWatch.new(self))
 	add_child(LostController.new(self))
+	add_child(HeadsetOff.new(self))
 	add_child(manual)
 	manual.set_on(settings.manual or args.has("manual"))
 	rig.action.connect(_act)
@@ -148,15 +151,19 @@ func _ready() -> void:
 	if rig.controls:
 		rig.controls.moved.connect(func(_i, _v): audio.play("pick"))
 		rig.controls.noted.connect(_note)
-		rig.controls.grabbed.connect(func(_item, _i): audio.play("grab"))
-		rig.controls.released.connect(func(_item, _i): audio.play("drop"))
+		rig.controls.grabbed.connect(func(item, _i):
+			audio.play("grab")
+			if item == "wheel": cockpit.flash_rim(true))
+		rig.controls.released.connect(func(item, _i):
+			audio.play("drop")
+			if item == "wheel": cockpit.flash_rim(false))
 		menu_hands = MenuHands.new()
 		menu_hands.setup(rig, panel, _dot, _beam)
 		dash_hands = DashHands.new()
 		dash_hands.rig = rig
 		dash_hands.cockpit = cockpit
 		dash_hands.pressed.connect(_control)
-		rig.presence.fell_asleep.connect(func(words: String): if state == State.DRIVE: say(words + "."))
+		rig.presence.fell_asleep.connect(func(words: String): if state == State.DRIVE and not coach is FirstMinute: say(words + "."))      # that lesson says how to go on
 	if args.has("scale"): get_viewport().scaling_3d_scale = float(args.scale)      # load tests
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	if args.has("robot"): _script = _read_script(args.robot)
@@ -686,7 +693,7 @@ func _pick_mode(id: String) -> void:
 		{"id": "park", "title": "Back"}], 2)
 
 
-func _pause() -> void:
+func _pause(why := "") -> void:
 	_autosave()
 	if state == State.DRIVE and car.gear != "P" and car.speed_mph < 0.5: rig.lever_wanted = false      # carrying on needs no lever
 	state = State.PAUSE
@@ -708,7 +715,7 @@ func _pause() -> void:
 		list.insert(1, {"id": "parked", "title": "I have finished parking"})
 	if coach is FirstMinute: list.append({"id": "skip", "title": "Skip this"})
 	if list.size() % 2 == 1: list.append({"id": "recentre", "title": "Recentre view"})
-	panel.open("Paused", "Your test is saved. Pausing is not a fault." if kept else "", list, 2)
+	panel.open("Paused", why if why != "" else "Your test is saved. Pausing is not a fault." if kept else "", list, 2)
 
 
 ## After a pause on the move. Everything stays still, steering as it was, until this has run out.
@@ -768,7 +775,7 @@ func _options(at := 0) -> void:
 	var shade: String = ["Off", "Light", "Strong"][settings.vignette]
 	var sharp := "%d%%" % roundi(settings.sharp * 100)
 	panel.open("Options", "", [
-		{"id": "stick", "title": "Steering", "sub": "Thumbstick" if settings.stick else "Sticky hands: squeeze on, squeeze off" if settings.sticky else "Squeeze and hold the wheel"},
+		{"id": "stick", "title": "Hands", "sub": "Rest on the wheel and gear stick" if settings.rest else "Squeeze L1 and R1 to hold"},
 		{"id": "shade", "title": "Comfort shade", "sub": shade},
 		{"id": "voice", "title": "Voice", "sub": "On" if settings.voice else "Off"},
 		{"id": "sharp", "title": "Sharpness", "sub": sharp + " (next start)"},
@@ -897,12 +904,16 @@ func _chosen(id: String) -> void:
 		"seat_done": mirrors.adjust(rig.eye()); _save(); _options(5)
 		"seat_skip": _seat_found()
 		"stick":
-			# Squeeze and hold, then sticky hands, then thumbstick.
-			var was: bool = settings.sticky
-			settings.sticky = not was and not settings.stick
-			settings.stick = was
-			rig.stick_only = settings.stick
-			rig.drive.sticky = settings.sticky
+			settings.rest = not settings.rest
+			settings.stick = false
+			settings.sticky = false
+			rig.stick_only = false
+			rig.drive.sticky = false
+			if rig.controls:
+				rig.controls.let_go()
+				rig.controls.rest = settings.rest
+				rig.hints.drive = HandHints.wanted(settings.rest, manual.on())
+			if car.gearbox: car.gearbox.apply()
 			_save(); _options(0)
 		"shade": settings.vignette = (settings.vignette + 1) % 3; _save(); _options(1)
 		"voice":
@@ -914,13 +925,14 @@ func _chosen(id: String) -> void:
 			_save(); _options(3)
 
 
-func _resume() -> void:
+## count: always count them in, standing still too.
+func _resume(count := false) -> void:
 	state = State.DRIVE
 	_freeze(false)
 	panel.clear()
 	rig.menu_open = false
 	car.hold = car.hold or car.speed_mph < 0.5
-	if car.speed_mph < 0.5: car.enabled = true
+	if car.speed_mph < 0.5 and (not count or not card_open.is_empty()): car.enabled = true
 	else:                          # on the move: time to take the wheel again before anything moves
 		_count = COUNT
 		_freeze(true)
@@ -949,6 +961,7 @@ func _act(what: String) -> void:
 	_note("button " + what)
 	match what:
 		"ind_left": if state == State.DRIVE: car.input.signal_toggle(-1)
+		"ind_right" when manual.crossed(): pass
 		"ind_right": if state == State.DRIVE: car.input.signal_toggle(1)
 		"reverse": if state == State.DRIVE: car.toggle_reverse(); audio.play("pick")
 		"recentre", "recentre_now":

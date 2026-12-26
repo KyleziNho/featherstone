@@ -13,9 +13,8 @@ const HONEST := {"gears": "In your real car, press the clutch for every change."
 
 ## The other coaches talk about the automatic. These are the same lines for a car with a gear lever.
 const WORDS := {
-	"Hold the wheel with L1 and R1. Pull R2 to go.": "Lever to 1st. Circle for handbrake. Then R2.",
-	"Pull the right trigger gently. Get to 15.": "Pull R2 gently. Get to 15.",
-	"It rolls by itself. Squeeze more to speed up.": "In 1st? Handbrake off? Squeeze R2 more.",
+	"Hands on the wheel. Right stick forward to go.": "Lever to 1st. Circle for handbrake. Then stick forward.",
+	"It rolls by itself. Push further to speed up.": "In 1st? Handbrake off? Push further.",
 	"Now press Circle for reverse. Creep back.": "Push right, then back: R. Creep back.",
 	"Now press R for reverse. Creep back.": "Press B for reverse. Creep back.",
 
@@ -37,7 +36,7 @@ func set_on(yes: bool) -> void:
 	game.settings.manual = yes
 	if yes == on(): return
 	if game.rig.hints:
-		game.rig.hints.drive = [["lever", "brake"], ["hold1", "go", "handbrake"]] if yes else HandHints.DRIVE
+		game.rig.hints.drive = HandHints.wanted(game.settings.rest, yes)
 		game.rig.hints.always = ["", ""]
 	if not yes: game.car.gearbox.detach()
 	game.cockpit.use("celica" if yes else "automatic")
@@ -111,23 +110,27 @@ func gear_page() -> void:
 	game.panel.open("Clutch and gear stick", "", [
 		{"id": "clutch_page", "title": "Clutch", "sub": "Not during a test" if test else NAMES[box().settings.help], "off": test},
 		{"id": "go:gears-place", "title": "Set up the gear stick", "sub": "From the menu" if game.state != game.State.MENU else "Move it to suit your arm", "off": game.state != game.State.MENU},
-		{"id": "lever:", "title": "Gear stick choices", "sub": "Grip, thumbstick, picture"},
+		{"id": "lever:", "title": "Gear stick choices", "sub": "Hand or thumbstick, picture"},
 		{"id": "car_page", "title": "Back"}], 2)
 
 
 ## The gearbox says what can be chosen (gearbox.gd options), three rows at a time. "page1", or the row that was pressed.
 func lever(pick_: String) -> void:
 	var page_ := int(pick_.trim_prefix("page")) if pick_.begins_with("page") else 0
-	var rows: Array = box().options()
+	var rows: Array = _rows()
 	var at := rows.find_custom(func(o): return o.id == pick_)
 	if at >= 0:
 		box().choose(pick_)
-		rows = box().options()
+		rows = _rows()
 		page_ = at / 3
 	var list := []
 	for o in rows.slice(page_ * 3, page_ * 3 + 3): list.append({"id": "lever:" + o.id, "title": o.title, "sub": o.sub})
 	list.append({"id": "lever:page%d" % (page_ + 1), "title": "More"} if (page_ + 1) * 3 < rows.size() else {"id": "gear_page", "title": "Back"})
 	game.panel.open("Gear stick", "", list, 2, maxi(at, 0) % 3)
+
+
+## With hands that rest there is no grip button to choose about.
+func _rows() -> Array: return box().options().filter(func(o): return o.id != "hold" or not game.settings.rest)
 
 
 ## The first message of these that has not been shown yet, and it never comes again. "" when all have.
@@ -150,7 +153,7 @@ func suggested() -> String:
 func clutch_page() -> void:
 	var list := []
 	for l in LEVELS:
-		var sub: String = {"gears": "L2 is the brake", "helped": "L2 is the clutch", "real": "L2 is the clutch. Can stall"}[l]
+		var sub: String = {"gears": "Only gears to think of", "helped": "L2 is the clutch", "real": "L2 is the clutch. Can stall"}[l]
 		list.append(_card("clutch:" + l, NAMES[l], box().settings.help == l, "Try this next" if l == suggested() else sub))
 	list.append({"id": "gear_page", "title": "Back"})
 	game.panel.open("Clutch", "", list, 2, LEVELS.find(box().settings.help))
@@ -178,7 +181,7 @@ func buttons() -> void:
 	var sub := _once(["record"] if next == "place" else ["reverse"] + (["gears"] if help == "gears" else []))
 	game.panel.open("Manual car", sub if sub != "" else NAMES[help], [{"id": "go:gears-" + next, "title": Lessons.TITLES[next], "sub": "Start here" if next == "place" else "Next lesson"}, {"id": "first", "title": "The controls", "sub": "Try each one"}, {"id": "menu", "title": "Menu"}],
 		3, 0, ControlPicture.blank())
-	ControlPicture.draw(game.panel, ControlPicture.KEYS if game.rig.origin == null else ControlPicture.HANDS if help == "gears" else ControlPicture.CLUTCH)
+	ControlPicture.draw(game.panel, ControlPicture.KEYS if game.rig.origin == null else ControlPicture.hands(game.settings.rest, help != "gears"))
 
 
 # --- Gear lessons, res://gearbox/gear_lessons.gd ---------------------------------------------------
@@ -236,6 +239,10 @@ func next_help() -> void:
 
 ## What is said, in words that fit this car.
 func words(text: String) -> String: return WORDS.get(text, text) if on() else text
+
+
+## Cross was pressed. True when it was the next gear, because the left controller is off.
+func crossed() -> bool: return on() and game.state == game.State.DRIVE and game.car.gearbox.cross()
 
 
 ## The right thumbstick was clicked in, or F on the keyboard. True when the car used it.

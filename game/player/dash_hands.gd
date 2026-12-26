@@ -32,6 +32,7 @@ func update(on: bool) -> void:
 			rig.pulse(i, 200.0, 0.7, 0.03)
 			pressed.emit(hit)
 		if poke[i].over != "": near = poke[i].over
+		rig.controls.poking[i] = poke[i].over != ""
 		rig.presence.pointing[i] = poke[i].over != "" or horn[i].over != "" or (id != "" and z < 0.2)
 	if cockpit.screen and cockpit.screen.near != near:
 		cockpit.screen.near = near

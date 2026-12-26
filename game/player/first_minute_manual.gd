@@ -51,7 +51,7 @@ func _cue() -> Dictionary:
 			if gb.gear == 0: return _stick("D", k, by)
 			if gb.handbrake: return _button(k.off, "off")
 			if _off(1): return _missing(1)
-			return {"id": "go", "words": KEYS[by].go, "hand": 1, "side": 1, "button": "R2"}
+			return {"id": "go", "words": KEYS[by].go, "side": 1, "button": "Stick"}
 		BRAKE:
 			if car.speed_mph < 0.3: return _button(k.on, "on")
 	return c
@@ -62,9 +62,9 @@ func _button(say_: String, id: String) -> Dictionary: return {"id": id, "words":
 
 func _stick(to: String, k: Dictionary, by: String) -> Dictionary:
 	if by != "hands": return {"id": "stick", "words": k[to]}
-	if _off(0): return {"id": "spare", "words": "Push right stick up: 1st" if to == "D" else "Click right stick until R", "side": 1, "button": ""}
+	if _off(0): return {"id": "spare", "words": "Press Cross: 1st gear" if to == "D" else "Click right stick until R", "side": 1, "button": ""}
 	if gb.holds(0): return {"id": "push", "words": k[to] if to == "D" else gb.reverse_words()}
-	return {"id": "take", "words": k.take, "glow": "lever", "side": 0, "button": _grip(0), "point": "lever" if _cue_t > HELP else ""}
+	return {"id": "take", "words": "Left hand on gear stick" if rig.controls.rest else k.take, "glow": "lever", "side": 0, "button": _grip(0, false), "point": "lever" if _cue_t > HELP else ""}
 
 
 ## Where the knob is, in the car's space.

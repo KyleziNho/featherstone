@@ -10,8 +10,12 @@ const RED := Color(0.95, 0.30, 0.26)
 const GREEN := Color(0.50, 0.95, 0.65)
 const AMBER := Color(1.0, 0.76, 0.25)
 
-const HANDS := [[["L1", "stick", "Gears"], ["L2", "stop", "Brake"]], [["R2", "go", "Go"], ["o", "handbrake", "Handbrake"]]]
-const CLUTCH := [[["L1", "stick", "Gears"], ["L2", "clutch", "Clutch"]], [["R2", "go", "Go"], ["Stick", "back", "Brake"]]]
+## [left hand, right hand], two each. With hands that rest: put the hand there, no button.
+static func hands(rest: bool, clutch: bool) -> Array:
+	var left := [["Hand" if rest else "L1", "stick", "Gears"], ["L2", "clutch", "Clutch"] if clutch else ["Hand" if rest else "L1", "wheel", "Steer"]]
+	return [left, [["Stick", "updown", "Go, brake"], ["o", "handbrake", "Handbrake"]]]
+
+
 const KEYS := [[[". ,", "stick", "Gears"], ["S", "stop", "Brake"]], [["W", "go", "Go"], ["J", "handbrake", "Handbrake"]]]
 
 
@@ -68,6 +72,17 @@ static func _icon(what: String) -> Node3D:
 			for x in [-0.018, 0.0, 0.018]: _bar(n, Vector2(0.005, 0.050), Vector2(x, 0), CardPanel.INK)
 			_bar(n, Vector2(0.041, 0.005), Vector2.ZERO, CardPanel.INK)
 			_bar(n, Vector2(0.022, 0.022), Vector2(-0.018, 0.024), AMBER, 0.0, 0.011, 4)
+		"updown":                # forward is go, back is brake
+			for up in [1.0, -1.0]:
+				var c := GREEN if up > 0.0 else RED
+				var x: float = -0.014 * up
+				_bar(n, Vector2(0.008, 0.044), Vector2(x, 0), c)
+				for s in [-1.0, 1.0]: _bar(n, Vector2(0.008, 0.020), Vector2(x + s * 0.006, up * 0.016), c, s * up * 45.0)
+		"wheel":
+			_bar(n, Vector2(0.054, 0.054), Vector2.ZERO, CardPanel.INK, 0.0, 0.027, 2)
+			_bar(n, Vector2(0.042, 0.042), Vector2.ZERO, CardPanel.BASE, 0.0, 0.021, 3)
+			_bar(n, Vector2(0.044, 0.006), Vector2.ZERO, CardPanel.INK, 0.0, 0.002, 4)
+			_bar(n, Vector2(0.006, 0.024), Vector2(0, -0.012), CardPanel.INK, 0.0, 0.002, 4)
 		"go", "back":
 			var up := 1.0 if what == "go" else -1.0
 			var c := GREEN if what == "go" else RED
