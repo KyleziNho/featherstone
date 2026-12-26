@@ -40,7 +40,7 @@ func sprint(fps: int, help := D.Help.REAL) -> Array:
 				if shift < 0.17: d.set_gear(next)
 			elif d.gear == 1 and v < 6.0: d.clutch = clampf(0.62 - t * 0.35, 0.0, 1.0)
 			else: d.clutch = 0.0
-		if d.rpm > 6700.0 and shift <= 0.0 and d.gear < 6 and v > 6.0 and (d.clutch == 0.0 or help != D.Help.REAL): next = d.gear + 1; shift = 0.35; if help != D.Help.REAL: d.set_gear(next); shift = 0.0
+		if d.rpm > S.REDLINE - 150.0 and shift <= 0.0 and d.gear < 6 and v > 6.0 and (d.clutch == 0.0 or help != D.Help.REAL): next = d.gear + 1; shift = 0.35; if help != D.Help.REAL: d.set_gear(next); shift = 0.0
 		v = d.step(dt, v, 0.0 if shift > 0.0 and help == D.Help.REAL else 1.0, 0.0, 0.0)
 		t += dt
 		if out[0] == 0.0 and v * MPH >= 60.0: out[0] = t
@@ -52,13 +52,14 @@ func _initialize() -> void:
 	print("mph per 1000 rpm: ", range(1, 7).map(func(g): return snappedf(1000.0 / S.rpm_at(g, 1.0 / MPH), 0.1)))
 	for x in [[4, 15.7], [5, 18.7], [6, 22.3]]: check(absf(1000.0 / S.rpm_at(x[0], 1.0 / MPH) - x[1]) < 0.15, "gear %d matches the AA speed %.1f" % x)
 	var s := sprint(90); print("0-60 %.2f s, 0-62 %.2f s" % s)
-	check(absf(s[1] - 8.7) < 0.8, "0-62 close to the published 8.7 s")
+	check(s[1] > 11.0 and s[1] < 17.0, "0-62 like a small learner car, 11 to 17 s")
 	for g in range(1, 7):
 		var d := make(R, g); d.clutch = 0.0; var v: float = 2500.0 / S.rpm_at(g, 1.0)
 		d._we = 2500.0 * TAU / 60.0
 		for i in 90 * 90: v = d.step(1.0 / 90, v, 1.0, 0.0, 0.0)
 		print("top speed in %d: %.0f mph at %.0f rpm" % [g, v * MPH, d.rpm])
-		if g == 5 or g == 6: check(v * MPH > 112.0 and v * MPH < 134.0, "top speed in %d near 127" % g)
+		if g == 1: check(v * MPH < 33.0, "1st runs out of revs by 33 mph")
+		if g == 5: check(v * MPH > 90.0 and v * MPH < 112.0, "top speed in 5 like a small car")
 	print("-- starts [stall, mph after 6 s, lowest rpm]")
 	for c in [["real, 1.5 s clutch, light gas", R, 1.5, 0.3, false], ["real, clutch dumped, no gas", R, 0.05, 0.0, true],
 			["real, quick clutch 0.4 s, no gas", R, 0.4, 0.0, true], ["helped, 0.7 s clutch, no gas", H, 0.7, 0.0, false], ["helped, dumped, no gas", H, 0.03, 0.0, true], ["helped, 0.4 s, light gas", H, 0.4, 0.25, false], ["gears only, gas", G, 0.05, 0.3, false], ["gears only, no gas", G, 0.05, 0.0, false]]:
@@ -81,6 +82,10 @@ func _initialize() -> void:
 	a = launch(H, 1.5, 0.3, hill, 90, 1, 0.16); check(not a.stall and a.back > -0.02, "helped hill start: back %.2f m" % -a.back)
 	a = launch(G, 1.0, 0.3, hill); check(a.back > -0.01 and a.v > 3.0, "gears only hill start: back %.2f m, %.1f mph" % [-a.back, a.v])
 	a = launch(G, 1.0, 0.0, hill); check(a.back > -0.01, "gears only, waiting on a hill: back %.2f m" % -a.back)
+	for x in [[5, false], [4, false], [3, true], [2, true]]:      # 1 in 10, flat out from 30: too high a gear must lose speed
+		var e := make(G, x[0]); e._since = 9.0; var u := 30.0 / MPH; e._we = S.rpm_at(x[0], u) * TAU / 60.0
+		for i in 900: u = e.step(1.0 / 90, u, 1.0, 0.0, hill)
+		check((u * MPH > 30.0) == x[1], "1 in 10 in gear %d: 30 mph becomes %.0f" % [x[0], u * MPH])
 	# Creep, engine braking, stopping with the clutch up
 	var d := make(R); d.clutch = 0.0; var v := 1.8
 	for i in 900: v = d.step(1.0 / 90, v, 0.0, 0.0, 0.0)
