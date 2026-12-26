@@ -14,7 +14,14 @@ for (const r of RB) for (const m of r.moves) {
 }
 for (const [k, n] of hidden) console.log(`unknown web app: ${k}: ${n} move(s) with no lane given`);
 new Function('window', fs.readFileSync(root + '/data/routes.js', 'utf8'))(win);
-for (const t of win.FS_ROUTES) t.steps.forEach((s, i) => { const r = RB.find(r => r.id === s.rb), m = r?.moves.find(m => m.from === s.from && m.to === s.to); if (m && unseen(r, m) && /\b(left|right|middle|left-hand|right-hand) lane\b/i.test(`${s.say} ${s.tip}`)) wrong(`route ${t.id}, step ${i + 1}: names a lane at ${r.name}, but it is not known there`); });
+// Quizzes: run the app's own rule on every move. A lane that was not seen must never be asked for.
+const app = fs.readFileSync(root + '/app.js', 'utf8'), rule = app.match(/^const laneAsked = (.*);$/m), asked = rule && new Function('return ' + rule[1])(); let asks = 0;
+if (!asked || (app.match(/ask: '[^']*lane/gi) || []).length !== 1 || !/laneAsked\(from, mv\) && \{ ask: '[^']*lane/i.test(app)) wrong('app.js: the lane question is not guarded by laneAsked');
+else for (const r of RB) for (const m of r.moves) { const a = r.arms.find(a => a.id === m.from); if (!asked(a, m)) continue; asks++; if (!/seen/.test(m.laneSource) || !m.lane) wrong(`${r.name}, ${m.from} to ${m.to}: the quiz scores lane "${m.lane}", which is not confirmed (${m.laneSource})`); }
+// Route tips: no lane may be named unless its arrows were seen.
+const names1 = /\b(left|right|middle|left-hand|right-hand) lane\b/i;
+for (const t of win.FS_ROUTES) t.steps.forEach((s, i) => { const r = RB.find(r => r.id === s.rb), m = r?.moves.find(m => m.from === s.from && m.to === s.to); if ((s.kind === 'roundabout' || r) && !(m?.lane && /seen/.test(m.laneSource)) && names1.test(`${s.say} ${s.tip}`)) wrong(`route ${t.id}, step ${i + 1}: names a lane at ${r?.name || 'a roundabout'}, but it is not confirmed there`); });
+console.log(`${asks} moves where a quiz asks for the lane, all from arrows seen in the photo`);
 // the web app's arm whose entry is within 25 m of the driving line at s
 const nearArm = (rb, d, P, S, s) => { const p = P[Math.max(0, S.findIndex(q => q > s) - 1)], a = rb.arms.filter(x => x.entry).map(x => [x, Math.hypot((x.entry[1] - d.center[1]) * 111320 * Math.cos(d.center[0] * Math.PI / 180) - p[0], (x.entry[0] - d.center[0]) * 111250 - p[1])]).sort((x, y) => x[1] - y[1])[0]; return a && a[1] < 25 ? a[0] : null; };
 for (const name of names) {

@@ -6,6 +6,7 @@
 - Paint checked against the Traffic Signs Manual: line lengths, give-way lines and zig-zags corrected; six zebras added from the photo.
 - Lane advice and lanes on the road agree on all five routes: `node game/tools/check-lanes.mjs`. Run it after every export.
 - Nine roundabout entries (35 moves) now say "Lane not known here" in the web app. No quiz, tip or export gives a lane there, and check-lanes.mjs fails if one does.
+- Quizzes ask for a lane only where the arrows were seen (11 moves). Everywhere else the app says "not confirmed", and route tips name no lane. check-lanes.mjs fails if that changes.
 - Ground follows the survey more closely; the false 1 m bump on rio-5 is gone. A 12 cm lip is left at 3,928 m.
 - The export stops if a route passes the wrong side of a keep-left sign.
 - Traffic lines end at least 80 m before the next stop, so cars no longer jam at rio-9 1,693 m.

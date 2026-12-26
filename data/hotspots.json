@@ -139,10 +139,10 @@
    "what": "Drifting into the right lane while going round.",
    "do": [
     "Read signs and arrows for Stafford",
-    "Middle lane, if the markings agree",
+    "Your own tip: middle lane. Not confirmed",
     "Stay in it all the way round"
    ],
-   "say": "Following Stafford. Check the arrows. Middle lane if they agree, then hold it.",
+   "say": "Following Stafford. Your own tip says middle lane. Check the road names first.",
    "sayAt": 200,
    "layout": {
     "lanes": [
@@ -196,10 +196,10 @@
    "what": "Wrong lane on approach, or unsafe pull-out into fast traffic.",
    "do": [
     "Read signs and arrows early",
-    "Right-hand lane, if the markings agree",
+    "Follow your road name on the road",
     "Wait for a safe gap"
    ],
-   "say": "Turning right at Vine Island. Check the arrows, then use the right-hand lane.",
+   "say": "Turning right at Vine Island. Find your road name, then hold that lane.",
    "sayAt": 150,
    "layout": {
     "lanes": [

@@ -62,7 +62,7 @@ export class Roundabout extends Drill {
     if (D > 0 && !this.crossed) {
       if (D < 75 && !this.reminded) { this.reminded = 1; app.ui.say(this.cue, this.laneSay, 6, false); }
       const want = { left: -1, right: 1, none: 0 }[this.mv.signalOn]; if (D < 90 && want && car.ind === want) this.sigT = (this.sigT || 0) + dt; if (D < 12) this.sigAt = car.ind; if (D < 170) for (const k of ['M', 'L', 'R']) if (now - L[k] < .1) this.looked = 1;
-      if (D < 16 && !this.v16) { this.v16 = car.mph || .1; const w = this.en.e.way; if (car.mph > (this.entrySig ? 32 : small ? 23 : 28)) { this.fault('fastin'); app.ui.hint('Slower. Second gear.'); } if (!this.noLane && w.lanes > 1 && Math.abs(pr.lat) > w.half / w.lanes * 1.15) this.fault('lane'); }
+      if (D < 16 && !this.v16) { this.v16 = car.mph || .1; const w = this.en.e.way; if (car.mph > (this.entrySig ? 32 : small ? 23 : 28)) { this.fault('fastin'); app.ui.hint('Slower. Second gear.'); } if (/seen/.test(this.mv.laneSource || '') && !this.noLane && w.lanes > 1 && Math.abs(pr.lat) > w.half / w.lanes * 1.15) this.fault('lane'); }
       if (D < 45 && car.mph > (small ? 32 : 38) && !this.coach) { this.coach = 1; app.ui.hint('Brake now, then second gear.'); }
       this.clear = tr.ringClear(gate, car, 2.9) && green; if (D < 9 && car.mph < 1.5 && this.clear && car.on) { this.free = (this.free || 0) + dt; if (this.free > 3) this.fault('sticky'); if (this.free > 1.6 && !this.nudged) { this.nudged = 1; app.ui.hint('Clear on the right. Go when ready.'); } } else this.free = 0;
     } else if (!this.crossed) {
