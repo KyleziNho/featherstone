@@ -8,6 +8,16 @@
 - Show-me controls: horn, wash_front, wash_rear, lights, demist_front, demist_rear, window. Touch the centre screen, or keys H and 4 to 9. They light a button and make a sound only.
 - Parking lessons: parking_geo.gd (paths), parking_lot.gd (place), parking_coach.gd (steps, arrows). Show me, Test me, On my own.
 
+## Perfect drive (26 December, robot and flat screen only, not yet in the headset)
+- Practise > Perfect drive: rio-10 with every step shown when it is due, stars for what was really done. Starts at once; carries on where they left off.
+- guide_plan.gd makes the plan from the route events, the route's own speeds and the marking numbers. To read it: guide_plan_rio-10.txt, written by `test/guide.gd -- --plan`. Write it again after every map export; `--rules` fails if it is out of date. Then run test/make_stop_places.gd.
+- guide.gd decides and counts, from the examiner's own record only (detectors.seen, .act, last_frame). guide_show.gd draws. Words go through `_say` to ui/hud.gd.
+- It never says go. A lane is named only where its arrows were seen in the photo; elsewhere "Follow the signs" and a dashed ribbon.
+- Two good goes at a place: its cues come 2 s later. Four: none. Less than 3 stars: all back. Kept in settings.guide.
+- A marked mock test starts with help off. Pressing Help turns the cues on, and the result says "With help on".
+- test/guide.gd is a driver who only knows the cues. A new route: add it to GuidePlan.ROUTES after that driver has done it and someone has looked at the pictures.
+- About right, not rules: speeds, gears, how early each cue comes.
+
 ## Hands (26 December, tested with fake controllers only, not yet in the headset)
 - hand_presence.gd: both hands always drawn. Lost: fades where it was, "Press PS on the left controller" after 5 s (2.5 s if never seen).
 - hand_controls.gd: reach, glow, squeeze, move, for the selector and the stalk. wheel_grab.gd is the wheel.

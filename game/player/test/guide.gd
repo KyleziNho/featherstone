@@ -5,30 +5,21 @@ extends "res://player/test/manual_route.gd"
 ##   --style=ignore    drives, but does nothing it is shown      --plan   only writes player/guide_plan_rio-10.txt
 ##   --rules           exam mode, mock test, the Help button in the middle of a junction, fading, the end page
 ##   --pics=<folder>   driver's-eye pictures of every new cue (not headless)
-class Cued extends RefCounted:
+class Cued extends DriveLine:
 	## The route line, but the only speeds it knows are the ones being shown.
-	var real: DriveLine
 	var guide: Guide
 	var meet_s := -1.0
-	var L: float: get = _l
-	var gives: Array: get = _gives
-	var stops: Array: get = _stops
-	func _l() -> float: return real.L
-	func _gives() -> Array: return real.gives
-	func _stops() -> Array: return real.stops
-	func at(s: float) -> Vector3: return real.at(s)
-	func dir(s: float) -> float: return real.dir(s)
-	func project(x: float, y: float, hint := -1.0, win := 40) -> Vector3: return real.project(x, y, hint, win)
+	func _init(real: DriveLine) -> void: for k in ["x", "y", "h", "v", "S", "L", "n", "gives", "stops", "zebras", "winks", "joins", "pins"]: set(k, real.get(k))
 	func speed(s: float) -> float:
 		# Told to give way to someone coming: stops short of the parked car until they are past.
 		var m: Dictionary = guide._coach.last_frame.get("meet", {})
 		if guide.cue.get("id") == "meet": meet_s = guide._nose + float(m.get("dist", 20.0)) - 9.0
 		elif m.is_empty() or m.get("clear", true) or m.get("entered", false): meet_s = -1.0
 		if meet_s > 0.0:
-			var v := guide._v
+			var now := guide._v
 			var to := minf(guide.speed_to_be, sqrt(3.0 * maxf(0.0, meet_s - 2.1 - s)))
-			var need := v * v / (2.0 * maxf(meet_s + 6.5 - guide._nose, 0.5))
-			return maxf(to, v - maxf(0.45, need * 0.28))        # as gently as the room allows
+			var need := now * now / (2.0 * maxf(meet_s + 6.5 - guide._nose, 0.5))
+			return maxf(to, now - maxf(0.45, need * 0.28))        # as gently as the room allows
 		var slow := guide._slowing()
 		if slow.is_empty(): return guide.speed_to_be
 		return sqrt(slow.v * slow.v + 2.0 * 1.5 * maxf(0.0, slow.at - 2.1 - s))
@@ -91,8 +82,7 @@ func _go() -> void:
 
 func _hook() -> void:
 	super()
-	var c := Cued.new()
-	c.real = w.route_line
+	var c := Cued.new(w.route_line)
 	c.guide = g
 	line = c
 	ind_now = 0
