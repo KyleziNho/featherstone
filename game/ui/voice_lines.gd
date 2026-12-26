@@ -22,7 +22,7 @@ static func _routes() -> Array: return Array(DirAccess.get_files_at("res://data"
 
 
 static func _speakers() -> Array:
-	var says := RegEx.create_from_string("\\bsay(_caption)?\\(|\\bsay\\.emit|\\bspeak(\\.emit|\\()")
+	var says := RegEx.create_from_string("\\b(say|say_caption|line|speak)(\\.emit)?\\(")
 	var out := []
 	for d in ["coach", "gearbox", "player", "setup"]:
 		for q in DirAccess.get_files_at("res://" + d):
