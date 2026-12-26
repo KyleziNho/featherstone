@@ -122,6 +122,10 @@ func _tick() -> void:
 	if c.is_empty() and coach.detectors.parked == false and g._dyn_kind == "" and ind_now == 1 and g._next_signal() == 0 and coach.detectors._junction().is_empty() and not a.has("keep"): ind_now = 0      # after moving off
 	r.indicator = ind_now
 	if a.has("meets") and int(t * 90) % 9 == 0 and not coach.last_frame.get("meet", {}).is_empty(): var mm: Dictionary = coach.last_frame.meet; print("MEET s=%.1f v=%.1f acc %.2f dist %.1f clear %s seen %s entered %s brake %.2f gas %.2f gear %d cue %s" % [g._nose, car.speed, coach.last_frame.accel, mm.dist, mm.clear, mm.seen, mm.entered, car.brake, car.throttle, car.gearbox.gear if car.gearbox else 0, cue_id])
+	if a.has("riders") and int(t * 90) % 45 == 0:
+		var rr := ""
+		for q in coach.last_frame.get("riders", []): rr += " %s ahead %.0f side %.1f v %.0f %s" % [q.kind, q.ahead, q.side, q.v, q.way]
+		print("RIDE s=%.0f mph=%.0f out %.1f/%.1f speed %.0f lead %s cue %s |%s" % [g._nose, car.speed_mph, out, out_to, g.speed_to_be / 0.44704, coach.last_frame.get("lead", {}), cue_id, rr])
 	if a.has("shifts") and coach.detectors.gears._shift.get("live", false): print("SHIFT s=%.1f %d>%d v=%.2f accel %.2f brake %.2f gas %.2f slope %.3f grip %.2f rpm %.0f peak %.2f" % [s, coach.detectors.gears._shift.from, coach.detectors.gears._shift.to, v_(), coach.last_frame.get("accel", 0.0), car.brake, car.throttle, g._up, car.gearbox.drive.grip, car.gearbox.rpm, coach.detectors.gears._shift.peak])
 	car.set_robot(r)
 	var look := ""

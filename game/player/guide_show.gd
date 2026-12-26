@@ -42,7 +42,8 @@ var pip: MeshInstance3D
 var gate: MeshInstance3D
 var _ribbon: ShaderMaterial
 var _pip_mph := -1.0
-var _pip_base := Transform3D.IDENTITY
+var _placed := ""              ## what was lit when the frames were last put on the real mirrors
+var _place_t := 0.0
 var _gate_g := 0
 var _tick: MeshInstance3D
 var _tick_t := 0.0
@@ -162,10 +163,22 @@ func begin(plan: GuidePlan) -> void:
 	elif pip.get_parent(): pip.get_parent().remove_child(pip)
 	var art: Node3D = main.cockpit.art
 	if art and art.get("_base") is Dictionary and art._base.has(&"SpeedNeedle"):
-		_pip_base = art._base[&"SpeedNeedle"]
-		art.model.add_child(pip)
+		(art.model.find_child("SpeedNeedle", true, false) as Node3D).get_parent().add_child(pip)
 	_pip_mph = -1.0
 	gate = null
+
+
+## The mirrors, the seat and the head can all be moved: put the frames back on the real glass when one lights, and twice a second after.
+func follow(dt: float) -> void:
+	_place_t -= dt
+	var lit := ""
+	for k in rings: if rings[k].visible: lit = k
+	for k in looks: if looks[k].visible: lit = "look"
+	if lit == "": _placed = ""; return
+	if lit == _placed and _place_t > 0.0: return
+	_placed = lit
+	_place_t = 0.5
+	place()
 
 
 ## Where the frames and the sign go, from where the eye and the mirrors are now.
@@ -190,7 +203,7 @@ func place() -> void:
 		lo *= near
 		hi *= near
 		var size := hi - lo + Vector2(0.026, 0.026)
-		(q.mesh as QuadMesh).size = size
+		if (q.mesh as QuadMesh).size.distance_to(size) > 0.001: (q.mesh as QuadMesh).size = size
 		(q.material_override as ShaderMaterial).set_shader_parameter("size", size)
 		q.transform = Transform3D(look, mid + look * Vector3((lo.x + hi.x) * 0.5, (lo.y + hi.y) * 0.5, 0.0) + (eye - mid).normalized() * 0.045)
 	for side in looks:
@@ -245,7 +258,9 @@ func stalk_to(side: int) -> void:
 		stalk[k].visible = k == side
 		if k == side and main.cockpit.stalk:
 			var eye: Vector3 = main.rig.eye()
-			var at: Vector3 = main.cockpit.stalk_point(1.0) + main.cockpit.stalk_up() * 0.032 * k
+			# From the real stalk, wherever the wheel and the seat have been put.
+			var t: Transform3D = main.car.body.global_transform.affine_inverse() * (main.cockpit.stalk as Node3D).global_transform.orthonormalized()
+			var at: Vector3 = t * Vector3(-0.137, 0.0235 + 0.032 * k, 0.020)
 			stalk[k].transform = Transform3D(Basis.looking_at(at - eye, Vector3.UP), at)
 
 
@@ -256,7 +271,7 @@ func speed_mark(mph: float) -> void:
 	if absf(mph - _pip_mph) < 0.6: return
 	_pip_mph = mph
 	var top := 140.0 if main.cockpit.art.manual else 120.0
-	pip.transform = _pip_base * Transform3D(Basis(Vector3.BACK, deg_to_rad(130.0 - mph * 260.0 / top)), Vector3.ZERO) * Transform3D(Basis.from_scale(Vector3.ONE * 0.015), Vector3(0, 0.046, 0.004))
+	pip.transform = (main.cockpit.art._base[&"SpeedNeedle"] as Transform3D) * Transform3D(Basis(Vector3.BACK, deg_to_rad(130.0 - mph * 260.0 / top)), Vector3.ZERO) * Transform3D(Basis.from_scale(Vector3.ONE * 0.015), Vector3(0, 0.046, 0.004))
 
 
 ## A ring round the gear to be in, on the gate picture that shows while the hand is on the lever.

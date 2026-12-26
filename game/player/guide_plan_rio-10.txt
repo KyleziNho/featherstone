@@ -83,7 +83,7 @@ Metres along the route: opens > due, at the usual speed.
 
   3933  Roundabout 3, exit 3  [roundabout@3934]
       3819 >   3903  mirror  Mirrors: right           Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
-      3804 >   3905  note    Right-hand lane          Lane arrows seen in the aerial photo (game/data, laneSource)
+      3804 >   3905  note    Right-hand lane          Lane arrow read in the aerial photo (game/coach/arrows.json)
       3860 >   3906  signal  Signal right             Highway Code 103: in plenty of time, not misleading, cancel after use
       3865 >   3930  slow    Slow to about 10         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
       3906 >   3933  look    Look right               Highway Code 170, 172, 185
@@ -167,7 +167,7 @@ Metres along the route: opens > due, at the usual speed.
 
   5746  Roundabout 4, exit 2  [roundabout@5747]
       5638 >   5716  mirror  Mirrors: right           Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
-      5638 >   5718  note    Follow the signs         Highway Code 184-187: give way to the right, signal left after the exit before yours
+      5638 >   5718  note    Usually right lane       Highway Code 184-187: give way to the right, signal left after the exit before yours
       5677 >   5719  signal  Signal right             Highway Code 103: in plenty of time, not misleading, cancel after use
       5686 >   5743  slow    Slow to about 10         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
       5719 >   5746  look    Look right               Highway Code 170, 172, 185
@@ -183,7 +183,7 @@ Metres along the route: opens > due, at the usual speed.
 
   6569  Roundabout 5, exit 1  [roundabout@6570]
       6463 >   6539  mirror  Mirrors: left            Highway Code 161, 179, 182; DVSA DT1 12: mirrors well before signalling, changing direction, stopping
-      6443 >   6541  note    Left-hand lane           Lane arrows seen in the aerial photo (game/data, laneSource)
+      6443 >   6541  note    Left-hand lane           Lane arrow read in the aerial photo (game/coach/arrows.json)
       6502 >   6542  signal  Signal left              Highway Code 103: in plenty of time, not misleading, cancel after use
       6511 >   6566  slow    Slow to about 10         Highway Code 125, 146: slow for bends and junctions. The speed is the game's own estimate
       6542 >   6569  look    Look right               Highway Code 170, 172, 185

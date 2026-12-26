@@ -64,6 +64,13 @@ var _last_gear := 1
 var _mirror_t := -99.0
 var _tell := ""                 ## said once when it is quiet
 var _tell_for := 0.0
+var _lane_read := 0.0
+var _rider := {"id": "rider", "act": "note", "words": "", "side": 0, "zones": [], "icon": "rider"}
+var _rider_id := -1
+var _rider_t := 0.0             ## how long we have been behind that cyclist
+var _rider_gap := 1e9
+var _rider_v := 0.0
+var _rider_out := false         ## moved out to pass
 var _meet_t := -99.0
 var _said := ""
 var _said_icon := ""
@@ -217,6 +224,7 @@ func _physics_process(dt: float) -> void:
 	_nose = f.s
 	_v = absf(f.v)
 	_up = float(f.get("slope", 0.0))
+	_behind_rider(f, dt)
 	_moment(f)
 	_steps(f)
 	_gears(dt)
@@ -467,6 +475,23 @@ func _speed() -> void:
 		else: cap = sqrt(st.v * st.v + 2.0 * GuidePlan.EASY * maxf(0.0, st.at - _nose - _v))      # down to it early: do not speed up again
 		break
 	speed_to_be = minf(minf(u, cap), plan.limit_at(_nose) * MS)
+	# Behind a cyclist: their speed, two seconds back, until there is room to pass.
+	if _rider_gap < 1e8 and not _rider_out: speed_to_be = minf(speed_to_be, sqrt(pow(_rider_v + 0.6, 2.0) + 2.0 * 1.1 * maxf(0.0, _rider_gap - 4.0 - _rider_v * 2.0)))
+
+
+## The nearest cyclist ahead on our side of the road.
+func _behind_rider(f: Dictionary, dt: float) -> void:
+	_rider_gap = 1e9
+	for r in f.get("riders", NO):
+		if r.kind != "cycle" or r.way != "same" or r.ahead < 0.0 or r.gap > 45.0 or absf(r.side) > 4.5 or r.gap > _rider_gap: continue
+		_rider_gap = maxf(0.0, r.gap)
+		_rider_v = r.v * MS
+		if r.id != _rider_id:
+			_rider_id = r.id
+			_rider_t = 0.0
+	if _rider_gap > 1e8: return
+	_rider_t += dt
+	_rider_out = float(f.get("sideways", 0.0)) > 0.5
 
 
 func _crossed() -> bool: return _coach.detectors._junction().get("crossed", false)
@@ -601,6 +626,11 @@ func _choose(f: Dictionary, dt: float) -> Dictionary:
 	var waits: bool = not m.is_empty() and m.priority == "other" and not m.entered and m.dist < 45.0
 	if waits and not m.clear and not m.oncoming.is_empty() and not _line_before(m.dist): _meet_t = _t
 	if waits and _t - _meet_t < 1.2: return _look_cue if m.dist > _v * 3.5 and _mirror_first() else _meet        # it stays a moment, so it does not blink
+	# Highway Code 163: at least 1.5 m, and wait behind when that is not possible. Never told to pass.
+	if _rider_gap < 45.0 and (_rider_t < 5.0 or _rider_t > 9.0 and _rider_t < 12.5):
+		if _rider_t < 5.0 and _mirror_first(): return _look_cue
+		_rider.words = "Cyclist: hang back" if _rider_t < 5.0 else "To pass: mirrors, 1.5 m"
+		return _rider
 	var lim := plan.limit_at(_nose)
 	_over_for = _over_for + dt if _v / MS > lim + 1.5 and lim > 0 else 0.0
 	if _over_for > 0.8:
@@ -619,7 +649,9 @@ func _choose(f: Dictionary, dt: float) -> Dictionary:
 		if st.act == "slow": left = 1.6 if _need(st) < 2.2 else 0.0
 		elif st.act == "look" and st.at - _nose < 22.0: left = minf(left, 1.5)      # while there is still time to act on it, and to read it
 		elif st.act == "signal" and left < 2.0: left = -1.0       # soon too late for it, and it takes no time
-		elif st.tag == "lane": left += 2.0
+		elif st.tag == "lane":            # said once, long enough to read, when no direction is up
+			if main.hud.has("turn"): continue
+			left = 0.5 if st == cue else 1.7
 		elif st.act == "note" or st.act == "off": left += 50.0
 		if left < least:
 			least = left
@@ -645,7 +677,7 @@ func _choose(f: Dictionary, dt: float) -> Dictionary:
 	if _v > 4.0 and _t - last > (3.0 if closing or new_road or _easing() else 15.0) or cue.get("id") == "mirror" and _t - last > 0.3 and _t - _cue_t < 4.0:
 		if cue.get("id") != "mirror": _look_cue.t = _t + GRACE
 		return _look_cue
-	if float(_coach.detectors.hold.get("crawl", 0.0)) > 4.0 and speed_to_be < 41.0 * MS:
+	if float(_coach.detectors.hold.get("crawl", 0.0)) > 4.0 and _rider_gap > 1e8 and l.is_empty() and speed_to_be < 41.0 * MS:
 		_crawl.words = "About %d here" % round_speed_down(speed_to_be)
 		return _crawl
 	return {}
@@ -686,6 +718,9 @@ func _draw_all(f: Dictionary, dt: float) -> void:
 	var words: Variant = cue.get("words")
 	cue = _choose(f, dt)
 	if cue.has("i"): _asked[cue.i] = 1
+	if cue.get("tag") == "lane":
+		_lane_read = _lane_read + dt if cue.id == was else 0.0
+		if _lane_read > 2.4: _close(cue.i, cue, SKIPPED)
 	if main.panel.visible:
 		show.hush()
 		_say("", "")
@@ -709,6 +744,7 @@ func _draw_all(f: Dictionary, dt: float) -> void:
 	for z in show.rings: show.mirror(z, cue.get("act") == "mirror" and z in zones and not _saw(z, from))
 	show.look_to(1, "R" in zones or "shoulder_r" in zones)
 	show.look_to(-1, "L" in zones)
+	show.follow(dt)
 	show.gate_ring(want_gear if want_gear > 0 and main.car.gearbox and main.car.gearbox.gear != want_gear else 1 if cue.get("id") == "now/gear" else 0)
 	show.speed_mark(speed_to_be / MS if _dyn_kind != "off" else 0.0)
 	# The road: the line to wait at, and where the slowing starts at this speed.

@@ -34,6 +34,7 @@ const SOURCES := {
 	"gear": "Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule",
 	"look": "Highway Code 170, 172, 185",
 	"moveoff": "Highway Code 159: all mirrors, blind spot, signal if necessary",
+	"rider": "Highway Code 163: at least 1.5 m from a cyclist up to 30 mph, or wait behind (said while driving, not in this list)",
 	"lane": "Lane arrow read in the aerial photo (game/coach/arrows.json)",
 	"stop": "Highway Code 239, 243",
 	"parked": "Highway Code 163: give way to oncoming before passing something parked on your side",
