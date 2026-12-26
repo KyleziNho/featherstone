@@ -434,7 +434,7 @@ func _through(j: Dictionary, round: bool, turn: String) -> void:
 	if round:
 		# Straight-lining. A whole lane away means another lane, which is judged separately.
 		var off := absf(float(f.get("lat", 0.0)))
-		if _held(id + "c", s < out and off > th.pos_turn and off < 2.5 and v > 2.0) > 1.2: _mark("position_normal", "cutting", "driving", id, "lane")
+		if _held(id + "c", s < out and off > th.pos_turn and off < 2.5 and v > 2.0 and t - _ride_t > 4.0) > 1.2: _mark("position_normal", "cutting", "driving", id, "lane")
 		if not j.has("t_prev") and s > float(e.get("sPrev", 0.0)) - 20.0: j.t_prev = t
 	elif turn == "right" and s > out - 4.0 and s < out + 6.0 and f.has("wrong_side"):
 		led.chance("junction_cut", id)
@@ -552,7 +552,9 @@ func _meeting() -> void:
 		w.at = _at()
 		# Someone we can see comes first: did we ease off and leave them room?
 		if m.priority == "other" and not m.clear and m.seen:
-			if w.v0 < 0.0: w.v0 = v
+			if w.v0 < 0.0:
+				w.v0 = v
+				w.fair = float(m.dist) > v * 1.0 + v * v / 5.0      # seen early enough to ease off gently
 		if w.v0 >= 0.0:
 			w.low = minf(w.low, v)
 			w.peak = maxf(w.peak, -float(f.get("accel", 0.0)))
@@ -561,7 +563,7 @@ func _meeting() -> void:
 		w.at = _at()
 		if m.priority == "other": led.chance("judge_meeting", k)
 		if w.v0 >= 0.0 and m.clear_in and m.by != "player":
-			if w.peak > th.meet_late and w.v0 > 4.0: _mark("judge_meeting", "late", "driving", k, "with:meeting")
+			if w.peak > th.meet_late and w.v0 > 4.0 and w.get("fair", true): _mark("judge_meeting", "late", "driving", k, "with:meeting")
 			elif w.low < w.v0 * 0.7 or w.low < 1.5: good.emit("gave_way", "wait:" + k)
 	_judge_meeting(m)
 

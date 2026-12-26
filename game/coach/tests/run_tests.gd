@@ -320,6 +320,7 @@ func meet(a: RefCounted, how: String, m := {}) -> void:
 		if absf(a.v) < 0.1: still += Sim.DT
 		if still >= 4.0 and how != "poke": q.clear = true
 		q.dist = 284.0 - a.s
+		if m.has("seen_from"): q.seen = q.dist < m.seen_from
 		if q.dist < 0.0 and not q.entered:
 			q.entered = true
 			q.clear_in = q.clear
@@ -350,6 +351,9 @@ func meeting() -> void:
 	var S := ["judge_meeting/conflict/serious"]
 	var D := ["judge_meeting/conflict/dangerous"]
 	var went := {"by": "player", "why": "went"}
+	c("meeting: they only came into view just before the gap", [], func(a):
+		a.s = 200.0
+		meet(a, "late", {"seen_from": 14.0}), [], 20.0)
 	cs.call("nobody coming", [], "on", {"clear": true})
 	cs.call("drives on, they have to stop", S, "on", went)
 	cs.call("drives on, they brake hard", D, "on", with(went, {"conf": 4.5}))
@@ -458,6 +462,11 @@ func riders() -> void:
 	cs.call("over the centre line to give room", [], func(a): ride(a, 14, 20, {}, func(_a, r, k): if absf(r.ahead) < 20.0:
 		k.wrong_side = 1.0
 		k.lat = 1.6))
+	c("rider: wide on a roundabout to pass a cyclist", [], func(a):
+		a.x.riders = []
+		a.junction(RB, {"each": func(b, d, _k):
+			b.x.lat = 1.7 if d < -5.0 and d > -40.0 else 0.0
+			b.x.riders = [{"id": 9, "kind": "cycle", "ahead": 18.0, "side": -2.6, "clear": 1.6, "gap": 15.0, "v": 12.0, "way": "same", "moved": 0.0}] if d < 0.0 and d > -45.0 else []}), [RB])
 	cs.call("over a solid line, slow cyclist", [], func(a): ride(a, 14, 20, {"v": 9.0}, func(_a, r, k): if absf(r.ahead) < 0.2: k.breach = {"id": "1", "type": "solid_line"}))
 	cs.call("over a solid line, cyclist at 14 mph", ["markings/solid/serious"], func(a): ride(a, 14, 20, {"v": 14.0}, func(_a, r, k): if absf(r.ahead) < 0.2: k.breach = {"id": "1", "type": "solid_line"}))
 	cs.call("cut in and they brake", ["judge_overtaking/conflict/serious"], func(a): ride(a, 14, 20, {}, func(_a, r, k): if r.ahead < -3.0 and r.ahead > -6.0: k.conflicts = [{"id": 9, "kind": "cyclist", "by": "player", "decel": 3.9}]))

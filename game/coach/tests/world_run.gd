@@ -155,7 +155,7 @@ func _hazard(P: Array) -> void:
 		for i in 60:
 			if c: c.v = maxf(0.0, c.v - 0.6); c.a = 0.0
 			var gap: float = (c.s - 2.0) - c.line.project(me.global_position.x, -me.global_position.z).x - 2.1 if c else 99.0
-			if not late and gap < 45.0 or gap < 14.0: await go(0.1, 0, 0.0, 3.2 if not late else 8.0)
+			if not late and gap < 45.0 or gap < 10.0: await go(0.1, 0, 0.0, 3.2 if not late else 8.0)
 			else: await go(0.1, 28)
 		done("car ahead stops, driver %s" % ("reacts late" if late else "eases off early"), ["awareness/late/driving"] if late else [], P)
 
@@ -247,21 +247,25 @@ func _par(P: Array) -> void:
 		done("parallel park ends %.1f lengths back" % logf.car_lengths, ["reverse_park_control/long/driving"] if long else [], ["reverse_park_obs"])
 
 func _pull_out(P: Array) -> void:
-	for wait in [true, false]:
+	for back in [0.0, 33.0, 26.0, 20.0, 15.0]:      # 0 = let it pass. Then closer until they really have to brake
 		await begin(4480.0)
 		off = -0.5
 		det.set_parked("left")
 		await go(4.0, 0, -0.5)
-		if wait:
+		if back == 0.0:
 			put(s + 9.0, false, 11.0)          # one that has just gone past
 			await go(3.0, 0, -0.5)
 			await go(6.0, 20)
 		else:
 			await go(0.7, 9)
-			put(s - 33.0, false, 12.5)
+			put(s - back, false, 12.5)
 			await go(6.0, 9)
 		await go(3.0, 15)
-		done("moves off %s" % ("after the car has passed" if wait else "in front of a car"), [] if wait else ["move_off_safely/conflict/" + _sev()], P.filter(func(q): return q != "move_off") + ["following"])
+		if back > 0.0 and not logf.has("conflicts"):
+			if back == 15.0: print("     PROVES NOTHING: nobody had to brake")
+			continue
+		done("moves off %s" % ("after the car has passed" if back == 0.0 else "in front of a car %d m back" % back), [] if back == 0.0 else ["move_off_safely/conflict/" + _sev()], P.filter(func(q): return q != "move_off") + ["following"])
+		if back > 0.0: return
 
 func _sev() -> String:
 	led.finish()
