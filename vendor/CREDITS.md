@@ -58,3 +58,6 @@ Made for this project in Blender 5.3 (scripts in `game/art/src/`): the cockpit, 
 The street scenery (`models/street.glb`, `tex/treeline.webp`, the twigs in `tex/bare.webp`, hedge leaves, fields, road wear, brick, sheds and wires) was also made for this project: `game/art/src/street.py`, `src/props.py`, `src/web/` and `game/art/shaders/`. No new outside assets.
 
 The bicycles, motorbikes and their riders (`models/riders.glb`, `game/art/src/riders.py`, `rider.gd`, `shaders/rider.gdshader`) were made for this project too. No outside models, pictures or brand names.
+
+## Ground heights
+- Environment Agency LIDAR Composite DTM (1 m, read at 5 m), Open Government Licence v3.0. Contains public sector information licensed under the Open Government Licence v3.0. File: `game/tools/heights.bin.gz`, fetched by `game/tools/get-heights.mjs`.
