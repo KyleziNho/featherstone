@@ -43,6 +43,7 @@ var page := 0
 var card_open := {}               ## the examiner's tell-me card
 var settings := {"stick": false, "sticky": false, "vignette": 1, "voice": true, "sharp": 1.0, "exam": false}
 var _save_wait := 0.0
+const CAPTION_WIDE := 0.60        ## metres of words that fit between the pillars from the driver's seat
 const COUNT := 3.0                ## seconds to take the wheel again after a pause on the move
 var _count := 0.0
 var _card_age := 0.0
@@ -407,7 +408,13 @@ func say(text: String) -> void:
 	# Fit the plate to the words.
 	var f := caption.font if caption.font else ThemeDB.fallback_font
 	var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, caption.font_size).x * caption.pixel_size
-	var s := Vector2(w + 0.07, 0.064)
+	var high := 0.0
+	if w > CAPTION_WIDE:        # two even lines, so no word ends up behind the windscreen pillar
+		w = clampf(w * 0.56, CAPTION_WIDE * 0.6, CAPTION_WIDE)
+		high = f.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, w / caption.pixel_size, caption.font_size).y * caption.pixel_size - f.get_height(caption.font_size) * caption.pixel_size
+	caption.autowrap_mode = TextServer.AUTOWRAP_WORD if high > 0.0 else TextServer.AUTOWRAP_OFF
+	caption.width = w / caption.pixel_size
+	var s := Vector2(w + 0.07, 0.064 + high)
 	(caption_back.mesh as QuadMesh).size = s
 	(caption_back.material_override as ShaderMaterial).set_shader_parameter("size", s)
 	caption_back.visible = true
