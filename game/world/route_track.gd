@@ -479,6 +479,7 @@ func _approach_lane(f: Dictionary) -> void:
 		var k := clampi(int(a.mine) + roundi(lat / float(a.width)), 0, int(a.n) - 1)
 		f.lanes = int(a.n)
 		f.lane = "left" if k == 0 else "right" if k == int(a.n) - 1 else "middle"
+		f.lane_sure = e.id if f.s < float(e.sLine) - 1.0 else ""
 		return
 
 

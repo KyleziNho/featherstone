@@ -91,7 +91,7 @@ function play(el, rb, mv, cap$) {
 }
 
 /* ---------- cards. each: draw(box, finish) ---------- */
-const laneNote = (a, m) => a.lanesIn < 2 ? '<p class="lane">One lane in.</p>' : !m.lane ? '<p class="lane unsure"><b>Lane not known here.</b> Follow the signs and paint, and ask your instructor.</p>' : /seen/.test(m.laneSource || '') ? `<p class="lane"><b>${cap(esc(m.lane))} lane.</b> Confirmed from arrows in the 2025 photo.</p>` : `<p class="lane unsure"><b>${cap(esc(m.lane))} lane, not confirmed here.</b> This is only the general rule. Follow the signs and paint, and ask your instructor.</p>`;
+const laneNote = (a, m) => !m.lane ? '<p class="lane unsure"><b>Lane not known here.</b> Follow the signs and arrows.</p>' : a.lanesIn < 2 ? '<p class="lane">One lane in.</p>' : /seen/.test(m.laneSource || '') ? `<p class="lane"><b>${cap(esc(m.lane))} lane.</b> Confirmed from arrows in the 2025 photo.</p>` : `<p class="lane unsure"><b>${cap(esc(m.lane))} lane, not confirmed here.</b> This is only the general rule. Follow the signs and paint, and ask your instructor.</p>`;
 const askable = rb => rb.moves.filter(m => m.path?.length > 1 && arm(rb, m.from) && arm(rb, m.to) && m.from !== m.to);
 function rbCard(rb, mv, id = `rb:${rb.id}:${mv.from}:${mv.to}`) {
   return {

@@ -7,7 +7,7 @@
 - Lights checked at all 5 sets on rio-10.
 - Retries ("Retry this bit") now start clear of junctions, and are not judged as pulling out from the kerb.
 - PC's 75 bhp engine: gear_run passes. Driving against the handbrake until it stalls is now one fault, not two.
-- WORLD, please check: at rio-5 4,159 m and rio-6 5,383 m the advice is the middle lane but `approach.n` is 2, so lane choice is not marked there.
+- Hilton Cross (rio-5 4,159 m, rio-6 5,384 m): middle lane is right; left or right lane is one driving fault. Changing lane late is fine if you look, a mirror fault if you do not. Lane choice is not marked where the lane is only general advice or unknown. **Check:** the photo shows only the middle arrow clearly, so the left lane may allow ahead too.
 - Cyclists and motorbikes work with TRAFFIC's real riders: room when passing, following too close, cutting in, turning left across one or making them stop. Bike boxes still need map data.
 - Rule-breakers, real road: their mistake is not yours. Easing off early for someone pulling out or stopping suddenly is praised (`hazard`). Watching one creep out and driving into it is dangerous. Nobody has run a red in a test drive yet, so that one is unproven.
 - Fixed a wrong serious mark on Legs Lane (10,523 m): a keep-left sign on the wrong side of the map. WORLD has removed that sign; rechecked on the new map.
