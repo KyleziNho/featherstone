@@ -14,15 +14,20 @@ signal pose_ready
 signal status_changed
 
 const EYE := Vector3(0.36, 1.20, 0.10)
-const LOST_STICK := 0.5            ## seconds a holding hand may be lost before the thumbstick may steer
-const LOST_WHEEL := 3.0            ## and before it has let go
 
 var active := false
 var input: DriveInput
 var car: PlayerCar
 var wheel_pivot: Node3D            ## its -Z looks away from the driver, +Y is the top of the wheel
-var grab := WheelGrab.new()
-var stick_only := false            ## no-grab option
+var drive := HandDrive.new()       ## wheel, thumbstick, pedals and recording: hand_drive.gd
+var grab: WheelGrab:
+	get: return drive.grab
+	set(g):
+		drive.grab = g
+		if controls: controls.grab = g
+var stick_only: bool:              ## no-grab option
+	get: return drive.stick_only
+	set(on): drive.stick_only = on
 var menu_open := false
 var sharp := 1.0                   ## picture size multiplier, on top of SteamVR's own setting
 var seat := Vector3.ZERO           ## player's own seat adjustment
@@ -57,7 +62,6 @@ var _sim := false                  ## poses and buttons come from code (tests)
 var sim_state := {}
 var _menu_down := 0.0
 var _menu_was := false
-var _on_stick := false              ## thumbstick steered last, no hand on the wheel since
 var _measure := 0.0
 var _frames := 0
 
@@ -73,6 +77,7 @@ func setup(p_car: PlayerCar, simulate := false, force_flat := false) -> void:
 	else: active = true
 	if active:
 		_start_xr()
+	if active: drive.recorder = DriveRecorder.new()
 	if active or _sim:
 		_build_xr()
 	else:
@@ -223,7 +228,7 @@ func _pressed(button: String, hand: int) -> void:
 			action.emit("menu" if hand == 0 else "repeat")    # left: spare way in if Options is not passed on
 
 
-func on_stick() -> bool: return stick_only or _on_stick
+func on_stick() -> bool: return stick_only or drive.on_stick
 func grip(i: int) -> float: return sim_state.get("grip", [0.0, 0.0])[i] if _sim else hands[i].get_float("grip")
 func trigger(i: int) -> float: return sim_state.get("trigger", [0.0, 0.0])[i] if _sim else hands[i].get_float("trigger")
 func stick(i: int) -> Vector2: return sim_state.get("stick", [Vector2.ZERO, Vector2.ZERO])[i] if _sim else hands[i].get_vector2("primary")
@@ -288,6 +293,7 @@ func _hands(dt: float) -> void:
 	var pos: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]     # in the wheel's space
 	var at: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]      # in the car's space
 	var grips: Array[float] = [0.0, 0.0]
+	var sticks: Array[Vector2] = [stick(0), stick(1)]
 	var seen: Array[bool] = [false, false]
 	var to_car := global_transform.affine_inverse()
 	var wheel := to_car * wheel_pivot.global_transform if wheel_pivot else Transform3D.IDENTITY
@@ -302,49 +308,29 @@ func _hands(dt: float) -> void:
 	elif trigger(1) < 0.1: _wait_up = false
 	if menu_open: controls.let_go()
 	else:
-		controls.fallback(at, pos, grips, seen, dt, not stick_only)
+		controls.fallback(at, pos, grips, seen, dt, not stick_only and not drive.thumb_busy(sticks))
 		controls.update(at, pos, grips, seen, dt, not stick_only)
-	for i in 2:
-		if stick_only or presence.lost_for[i] > LOST_WHEEL: grips[i] = 0.0     # gone for good: let the wheel centre
-	grab.update(pos, grips, seen, dt, absf(car.speed))
+	# Steering, pedals, the feel in the hands and the 10 Hz recording: all in hand_drive.gd.
+	drive.update(pos, grips, [grip(0), grip(1)], [trigger(0), trigger(1)], sticks, seen, dt, car, menu_open, pulse, input.flat_steer(), controls.auto)
+	if _wait_up: input.vr_go = 0.0
 	controls.finish()
 	# A hand on the lever decides; otherwise only a mock test asks for it, and only if a hand can reach it.
 	car.lever_first = controls.holding("selector") or (lever_wanted and not stick_only and cockpit != null and cockpit.selector != null and (seen[0] or seen[1]))
-	var stick_x := stick(0).x if absf(stick(0).x) > absf(stick(1).x) else stick(1).x
-	var firm := false                               # a hand on the wheel that can really be seen
-	for i in 2: firm = firm or (grab.held[i] and presence.lost_for[i] < LOST_STICK)
-	if firm: _on_stick = false
-	elif not menu_open and (absf(stick_x) > Feel.STICK_DEADZONE or input.flat_steer()):
-		_on_stick = true
-		grab.held = [false, false]
-	if stick_only or _on_stick:            # the wheel turns by itself
-		input.vr_wheel_live = false
-		grab.angle = car.steer * Feel.WHEEL_LOCK_DEG
-	else:
-		input.vr_wheel_live = grab.any_held() or absf(grab.angle) > 1.0
-	input.vr_wheel = grab.angle / Feel.WHEEL_LOCK_DEG
-	input.vr_stick = 0.0 if menu_open else stick_x
-	input.vr_go = 0.0 if menu_open or _wait_up else _pedal(trigger(1))
-	input.vr_brake = 0.0 if menu_open else _pedal(trigger(0))
 	for i in 2:
-		if grab.just_grabbed[i]: pulse(i, 160.0, 0.5, 0.04)
 		if menu_open: presence.pointing[i] = grip(i) < 0.5
-		_place_hand(i, to_car * hands[i].global_transform, wheel, pos[i], seen[i], dt)
+		_place_hand(i, to_car * hands[i].global_transform, wheel, seen[i], dt)
 	hints.update(self, menu_open)
-
-static func _pedal(x: float) -> float:
-	return clampf((x - 0.04) / 0.92, 0.0, 1.0)
 
 
 ## On the controller, or snapped on to whatever the hand is holding.
-func _place_hand(i: int, free: Transform3D, wheel: Transform3D, p: Vector3, seen: bool, dt: float) -> void:
+func _place_hand(i: int, free: Transform3D, wheel: Transform3D, seen: bool, dt: float) -> void:
 	var on := "wheel" if grab.held[i] else controls.held[i]
 	var side := -1.0 if i == 0 else 1.0           # where the back of the hand is
 	var t := free
 	match on:
 		"wheel":
-			var out := Vector3(p.x, p.y, 0.0)
-			out = out.normalized() if out.length() > 0.01 else Vector3.UP
+			# On the bit of rim it took, turning with the wheel, wherever the real hand has drifted to.
+			var out := grab.rim_point(i).normalized()
 			var along := out.cross(Vector3.BACK)
 			# Thumb the way the real one points; chosen once, so the hand never flips over.
 			if grab.just_grabbed[i]: _rim_flip[i] = 1.0 if (wheel.basis.inverse() * free.basis.z).dot(along) >= 0.0 else -1.0

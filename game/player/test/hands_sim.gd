@@ -185,7 +185,7 @@ func press_tests() -> void:
 	await tip_to(1, card(opts, -0.05) + Vector3(0.4, 0, 0)); await tip_to(1, card(opts, -0.02)); await wait(0.2)
 	ok("sliding in from the side presses nothing", got.is_empty(), got)
 	ok("menu hint gone once used", rig.hints.text(1) == "", rig.hints.text(1))
-	main.settings.merge(JSON.parse_string("{\"stick\": false}"), true); rig.stick_only = false
+	main.settings.merge(JSON.parse_string("{\"stick\": false, \"sticky\": false}"), true); rig.stick_only = false; rig.drive.sticky = false
 	main.panel.chosen.disconnect(on); await menu()
 func dash(id: String, off: float) -> Vector3:
 	var n: int = DashScreen.CONTROLS.find_custom(func(c): return c[0] == id)

@@ -119,6 +119,7 @@ func fallback(at: Array[Vector3], on_rim: Array[Vector3], grips: Array[float], s
 			continue
 		var item := held[i] if held[i] != "" else "wheel" if grab.held[i] else _pick(i, at[i], on_rim[i], use_wheel)
 		var far := grab.rim_distance(on_rim[i]) if item == "wheel" else at[i].distance_to(cockpit.knob()) if item == "selector" else at[i].distance_to(cockpit.stalk_point(0.8)) if item == "stalk" else 9.0
+		if item == "wheel" and not use_wheel: far = 9.0          # the thumbstick is steering: it wins over a hand that is only near
 		if _auto_on[i]: _auto_on[i] = far < AUTO_BREAK
 		else:
 			_auto_t[i] = _auto_t[i] + dt if far < 0.075 else 0.0
