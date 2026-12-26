@@ -3,7 +3,8 @@ extends Node
 ## How much of the test is left. Draws nothing: `changed` carries it to whatever shows it. Distance is the real route; the marks are what the
 ## examiner has really planned for this drive; the minutes are worked out from the road that is left.
 ## The bar never goes back, except when the learner chooses to go back. Only a finished route fills it.
-## An emergency stop is never shown: on the real test nobody tells you.
+## An emergency stop is never shown: about 1 test in 7 has one, and nobody says at the start whether this one does.
+## (The examiner still pulls you over and explains it first. Only the moment of the signal is a surprise: DT1 6.32.)
 
 ## {at: 0 to 1, minutes, words, band: [from, to] by sat-nav or [], marks: [[kind, 0 to 1, state]]}. Empty: show nothing.
 signal changed(d: Dictionary)

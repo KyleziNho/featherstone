@@ -111,7 +111,7 @@ func route(id: String) -> void:
 	var first: int = k.p.minutes
 	var plan: Array = ex.events.filter(func(e): return e.kind in ["normal_stop", "manoeuvre"]).map(func(e): return str(e.id))
 	ok("%s: marks are the ones planned" % id, k.p.marks.map(func(m): return m.id) == ["show"] + plan + ["end"], k.p.marks.map(func(m): return [m.kind, snappedf(m.at, 0.01)]))
-	ok("  a surprise emergency stop is not given away", not str(k.news).contains("emergency"))
+	ok("  whether there is an emergency stop is not given away at the start", not str(k.news).contains("emergency"))
 	var full_early := false
 	var n := 0
 	while ex.phase != "done" and n < 120000:
