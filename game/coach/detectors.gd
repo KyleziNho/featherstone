@@ -34,6 +34,10 @@ var estop := {}
 var show_t := -99.0
 var show_lat := 0.0
 var _conf := {}
+var _them := -99.0                ## last time someone had to brake for us and it was not our doing
+var _stood := 0.0                 ## seconds we have been standing still
+var _red_t := -99.0               ## last time we went through a red light
+var _meet_t := -99.0              ## last time a car was coming at us beside parked cars
 var _haz := {}
 var _pass := {}
 var _maybe: Array = []            ## position faults waiting to see if a parked car explains them
@@ -122,6 +126,7 @@ func step(frame: Dictionary) -> void:
 	for k in f.get("signals", {}): if f.signals[k] == "amber": _amber_t = t
 	for h in f.get("hazards", []): if h.on: _haz_t = t
 	if v > 1.0: _drive_t += f.dt
+	if f.get("meet", false): _meet_t = t
 	if s >= 0.0 and man.is_empty(): _events()
 	_cleaned()
 	if man.is_empty(): _rolling()
@@ -323,6 +328,7 @@ func _light(j: Dictionary, d: float, state: String, crossed_now: bool) -> void:
 	if j.get("red", false):
 		if d < -3.0:
 			j.red = false
+			_red_t = t
 			_mark("lights", "red", "serious", id, "line", "A red light is law.")
 		elif v < th.stop_mph * MS:
 			j.red = false
@@ -497,7 +503,9 @@ func _conflicts() -> void:
 			c.kind = "moveoff"
 			mine = true
 		elif not man.is_empty() and v > 0.3: mine = true
-		if not mine: continue
+		if not mine:
+			if c.kind != "behind": _them = t
+			continue
 		var k := str(c.id)
 		if not _conf.has(k):
 			var j := _junction()
@@ -528,7 +536,8 @@ func _conflicts() -> void:
 
 func _bumps() -> void:
 	var b: Dictionary = f.get("bump", {})
-	if not b.is_empty(): _bump = {"t": t, "kind": b.kind, "v": b.speed, "at": _at(), "blame": mph > 1.0 or b.speed > 1.0}
+	if not b.is_empty(): _bump = {"t": t, "kind": b.kind, "v": b.speed, "at": _at(), "blame": mph > 1.0 or b.speed > 1.0, "stood": _stood, "cut": _cut_up()}
+	_stood = _stood + f.dt if v < 0.3 else 0.0
 	if _bump.is_empty() or t - _bump.t < 0.4: return
 	var m := _bump
 	_bump = {}
@@ -536,6 +545,10 @@ func _bumps() -> void:
 		led.report(MAN[man.type] + "_control", "contact", "dangerous", man.id, "control", m.at)
 	elif m.kind == "parked": led.report("clearance", "hit", "dangerous", "hit:%d" % int(m.t), "clear", m.at)
 	elif m.kind == "vehicle":
+		var ours: bool = _conf.values().any(func(c): return c.hit)
+		if not ours and (m.stood > 1.0 or m.cut):
+			led.couldnt_tell("eta", "hit:%d" % int(m.t), "Someone drove into you, or cut across you. Not clearly your fault." )
+			return
 		for h in _haz.values():
 			if t - h.t < 12.0 and (h.end < 0.0 or t - h.end < 2.0) and m.blame:
 				led.report("eta", "collision", "dangerous", h.event, h.root, m.at)     # the same mistake as reacting late
@@ -546,6 +559,18 @@ func _bumps() -> void:
 			if c.hit: return
 		if m.blame: led.report("eta", "collision", "dangerous", "hit:%d" % int(m.t), "emerge", m.at)
 	elif m.v > 1.5: led.report("eta", "collision", "dangerous", "hit:%d" % int(m.t), "impact", m.at)
+
+
+## Someone came across us, and we did what could be done: braked at once and hard, or were nearly stopped.
+## Never when we were on the wrong side, cutting across, or had just gone through a red light.
+func _cut_up() -> bool:
+	if float(f.get("wrong_side", 0.0)) > 0.4 or float(f.get("sideways", 0.0)) > 1.4 or t - _red_t < 10.0: return false
+	var quick := false
+	for h in _haz.values():
+		if h.kind != "pullout" or t - h.t > 12.0: continue
+		if h.react < 0.0 or h.react > 1.0: return false          # late: that one is ours
+		if h.peak > 4.0 or v < 0.5: quick = true
+	return quick or (t - _them < 4.0 and v < 2.0)
 
 
 func _hazards() -> void:
@@ -613,7 +638,7 @@ func _braking() -> void:
 ## Something else explains sudden braking.
 func _busy() -> bool:
 	var l: Dictionary = f.get("lead", {})
-	return not estop.is_empty() or t - _haz_t < 3.0 or t - _amber_t < 3.0 or not f.get("conflicts", []).is_empty() or (not l.is_empty() and l.gap < v * 2.0 and l.v < mph - 5.0)
+	return not estop.is_empty() or t - _haz_t < 3.0 or t - _amber_t < 3.0 or t - _them < 3.0 or not f.get("conflicts", []).is_empty() or (not l.is_empty() and l.gap < v * 2.0 and l.v < mph - 5.0)
 
 
 func _mirror(heading: String, event: String, when: float) -> void:
@@ -661,7 +686,7 @@ func _speeding() -> void:
 func _too_slow() -> void:
 	var good := float(f.get("sensible", 0.0))
 	var l: Dictionary = f.get("lead", {})
-	var free: bool = good >= 20.0 and s >= 0.0 and not parked and stopping.is_empty() and estop.is_empty() and t - _haz_t > 5.0 and t - _parked_t > 5.0 \
+	var free: bool = good >= 20.0 and s >= 0.0 and not parked and stopping.is_empty() and estop.is_empty() and t - _haz_t > 5.0 and t - _parked_t > 5.0 and t - _meet_t > 5.0 \
 		and f.has("blocked") and not f.blocked and (l.is_empty() or l.gap > maxf(v, 5.0) * 4.0) and _next_event(150.0, 80.0).is_empty()
 	if free: led.chance("progress_speed", _slot())
 	var h := _held("crawl", free and mph < good * th.slow_share and good - mph > 8.0)
