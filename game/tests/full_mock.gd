@@ -94,6 +94,7 @@ func _go() -> void:
 		ok("menu is open", main.panel.visible and main.state == 0, main.panel.cards.map(func(c): return c.id))
 		if a.has("simvr"): main._chosen("mock")  # in a headset the menu starts on Headset check
 		else:                                      # Mock test is straight below Carry on
+			if main.panel.cards[0].id == "first": main._chosen("not_now")      # the very first start offers the controls
 			await wait(0.3)
 			await press(KEY_DOWN)
 			ok("down from Carry on is Mock test", main.panel.cards[main.panel.index].id == "mock")

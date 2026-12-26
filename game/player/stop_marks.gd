@@ -27,6 +27,7 @@ var _hid := 0.0
 var _alpha := 0.0
 var _places: Array = []
 var _signs: Array = []
+var _near: Array = []             ## the signs and lights near enough to matter for this marker
 var _spot_id := ""
 var _spot := {}
 var _probe: DriveTraffic
@@ -181,6 +182,7 @@ func _choose(f: Dictionary) -> void:
 		var front := minf(float(paint[1]), 0.0) - 0.28
 		var ends := [-1.2, 1.2].map(func(x: float): return _down(mid + side * x + way * (front + float(paint[2]) * x)))
 		mark.put(got.kind, _down(mid + way * front), [GuideMark.strip(ends[0], ends[1], way, 0.36)])
+	_near = _signs.filter(func(q): return q[0].distance_squared_to(mark.at) < 40000.0)      # covers() looks 180 m from the eye, past the marker
 
 
 func _down(p: Vector3) -> Vector3: return Vector3(p.x, main.world.height_at(p) + 0.035, p.z)
@@ -201,7 +203,7 @@ func _in_box(f: Dictionary) -> bool:
 
 ## Everything an arrow must not stand in front of.
 func things() -> Array:
-	var out := _signs.duplicate()
+	var out := _near.duplicate()
 	var t: DriveTraffic = main.world.traffic
 	if t: for c in t.cars: out.append([DriveWorld.to3(c.x, c.y, c.h), maxf(c.hw, c.hl), 0.0, 3.6 if c.hl > 2.5 else 2.0])
 	if main.world.people:
