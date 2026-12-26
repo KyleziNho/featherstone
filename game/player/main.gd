@@ -7,6 +7,7 @@ extends Node3D
 ##   --flat              no headset                        --simvr              headset logic, poses from code
 ##   --log=<csv>         speed, steering, body motion      --view=left|right|rear   hold a look
 ##   --from=<s>          start this many metres along the route    --card=menu|report|fault  open that card
+##   --first             offer the first minute, as on the very first start    --mode=first with --level=learn starts it
 ##   --plain             built-in cockpit instead of the art one     --scale=<x>   load test
 
 enum State { MENU, DRIVE, PAUSE, RESULT }
@@ -155,7 +156,9 @@ func _ready() -> void:
 		await _load_world("learn")
 		report = _read(REPORT_FILE)
 		if args.get("card") == "report" and not report.is_empty(): _report_open()
-		else: _menu()
+		else:
+			_menu()
+			if FirstMinute.wanted(args): FirstMinute.offer(panel, rig.origin != null)
 	if xr and rig.active: _note("eye picture size %s" % xr.get_recommended_target_size())
 	_show_status()
 
@@ -373,6 +376,10 @@ func _make_coach() -> void:
 		coach.mirrors = mirrors
 		coach.moved.connect(func(): _fade = 1.0; rig.grab.reset())
 		coach.lesson.connect(_lesson)
+	elif world is TestPad and level.get("mode") == "first":
+		coach = FirstMinute.new()
+		coach.game = self
+		coach.noted.connect(_note)
 	elif world is TestPad:
 		coach = LearnCoach.new()
 		coach.in_vr = rig.active or args.has("simvr")
@@ -469,7 +476,7 @@ func _finished(r: Dictionary) -> void:
 			var next: Array = {"show": ["quiz", "Now test me"], "quiz": ["drive", "Now on your own"]}.get(r.mode, ["show", "Show me again"])
 			panel.open(r.good, r.fix, [{"id": "mode:" + next[0], "title": next[1]}, {"id": "retry", "title": "Again"}, {"id": "park", "title": "Other lessons"}, {"id": "menu", "title": "Menu"}], 2, 0, [["Set your own reference points with your instructor.", "", CardPanel.DIM]])
 			return
-		panel.open(str(r.get("good", "Done")), str(r.get("fix", "")), [{"id": "retry", "title": "Again"}, {"id": "menu", "title": "Menu"}], 2)
+		panel.open(str(r.get("good", "Done")), str(r.get("fix", "")), r.get("cards", [{"id": "retry", "title": "Again"}, {"id": "menu", "title": "Menu"}]), 2)
 		return
 	var whole := not level.has("from_s")
 	r = r.duplicate(true)
@@ -590,6 +597,7 @@ func _menu() -> void:
 		{"id": "resume_test", "title": "Resume", "sub": "%d minutes in" % int(saved.minutes) if not saved.is_empty() else "Nothing saved", "off": saved.is_empty()},
 		{"id": "park", "title": "Parking lesson", "sub": "Four ways to park, step by step"},
 		{"id": "learn", "title": "Headset check", "sub": "Two minutes"},
+		{"id": "first", "title": "The controls", "sub": "One minute"},
 		{"id": "report", "title": "Last report", "sub": "" if not report.is_empty() else "None yet", "off": report.is_empty()},
 		{"id": "options", "title": "Options"},
 		{"id": "quit", "title": "Quit"}]
@@ -641,6 +649,7 @@ func _pause() -> void:
 		if coach and coach.mode == "drive": list.insert(1, {"id": "parked", "title": "I have finished"})
 	elif coach and "examiner" in coach and coach.examiner and "_man" in coach.examiner and not coach.examiner._man.is_empty():
 		list.insert(1, {"id": "parked", "title": "I have finished parking"})
+	if coach is FirstMinute: list.append({"id": "skip", "title": "Skip this"})
 	if list.size() % 2 == 1: list.append({"id": "recentre", "title": "Recentre view"})
 	panel.open("Paused", "Your test is saved. Pausing is not a fault." if kept else "", list, 2)
 
@@ -711,6 +720,13 @@ func _chosen(id: String) -> void:
 			if state != State.MENU: _menu()
 			_pick_lesson()
 		"learn": start_level("learn")
+		"first", "not_now":
+			if not _testing(): FirstMinute.remember()
+			if id == "first": start_level("learn", {"mode": "first"})
+			else: _menu()
+		"skip":
+			_resume()
+			coach.skip()
 		"resume_test": _resume_test()
 		"report": _report_open()
 		"untested": _untested()
