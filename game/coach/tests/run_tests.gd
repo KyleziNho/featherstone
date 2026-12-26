@@ -205,6 +205,23 @@ func praise() -> void:
 		a.go(8, 20, {"sensible": 20.0})
 	check("resumed out on the road", goods.call([], back.call(false), 0.0), [])
 	check("resumed while pulled up at the kerb, no look", goods.call([], back.call(true), 0.0), ["move_off_safely/none/serious"])
+	# Put down 12 m from the turn: there was no time for a long signal. Driving up to it and signalling there is late.
+	var short := func(from: float) -> Array:
+		var a = Sim.new([TURN_L], from, 0.0)
+		a.go(1, 0)
+		while a.s < 330.0: a.one(12, {"ind": -1 if a.s >= 288.0 and a.s < 312.0 else 0})
+		return a.done().filter(func(x): return x.begins_with("signals"))
+	check("put down close to a turn, signals at once", short.call(288.0), [])
+	check("drives up to the turn, signals just as late", short.call(150.0), ["signals_timed/late/driving"])
+	# A mirror check that was praised is not marked missing a moment later. One that never happened still is.
+	var twice := func(praised: bool) -> Array:
+		var a = Sim.new([], 0.0, 28.0)
+		a.go(8, 28)
+		if praised: a.det._praised["mirror/j"] = true
+		a.det._mirror("mirrors_signal", "j", a.t)
+		return a.done()
+	check("mirror check praised, then judged again", twice.call(true), [])
+	check("mirror check never made", twice.call(false), ["mirrors_signal/none/driving"])
 	check("a 0.17 s glimpse counts", goods.call([], off.call(0.17), 0.0), ["blind_spot"])
 	check("a 0.07 s flick does not", goods.call([], off.call(0.07), 0.0), ["move_off_safely/none/serious"])
 	check("the same glimpse after moving earns nothing", goods.call([], off.call(0.17, true), 0.0), ["move_off_safely/late/driving"])
