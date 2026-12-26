@@ -75,6 +75,7 @@ var _arrow_m: MeshInstance3D
 var _label: Label3D
 var _trail: MeshInstance3D
 var _shown := 0
+var hud: Hud                          ## the driving display
 var marks: ParkMarks                  ## which way to steer, where to look, where to stop: park_marks.gd
 var help := func() -> float: return 1.0      ## how much of the arrows is left, from Settings
 
@@ -363,6 +364,7 @@ func _build() -> void:
 	_label.layers = LAYER_UI
 	add_child(_label)
 	marks = ParkMarks.new(self)
+	marks.hud = hud
 	add_child(marks)
 	_trail = _sign(null, LAYER_UI)
 	(_trail.material_override as StandardMaterial3D).no_depth_test = false

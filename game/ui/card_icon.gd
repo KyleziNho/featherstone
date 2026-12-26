@@ -137,7 +137,7 @@ static func _draw(id: String, b: Pen) -> void:
 				b.line(Vector2(-0.40, q[0]), Vector2(0.40, q[0]), 0.06)
 				b.disc(Vector2(q[1], q[0]), 0.115)
 		"quit": b.line(Vector2(-0.28, -0.28), Vector2(0.28, 0.28), 0.13); b.line(Vector2(-0.28, 0.28), Vector2(0.28, -0.28), 0.13)
-		"look":
+		"look", "eye":
 			var up := []; var dn := []
 			for i in 13:
 				var x := lerpf(-0.48, 0.48, i / 12.0)
@@ -164,6 +164,63 @@ static func _draw(id: String, b: Pen) -> void:
 			b.line(Vector2(-0.28, -0.44), Vector2(-0.28, 0.42), 0.08)
 			b.poly([Vector2(-0.28, 0.42), Vector2(0.40, 0.24), Vector2(-0.28, 0.02)])
 		"fix": b.ring(Vector2(0, 0), 0.44, 0.08); b.line(Vector2(0, 0.20), Vector2(0, -0.04), 0.12); b.disc(Vector2(0, -0.22), 0.07)
+		"warn":
+			b.poly([Vector2(0, 0.46), Vector2(0.50, -0.42), Vector2(-0.50, -0.42)])
+			b.c = Color(0.08, 0.05, 0.02)
+			b.line(Vector2(0, 0.16), Vector2(0, -0.12), 0.11); b.disc(Vector2(0, -0.29), 0.065)
+		"stop":
+			var pts := []
+			for i in 8: pts.append(Vector2.from_angle(PI / 8 + i * PI / 4) * 0.49)
+			b.c = Color.WHITE; b.poly(pts)
+			b.c = Color(0.86, 0.05, 0.05); b.poly(pts.map(func(p): return p * 0.88))
+			b.c = Color.WHITE; b.box(Vector2.ZERO, Vector2(0.56, 0.16))
+		"bend": b.path([Vector2(-0.20, -0.44), Vector2(-0.20, 0.0), Vector2(-0.10, 0.16), Vector2(0.10, 0.22)], 0.17); b.head(Vector2(0.48, 0.24), Vector2(1, 0.05), 0.42)
+		"slow": for y in [0.26, -0.06]: b.path([Vector2(-0.32, y), Vector2(0, y - 0.28), Vector2(0.32, y)], 0.14)
+		"meet": b.car(Vector2(-0.21, -0.06), Vector2.UP * -1.0, 0.74); b.car(Vector2(0.21, 0.06), Vector2.UP, 0.74, GREY)
+		"rider":
+			b.ring(Vector2(-0.27, -0.22), 0.21, 0.06); b.ring(Vector2(0.27, -0.22), 0.21, 0.06)
+			b.path([Vector2(-0.27, -0.22), Vector2(-0.02, -0.18), Vector2(-0.10, 0.12), Vector2(0.16, 0.10), Vector2(0.27, -0.22)], 0.07); b.disc(Vector2(0.02, 0.34), 0.11)
+		"hill": b.poly([Vector2(-0.48, -0.42), Vector2(0.48, -0.42), Vector2(0.48, 0.10)]); b.line(Vector2(-0.42, -0.10), Vector2(0.06, 0.16), 0.11); b.head(Vector2(0.34, 0.32), Vector2(1, 0.55), 0.34)
+		"gear": b.line(Vector2(-0.30, 0.34), Vector2(-0.30, -0.34), 0.10); b.line(Vector2(0, 0.34), Vector2(0, -0.34), 0.10); b.line(Vector2(0.30, 0.34), Vector2(0.30, 0), 0.10); b.line(Vector2(-0.30, 0), Vector2(0.30, 0), 0.10); b.disc(Vector2(-0.30, 0.34), 0.15)
+		"star":
+			for i in 5:
+				var a := PI / 2 + i * TAU / 5
+				b.tri(Vector2.ZERO, Vector2.from_angle(a) * 0.50, Vector2.from_angle(a + PI / 5) * 0.21); b.tri(Vector2.ZERO, Vector2.from_angle(a) * 0.50, Vector2.from_angle(a - PI / 5) * 0.21)
+		"ahead": b.line(Vector2(0, -0.40), Vector2(0, 0.05), 0.18); b.head(Vector2(0, 0.48), Vector2(0, 1), 0.44)
+		"turn-left", "turn-right":
+			var k := -1.0 if id == "turn-left" else 1.0
+			b.path([Vector2(-0.18 * k, -0.42), Vector2(-0.18 * k, 0.14), Vector2(0.06 * k, 0.14)], 0.17); b.head(Vector2(0.48 * k, 0.14), Vector2(k, 0), 0.44)
+		"ring", "ring-left", "ring-right", "ring-ahead":
+			# In at the bottom, clockwise round the island, out where it was asked for.
+			b.ring(Vector2.ZERO, 0.17, 0.05)
+			b.line(Vector2(0.06, -0.48), Vector2(0.06, -0.30), 0.12)
+			var end: float = {"ring-left": PI * 1.03, "ring-ahead": PI * 0.55, "ring-right": 0.05}.get(id, -PI * 0.35)
+			b.ring(Vector2.ZERO, 0.35, 0.12, end, PI * 1.5)
+			var o := Vector2.from_angle(end) * 0.29
+			if id == "ring": b.head(o + Vector2(0.06, -0.12), Vector2(-0.35, -1), 0.30)
+			else: b.head(o + Vector2.from_angle({"ring-left": PI, "ring-ahead": PI / 2, "ring-right": 0.0}[id]) * 0.21, Vector2.from_angle({"ring-left": PI, "ring-ahead": PI / 2, "ring-right": 0.0}[id]), 0.30)
+		"pull-left", "pull-right":
+			var k := -1.0 if id == "pull-left" else 1.0
+			b.c = GREY; b.line(Vector2(0.42 * k, -0.46), Vector2(0.42 * k, 0.46), 0.06)
+			b.c = GO; b.path([Vector2(-0.22 * k, -0.42), Vector2(-0.22 * k, -0.12), Vector2(0.10 * k, 0.10)], 0.14); b.head(Vector2(0.32 * k, 0.26), Vector2(k, 0.72), 0.36)
+		"mirror":
+			b.path([Vector2(-0.40, 0.18), Vector2(0.40, 0.18), Vector2(0.34, -0.20), Vector2(-0.34, -0.20), Vector2(-0.40, 0.18)], 0.09)
+			b.line(Vector2(0, 0.20), Vector2(0, 0.42), 0.09)
+		"hand", "hands": b.ring(Vector2.ZERO, 0.46, 0.09); b.disc(Vector2(-0.38, 0.10), 0.15); b.disc(Vector2(0.38, 0.10), 0.15); b.disc(Vector2.ZERO, 0.10)
+		"shoulder-left", "shoulder-right":
+			var k := -1.0 if id == "shoulder-left" else 1.0
+			b.disc(Vector2(-0.22 * k, 0.16), 0.17); b.poly([Vector2(-0.48, -0.44) if k > 0 else Vector2(-0.04, -0.44), Vector2(0.04, -0.44) if k > 0 else Vector2(0.48, -0.44), Vector2(-0.10, -0.08) if k > 0 else Vector2(0.38, -0.08), Vector2(-0.34, -0.08) if k > 0 else Vector2(0.10, -0.08)])
+			b.c = GO; b.path([Vector2(-0.08 * k, 0.40), Vector2(0.16 * k, 0.36), Vector2(0.30 * k, 0.14)], 0.11); b.head(Vector2(0.32 * k, -0.18), Vector2(0, -1), 0.32)
+		"wheel-left-1", "wheel-left-2", "wheel-right-1", "wheel-right-2":
+			# An arrow round the wheel: a longer one means more turn.
+			var k := -1.0 if id.begins_with("wheel-left") else 1.0
+			var reach := PI * (0.42 if id.ends_with("1") else 0.80)
+			var pts := []
+			for i in 15: pts.append(Vector2.from_angle(PI / 2 - k * reach * (i / 14.0 - 0.5)) * 0.40)
+			b.path(pts, 0.14)
+			var way: Vector2 = pts[14] - pts[12]
+			b.head(pts[14] + way.normalized() * 0.24, way, 0.38)
+			b.c = Color.WHITE; b.ring(Vector2(0, -0.06), 0.22, 0.07); b.disc(Vector2(0, -0.06), 0.07)
 		"park": 
 			b.path([Vector2(-0.18, -0.42), Vector2(-0.18, 0.40), Vector2(0.08, 0.40)], 0.14)
 			b.ring(Vector2(0.06, 0.19), 0.28, 0.14, -PI / 2, PI / 2)
