@@ -2,10 +2,12 @@ class_name HandHints
 extends Node3D
 ## Small labels by each hand saying what its buttons do. Each goes for good once it has been used.
 
-const WORDS := {"hold0": "L1  Hold", "brake": "L2  Brake", "hold1": "R1  Hold", "go": "R2  Go", "pick0": "L2  Choose", "pick1": "R2  Choose"}
+const WORDS := {"hold0": "L1  Hold", "brake": "L2  Brake", "hold1": "R1  Hold", "go": "R2  Go", "lever": "L1  Gear stick", "handbrake": "Circle  Handbrake", "pick0": "L2  Choose", "pick1": "R2  Choose"}
 const DRIVE := [["hold0", "brake"], ["hold1", "go"]]
 
 var used := {}
+var drive: Array = DRIVE        ## which of them, for the left and right hand
+var always: Array = ["", ""]    ## shown instead of them until it is cleared
 var only: Array = []            ## a lesson's own words for the left and right hand; [] = the usual ones
 var _tags: Array[Node3D] = []
 var _words: Array[Label3D] = []
@@ -29,6 +31,17 @@ func _init() -> void:
 func use(what: String) -> void: used[what] = true
 
 
+## A bigger plate for more words than the usual two short lines.
+func _fit(i: int, s: String) -> void:
+	var lines := s.split("\n")
+	var long := 0
+	for l in lines: long = maxi(long, l.length())
+	var size := Vector2(maxf(0.092, long * 0.0082 + 0.012), maxf(0.046, lines.size() * 0.0195 + 0.007))
+	var plate: MeshInstance3D = _tags[i].get_child(0)
+	(plate.mesh as QuadMesh).size = size
+	(plate.material_override as ShaderMaterial).set_shader_parameter("size", size)
+
+
 func text(i: int) -> String: return _words[i].text if _tags[i].visible else ""
 
 
@@ -38,12 +51,15 @@ func update(rig: VRRig, in_menu: bool) -> void:
 		if rig.trigger(1) > 0.3 and rig.input.vr_go > 0.0: use("go")
 	for i in 2:
 		var s := ""
-		for id in ([("pick%d" % i)] if in_menu else DRIVE[i]):
+		for id in ([("pick%d" % i)] if in_menu else drive[i]):
 			if not used.has(id): s += ("\n" if s != "" else "") + WORDS[id]
+		if not in_menu and always[i] != "": s = always[i]
 		if not in_menu and only.size() == 2: s = only[i]
 		var on := s != "" and rig.tracked(i)
 		_tags[i].visible = on
 		if not on: continue
-		if _words[i].text != s: _words[i].text = s
+		if _words[i].text != s:
+			_words[i].text = s
+			_fit(i, s)
 		var p := rig.gloves[i].position + Vector3(-0.085 if i == 0 else 0.085, 0.045, 0.02)     # outside the hand, off the road
 		_tags[i].transform = Transform3D(Basis.looking_at(p - VRRig.EYE, Vector3.UP), p)

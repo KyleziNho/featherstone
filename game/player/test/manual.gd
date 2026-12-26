@@ -1,0 +1,251 @@
+extends SceneTree
+## The manual car in the real game, worked by made-up hands: lever, pedals, handbrake, the left controller
+## dropping out, keys, and switching back to the automatic.
+##   godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/manual.gd -- --simvr --manual --mute --nosave [--only=word]
+var main; var rig; var car; var cockpit; var gb; var bad := 0; var n_ok := 0
+var st := {}
+var at: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]      # hands in the car's space
+var arg := {}
+var said := []; var faults := []
+const OUT := [Vector3(0.05, 0.86, 0.10), Vector3(0.70, 0.78, -0.05)]     # near nothing
+const KNOB := Vector3(0, 0.24, 0)
+var FIST := Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN)
+
+
+func _initialize() -> void:
+	for a in OS.get_cmdline_user_args():
+		var kv := a.trim_prefix("--").split("=", true, 1)
+		arg[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	main = load("res://main.tscn").instantiate(); root.add_child(main); go()
+
+func ok(n: String, c: bool, x = "") -> void:
+	print(("ok   " if c else "FAIL ") + n + "  " + str(x))
+	if c: n_ok += 1
+	else: bad += 1
+
+func wait(secs: float) -> void:
+	for k in maxi(1, roundi(secs * 90.0)):
+		rig.sim_state = st
+		for i in 2: rig.hands[i].global_transform = car.body.global_transform * Transform3D(FIST, at[i])
+		var was: String = main.caption.text
+		await process_frame
+		if main.caption.text != was and main.caption.text != "": said.append(main.caption.text)
+
+func until(f: Callable, secs := 6.0) -> bool:
+	for k in roundi(secs * 30.0):
+		if f.call(): return true
+		await wait(0.034)
+	return f.call()
+
+func move(i: int, to: Vector3, secs := 0.25) -> void:
+	var a := at[i]
+	var n := maxi(1, roundi(secs * 90.0))
+	for k in n: at[i] = a.lerp(to, (k + 1.0) / n); await wait(0.01)
+
+func key(k: Key, down: bool) -> void:
+	var e := InputEventKey.new(); e.physical_keycode = k; e.keycode = k; e.pressed = down; Input.parse_input_event(e)
+func tap(k: Key) -> void:
+	key(k, true); await wait(0.05); key(k, false); await wait(0.05)
+
+func rim(deg: float) -> Vector3:
+	return cockpit.pivot.transform * Vector3(sin(deg_to_rad(deg)) * 0.185, cos(deg_to_rad(deg)) * 0.185, 0.0)
+## A place in the gear gate, in the car's space.
+func gate(p: Vector3) -> Vector3: return car.body.global_transform.affine_inverse() * (gb._root.global_transform * (KNOB + p))
+func slot(g: int) -> Vector3:
+	var s: Vector2 = gb.Lever.slot(g)
+	return Vector3(s.x, 0, s.y)
+func took(what: String) -> bool: return said.any(func(x): return what in x)
+
+## Take the lever, go through the gate as a hand does, let go, move away.
+func change(to: int, lift := 0.0) -> void:
+	st.grip[0] = 0.0; await wait(0.03)
+	var from := slot(gb.gear)
+	var off := Vector3(0.012, 0.015, 0.01)
+	await move(0, gate(from + off)); st.grip[0] = 1.0; await wait(0.06)
+	var t := slot(to)
+	var up := Vector3(0, lift, 0)
+	if from.z != 0.0: await move(0, gate(Vector3(from.x, 0, 0) + off + up), 0.12)
+	elif lift > 0.0: await move(0, gate(from + off + up), 0.12)
+	await move(0, gate(Vector3(t.x, 0, 0) + off + up), 0.15)
+	await move(0, gate(t * Vector3(1, 0, 1.15) + off + up), 0.15)
+	st.grip[0] = 0.0; await wait(0.05)
+	await move(0, OUT[0], 0.15)
+
+func rest() -> void:
+	st = {"grip": [0.0, 0.0], "trigger": [0.0, 0.0], "tracked": [true, true], "stick": [Vector2.ZERO, Vector2.ZERO]}
+	at = [OUT[0], OUT[1]]
+
+func begin() -> void:
+	rest(); main.retry()
+	if main.coach: main.coach.set_physics_process(false)
+	car.enabled = true
+	await wait(0.6); said.clear()
+
+func level(id: String, extra := {}) -> void:
+	main.start_level(id, extra)
+	while main._starting or main.state != 1: await process_frame
+
+
+func go() -> void:
+	await create_timer(1.0).timeout
+	if main == null or not ("rig" in main): print("MAIN BROKEN"); quit(1); return
+	rig = main.rig; car = main.car; cockpit = main.cockpit
+	rig.camera.transform = Transform3D(Basis.IDENTITY, Vector3(0, 1.1, 0)); rig.recentre()
+	rest(); await wait(0.2)
+	gb = car.gearbox
+	ok("--manual: starts with the gear lever", gb is ManualGearbox and gb.settings.help == "gears")
+	if gb == null: quit(1); return
+	await level("learn")
+	for t in ["one_lever", "drive", "wheel_or_lever", "handbrake", "reverse", "prompts", "drop_out", "never_on", "pauses", "keys", "switch"]:
+		if arg.has("only") and not arg.only in t: continue
+		print("-- ", t); await call(t)
+	print("BAD ", bad, " of ", bad + n_ok); quit(mini(bad, 100))
+
+
+func one_lever() -> void:
+	await begin()
+	var old: Node3D = cockpit.art.model.get_node("Selector") if cockpit.art else null
+	ok("one lever: the automatic's is hidden and out of reach", (old == null or not old.is_visible_in_tree()) and cockpit.selector == null and gb._stick.is_visible_in_tree())
+	ok("starts in neutral, handbrake on, engine running, still", gb.gear == 0 and gb.handbrake and gb.running and car.speed == 0.0)
+	await move(0, gate(Vector3(0.02, 0.02, 0.02))); await wait(0.1)
+	ok("a hand near the stick lights it", gb.model._knob.emission_enabled)
+	st.grip[0] = 1.0; await wait(0.3)
+	ok("squeeze: the hand has the stick, not the wheel", gb.holds(0) and not rig.grab.held[0] and rig.controls.held[0] == "")
+	var g: Vector3 = rig.gloves[0].global_position
+	ok("the glove sits on the knob", g.distance_to(gb._stick.global_transform * Vector3(0, 0.24, 0)) < 0.03, g.distance_to(gb._stick.global_transform * Vector3(0, 0.24, 0)))
+	st.grip[0] = 0.0; await wait(0.1)
+	ok("open hand lets go", not gb.holds(0))
+
+
+func drive() -> void:
+	await begin()
+	st.trigger[0] = 0.6; await change(1); ok("hand: 1st", gb.gear == 1, gb.gear)
+	rig._pressed("by_button", 1); await wait(0.1); ok("Circle: handbrake off", not gb.handbrake and main.caption.text == "Handbrake off", main.caption.text)
+	st.trigger[0] = 0.0; await wait(0.3); ok("flat road, no pedals: walks along at idle at most", car.speed_mph < 5.0, car.speed_mph)
+	await move(1, rim(60)); st.grip[1] = 1.0; st.trigger[1] = 0.45; await wait(1.8)
+	ok("R2 pulls away", car.speed_mph > 6.0, car.speed_mph)
+	car._yaw = 0.0
+	for g in [2, 3]:
+		st.trigger[1] = 0.1; await change(g); ok("hand: up to %d" % g, gb.gear == g, gb.gear); st.trigger[1] = 0.6; await wait(0.8)
+	ok("still on the wheel with the right hand", rig.grab.held[1])
+	ok("dash shows the gear", cockpit.art == null or cockpit.art._gear.text == str(gb.gear), gb.gear_text())
+	st.trigger[1] = 0.0; st.trigger[0] = 0.3; await wait(0.6); await change(2); ok("hand: down to 2", gb.gear == 2, gb.gear)
+	st.trigger[0] = 0.8; await wait(2.5)
+	ok("L2 stops it, engine still running", car.speed == 0.0 and gb.running, car.speed_mph)
+	# all the way up and a block change down, at speed on a straight run
+	await begin(); gb.lever.send(1); await wait(0.5); gb.handbrake = false; st.trigger[1] = 0.8
+	for g in [2, 3, 4, 5]:
+		await wait(1.2); st.trigger[1] = 0.2
+		car.speed = [0, 0, 6.0, 10.0, 14.0, 18.0][g]; car._yaw = 0.0; car.global_position = Vector3(-1.85, 0, 40)
+		await change(g); ok("at speed: %d" % g, gb.gear == g, gb.gear); st.trigger[1] = 0.6
+	car.speed = 9.0; car.global_position = Vector3(-1.85, 0, 40); await change(2); ok("block change 5 to 2", gb.gear == 2 and gb.running, gb.gear)
+	car.speed = 9.0; await change(1); ok("2 to 1 at 20 mph: goes in or is refused, never reverse", gb.gear in [0, 1], gb.gear)
+
+
+func wheel_or_lever() -> void:
+	await begin()
+	var wrong := []
+	for d in [-120, -105, -90, -75, -60, -45]:
+		at[0] = OUT[0]; await wait(0.05); at[0] = rim(d); await wait(0.05); st.grip[0] = 1.0; await wait(0.05)
+		if not rig.grab.held[0]: wrong.append(d)
+		st.grip[0] = 0.0; await wait(0.05)
+	ok("a hand on the rim always gets the wheel", wrong.is_empty(), wrong)
+	at[0] = rim(-90); await wait(0.05); st.grip[0] = 1.0; await wait(0.1)
+	await move(0, gate(Vector3.ZERO)); ok("squeezed on the wheel, it never jumps to the lever", rig.grab.held[0] and not gb.holds(0))
+	st.grip[0] = 0.0; await wait(0.1); st.grip[0] = 1.0; await wait(0.1); ok("open and squeeze there: now the lever", gb.holds(0) and not rig.grab.held[0])
+	st.grip[0] = 0.0; await wait(0.05)
+	at[0] = cockpit.stalk_point(0.9) - cockpit.pivot.basis.z * 0.015; await wait(0.1); st.grip[0] = 1.0; await wait(0.1)
+	ok("the stalk is still the stalk", rig.controls.held[0] == "stalk" and not gb.holds(0), rig.controls.held)
+
+
+func handbrake() -> void:
+	await begin()
+	rig._pressed("by_button", 1); await wait(0.1); ok("Circle off", not gb.handbrake)
+	rig._pressed("by_button", 1); await wait(0.1); ok("Circle on", gb.handbrake)
+	var g: Node3D = gb._brake_node.get_node("GripHandbrake")
+	at[0] = car.body.global_transform.affine_inverse() * g.global_position; await wait(0.1); st.grip[0] = 1.0; await wait(0.1)
+	ok("hand takes the handbrake", gb._hb_hold and gb.holds(0) and not gb.lever.held)
+	await move(0, at[0] - Vector3(0, 0.05, 0)); ok("lower it: off", not gb.handbrake)
+	await move(0, at[0] + Vector3(0, 0.06, 0)); ok("lift it: on", gb.handbrake)
+	st.grip[0] = 0.0; await wait(0.1); ok("let go: stays on", gb.handbrake and not gb.holds(0))
+
+
+func reverse() -> void:
+	await begin()
+	await change(-1); ok("reverse needs the lift", gb.gear != -1, gb.gear)
+	gb.lever.reset(0); await wait(0.1); await change(-1, 0.04); ok("lifted: reverse", gb.gear == -1 and car.reverse, gb.gear)
+	rig._pressed("by_button", 1); st.trigger[1] = 0.3; await wait(1.5); ok("R2 goes backwards", car.speed < -0.5, car.speed)
+	st.trigger = [0.8, 0.0]; await wait(1.5); ok("L2 stops it", car.speed == 0.0)
+	# rolling forwards: reverse is refused
+	await begin(); gb.lever.send(1); await wait(0.4); gb.handbrake = false; st.trigger[1] = 0.5; await wait(2.0); await change(-1, 0.04)
+	ok("moving forwards: reverse refused", gb.gear != -1 and car.speed > 0.0, [gb.gear, said])
+
+
+func prompts() -> void:
+	await begin()
+	st.trigger[1] = 0.4; await wait(1.0); ok("go in neutral: asks for 1st", took("Lever to 1st"), said)
+	await wait(4.0); ok("held on: the lever goes over by itself", gb.gear == 1, gb.gear)
+	await wait(1.0); ok("then asks for the handbrake", took("Handbrake off: press Circle"), said)
+	await until(func(): return not gb.handbrake, 6.0); await wait(1.5); ok("never stuck", not gb.handbrake and car.speed_mph > 3.0, car.speed_mph)
+
+
+func drop_out() -> void:
+	await begin(); gb.lever.send(1); await wait(0.5); gb.handbrake = false; await move(1, rim(60)); st.grip[1] = 1.0
+	st.trigger[1] = 0.5; await wait(1.5); gb.lever.send(2); await wait(0.6)
+	# braking when it vanishes: nothing arrives from it at all, as in the learner's log
+	st.trigger = [0.5, 0.0]; await wait(0.3); var v: float = car.speed
+	st.tracked[0] = false; st.trigger[0] = 0.0; st.grip[0] = 0.0
+	await wait(0.8); ok("lost while braking: it goes on braking", car.speed < v - 0.8, [v, car.speed])
+	await wait(1.5); ok("says so within two seconds", took("Left controller lost") or took("Right stick back"), said)
+	ok("and the right glove says what to use", "Stick back  Brake" in rig.hints.text(1), rig.hints.text(1))
+	st.trigger[1] = 0.5; await wait(1.5); ok("R2 lets the kept brake go", car.speed_mph > 3.0, car.speed_mph)
+	var g: int = gb.gear
+	st.stick[1] = Vector2(0.05, 0.95); await wait(0.4); ok("right stick up: next gear, once", gb.gear == g + 1, [g, gb.gear])
+	await wait(0.6); ok("holding it up does not run on", gb.gear == g + 1, gb.gear)
+	st.stick[1] = Vector2(0.8, 0.6); await wait(0.4); st.stick[1] = Vector2.ZERO; await wait(0.1)
+	ok("steering with a sloppy thumb changes nothing", gb.gear == g + 1, gb.gear)
+	rig._pressed("primary_click", 1); await wait(0.5); ok("click: lower gear", gb.gear == g, gb.gear)
+	st.trigger[1] = 0.0; st.stick[1] = Vector2(0, -0.9); await wait(3.5); ok("right stick back: stops", car.speed == 0.0, car.speed_mph)
+	st.stick[1] = Vector2.ZERO
+	st.tracked[0] = true; await wait(0.6); ok("back again: words gone, L2 brakes", rig.hints.always[1] == "" and took("Left controller back"))
+	st.trigger[0] = 0.7; await wait(0.2); ok("L2 is the brake again", car.brake > 0.5); st.trigger[0] = 0.0
+	st.stick[1] = Vector2(0, 0.95); g = gb.gear; await wait(0.4); ok("with the left one there, the thumbstick changes no gear", gb.gear == g); st.stick[1] = Vector2.ZERO
+	# lost with the hand on the lever, half way
+	await begin(); await move(0, gate(Vector3.ZERO)); st.grip[0] = 1.0; await wait(0.1); await move(0, gate(Vector3(-0.042, 0, -0.01)))
+	st.tracked[0] = false; st.grip[0] = 0.0; await wait(1.5); ok("lost half way: the lever is let go, in neutral", not gb.holds(0) and gb.gear == 0)
+
+
+func never_on() -> void:
+	await begin(); st.tracked[0] = false
+	rig.presence._gone[0] = 60.0; rig.presence.ever[0] = false; await wait(0.2); rig.spare._silent[0] = 1e6; rig.spare._life[0] = 1e6; await wait(2.0)
+	st.trigger[1] = 0.6; await wait(1.0); ok("left one never on: does not move off before a brake is known", car.speed_mph < 0.5, car.speed_mph)
+	st.trigger[1] = 0.0; st.stick[1] = Vector2(0, -0.9); await wait(0.5); st.stick[1] = Vector2.ZERO; await wait(0.2)
+	st.stick[1] = Vector2(0, 0.9); await wait(0.4); st.stick[1] = Vector2.ZERO; ok("stick up: 1st", gb.gear == 1, gb.gear)
+	rig._pressed("by_button", 1); st.trigger[1] = 0.6; await wait(2.0); ok("drives with the right hand alone", car.speed_mph > 6.0, car.speed_mph)
+	st.trigger[1] = 0.0; st.stick[1] = Vector2(0, -0.9); await wait(3.0); st.stick[1] = Vector2.ZERO; ok("and stops", car.speed == 0.0)
+	await wait(0.2); rig._pressed("primary_click", 1); await wait(0.4); rig._pressed("primary_click", 1); await wait(0.5); ok("click twice from 1st: reverse", gb.gear == -1, gb.gear)
+
+
+func pauses() -> void:
+	await begin(); gb.lever.send(1); await wait(0.5); gb.handbrake = false; await wait(0.2)
+	main._pause(); await wait(0.3); main._resume(); await wait(1.0)
+	ok("after a pause it stands still in gear until a pedal", car.speed_mph < 0.1 and gb.gear == 1, car.speed_mph)
+	st.trigger[1] = 0.4; await wait(1.5); ok("then goes", car.speed_mph > 3.0, car.speed_mph)
+
+
+func keys() -> void:
+	await begin(); st.tracked = [false, false]
+	await tap(KEY_PERIOD); await wait(0.4); ok("full stop: 1st", gb.gear == 1)
+	await tap(KEY_J); ok("J: handbrake", not gb.handbrake); key(KEY_W, true); await wait(2.0); key(KEY_W, false); ok("W goes", car.speed_mph > 4.0, car.speed_mph)
+	await tap(KEY_PERIOD); await wait(0.4); ok("full stop: 2nd", gb.gear == 2); key(KEY_S, true); await wait(3.0); ok("S stops", car.speed == 0.0)
+	await tap(KEY_R); await wait(0.5); ok("R: reverse", gb.gear == -1); key(KEY_S, false)
+
+
+func switch() -> void:
+	await begin()
+	main.manual.set_on(false); gb = null; await wait(0.2)
+	ok("automatic again: its lever is back", car.gearbox == null and cockpit.selector != null and cockpit.selector.is_visible_in_tree())
+	await begin(); st.trigger[1] = 0.4; await wait(2.0); ok("and it drives as before", car.gear == "D" and car.speed_mph > 4.0, car.speed_mph)
+	rig._pressed("by_button", 1); ok("Circle is reverse again, refused on the move", car.gear == "D")
+	st.trigger[1] = 0.0; main.manual.set_on(true); gb = car.gearbox; await begin()
+	ok("manual again", gb != null and cockpit.selector == null and gb.gear == 0); await change(1); ok("and its lever works", gb.gear == 1, gb.gear)

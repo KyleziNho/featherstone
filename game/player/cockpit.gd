@@ -363,7 +363,7 @@ func update(car: PlayerCar, wheel_deg: float, dt: float) -> void:
 	if art:
 		art.set_wheel_angle(wheel_deg)
 		art.set_speed(car.speed_mph)
-		art.set_gear(car.gear)
+		art.set_gear(car.gearbox.gear_text() if car.gearbox else car.gear)
 		art.set_indicator(car.indicator)
 		_place_controls(car)
 		var lit: bool = art.is_indicator_lit()
@@ -372,7 +372,7 @@ func update(car: PlayerCar, wheel_deg: float, dt: float) -> void:
 		return
 	spin.basis = Basis(Vector3.BACK, deg_to_rad(-wheel_deg))
 	speed_label.text = str(roundi(car.speed_mph))
-	gear_label.text = car.gear
+	gear_label.text = car.gearbox.gear_text() if car.gearbox else car.gear
 	_place_controls(car)
 	if car.indicator != 0:
 		_blink += dt

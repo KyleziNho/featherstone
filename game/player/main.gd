@@ -8,6 +8,7 @@ extends Node3D
 ##   --log=<csv>         speed, steering, body motion      --view=left|right|rear   hold a look
 ##   --from=<s>          start this many metres along the route    --card=menu|report|fault  open that card
 ##   --first             offer the first minute, as on the very first start    --mode=first with --level=learn starts it
+##   --manual            the manual car, whatever was saved
 ##   --plain             built-in cockpit instead of the art one     --scale=<x>   load test
 
 enum State { MENU, DRIVE, PAUSE, RESULT }
@@ -28,6 +29,7 @@ var mirrors: Mirrors
 var audio: CarAudio
 var voice: Voice
 var rewards := Rewards.new()
+var manual := ManualCar.new(self)      ## the car with a gear lever: manual_car.gd
 var look := Look.new()
 var panel: CardPanel
 var caption: Label3D
@@ -42,7 +44,7 @@ var report := {}
 var picked := {}                  ## the fault being looked at
 var page := 0
 var card_open := {}               ## the examiner's tell-me card
-var settings := {"stick": false, "sticky": false, "vignette": 1, "voice": true, "sharp": 1.0, "exam": false, "seat": [0.0, 0.0, 0.0]}
+var settings := {"stick": false, "sticky": false, "vignette": 1, "voice": true, "sharp": 1.0, "exam": false, "manual": false, "seat": [0.0, 0.0, 0.0]}
 var _save_wait := 0.0
 const CAPTION_WIDE := 0.60        ## metres of words that fit between the pillars from the driver's seat
 const HANDS_SAY := 0.7            ## seconds with no hand on the wheel before "Hold the wheel" is said
@@ -116,6 +118,8 @@ func _ready() -> void:
 	add_child(rewards)
 	rewards.setup(self)
 	add_child(ControllerWatch.new(self))
+	add_child(manual)
+	manual.set_on(settings.manual or args.has("manual"))
 	rig.action.connect(_act)
 	rig.status_changed.connect(_show_status)
 	rig.pose_ready.connect(func(): _fade = 1.0; mirrors.adjust(rig.eye()); _seat_found())
@@ -166,7 +170,8 @@ func _ready() -> void:
 		if args.get("card") == "report" and not report.is_empty(): _report_open()
 		else:
 			_menu()
-			if FirstMinute.wanted(args): FirstMinute.offer(panel, rig.origin != null)
+			if args.has("manual"): manual.controls_page()
+			elif FirstMinute.wanted(args): FirstMinute.offer(panel, rig.origin != null)
 	if xr and rig.active: _note("eye picture size %s" % xr.get_recommended_target_size())
 	_show_status()
 
@@ -419,6 +424,7 @@ func say_caption(text: String) -> void:
 
 
 func say(text: String) -> void:
+	text = manual.words(text)
 	caption.text = text
 	# Fit the plate to the words.
 	var f := caption.font if caption.font else ThemeDB.fallback_font
@@ -812,7 +818,8 @@ func _chosen(id: String) -> void:
 		"learn": start_level("learn")
 		"first", "not_now":
 			if not _testing(): FirstMinute.remember()
-			if id == "first": start_level("learn", {"mode": "first"})
+			if manual.on(): manual.controls_page()
+			elif id == "first": start_level("learn", {"mode": "first"})
 			else: _menu()
 		"how": WhatCounts.choose(panel)
 		"counts": WhatCounts.open(panel)
@@ -914,6 +921,7 @@ func _act(what: String) -> void:
 			if state == State.DRIVE: _pause()
 			elif state == State.PAUSE: _resume()
 		"retry": _ask_restart()
+		"repeat" when manual.clicked(): pass
 		"repeat": if state == State.DRIVE and coach and coach.has_method("repeat_last"): coach.repeat_last()
 		"ok": if panel.visible: panel.press()
 		"back": if panel.visible: _back()
@@ -962,6 +970,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		match e.physical_keycode:
 			KEY_Q: _act("ind_left")
 			KEY_E: _act("ind_right")
+			KEY_R when car.gearbox: car.gearbox.lever.send(-1)
 			KEY_R: _act("reverse")
 			KEY_T, KEY_BACKSPACE: _act("retry")
 			KEY_C: _act("recentre_now")

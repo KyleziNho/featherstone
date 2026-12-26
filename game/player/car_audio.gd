@@ -137,5 +137,9 @@ func _process(dt: float) -> void:
 	_rpm = lerpf(_rpm, goal, 1.0 - exp(-dt * 5.0))
 	_engine.pitch_scale = clampf(_rpm / 1000.0, 0.5, 4.0)
 	_engine.volume_db = lerpf(-23.0, -13.0, clampf(car.throttle * 0.7 + v / 60.0, 0.0, 1.0))
+	if car.gearbox:
+		_rpm = car.gearbox.rpm
+		_engine.pitch_scale = clampf(_rpm / 1000.0, 0.1, 7.0)
+		_engine.volume_db = lerpf(-23.0, -13.0, clampf(car.gearbox.load * 0.7 + _rpm / 14000.0, 0.0, 1.0)) if _rpm > 150.0 else -80.0
 	_road.volume_db = linear_to_db(clampf(v / 30.0, 0.0001, 1.0)) - 14.0
 	_road.pitch_scale = clampf(0.6 + v / 25.0, 0.6, 2.0)

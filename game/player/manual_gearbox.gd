@@ -1,0 +1,250 @@
+class_name ManualGearbox
+extends "res://gearbox/gearbox.gd"
+## The Mac's manual gearbox, fitted to this headset: the left glove on the lever, one lever only, staying still
+## after a pause, and driving on when the LEFT controller drops out, which it often does.
+## Left one gone: the right thumbstick pulled back brakes, pushed up is the next gear, clicked in is a lower gear.
+
+signal speak(text: String)       ## like hint, but also said aloud
+
+const WARN := 1.5                ## seconds without the left controller before it says so
+const SPARE := 1.0               ## and before the right thumbstick changes gear
+const EVERY := 4.5
+const UP := 0.7                  ## thumbstick this far up...
+const UP_FOR := 0.10             ## ...for this long is one gear
+const LATE := 0.4                ## a squeeze this long before arriving at the lever still counts
+const ASK := 0.6                 ## seconds of go in neutral before it asks for a gear
+const SLIDE := 4.0               ## and before the lever goes over by itself, so nobody is ever stuck
+const LOST_WORDS := ["Left controller lost. Press PS", "Right stick back: brake", "Right stick up: next gear", "Click right stick: lower gear"]
+
+var lost := 0.0                  ## seconds since the left controller could last be seen
+var quiet := false               ## exam conditions: no tips, only what you need to go on driving
+var _resting := false            ## after a pause or a card: stands still until a pedal is used
+var _squeezed := false
+var _since := 9.0
+var _open_first := false         ## just let go of the lever: open the hand before the wheel
+var _was_on := false
+var _dwell := 0.0
+var _auto_on := false
+var _kept := 0.0                 ## brake that was on when the left controller vanished
+var _up := 0.0
+var _up_ready := false
+var _warn := 0.0
+var _warned := 0
+var _ask := 0.0
+var _selector: Node3D
+
+
+func attach(p_car: Node3D, p_rig: Node3D = null, p_cockpit: Node3D = null, use_saved := true) -> void:
+	super(p_car, p_rig, p_cockpit, use_saved)
+	car.set_gear("D")
+	if cockpit:                          # only one lever: hands cannot find the automatic's any more
+		_selector = cockpit.selector
+		cockpit.selector = null
+
+
+func detach() -> void:
+	if cockpit: cockpit.selector = _selector
+	super()
+
+
+func reset() -> void:
+	super()
+	_resting = false; _ask = 0.0; _kept = 0.0
+
+
+# --- Standing still ---------------------------------------------------------------------------
+
+## Like P in the automatic: after a pause or a card nothing moves until a pedal, the lever or the handbrake is used.
+func rest() -> void: _resting = true
+
+
+func parked() -> bool: return _resting or (handbrake and gear == 0 and car.speed_mph < 0.1)
+
+
+func toggle_handbrake() -> void:
+	_resting = false
+	super()
+	if rig and rig.hints: rig.hints.use("handbrake")
+	hint.emit("Handbrake on" if handbrake else "Handbrake off")
+
+
+func _moved(g: int) -> void:
+	_resting = false
+	super(g)
+
+
+func before(dt: float) -> void:
+	super(dt)
+	var i: Node = car.input
+	if _resting:
+		if i.throttle > 0.05 or i.brake > 0.1: _resting = false
+		else: i.brake = 0.6
+	_prompt(dt)
+
+
+## Go is pressed but nothing can happen: say what is missing. With "clutch works itself" the lever
+## goes over by itself in the end.
+func _prompt(dt: float) -> void:
+	var go: float = car.input.throttle
+	if car.input.has_robot() or not car.enabled or go < 0.1 or (gear == 0 and car.speed_mph > 1.0) or not running or drive.help != Drive.Help.GEARS:
+		_ask = 0.0
+		return
+	if gear != 0 and not handbrake:
+		_ask = 0.0
+		return
+	var was := _ask
+	_ask += dt
+	if was < ASK and _ask >= ASK: speak.emit("Lever to 1st" if gear == 0 else "Handbrake off: press Circle" if car.input.vr_on else "Handbrake off")
+	if _ask < SLIDE: return
+	_ask = 0.0
+	if gear == 0: lever.send(1)
+	else: toggle_handbrake()
+
+
+## In exam conditions the car keeps quiet, as a real one does.
+func say(text: String) -> void:
+	if quiet and not (text.begins_with("Stalled") or text.begins_with("Lift")): return
+	if text == "Handbrake is on" and _ask > 0.0: return          # _prompt says how to take it off
+	super(text)
+
+
+# --- Hands --------------------------------------------------------------------------------------
+
+func vr_hands(p_rig: Node3D, grips: Array[float], dt: float) -> void:
+	rig = p_rig
+	if _root == null: return
+	var c: HandControls = rig.controls
+	lost = 0.0 if rig.tracked(0) else lost + dt
+	var to_root := _root.global_transform.affine_inverse()
+	var hand: Vector3 = to_root * rig.hands[0].global_position
+	var knob := Vector3(lever.pos.x, Model.LEN, lever.pos.y)
+	var far := hand.distance_to(knob)
+	var grip := grips[0]
+	if c.auto: grip = _hold_by_being_there(hand - knob, far, dt)
+	var squeeze := grip > (Feel.GRAB_OFF if _squeezed else Feel.GRAB_ON)
+	_since = 0.0 if squeeze and not _squeezed else _since + dt
+	_squeezed = squeeze
+	if not squeeze: _open_first = false
+	var busy: bool = rig.grab.held[0] or c.held[0] != ""
+	var on_brake: Node3D = _brake_node.get_node_or_null("GripHandbrake") if _brake_node else null
+	var brake_far := hand.distance_to(to_root * on_brake.global_position) if on_brake else 9.0
+	# Between the lever and the wheel, the nearer one gets the hand.
+	var ours: bool = not busy and minf(far, brake_far) < rig.grab.rim_distance(rig.wheel_pivot.global_transform.affine_inverse() * rig.hands[0].global_position)
+	var near: bool = ours and rig.tracked(0) and minf(far, brake_far) < Lever.REACH
+	var mine: Array[float] = [grip, 0.0]
+	if holds(0):
+		if lost > HandControls.LOST: mine[0] = 0.0
+	elif not ours or _open_first or (squeeze and _since > LATE): mine[0] = 0.0
+	super(p_rig, mine, dt)
+	var on := holds(0)
+	if on: grips[0] = 0.0
+	elif _was_on:
+		_open_first = squeeze
+		c.released.emit("lever", 0)
+	if on and not _was_on:
+		c.grabbed.emit("lever", 0)
+		_resting = false
+	_was_on = on
+	if near or _open_first: grips[0] = 0.0
+	var blink := fmod(Time.get_ticks_msec() * 0.001, 0.9) < 0.55
+	if model: model.glow(not on and (near and far < brake_far or c.hint == "lever" and blink))
+	_warnings(dt)
+
+
+## No L1 in this session: a hand resting on the knob takes it, a hand moved away lets go.
+func _hold_by_being_there(off: Vector3, far: float, dt: float) -> float:
+	if lost > 0.0: return 1.0 if _auto_on else 0.0
+	if _auto_on: _auto_on = off.y < 0.10 and far < Lever.LOSE
+	else:
+		_dwell = _dwell + dt if far < 0.07 else 0.0
+		if _dwell > HandControls.AUTO_DWELL:
+			_auto_on = true
+			_dwell = 0.0
+	return 1.0 if _auto_on else 0.0
+
+
+## Palm down over the knob, or closed round the handbrake.
+func glove_transform() -> Transform3D:
+	if _hb_hold:
+		var g: Transform3D = (_brake_node.get_node("GripHandbrake") as Node3D).global_transform.orthonormalized()
+		return g * Transform3D(Basis(Vector3.DOWN, Vector3.RIGHT, Vector3.BACK), Vector3(0, 0.004, 0))
+	return _stick.global_transform.orthonormalized() * Transform3D(Basis(Vector3.DOWN, Vector3.BACK, Vector3.LEFT), Vector3(0, Model.LEN + 0.012, 0.012))
+
+
+# --- The left controller is gone ------------------------------------------------------------------
+
+func gone() -> bool: return rig != null and lost > SPARE and rig.spare._silent[0] > SPARE
+
+
+func vr_pedals(p_rig: Node3D) -> void:
+	super(p_rig)
+	if p_rig.menu_open: return
+	var input: DriveInput = car.input
+	# A foot that was on the brake stays on it until go is pressed: losing L2 must not let the car run on.
+	if lost <= 0.0 or p_rig.trigger(0) > 0.03: _kept = input.vr_brake
+	elif input.vr_go > 0.1: _kept = 0.0
+	else: input.vr_brake = maxf(input.vr_brake, _kept)
+	_spare_lever(p_rig, get_process_delta_time())
+
+
+func _spare_lever(p_rig: Node3D, dt: float) -> void:
+	var s: Vector2 = p_rig.stick(1)
+	if not gone():
+		_up = 0.0
+		_up_ready = false
+		return
+	if s.length() < 0.3: _up_ready = true
+	_up = _up + dt if _up_ready and s.y > UP and absf(s.x) < 0.5 * s.y else 0.0
+	if _up < UP_FOR: return
+	_up_ready = false
+	_up = 0.0
+	next_gear()
+
+
+## The right thumbstick was clicked in. True when that meant something to the car.
+func right_click() -> bool:
+	if not running:
+		start()
+		return true
+	if not gone(): return false
+	lower_gear()
+	return true
+
+
+func next_gear() -> void:
+	var g := gear
+	var to := g + 1 if g > 0 else 1
+	if g == 0 and car.speed_mph > 3.0: to = Drive.sensible(car.speed).x       # it dropped out of gear on the move
+	_send(mini(to, lever.top_gear))
+
+
+## Down to 1st on the move. Standing still: neutral, then reverse.
+func lower_gear() -> void:
+	if gear > 1 or car.speed_mph < 1.0: _send(maxi(gear - 1, -1))
+	elif gear == 1: say("Stop first")
+
+
+func _send(g: int) -> void:
+	if g == gear or lever.held: return
+	lever.send(g)
+	rig.pulse(1, 190.0, 0.7, 0.03)
+
+
+func _warnings(dt: float) -> void:
+	if lost < WARN or not rig.tracked(1) and rig.presence.asleep[1]:
+		if _warned > 0 and lost <= 0.0:
+			hint.emit("Left controller back")
+			rig.hints.always = ["", ""]
+			_warned = 0
+			_warn = 0.0
+		return
+	_warn -= dt
+	if _warn > 0.0: return
+	_warn = EVERY
+	rig.hints.always = ["", "Stick back  Brake\nStick up  Gear"]
+	# On the move the brake matters most, so that comes first.
+	var words: String = LOST_WORDS[[1, 0, 2, 3][_warned % 4] if car.speed_mph > 2.0 else _warned % 4]
+	if _warned < 3: speak.emit(words)
+	else: hint.emit(words)
+	if _warned < 2: rig.pulse_both(90.0, 0.8, 0.15)
+	_warned += 1

@@ -317,10 +317,12 @@ func _hands(dt: float) -> void:
 	if menu_open: controls.let_go()
 	else:
 		controls.fallback(at, pos, grips, seen, dt, not stick_only and not drive.thumb_busy(sticks))
+		if car.gearbox: car.gearbox.vr_hands(self, grips, dt)        # left hand on the gear lever or the handbrake
 		controls.update(at, pos, grips, seen, dt, not stick_only)
 	# Steering, pedals, the feel in the hands and the 10 Hz recording: all in hand_drive.gd.
 	drive.update(pos, grips, [grip(0), grip(1)], [trigger(0), trigger(1)], sticks, seen, dt, car, menu_open, pulse, input.flat_steer(), controls.auto)
 	if _wait_up: input.vr_go = 0.0
+	if car.gearbox: car.gearbox.vr_pedals(self)
 	spare.update(self, dt)
 	controls.finish()
 	# A hand on the lever decides; otherwise only a mock test asks for it, and only if a hand can reach it.
@@ -336,7 +338,10 @@ func _place_hand(i: int, free: Transform3D, wheel: Transform3D, seen: bool, dt: 
 	var on := "wheel" if grab.held[i] else controls.held[i]
 	var side := -1.0 if i == 0 else 1.0           # where the back of the hand is
 	var t := free
-	match on:
+	if car.gearbox and car.gearbox.holds(i):
+		on = "selector"
+		t = global_transform.affine_inverse() * car.gearbox.glove_transform()
+	else: match on:
 		"wheel":
 			# On the bit of rim it took, turning with the wheel, wherever the real hand has drifted to.
 			var out := grab.rim_point(i).normalized()
