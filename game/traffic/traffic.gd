@@ -31,6 +31,14 @@ class Car:
 	var hw := 0.88
 	var look: Node3D
 	var stuck := 0.0          ## stopped nose to nose with someone, not at a line or a light
+	var meet := {}            ## what it is doing at a narrow place: {pin, d, hold, by, yield}
+	var kind_t := 0.0         ## how long it has been letting someone through who should have waited
+	var nice := false         ## the sort of driver who does that early
+	var owes := -1            ## narrow place it backed out of, so the other one goes first now
+	var back := false         ## reversing out of a standoff
+	var ask := -99.0          ## when the car in front last asked it to reverse
+	var held_pin := 0.0       ## how long it has waited at a narrow place
+	var facing := 0           ## 0 nobody, -1 the learner, else id: who it is nose to nose with
 
 var world: Node
 var lines: Array[DriveLine] = []
@@ -54,11 +62,19 @@ var _tick := 0
 var _id := 0
 var _rng := RandomNumberGenerator.new()
 var _told := {}
+var pins: Array = []          ## narrow places: one per parked car, {x, y, dir, s}
+var meeting := {}             ## the learner at a narrow place now, see game/coach/INPUTS.md
+var meetings: Array = []      ## finished ones since the last drain
+var _pin_at := {}             ## pin -> [tick, users]
+var _pinned: DriveLine
+var _sight := PhysicsRayQueryParameters3D.new()
 
 
 func setup(w: Node) -> void:
 	world = w
 	_rng.seed = 7
+	for q in OS.get_cmdline_user_args(): # tests only: --seed=3 gives different traffic
+		if q.begins_with("--seed="): _rng.seed = int(q.substr(7))
 	var d: Dictionary = w.data
 	if d.get("lines", []).size():
 		var all: PackedFloat32Array = w.bin.slice(int(d.linesAt)).to_float32_array()
@@ -84,6 +100,7 @@ func setup(w: Node) -> void:
 			_cells[k].append([i, s])
 			s += 30.0
 	_parked(d)
+	_find_pins(d)
 	if not lines.is_empty():
 		for i in want + 2: _pool.append(_make(i))
 
@@ -143,7 +160,10 @@ func _turns_back(l: DriveLine) -> bool:
 
 
 func _make(i: int) -> Dictionary:
-	var kind: String = ["hatchback", "saloon", "hatchback", "suv", "van", "hatchback", "saloon", "bus"][i % 8]
+	return _make_kind(["hatchback", "saloon", "hatchback", "suv", "van", "hatchback", "saloon", "bus"][i % 8], i)
+
+
+func _make_kind(kind: String, i: int) -> Dictionary:
 	var n := _body(kind, COLOURS[i % COLOURS.size()])
 	add_child(n)
 	n.global_position = Vector3(0, -60, 0)
@@ -199,6 +219,9 @@ func clear_all() -> void:
 	cars.clear()
 	last_entry = {}
 	conflicts.clear()
+	meeting = {}
+	meetings.clear()
+	_pin_at.clear()
 	_told.clear()
 
 
@@ -220,27 +243,38 @@ func _spawn(first: bool) -> void:
 		if d > 370.0 or d < (55.0 if first else 190.0 if ahead else 90.0): continue
 		if cars.any(func(o): return absf(o.x - p.x) < 22.0 and absf(o.y - p.y) < 22.0): continue
 		if l.gives.any(func(g): return g.s > q[1] - 6.0 and g.s < q[1] + 30.0): continue
-		var n := Car.new()
-		_id += 1
-		n.id = _id
-		n.line = l
-		n.s = q[1]
-		n.v = l.speed(n.s) * 0.9
-		while n.give < l.gives.size() and l.gives[n.give].s < n.s + n.hl: n.give += 1
-		n.shy = _rng.randf_range(0.88, 1.0)
 		var pick := _rng.randi() % _pool.size()
 		if _pool[pick].kind == "bus" and not _gentle(l, q[1]): continue   # no bus on a tight little road
-		var got: Dictionary = _pool.pop_at(pick)
-		n.node = got.node
-		n.look = got.node.get_node("Look")
-		var z := size_of(got.kind)
-		n.hl = z.x; n.hw = z.y
-		n.node.visible = true
-		n.node.set_meta("car_id", n.id)
-		_pose(n)
-		n.node.reset_physics_interpolation()
-		cars.append(n)
+		if l.pins.any(func(e): return q[1] > e.a - 12.0 and q[1] < e.b + 6.0): continue
+		_put(_pool.pop_at(pick), l, q[1], l.speed(q[1]) * 0.9)
 		return
+
+
+## Bring a car from the pool onto a line.
+func _put(got: Dictionary, l: DriveLine, s: float, v: float) -> Car:
+	var n := Car.new()
+	_id += 1
+	n.id = _id
+	n.line = l
+	n.s = s
+	n.v = v
+	n.shy = _rng.randf_range(0.88, 1.0)
+	n.nice = _rng.randf() < 0.25
+	n.node = got.node
+	n.look = got.node.get_node("Look")
+	var z := size_of(got.kind)
+	n.hl = z.x; n.hw = z.y
+	while n.give < l.gives.size() and l.gives[n.give].s < n.s + n.hl: n.give += 1
+	n.node.visible = true
+	n.node.set_meta("car_id", n.id)
+	_pose(n)
+	n.node.reset_physics_interpolation()
+	cars.append(n)
+	return n
+
+
+## For tests: a vehicle of this kind at this place.
+func put(kind: String, l: DriveLine, s: float, v: float) -> Car: return _put(_make_kind(kind, _id), l, s, v)
 
 
 func _gentle(l: DriveLine, s: float) -> bool:
@@ -277,21 +311,30 @@ func _physics_process(dt: float) -> void:
 		pdir = atan2(f.x, -f.z)
 		pv = player.speed if "speed" in player else 0.0
 		still = still + dt if absf(pv) < 0.2 else 0.0
+	if route and route != _pinned: _pinned = route; _pins_on(route); _wait_places(route)
 	if lines.is_empty(): return
 	if cars.size() < want and (_tick < 60 or _tick % 20 == 0): _spawn(_tick < 60)
+	if _tick % 3 == 0: _learner_meeting(3.0 / Engine.physics_ticks_per_second)
 	for i in range(cars.size() - 1, -1, -1):
 		var c := cars[i]
 		if (c.id + _tick) % 6 == 0: _think(c)
-		c.v = maxf(0.0, c.v + c.a * dt)
-		c.s += c.v * dt
+		if c.back or c.v < 0.0: c.v = move_toward(c.v, -1.4 if c.back else 0.0, 1.2 * dt)
+		else: c.v = maxf(0.0, c.v + c.a * dt)
+		c.s = maxf(c.hl, c.s + c.v * dt)
 		c.off = move_toward(c.off, c.goal, c.v * 0.16 * dt)
-		if (c.s > c.line.L - 6.0 and not _carry_on(c)) or Vector2(c.x - px, c.y - py).length() > 420.0 or c.stuck > 25.0:
+		if (c.s > c.line.L - 6.0 and not _carry_on(c)) or Vector2(c.x - px, c.y - py).length() > 420.0 or (c.stuck > 25.0 and _unseen(c)):
 			_drop(c)
 			cars.remove_at(i)
 			continue
 		_pose(c)
 		if absf(c.x - px) < 60.0 and absf(c.y - py) < 60.0: c.look.roll(c.v * dt, clampf(atan(2.6 * angle_difference(c.dir, c.line.dir(minf(c.line.L, c.s + 2.6))) / 2.6), -0.6, 0.6))
 		if (_tick + c.id) % 6 == 0: _lamps(c)
+
+
+## Far enough away, or behind, that nobody sees it vanish.
+func _unseen(c: Car) -> bool:
+	var r := Vector2(c.x - px, c.y - py)
+	return r.length() > 170.0 or (r.length() > 90.0 and r.dot(Vector2(sin(pdir), cos(pdir))) < 0.0)
 
 
 ## At the end of its line a car joins another one that runs through the same place.
@@ -312,7 +355,8 @@ func _lamps(c: Car) -> void:
 	for w in c.line.winks:
 		if c.s > w[0] and c.s < w[1]: c.ind = int(w[2])
 	c.look.set_indicator(c.ind)
-	c.look.set_brake(c.a < -0.7 or c.v < 0.1)
+	c.look.set_brake((c.a < -0.7 or c.v < 0.1) and not c.back)
+	if c.look.has_method("set_reverse"): c.look.set_reverse(c.back)
 
 
 func _think(c: Car) -> void:
@@ -364,19 +408,31 @@ func _think(c: Car) -> void:
 	# everyone in the way
 	var reach := 9.0 + c.v * 3.6
 	var player_room := 1e9
+	var front := 0         # who we are nose to nose with
 	for o in cars:
 		if o == c or absf(o.x - c.x) > reach or absf(o.y - c.y) > reach or absf(o.h - c.h) > 2.5 + reach * 0.13: continue   # room for hills
-		# Two cars each waiting for the other: the older one squeezes past.
-		var r := _ahead(c, o.x, o.y, o.h, o.dir, reach, o.hl, o.hw, 0.55 if c.stuck > 2.5 and o.v < 0.1 and (c.id < o.id or c.stuck > 6.0) and absf(angle_difference(o.dir, c.dir)) > 0.12 else 1.0)
-		if r < room: room = r; lead = maxf(0.0, o.v * cos(angle_difference(o.dir, c.dir)))
+		var r := _ahead(c, o.x, o.y, o.h, o.dir, reach, o.hl, o.hw)
+		if r < room:
+			room = r; lead = o.v * cos(angle_difference(o.dir, c.dir))
+			front = o.id if r < 9.0 and absf(o.v) < 0.3 and cos(angle_difference(o.dir, c.dir)) < -0.3 else 0
 	c.goal = _round_learner(c)
 	if player and absf(px - c.x) < reach and absf(py - c.y) < reach:
-		player_room = _ahead(c, px, py, player.global_position.y, pdir, reach, Feel.HALF_LENGTH, Feel.HALF_WIDTH, 0.55 if c.stuck > 4.0 and absf(pv) < 0.1 and absf(angle_difference(pdir, c.dir)) > 0.12 else 1.0, maxf(c.goal, c.off))
-		if player_room < room: room = player_room; lead = maxf(0.0, pv * cos(angle_difference(pdir, c.dir)))
-	# Meeting the learner beside parked cars: they have the easier choice, so hold back.
-	var meet := _meeting(c)
-	if meet < room: room = meet; lead = 0.0
-	c.stuck = c.stuck + 6.0 / Engine.physics_ticks_per_second if c.v < 0.1 and not c.fixed and room < 5.0 else maxf(0.0, c.stuck - 0.02)
+		player_room = _ahead_box(c, px, py, player.global_position.y, pdir, reach)
+		# Someone coming at us: look where they will be in a moment, not only where they are.
+		if pv > 1.0 and cos(angle_difference(pdir, c.dir)) < -0.3:
+			var t2 := minf(0.9, Vector2(px - c.x, py - c.y).length() / (pv + c.v + 1.0))
+			player_room = minf(player_room, _ahead_box(c, px + sin(pdir) * pv * t2, py + cos(pdir) * pv * t2, player.global_position.y, pdir, reach))
+		if player_room < room:
+			room = player_room; lead = pv * cos(angle_difference(pdir, c.dir))
+			front = -1 if player_room < 9.0 and absf(pv) < 0.3 and cos(angle_difference(pdir, c.dir)) < -0.3 else 0
+	c.meet = _at_pin(c.line, c.s, c.v, c.hl, c.id, c)
+	if c.meet.get("hold", 1e9) < room: room = c.meet.hold; lead = 0.0; front = 0
+	# Both waiting for each other at a line: they are in our way, and we are in theirs.
+	if front == 0 and c.fixed and c.held > 9.0 and still > 6.0 and absf(px - c.x) < 9.0 and absf(py - c.y) < 9.0 and cos(angle_difference(pdir, c.dir)) < -0.7: front = -1
+	c.facing = front
+	c.held_pin = c.held_pin + 6.0 / Engine.physics_ticks_per_second if c.meet.get("hold", 1e9) < 9.0 and c.v < 0.4 else 0.0
+	_unjam(c)
+	c.stuck = c.stuck + 6.0 / Engine.physics_ticks_per_second if c.v < 0.1 and (not c.fixed or front != 0) and room < 5.0 and c.meet.get("hold", 1e9) > 5.0 else maxf(0.0, c.stuck - 0.02)
 	# Intelligent Driver Model, comfortable values
 	var free := 1.0 - pow(c.v / top, 4.0)
 	var a := 1.6 * free
@@ -391,7 +447,7 @@ func _think(c: Car) -> void:
 		var left: float = float(c.line.gives[c.give].s) - nose
 		if left > -1.5 and left < 6.0: c.a = clampf(minf(c.a, -c.v * c.v / (2.0 * maxf(left - 0.2, 0.3))), -8.0, 1.8)
 	# What they really had to do because of the learner, not the cautious value the model uses.
-	var must := (maxf(0.0, c.v - lead) ** 2) / (2.0 * maxf(player_room - 1.0, 0.2)) if player_room <= room and player_room < 1e8 else 0.0
+	var must := (maxf(0.0, c.v - maxf(0.0, lead)) ** 2) / (2.0 * maxf(player_room - 1.0, 0.2)) if player_room <= room and player_room < 1e8 else 0.0
 	c.for_player = must if c.a < -0.4 else 0.0
 	if c.for_player > 2.6: _blame(c, player_room)
 
@@ -456,20 +512,334 @@ func _ahead(c: Car, ox: float, oy: float, oh: float, od: float, reach: float, oh
 	return 1e9
 
 
-func _meeting(c: Car) -> float:
-	if route == null or ps < 0.0: return 1e9
-	for q in world.data.get("parked", []):
-		if absf(q.x - c.x) > 60.0 or absf(q.y - c.y) > 60.0: continue
-		if cos(angle_difference(q.dir, c.dir)) > -0.7: continue
-		var me := c.line.project(q.x, q.y, c.s + 25.0, 60)
-		if me.z > 6.5: continue
-		var mine := me.x - 20.0 - (c.s + c.hl)     # where to wait: clear of the learner swinging back in
-		if mine < -5.0 or mine > 45.0 or (c.v > 1.0 and c.v * c.v / 7.0 > mine + 5.0): continue
-		var theirs: float = float(q.get("s", 1e9)) - 15.0 - (ps + NOSE)
-		var inside := theirs < 0.0 and theirs > -38.0
-		# Would the learner get there before we are through and out of the way?
-		if inside or (theirs > 0.0 and theirs < 90.0 and pv > 0.8 and theirs / maxf(pv, 1.0) < (mine + 42.0) / maxf(c.v, 4.0) + 1.0): return maxf(0.0, mine + 0.6)
+## The same for the learner's car, with both bodies as true boxes, because a turning car's corners swing wide of its line.
+func _ahead_box(c: Car, ox: float, oy: float, oh: float, od: float, reach: float) -> float:
+	var off := maxf(c.goal, c.off)
+	var ax := c.hl * 0.62
+	var near := c.hl + Feel.HALF_LENGTH + 0.8
+	var last := 99.0
+	var s := c.s
+	while s < c.s + reach and s < c.line.L - ax:
+		var i := c.line.idx(s)
+		var far := maxf(absf(c.line.x[i] - ox), absf(c.line.y[i] - oy)) - near - absf(off)
+		if far > 0.0 or absf(c.line.h[i] - oh) > 2.5:
+			last = 99.0
+			s += maxf(0.7, far)
+			continue
+		var fr := c.line.at(s + ax)
+		var re := c.line.at(maxf(0.0, s - ax))
+		var d := atan2(fr.x - re.x, fr.y - re.y)
+		var z := apart(Vector2((fr.x + re.x) * 0.5 + cos(d) * off, (fr.y + re.y) * 0.5 - sin(d) * off), d, c.hl, c.hw, Vector2(ox, oy), od, Feel.HALF_LENGTH, Feel.HALF_WIDTH)
+		if s > c.s and z < 0.15 and z < last - 0.001: return maxf(0.0, s - c.s - 0.4)     # getting closer, not drawing away
+		last = z
+		s += 0.7
 	return 1e9
+
+
+## Clear distance between two bodies seen from above (0 or less = touching). Exact at any angle.
+static func apart(p: Vector2, pd: float, pl: float, pw: float, q: Vector2, qd: float, ql: float, qw: float) -> float:
+	var best := -99.0
+	var r := q - p
+	for k in 4:
+		var d := pd if k < 2 else qd
+		if k % 2 == 1: d += PI * 0.5
+		var a := Vector2(sin(d), cos(d))
+		var reach := absf(cos(pd - d)) * pl + absf(sin(pd - d)) * pw + absf(cos(qd - d)) * ql + absf(sin(qd - d)) * qw
+		best = maxf(best, absf(r.dot(a)) - reach)
+	return best
+
+
+# --- Meeting at a narrow place ---------------------------------------------
+# Highway Code rule 163: give way to oncoming vehicles before passing parked vehicles or other obstructions on your side.
+# One rule for everybody: traffic, the robot learner, the hints and the marking all ask _at_pin().
+
+const PIN_BEFORE := 25.0      ## from here until PIN_AFTER past a parked car, two lines are too close together to pass (measured)
+const PIN_AFTER := 24.0
+const KIND_AFTER := 9.0       ## s a driver waits before a kind one lets them through. Everybody does after twice this
+
+
+func _find_pins(d: Dictionary) -> void:
+	for q in d.get("parked", []): pins.append({"x": float(q.x), "y": float(q.y), "dir": float(q.dir), "s": float(q.get("s", -1.0))})
+	for l in lines: _pins_on(l)
+	for l in lines: _wait_places(l)
+
+
+func _pins_on(l: DriveLine) -> void:
+	l.pins = []
+	for k in pins.size():
+		var p: Dictionary = pins[k]
+		var last := -99.0
+		var i := 0
+		while i < l.n:
+			var far := maxf(absf(l.x[i] - p.x), absf(l.y[i] - p.y))
+			if far > 14.0:
+				i += maxi(6, int(far * 0.7) - 8)
+				continue
+			var q := l.project(p.x, p.y, l.S[i], 24)
+			var c := cos(angle_difference(l.dir(q.x), p.dir))
+			if q.z < 6.0 and absf(c) > 0.75 and q.x > last + 60.0:
+				l.pins.append({"pin": k, "at": q.x, "a": q.x - (PIN_BEFORE if c > 0.0 else PIN_AFTER), "b": q.x + (PIN_AFTER if c > 0.0 else PIN_BEFORE), "own": c > 0.0, "back": 0.0})
+				last = q.x
+			i += 40
+	l.pins.sort_custom(func(a, b): return a.a < b.a)
+
+
+## Where to wait: not across the mouth of a junction. Moves the waiting place back until nobody's path crosses it.
+func _wait_places(l: DriveLine) -> void:
+	for e in l.pins:
+		var p: Dictionary = pins[e.pin]
+		var near := PackedVector2Array()
+		for o in lines:
+			if o == l: continue
+			var i := 0
+			while i < o.n:
+				var far := maxf(absf(o.x[i] - p.x), absf(o.y[i] - p.y))
+				if far > 75.0: i += int((far - 75.0) * 0.8) + 1; continue
+				var q := l.project(o.x[i], o.y[i], e.a - 15.0, 40)
+				if q.z < 2.0 and absf(sin(angle_difference(o.dir(o.S[i]), l.dir(q.x)))) > 0.12: near.append(Vector2(q.x, 0))
+				i += 2
+		var back := 0.0
+		while back < 34.0 and e.a - back > 12.0:
+			var nose: float = e.a - 1.0 - back
+			var busy := false
+			for q in near: if q.x < nose + 1.2 and q.x > nose - 9.0: busy = true
+			if not busy: break
+			back += 1.0
+		e.back = back if back < 34.0 else 0.0
+		for g in l.gives:      # just after a junction or mini roundabout: wait at its line instead of on it
+			if g.s < e.a - e.back and g.s > e.a - e.back - (45.0 if e.back > 0.0 else 13.0): e.back = e.a - g.s; break
+
+
+## For a stand-in learner: metres its nose may still go before the next narrow place. 1e9 = go.
+func meet_room(l: DriveLine, s: float, v: float) -> float: return _at_pin(l, s, v, NOSE, 0).get("hold", 1e9) if l == _pinned else 1e9
+
+
+## Everyone near a narrow place: [id, own side, metres from nose to the start, metres from tail to the end, speed, letting others go]
+func _users(k: int) -> Array:
+	var was: Array = _pin_at.get(k, [-1, []])
+	if was[0] == _tick: return was[1]
+	var out: Array = []
+	var p: Dictionary = pins[k]
+	for c in cars:
+		if absf(c.x - p.x) > 170.0 or absf(c.y - p.y) > 170.0: continue
+		for e in c.line.pins:
+			if e.pin == k and c.s - c.hl < e.b and c.s + c.hl > e.a - 160.0: out.append([c.id, e.own, e.a - c.s - c.hl, e.b - c.s + c.hl, c.v, c.meet.get("yield", false) and c.meet.get("pin", -1) == k, c.fixed, _held_inside(c, e)])
+	if route and ps >= 0.0:
+		for e in route.pins:
+			if e.pin == k and ps - NOSE < e.b and ps + NOSE > e.a - 160.0:
+				var d: float = e.a - ps - NOSE
+				# In their own lane they are not in the way yet, even close behind the parked car.
+				if d < 0.5 and e.own and not _learner_out(e): d = 0.5
+				out.append([0, e.own, d, e.b - ps + NOSE, pv, false, false, false])
+	_pin_at[k] = [_tick, out]
+	return out
+
+
+## It must stop at a give-way line or a light with its tail still in the narrow part, so do not count on it leaving.
+func _held_inside(c: Car, e: Dictionary) -> bool:
+	if c.give < c.line.gives.size() and not c.passed and c.line.gives[c.give].s - 2.0 * c.hl < e.b + 2.0: return true
+	for q in c.line.stops: if q.s > c.s + c.hl and q.s - 2.0 * c.hl < e.b + 2.0 and world.signal_state(q.id) != "green": return true
+	return false
+
+
+## The learner is, or is about to be, in the part where nobody can pass.
+func _learner_out(e: Dictionary) -> bool:
+	var rear: float = e.at - 5.0 - ps - NOSE                    # from their nose to just behind the parked car
+	return rear < 0.0 or (world.track and world.track.wrong_side > 0.05) or pv * pv / 7.0 > rear
+
+
+## Can this vehicle go through the next narrow place on its line?  Returns {} when there is none near, else
+## {pin, own, d, clear, hold: metres to where it should stop (1e9 = go), by: [ids it waits for], yield}
+func _at_pin(l: DriveLine, s: float, v: float, hl: float, id: int, c: Car = null) -> Dictionary:
+	for e in l.pins:
+		var d: float = e.a - s - hl
+		if d > 100.0: return {}
+		if s - hl > e.b: continue
+		var w: float = d - e.back          # to the waiting place
+		var out := {"pin": e.pin, "own": e.own, "d": d, "clear": true, "hold": 1e9, "by": [], "yield": false}
+		if d < -0.6 and (c == null or not c.meet.get("hold", 1e9) < 9.0 or d < -3.0): return out   # already in: keep going
+		var us := _users(e.pin)
+		var top := minf(l.speed(e.at), 11.0)
+		var t_in := maxf(d, 0.0) / maxf(v, 3.0)
+		var t_out := _time_for(maxf(d, 0.0) + e.b - e.a + 2.0 * hl, v, top)
+		var kind_d := 1e9                                         # a driver letting us through holds back everyone behind them
+		for u in us: if u[5] and u[1] != e.own: kind_d = minf(kind_d, u[2])
+		for u in us:
+			if u[0] == id: continue
+			if u[1] == e.own:
+				# Never go in without room to come out: someone going our way has stopped in there or just beyond.
+				if u[2] < d - 1.0 and u[4] < 1.0 and u[3] > 0.0 and u[2] < 0.0: out.clear = false; out.by.append(u[0])
+				continue
+			if u[2] < -0.6:                                       # they are in it
+				if u[7] or u[4] < 1.0 or u[3] / u[4] > t_in - 0.7: out.clear = false; out.by.append(u[0])
+			elif e.own:
+				if u[2] >= kind_d: continue                      # they are letting us through
+				var t_them: float = _time_for(u[2], u[4], maxf(u[4], 9.0)) + (1.5 if u[4] < 0.5 else 0.0)
+				if t_them < t_out + 1.5: out.clear = false; out.by.append(u[0])
+		if c and not e.own and w > 0.0: _be_kind(c, w, us, out)
+		if out.clear: return out
+		if w > -1.0 and (v * v / 6.0 < w + 1.0 or v < 1.0): out.hold = maxf(0.0, w + 0.6)
+		elif v * v / 6.0 < d + 1.0 or v < 1.0: out.hold = maxf(0.0, d + 0.6)
+		return out
+	return {}
+
+
+## Time to cover this distance, speeding up gently to top.
+static func _time_for(dist: float, v: float, top: float) -> float:
+	var vt := maxf(top, v)
+	var ta := (vt - v) / 1.4
+	var da := (v + vt) * 0.5 * ta
+	return ta + (dist - da) / vt if da < dist else (sqrt(v * v + 2.8 * dist) - v) / 1.4
+
+
+## Someone has waited a long time behind the parked car. A kind driver stops well back and lets them through.
+## They only wait where all can see it. No flashing: Highway Code rule 110 says that only means "I am here".
+func _be_kind(c: Car, d: float, us: Array, out: Dictionary) -> void:
+	var on: bool = c.owes == out.pin or c.meet.get("yield", false) and c.meet.get("pin", -1) == out.pin
+	if not on and (c.v * c.v / 3.6 > d or c.kind_t < 0.0): return
+	for u in us:
+		if not u[1] or u[2] > 50.0 or u[2] < 0.0 and not on or u[3] < 0.0: continue
+		var waited: float = still if u[0] == 0 and not meeting.get("clear", true) else 0.0
+		if u[0] != 0:
+			for o in cars: if o.id == u[0]: waited = o.held_pin
+		if on and u[4] > 0.3: out.yield = true                       # they are taking it
+		elif on or waited > (KIND_AFTER if c.nice else KIND_AFTER * 2.0):
+			c.kind_t += 6.0 / Engine.physics_ticks_per_second
+			out.yield = c.kind_t < 12.0
+			if not out.yield: c.kind_t = -1.0; c.owes = -1                       # they did not want it
+		if out.yield: out.clear = false; out.by.append(u[0]); return
+	c.owes = -1
+
+
+## Nose to nose and nobody can go: a traffic car backs out, with the ones behind it making room first.
+func _unjam(c: Car) -> void:
+	var asked := clock - c.ask < 0.5
+	if c.back:
+		var e := {}
+		for q in c.line.pins: if c.s + c.hl > q.a - q.back - 2.5 and c.s - c.hl < q.b: e = q; break
+		var enough: bool = c.facing == 0 and not asked if e.is_empty() else false
+		if enough or not _can_back(c) or c.s < c.hl + 3.0: c.back = false
+		return
+	if asked: c.back = _can_back(c); return
+	if c.facing == 0 or c.stuck < 4.0 or c.v > 0.1: return
+	# The learner has less far to go back than we have: give them the time to do it.
+	if c.facing < 0 and c.stuck < 14.0 and not meeting.is_empty() and meeting.get("back_up", false): return
+	if c.facing > 0:                                             # two traffic cars: the one with less far to go
+		for o in cars:
+			if o.id != c.facing: continue
+			if o.back: return
+			var mine := _to_back(c)
+			var theirs := _to_back(o)
+			if theirs < mine - 0.5 and o.stuck < 12.0 or absf(theirs - mine) <= 0.5 and o.id < c.id and o.stuck < 12.0: return
+	c.back = _can_back(c)
+	c.kind_t = 0.0
+	for q in c.line.pins: if c.s + c.hl > q.a and c.s - c.hl < q.b: c.owes = q.pin
+
+
+func _to_back(c: Car) -> float:
+	for q in c.line.pins:
+		if c.s + c.hl > q.a and c.s - c.hl < q.b: return c.s + c.hl - q.a
+	return 8.0
+
+
+## Room behind? Asks a car there to move back too.
+func _can_back(c: Car) -> bool:
+	var f := Vector2(sin(c.dir), cos(c.dir))
+	var ok := true
+	for o in cars:
+		if o == c or absf(o.x - c.x) > 16.0 or absf(o.y - c.y) > 16.0: continue
+		var r := Vector2(o.x - c.x, o.y - c.y)
+		var gap_b := -r.dot(f) - c.hl - o.hl
+		if r.dot(f) > 0.0 or absf(r.x * f.y - r.y * f.x) > c.hw + o.hw + 0.3 or gap_b > 4.5: continue
+		if cos(angle_difference(o.dir, c.dir)) > 0.5: o.ask = clock
+		if gap_b < 1.8: ok = false
+	var p := Vector2(px - c.x, py - c.y)
+	if player and p.dot(f) < 0.0 and -p.dot(f) - c.hl - Feel.HALF_LENGTH < 3.0 and absf(p.x * f.y - p.y * f.x) < c.hw + Feel.HALF_WIDTH + 0.3: ok = false
+	return ok
+
+
+## What the examiner needs about the learner at a narrow place, or stopped in the way of someone coming.
+func _learner_meeting(dt: float) -> void:
+	if player == null: return
+	var g := _at_pin(route, ps, pv, NOSE, 0) if route and ps >= 0.0 else {}
+	var k: int = g.get("pin", -1)
+	var in_way := _held_by_learner()
+	if k < 0 and not in_way.is_empty(): g = {"pin": -1, "own": true, "d": 0.0, "clear": false, "by": []}      # no obstruction: just in the wrong place
+	if not meeting.is_empty() and (g.is_empty() or meeting.pin != k):
+		if meeting.pin >= 0 or in_way.is_empty():
+			if meeting.entered or meeting.held_s > 0.0: meetings.append(meeting)
+			meeting = {}
+	if g.is_empty(): return
+	if meeting.is_empty() or meeting.pin != k:
+		meeting = {"id": "meet%d:%d" % [k, int(clock)], "pin": k, "s": pins[k].s if k >= 0 else ps, "side": "mine" if g.own else "theirs", "priority": "other" if g.own else "player",
+			"dist": 0.0, "in": false, "entered": false, "clear": true, "clear_in": true, "seen": false, "seen_s": 0.0, "could_wait": false, "invited": false,
+			"held": false, "held_s": 0.0, "held_id": 0, "by": "", "why": "", "stopped_s": 0.0, "blocked": false, "oncoming": {}, "back_up": false}
+	var m := meeting
+	m.dist = g.d
+	m.clear = g.clear
+	var near := {}
+	if k >= 0:
+		for u in _users(k):
+			if u[0] == 0 or u[1] == g.own or u[3] < 0.0: continue
+			if near.is_empty() or u[2] < near.gap: near = {"id": u[0], "gap": u[2], "v": u[4] * 2.23694, "yield": u[5]}
+	m.oncoming = near
+	m.invited = near.get("yield", false)
+	# Seen for a second, and still able to stop gently before the narrow part: then waiting was possible.
+	var ids: Array = g.by if not g.by.is_empty() else ([near.id] if near else [])
+	if _tick % 6 == 0: m.seen = ids.any(func(i): return _sees(i))
+	m.seen_s = m.seen_s + dt if m.seen else maxf(0.0, m.seen_s - dt)
+	var e := {}
+	if k >= 0:
+		for q in route.pins: if q.pin == k and ps - NOSE < q.b: e = q; break
+	var was: bool = m.in
+	m.in = k < 0 or (g.d < 0.0 and (not g.own or _learner_out(e)))
+	if not m.in and not g.clear and g.own and m.seen_s >= 1.0 and pv * pv / 5.0 < float(e.at) - 5.0 - ps - NOSE: m.could_wait = true
+	if m.in and not was and k >= 0:
+		m.clear_in = m.entered and m.clear_in or _was_clear
+		m.entered = true
+	_was_clear = g.clear or m.invited
+	m.blocked = false
+	for c in cars:                                             # something in front of them going their way
+		var r := Vector2(c.x - px, c.y - py)
+		var al := r.x * sin(pdir) + r.y * cos(pdir)
+		if al > 0.0 and al < 10.0 and absf(r.x * cos(pdir) - r.y * sin(pdir)) < 1.6 and cos(angle_difference(c.dir, pdir)) > 0.5: m.blocked = true
+	m.stopped_s = m.stopped_s + dt if m.in and absf(pv) < 0.3 and not m.blocked else 0.0 if absf(pv) > 1.5 else m.stopped_s
+	m.back_up = false                                           # going back is quicker for them than for the driver facing them
+	for c in cars:
+		if c.facing == -1 and k >= 0 and m.in and g.own and -g.d < 12.0 and -g.d < _to_back(c) - 4.0: m.back_up = true
+	m.held = not in_way.is_empty()
+	if not m.held: return
+	m.held_s += dt
+	m.held_id = in_way.id
+	if m.by == "player": return
+	if k < 0: m.by = "player" if world.track and world.track.wrong_side > 0.4 and not m.blocked else "other"; m.why = "wrong_side" if m.by == "player" else ""
+	elif not g.own: m.by = "other"
+	elif not m.clear_in and m.could_wait: m.by = "player"; m.why = "went"
+	elif m.stopped_s > 5.0 and not m.blocked and in_way.get("waits", false): m.by = "player"; m.why = "stopped"
+	else: m.by = "other"
+
+var _was_clear := true
+
+
+## An oncoming driver who is stopped, or nearly, because of the learner. waits = they stayed out of the narrow part.
+func _held_by_learner() -> Dictionary:
+	for c in cars:
+		if absf(c.x - px) > 70.0 or absf(c.y - py) > 70.0 or cos(angle_difference(c.dir, pdir)) > -0.3: continue
+		if c.meet.get("yield", false): continue
+		var at: bool = 0 in c.meet.get("by", []) and not c.meet.own and c.meet.hold < 25.0
+		if (at and c.v < 4.0) or c.facing == -1 or (c.back and c.v < 0.0): return {"id": c.id, "waits": at}
+	return {}
+
+
+func _sees(id: int) -> bool:
+	for c in cars:
+		if c.id != id: continue
+		if Vector2(c.x - px, c.y - py).length() > 180.0: return false
+		_sight.collision_mask = 1
+		_sight.from = player.global_transform * Vector3(0.35, 1.15, 0.1)
+		_sight.to = Vector3(c.x, c.h + 1.1, -c.y)
+		return get_world_3d().direct_space_state.intersect_ray(_sight).is_empty()
+	return false
 
 
 func _blame(c: Car, room: float) -> void:
@@ -539,6 +909,7 @@ func gap(line: DriveLine, s_line: float, v0: float, me := 0, start_from := -1.0)
 			var od := ol.dir(minf(os[i], ol.L))
 			var ov: float = minf(q[2], ol.speed(os[i]) + 1.0) if os[i] < q[3] else 0.0
 			var same := cos(angle_difference(od, d))
+			var spare: bool = q[4] != 0 or still < 3.0      # a learner who has stopped is not about to hit us
 			out.near += 1
 			var past := s + mhl > s_line + 0.6      # our nose is over the line
 			if not past: continue
@@ -560,7 +931,7 @@ func gap(line: DriveLine, s_line: float, v0: float, me := 0, start_from := -1.0)
 					var la := absf(r.x * f.y - r.y * f.x)
 					var ex := absf(same) * float(q[5]) + sqrt(1.0 - same * same) * float(q[6])
 					var ey := absf(same) * float(q[6]) + sqrt(1.0 - same * same) * float(q[5])
-					if al < mhl + ex + 0.3 and la < mhw + ey + 0.25: _worst(out, 9.0 if lag == 0.0 else 2.0 if absf(lag) < 0.8 else 1.7, q[4])
+					if al < mhl + ex + (0.3 if spare else 0.05) and la < mhw + ey + (0.25 if spare else 0.1): _worst(out, 9.0 if lag == 0.0 else 2.0 if absf(lag) < 0.8 else 1.7, q[4])
 		if not out.safe: return out
 		t += DT
 		v = minf(v + (0.0 if t < 0.5 else 1.7) * DT, maxf(3.0, line.speed(s)))
