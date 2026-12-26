@@ -189,6 +189,7 @@ static func _draw(id: String, b: Pen) -> void:
 			for i in 5:
 				var a := PI / 2 + i * TAU / 5
 				b.tri(Vector2.ZERO, Vector2.from_angle(a) * 0.50, Vector2.from_angle(a + PI / 5) * 0.21); b.tri(Vector2.ZERO, Vector2.from_angle(a) * 0.50, Vector2.from_angle(a - PI / 5) * 0.21)
+		"reverse": b.line(Vector2(0, 0.40), Vector2(0, -0.05), 0.18); b.head(Vector2(0, -0.48), Vector2(0, -1), 0.44)
 		"ahead": b.line(Vector2(0, -0.40), Vector2(0, 0.05), 0.18); b.head(Vector2(0, 0.48), Vector2(0, 1), 0.44)
 		"turn-left", "turn-right":
 			var k := -1.0 if id == "turn-left" else 1.0

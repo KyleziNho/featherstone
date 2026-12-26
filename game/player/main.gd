@@ -491,8 +491,8 @@ func _make_coach() -> void:
 		coach.in_vr = rig.active or args.has("simvr")
 		coach.mirrors = mirrors
 		coach.hud = hud
-		coach.moved.connect(func(): _fade = 1.0; rig.grab.reset())
 		coach.help = func() -> float: return 1.0 if help_on() and not panel.visible else 0.0
+		coach.step_in_thread = not args.has("onethread")
 	elif is_gears():
 		coach = load("res://gearbox/gear_lessons.gd").new()
 		coach.in_vr = rig.active or args.has("simvr")
