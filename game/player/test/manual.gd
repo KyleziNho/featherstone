@@ -135,7 +135,7 @@ func seated() -> void:
 	ok("all within reach of the left shoulder", far.values().max() < 0.65, far)
 	var ahead: Vector3 = cockpit.pivot.position - e
 	ok("wheel where it is in the automatic", ahead.distance_to(Vector3(0.01, -0.30, -0.455)) < 0.03, ahead)
-	ok("card in front of the eyes", (main.panel.position - e).normalized().dot(Vector3(0, -0.12, -1).normalized()) > 0.98 and (main.panel.position - e).length() < 0.5)
+	ok("card in front of the eyes", (main.panel.position - e).normalized().dot(Vector3(0, -0.12, -1).normalized()) > 0.98 and absf((main.panel.position - e).length() - 0.6) < 0.05, [main.panel.position, e])
 	for id in ["left", "rear", "right"]:
 		main.mirrors.aim(id)
 		var back: Vector3 = car.body.global_basis.inverse() * -main.mirrors.camera_of(id).global_basis.z

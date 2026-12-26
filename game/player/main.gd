@@ -15,11 +15,6 @@ enum State { MENU, DRIVE, PAUSE, RESULT }
 const RESUME_FILE := "user://resume.dat"
 const REPORT_FILE := "user://last-report.dat"
 
-const PANEL_AT := Vector3(0.35, 1.155, -0.66)      ## inside the windscreen, so no pillar covers it
-const PANEL_SCALE := 0.62
-## This share of the distance and size, so a finger reaches it, and how much lower: clear of the roof, the windscreen
-## top and the middle mirror in each car. test/hud.gd checks every page.
-const PANEL_FIT := {"automatic": [0.62, -0.02], "celica": [0.50, -0.04]}
 const LAYER_UI := 1 << 19
 
 var args := {}
@@ -35,6 +30,7 @@ var manual := ManualCar.new(self)      ## the car with a gear lever: manual_car.
 var look := Look.new()
 var panel: CardPanel
 var caption := {"text": ""}        ## what was said last, in full. What is shown: hud
+var panel_place := PanelPlace.new()      ## where the cards stand: ui/panel_place.gd
 var hud := Hud.new()             ## the one driving display: ui/hud.gd
 var veil: MeshInstance3D
 var world: Node
@@ -185,10 +181,7 @@ func _ready() -> void:
 
 ## Cards sit in front of this car's driver.
 func _place_ui() -> void:
-	var fit: Array = PANEL_FIT.get(cockpit.kind, PANEL_FIT.automatic)
-	var away := (PANEL_AT - VRRig.EYE) * float(fit[0]) + Vector3(0, fit[1], 0)
-	panel.position = VRRig.EYE + away + rig.low
-	panel.basis = Basis.looking_at(away, Vector3.UP).scaled(Vector3.ONE * PANEL_SCALE * float(fit[0]))
+	panel_place.place()
 
 
 func _ui() -> void:
@@ -197,6 +190,8 @@ func _ui() -> void:
 	panel.chosen.connect(_chosen)
 	panel.picked.connect(func(_id): audio.play("pick"))
 	menus = Menus.new(self, panel)
+	panel_place.setup(self, panel)
+	add_child(panel_place)
 	_place_ui()
 	car.body.add_child(hud)
 	hud.setup(self)

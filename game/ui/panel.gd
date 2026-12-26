@@ -30,6 +30,9 @@ var cards: Array = []            ## {id, rect, back, off}
 var index := 0
 var cols := 1
 var top := 0.0                    ## how high this page goes, above the panel's own middle
+var wide := 0.0
+var extra := 0.0                  ## room kept free above the page, for a picture that stands on it
+var fit := Callable()             ## puts the page where it can be seen: panel_place.gd
 const PICK_TIME := 0.5            ## how long the chosen look shows before it acts
 const QUICK_TIME := 0.14          ## the same for a setting, which changes in front of you
 const FRESH := 0.15               ## a new page takes no press for this long, so one press never counts twice
@@ -155,7 +158,10 @@ func open(title: String, sub: String, list: Array, p_cols: int, start := 0, rows
 	for c in cards: c.rect.position.y += lift
 	index = clampi(start, 0, maxi(cards.size() - 1, 0))
 	_paint()
+	wide = w
+	extra = 0.0
 	visible = true
+	if fit.is_valid(): fit.call()
 
 
 ## Two columns of big words, each with a tick or a cross in front.
