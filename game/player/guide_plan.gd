@@ -20,6 +20,7 @@ const FIRST := 4.0                ## mph: 1st only once nearly stopped, or the c
 
 ## What the map maker calls a guess (game/tools/fixes.json): the third lane at Hilton Cross, the extra lanes at M54 J2, and the
 ## stop line at the Wood Lane lights coming from Elston Hall Lane (way 857316430).
+const CoachScript := preload("res://coach/coach.gd")
 const GUESSED_LANES := ["a460-hilton-cross", "m54-j2-fordhouses"]
 const GUESSED_LINE := "857316430"
 const ASK_LANE := "Check the lane with your instructor"
@@ -33,7 +34,7 @@ const SOURCES := {
 	"gear": "Safe Driving for Life (DVSA): brake to the speed, then change down; gears may be missed out. The gear is about right, not a rule",
 	"look": "Highway Code 170, 172, 185",
 	"moveoff": "Highway Code 159: all mirrors, blind spot, signal if necessary",
-	"lane": "Lane arrows seen in the aerial photo (game/data, laneSource)",
+	"lane": "Lane arrow read in the aerial photo (game/coach/arrows.json)",
 	"stop": "Highway Code 239, 243",
 	"parked": "Highway Code 163: give way to oncoming before passing something parked on your side",
 	"zigzag": "Highway Code 191: do not overtake the vehicle nearest a crossing",
@@ -225,17 +226,21 @@ func _junction(world: Node, e: Dictionary, id: String, at: float, end: float, ro
 	_lane(e, id, at, end)
 
 
-## A lane is only ever named where its arrows were seen in the photo. Everywhere else with more than one: the signs decide.
+## A lane is only called right where its own arrow was read (coach/arrows.json). Else the general rule, said as "Usually",
+## or "Follow the signs" where nobody can tell. The choice of lane never counts for stars.
 func _lane(e: Dictionary, id: String, at: float, end: float) -> void:
 	if str(e.get("stop_id", "")).contains(GUESSED_LINE): ask[id] = ASK_LINE
 	var a: Dictionary = e.get("approach", {})
 	var many: bool = int(e.get("lanes", a.get("n", 1))) > 1
 	var lane := str(e.get("lane", "single"))
 	if not e.has("lane") and not many or lane == "single" and not many: return
-	var seen: bool = lane in ["left", "middle", "right"] and str(e.get("laneSource", "")) == "markings seen in imagery"
+	var arrows: Array = e.get("arrows", CoachScript._arrows(e))
+	var mine := int(a.get("mine", -1))
+	var way: String = {"left": "left", "right": "right"}.get(str(e.get("signalOn", "none")), "ahead")
+	var seen: bool = lane != "" and mine >= 0 and mine < arrows.size() and arrows.size() == int(a.get("n", 0)) and arrows[mine] != null and way in arrows[mine]
 	if not seen: unsure.append([at - 90.0, end + 5.0])
 	if not seen and lane != "" or GUESSED_LANES.has(str(e.get("rb", ""))): ask[id] = ASK_LANE
-	_step(id, "note", "lane", at - 45.0, at - 28.0, {"lead": LANE_NOTE, "lo": 40.0, "words": {"left": "Left-hand lane", "middle": "Middle lane", "right": "Right-hand lane"}[lane] if seen else "Follow the signs", "src": "lane" if seen else "round", "scored": false})
+	_step(id, "note", "lane", at - 45.0, at - 28.0, {"lead": LANE_NOTE, "lo": 40.0, "words": {"left": "Left-hand lane", "middle": "Middle lane", "right": "Right-hand lane"}[lane] if seen else "Usually %s lane" % lane if lane in ["left", "middle", "right"] else "Follow the signs", "src": "lane" if seen else "round", "scored": false})
 
 
 ## The last side road before s on the side we are going to turn: how far along it is. A signal before it would mislead.

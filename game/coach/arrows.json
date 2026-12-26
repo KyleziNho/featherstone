@@ -1,0 +1,7 @@
+{
+ "about": "Lane arrows somebody has really read, for each way in to a roundabout. lanes run from left to right; null = there but cannot be read. A lane is only ever marked wrong if its own arrow is listed here (or in the map's approach.arrows, which wins) and does not allow the way the route goes. first_exit tells which way in it is.",
+ "ways_in": [
+  {"rb": "three-tuns-island", "first_exit": "e-three-tuns", "name": "Three Tuns, Stafford Road from the north", "lanes": [["left", "ahead"], ["ahead", "right"]], "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, both arrows read (game/tools/fixes.json, paint)"},
+  {"rb": "a460-hilton-cross", "first_exit": "e-service", "name": "Hilton Cross, Cannock Road from the north", "lanes": [null, ["ahead"], null], "source": "Same photo. Only the middle arrow can be read."}
+ ]
+}

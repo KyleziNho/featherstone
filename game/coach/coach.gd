@@ -72,8 +72,24 @@ static func with_lights(route: Dictionary) -> Array:
 	for q in route.get("stops", []):
 		if ev.any(func(e): return e.has("sLine") and str(e.get("stop_id", "")) == str(q.id) and absf(float(e.sLine) - float(q.s)) < 15.0): continue
 		ev.append({"id": "light@%d" % int(q.s), "kind": "crossing", "type": "signal", "s": q.s, "sLine": q.s, "stop_id": q.id})
+	for i in ev.size():
+		var a := _arrows(ev[i])
+		if not a.is_empty():
+			ev[i] = ev[i].duplicate()
+			ev[i].arrows = a
 	ev.sort_custom(func(a, b): return float(a.s) < float(b.s))
 	return ev
+
+
+## The lane arrows that were really read on the way in, left to right. null = cannot be read. [] = none known.
+static func _arrows(e: Dictionary) -> Array:
+	if e.get("kind", "") != "roundabout": return []
+	if e.get("approach", {}).has("arrows"): return e.approach.arrows
+	var ex: Array = e.get("exits", [])
+	if ex.is_empty(): return []
+	for q in JSON.parse_string(FileAccess.get_file_as_string("res://coach/arrows.json")).ways_in:
+		if q.rb == e.get("rb", "") and q.first_exit == ex[0].id: return q.lanes
+	return []
 
 
 ## A wrong turn is not a fault.

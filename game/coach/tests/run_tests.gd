@@ -10,7 +10,7 @@ const TURN_L := {"id": "j", "kind": "turn", "s": 300.0, "sLine": 300.0, "sExit":
 const TURN_R := {"id": "j", "kind": "turn", "s": 300.0, "sLine": 300.0, "sExit": 316.0, "turn": "right", "control": "giveway", "emerge": true}
 const SIDE_R := {"id": "j", "kind": "turn", "s": 300.0, "sLine": 300.0, "sExit": 314.0, "turn": "right", "control": "none"}
 const SIDE_L := {"id": "j", "kind": "turn", "s": 300.0, "sLine": 300.0, "sExit": 310.0, "turn": "left", "control": "none"}
-const RB := {"id": "j", "kind": "roundabout", "s": 300.0, "sLine": 300.0, "sPrev": 330.0, "sExit": 352.0, "turn": "ahead", "exitNo": 2, "signalOn": "none", "signalOff": "left", "lane": "left", "lanes": 2, "laneSource": "markings seen in imagery"}
+const RB := {"id": "j", "kind": "roundabout", "s": 300.0, "sLine": 300.0, "sPrev": 330.0, "sExit": 352.0, "turn": "ahead", "exitNo": 2, "signalOn": "none", "signalOff": "left", "lane": "left", "lanes": 2, "laneSource": "markings seen in imagery", "arrows": [["left", "ahead"], ["right"]]}
 const LIGHTS := {"id": "j", "kind": "signals", "s": 300.0, "sLine": 300.0, "sExit": 320.0, "turn": "ahead", "control": "signals", "stop_id": "7"}
 const ZEBRA := {"id": "z", "kind": "crossing", "type": "zebra", "s": 300.0, "sLine": 300.0, "sExit": 304.0}
 
@@ -128,16 +128,21 @@ func junctions() -> void:
 		a.x.oncoming = 12.0
 		a.x.wrong_side = 1.2 if d < -9.0 and d > -19.0 else 0.0}, ["junction_cut/cut/serious"])
 	j("straight-lines roundabout", RB, {"each": func(a, d, _k): a.x.lat = 1.7 if d < -5.0 and d > -40.0 else 0.0}, ["position_normal/cutting/driving"])
-	j("middle lane wanted, map has two", with(RB, {"lane": "middle"}), {}, [], {"lane": "left", "lanes": 2})
-	j("middle lane wanted, three there, uses the left", with(RB, {"lane": "middle", "lanes": 3}), {}, ["position_lane/choice/driving"], {"lane": "left", "lanes": 3})
-	j("route line runs in another lane than the advice", with(RB, {"lane": "middle", "lanes": 3, "approach": {"mine": 0, "n": 3}}), {}, [], {"lane": "left", "lanes": 3})
+	j("three arrows, map has two lanes", with(RB, {"lane": "middle", "arrows": [["left"], ["ahead"], ["right"]]}), {}, [], {"lane": "left", "lanes": 2})
+	j("middle lane wanted, left arrow read as left only, uses the left", with(RB, {"lane": "middle", "lanes": 3, "arrows": [["left"], ["ahead"], ["right"]]}), {}, ["position_lane/choice/driving"], {"lane": "left", "lanes": 3})
+	j("route line runs in another lane than the advice", with(RB, {"lane": "middle", "lanes": 3, "arrows": [["left"], ["ahead"], ["right"]], "approach": {"mine": 0, "n": 3}}), {}, [], {"lane": "left", "lanes": 3})
 	j("clear roundabout at the speed of the bend", RB, {"slow_at": 34.0, "roll": 22.0}, [], {"gap": {"clear": true}, "sensible": 22.0})
 	j("same speed, someone coming", RB, {"slow_at": 34.0, "roll": 22.0}, ["junction_speed/fast/driving"], {"gap": {"clear": false}, "sensible": 22.0})
 	c("lights inside a roundabout, exit signal on", [], func(a): a.junction(RB), [RB, {"id": "in", "kind": "signals", "s": 341.0, "sLine": 341.0, "sExit": 345.0, "turn": "ahead", "control": "signals", "stop_id": "q"}])
 	j("wrong lane, arrows seen", RB, {}, ["position_lane/choice/driving"], {"lane": "right", "lanes": 2})
-	j("wrong lane, general rule only", with(RB, {"laneSource": "general rule"}), {}, [], {"lane": "right", "lanes": 2})
-	j("middle lane wanted where there are only two", with(RB, {"lane": "middle"}), {}, [], {"lane": "left", "lanes": 2})
-	j("middle lane wanted out of three, uses the left", with(RB, {"lane": "middle", "lanes": 3}), {}, ["position_lane/choice/driving"], {"lane": "left", "lanes": 3})
+	j("wrong lane, general rule only", with(RB, {"laneSource": "general rule", "arrows": []}), {}, [], {"lane": "right", "lanes": 2})
+	j("not the advised lane, but its arrow allows it", with(RB, {"arrows": [["left", "ahead"], ["ahead", "right"]]}), {}, [], {"lane": "right", "lanes": 2})
+	for q in [["left", 0], ["middle", 1], ["right", 0]]:
+		c("only the middle arrow can be read, uses the %s lane" % q[0], [], func(a):
+			a.x.lane = q[0]; a.x.lanes = 3
+			a.junction(with(RB, {"lane": "middle", "lanes": 3, "arrows": [null, ["ahead"], null]}))
+			check("middle arrow only, %s lane (chance)" % q[0], [1 if a.led.chances.get("position_lane", {}).has("j") else 0], [q[1]])
+			check("middle arrow only, %s lane (note)" % q[0], [a.led.result().notes.size()], [1 - q[1]]), [with(RB, {"lane": "middle", "lanes": 3, "arrows": [null, ["ahead"], null]})])
 	# Lights on a big roundabout: signalling left to leave is right there, signalling right is not.
 	var ring := with(RB, {"id": "ring", "s": 200.0, "sLine": 200.0, "sPrev": 240.0, "sExit": 330.0, "signalOff": "left"})
 	var lights := {"id": "j", "kind": "signals", "type": "signal", "s": 300.0, "sLine": 300.0, "sExit": 306.0, "turn": "ahead", "control": "signals"}

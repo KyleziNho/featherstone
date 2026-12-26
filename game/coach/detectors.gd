@@ -74,6 +74,7 @@ var _ride := {}                   ## cyclists and motorbikes near us
 var _ride_t := -99.0              ## last time moving out for one was right
 var _ride_slow := false           ## and it was slow enough to cross a solid line for (HC rule 129)
 var _rude := {}                   ## id -> {t, v, react}: a driver breaking a rule right in front of us
+const LANE_NOTE := "Lane not checked here: we cannot read the arrows. Ask your instructor."
 var _hit_t := -99.0
 var _sure := ""
 var _nice := {}                   ## hazard -> when we last praised it
@@ -405,21 +406,24 @@ func _waiting(j: Dictionary, d: float, gives: bool, control: String, state: Stri
 		if h > th.hesitate_serious and f.get("behind", {}).get("held", false): _mark("progress_hesitation", "wait", "serious", id, "wait")
 
 
+## A lane is wrong only if its own arrow was really read and does not allow the way we go. The advice alone never makes a fault.
 func _lane_choice(j: Dictionary, round: bool) -> void:
 	var e: Dictionary = j.e
-	var want := str(e.get("lane", ""))
-	if not round or want in ["", "single"] or int(e.get("lanes", f.get("lanes", 1))) < 2 or str(f.get("lane", "")) == "": return
-	if str(e.get("laneSource", "general rule")) == "general rule":
-		led.couldnt_tell("position_lane", e.id, "The real lane arrows were not seen, so lane choice is not marked.")
-		return
-	# The map must agree with itself: a middle lane needs three, and the route line should run in the lane we ask for.
-	var a: Dictionary = e.get("approach", {})
-	var mine := "" if a.is_empty() else "left" if int(a.mine) == 0 else "right" if int(a.mine) == int(a.n) - 1 else "middle"
-	if (want == "middle" and int(e.get("lanes", f.get("lanes", 1))) < 3) or (mine != "" and mine != want):
-		led.couldnt_tell("position_lane", e.id, "The map does not show enough lanes here, so lane choice is not marked.")
+	var n := int(e.get("approach", {}).get("n", e.get("lanes", f.get("lanes", 1))))
+	var lane := str(f.get("lane", ""))
+	if not round or str(e.get("lane", "")) == "single" or n < 2 or lane == "": return
+	var way := {"left": "left", "right": "right"}.get(str(e.get("signalOn", "none")), "ahead") as String
+	var arrows: Array = e.get("arrows", [])
+	var k := 0 if lane == "left" else n - 1 if lane == "right" else 1 if n == 3 else -1
+	var mine := int(e.get("approach", {}).get("mine", -1))
+	# The arrows must fit the map: as many as there are lanes, and the route's own lane must allow the way it goes.
+	var fits: bool = arrows.size() == n and k >= 0 and (mine < 0 or arrows[mine] == null or way in arrows[mine])
+	if not fits or arrows[k] == null:
+		led.couldnt_tell("position_lane", e.id, LANE_NOTE)
+		led.note(LANE_NOTE, str(e.get("road", "")), e.id)
 		return
 	led.chance("position_lane", e.id)
-	if f.lane != want: _mark("position_lane", "choice", "driving", e.id, "lane")
+	if way not in arrows[k]: _mark("position_lane", "choice", "driving", e.id, "lane")
 
 
 ## At a big junction the people cross well past the stop line: how far past. You give way there, not at the line.
@@ -1043,9 +1047,14 @@ func _position() -> void:
 		_mark("vehicle_checks", "control", "driving", "checks", "lane")
 	# Sitting in the right-hand lane.
 	var ahead := _next_event(600.0)
-	var why: bool = not ahead.is_empty() and (ahead.get("turn", "") == "right" or ahead.get("lane", "") == "right")
+	var why: bool = not ahead.is_empty() and (ahead.get("turn", "") == "right" or ahead.get("lane", "") == "right" or _any_lane(ahead))
 	if int(f.get("lanes", 1)) >= 2 and mph > 15.0: led.chance("position_lane", "dual:" + _slot())
 	if _held("rightlane", lane == "right" and int(f.get("lanes", 1)) >= 2 and mph > 15.0 and not why and not near and f.get("lead", {}).is_empty() and not f.get("passing", false)) > th.right_lane_s: _mark("position_lane", "right", "driving", "dual:" + _slot(), "rightlane")
+
+
+## A roundabout ahead whose arrows are not all read: the right-hand lane may be the lane for it.
+func _any_lane(e: Dictionary) -> bool:
+	return e.kind == "roundabout" and e.get("lane", "") != "single" and e.get("signalOn", "") != "left" and (e.get("arrows", []).is_empty() or null in e.arrows)
 
 
 func _maybe_mark(kind: String, sev: String) -> void:
