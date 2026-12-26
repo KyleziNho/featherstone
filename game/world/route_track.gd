@@ -29,6 +29,8 @@ var _ray := PhysicsRayQueryParameters3D.new()
 var _haz := {}               ## hazard id -> {id, kind, on, event}
 var _view := -1.0
 var _pass_t := -99.0
+var _over_line := {}
+var _clear_t := -99.0         ## last time the give-way line ahead was clear
 var _against := 0.0          ## seconds driving the wrong way along a one-way road or roundabout
 var _over_solid := false
 var _keep: Array = []        ## keep-left signs
@@ -105,14 +107,32 @@ func _physics_process(dt: float) -> void:
 		var g: Dictionary = line.gives[_next_give]
 		var d := float(g.s) - s - NOSE
 		if d < 0.0:
-			var r := t.gap(line, g.s, maxf(t.pv, 0.0), 0, s)
-			t.last_entry = {"t": t.clock, "safe": r.safe, "clear": r.clear, "kind": g.kind, "need": r.need, "s": g.s}
+			_enter(t, g)
 			_next_give += 1
 			_gap = {}
+			_clear_t = -99.0
+			_over_line = g
 		elif d < 25.0:
 			if _tick % 6 == 0 or _gap.is_empty(): _gap = t.gap(line, g.s, maxf(t.pv, 0.0), 0, s)
+			if _gap.clear: _clear_t = t.clock
 		else: _gap = {}
 	else: _gap = {}
+	# Waiting with the nose just over the line: what counts is the moment they really go.
+	if not _over_line.is_empty():
+		var past := s + NOSE - float(_over_line.s)
+		if s < 0.0 or past > 3.0 or past < -1.0: _over_line = {}
+		elif t.pv < 0.7 and _tick % 6 == 0:
+			_clear_t = -99.0
+			_enter(t, _over_line)
+			_gap = {"clear": t.last_entry.clear, "safe": t.last_entry.safe}
+
+
+## The learner goes over a give-way line. Never say "clear" and then blame them: if it was clear
+## when they could still have stopped, it counts as clear.
+func _enter(t: DriveTraffic, g: Dictionary) -> void:
+	var r := t.gap(line, g.s, maxf(t.pv, 0.0), 0, s)
+	var ok: bool = r.clear or t.clock - _clear_t < 0.8 + maxf(t.pv, 0.0) / 6.0
+	t.last_entry = {"t": t.clock, "safe": r.safe or ok, "clear": ok, "kind": g.kind, "need": r.need, "s": g.s}
 
 
 # --- Wrong turn -----------------------------------------------------------
@@ -250,7 +270,7 @@ func coach_frame(car: Node3D) -> Dictionary:
 	var onc := 1e9
 	for c in t.cars:
 		var r := Vector2(c.x - t.px, c.y - t.py)
-		if r.length() > 90.0 or absf(c.h - car.global_position.y) > 2.5: continue
+		if r.length() > 90.0 or absf(c.h - car.global_position.y) > 2.5 + 0.13 * r.length(): continue     # hills yes, bridges no
 		if r.length() < 60.0: near += 1
 		var al := r.dot(fw)
 		var la := absf(r.x * fw.y - r.y * fw.x)
@@ -291,6 +311,8 @@ func coach_frame(car: Node3D) -> Dictionary:
 	f.passing = t.clock - _pass_t < 0.1
 	f.conflicts = []
 	for c in t.conflicts:
+		# Not clear, they went, and someone really did have to brake hard.
+		if c.kind in ["emerge", "crossing"] and not t.last_entry.is_empty() and not t.last_entry.clear and float(c.decel) >= 3.0: c.by = "player"
 		if t.clock - _pass_t < 2.5 and wrong_side > 0.4 and c.kind in ["meeting", "lane"]: c.kind = "overtake"
 		f.conflicts.append(c)
 	t.conflicts.clear()
@@ -321,7 +343,7 @@ func _hazards(t: DriveTraffic) -> void:
 	var now := {}
 	for c in t.cars:
 		var same := cos(angle_difference(c.dir, line.dir(s)))
-		if absf(c.x - t.px) > 80.0 or absf(c.y - t.py) > 80.0 or absf(c.h - t.player.global_position.y) > 2.5: continue
+		if absf(c.x - t.px) > 80.0 or absf(c.y - t.py) > 80.0 or absf(c.h - t.player.global_position.y) > 2.5 + 0.13 * Vector2(c.x - t.px, c.y - t.py).length(): continue
 		var u := nose
 		while u < end:
 			var p := line.at(u)

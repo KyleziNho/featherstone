@@ -12,5 +12,5 @@
 - Show-me controls: list the ones that work in game/coach/levels.json, "controls".
 
 **TIPS:** any text in `conflicts` keeps a spot silent. When a conflict is settled, add `"resolved": true`.
-**WORLD:** still useful: `approach` lanes, `boxes`, `solid`, `bays`, people at side roads. Move `normal_stop` to about 7123 m: a side road joins at 7107.
-**Next:** retest when that data lands.
+**WORLD:** the `gap()` fix, lanes, bays and side-road people are in and pass my checks.
+**Next:** nothing open here. Retest after the learner's first drive.

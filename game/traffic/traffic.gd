@@ -491,16 +491,16 @@ func gap(line: DriveLine, s_line: float, v0: float, me := 0, start_from := -1.0)
 					var need := 9.0 if back < 0.6 else (maxf(0.0, ov - v) ** 2) / (2.0 * maxf(back - 0.8, 0.1))
 					_worst(out, need, q[4])
 				elif side < mhw + float(q[6]) - 0.1 and rel.dot(f) > 0.0 and rel.dot(f) < mhl + float(q[5]) + 0.3 and v > ov + 2.0: _worst(out, 9.0, q[4])
-			elif ov > 0.3 or os[i] < q[3]:
-				# Crossing paths: keep our box and theirs apart by a second or so.
-				for lag in [0.0, 0.5, 1.0]:
-					var e := ol.at(minf(os[i] + ov * lag, ol.L))
+			if same < 0.95 and (ov > 0.3 or os[i] < q[3]):
+				# Crossing or merging paths: keep our box and theirs apart by a second or so.
+				for lag in [0.0, 0.5, 1.0, -0.5, -1.0]:
+					var e := ol.at(clampf(os[i] + ov * lag, 0.0, ol.L))
 					var r := Vector2(e.x - p.x, e.y - p.y)
 					var al := absf(r.dot(f))
 					var la := absf(r.x * f.y - r.y * f.x)
 					var ex := absf(same) * float(q[5]) + sqrt(1.0 - same * same) * float(q[6])
 					var ey := absf(same) * float(q[6]) + sqrt(1.0 - same * same) * float(q[5])
-					if al < mhl + ex + 0.3 and la < mhw + ey + 0.25: _worst(out, 9.0 if lag < 0.4 else 2.0 if lag < 0.8 else 1.7, q[4])
+					if al < mhl + ex + 0.3 and la < mhw + ey + 0.25: _worst(out, 9.0 if lag == 0.0 else 2.0 if absf(lag) < 0.8 else 1.7, q[4])
 		if not out.safe: return out
 		t += DT
 		v = minf(v + (0.0 if t < 0.5 else 1.7) * DT, maxf(3.0, line.speed(s)))
