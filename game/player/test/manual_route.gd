@@ -24,6 +24,12 @@ func _done(how: String) -> void:
 	super(how)
 
 
+## The manual's menu starts on its lessons, so the mock test is chosen by name.
+func press(k: Key) -> void:
+	if k == KEY_ENTER and main.state == 0 and not main._starting: main._chosen("mock"); await process_frame
+	else: await super(k)
+
+
 static func gear_for(mph: float, now: int) -> int:
 	var up := [0.0, 11.0, 19.0, 29.0, 40.0]
 	var g := 1
