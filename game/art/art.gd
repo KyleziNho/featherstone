@@ -20,6 +20,9 @@ static func size(kind: String) -> Array: return ArtRider.INFO.get(kind, ArtVehic
 ## A pedestrian that walks when moved.
 static func person() -> Node3D: return ArtPerson.new()
 
+## The way to drive, on the road: see park_look.gd.
+static func route() -> Node3D: return ArtRoute.new()
+
 ## Meshes, so that they can go straight into a MultiMesh. Origin on the ground.
 ## kind: bareLarge (10 m), bareSmall (6 m), conifer (8 m), evergreen (4.5 m).
 static func tree(kind: String) -> Mesh:
