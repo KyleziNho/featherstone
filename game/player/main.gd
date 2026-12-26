@@ -266,8 +266,8 @@ func start_level(id: String, extra := {}) -> void:
 	if setup.offer(id, extra, start_level.bind(id, extra)): return
 	_starting = true
 	panel.clear()
-	_sign_up(menus.starting(id, extra))
 	await _go_dark()
+	_sign_up(menus.starting(id, extra))          # only in the dark, when the page is long gone
 	_note("level %s %s" % [id, extra.keys()])
 	level = {"id": id, "seed": Time.get_ticks_usec() % 100000, "controls": DashScreen.CONTROLS}
 	level.merge(extra, true)
@@ -282,8 +282,8 @@ func start_level(id: String, extra := {}) -> void:
 		_save()
 	while clock - began < READ: await get_tree().process_frame       # long enough to read what is starting
 	_starting = false
-	retry()
 	_sign_down()
+	retry()
 
 
 const READ := 0.5
@@ -330,7 +330,9 @@ func _sign_up(words: Array) -> void:
 
 
 func _sign_down() -> void:
-	if _sign: _sign.queue_free()
+	if _sign:
+		_sign.hide()
+		_sign.queue_free()
 	_sign = null
 
 
@@ -541,7 +543,7 @@ func say(text: String, line := "") -> void:
 
 ## What the lesson wants now. The same words go to the small screen and the windscreen (ui/hud.gd reads `step`).
 func _step(d: Dictionary) -> void:
-	if d.has("do"): d = _old_step(d)
+	if not d.is_empty() and not d.has("main"): d = _old_step(d)
 	if not help_on() and d.has("next"): d = d.merged({"next": ""}, true)
 	if step.hash() == d.hash(): return
 	step = d
@@ -551,8 +553,9 @@ func _step(d: Dictionary) -> void:
 
 
 ## Until every lesson sends {icon, main, next} itself.
+func _lesson(d: Dictionary) -> void: _step(d)
 static func _old_step(d: Dictionary) -> Dictionary:
-	var w: Array = Array(str(d.do).split(". ")[0].split(",")[0].trim_suffix(".").split(" ", false)).slice(0, 4)
+	var w: Array = Array(str(d.get("do", "")).split(". ")[0].split(",")[0].trim_suffix(".").split(" ", false)).slice(0, 4)
 	return {"icon": "", "main": " ".join(w), "next": ""} if not w.is_empty() else {}
 
 
@@ -641,6 +644,7 @@ func _bit_done(r: Dictionary) -> void:
 # --- Cards ----------------------------------------------------------------
 
 func _menu() -> void:
+	if _starting: return              # a page never opens over something that is starting
 	_stop_waiting()
 	_autosave()
 	state = State.MENU
@@ -653,7 +657,11 @@ func _menu() -> void:
 	hud.clear()
 	_step({})
 	var headset: bool = rig.active or args.has("simvr")
-	menus.home(("No controllers. Press PS on both, or use arrows and Enter. C recentres" if rig.no_controllers() else "Touch a card, or point and pull") if headset else "Arrows and Enter, or the mouse")
+	menus.home(("No controllers. Press PS on both, or use arrows and Enter. C recentres" if rig.no_controllers() else _how("Touch a card, or point and pull")) if headset else _how("Arrows and Enter, or the mouse"))
+
+
+## How to choose, until the first choice has been made.
+func _how(words: String) -> String: return "" if "menu" in settings.told else words
 
 
 func _pause() -> void:
@@ -760,6 +768,9 @@ func _saved_seat() -> Vector3:
 
 func _chosen(id: String) -> void:
 	if _starting: return
+	if not "menu" in settings.told:
+		settings.told.append("menu")
+		_save()
 	if rig.hints and menu_hands.used: rig.hints.use("pick0"); rig.hints.use("pick1")
 	if setup.chosen(id): return
 	var bits := id.split(":", true, 1)

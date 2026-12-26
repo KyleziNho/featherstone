@@ -124,6 +124,16 @@ static func material(n: String) -> Material:
 		p.vertex_color_use_as_albedo = n == "metal" or n.begins_with("wall"); p.vertex_color_is_srgb = true; m = p
 	_mats[n] = m; return m
 
+## The same road, pavement, grass or paint for flat meshes without UVs; also kerb, kerb_x and kerb_z (joints along x or z).
+static func flat(n: String) -> Material:
+	var k := "flat_" + n
+	if not _mats.has(k):
+		var m: ShaderMaterial
+		if n.begins_with("kerb"): m = ShaderMaterial.new(); m.shader = res("shaders/kerb.gdshader"); m.set_shader_parameter("albedo_tex", tex("concrete")); m.set_shader_parameter("run", Vector2(1, 0) if n == "kerb_x" else Vector2(0, 1) if n == "kerb_z" else Vector2.ZERO)
+		else: m = (material(n) as ShaderMaterial).duplicate(); m.set_shader_parameter("world_uv", 1.0)
+		_mats[k] = m
+	return _mats[k]
+
 ## Winter daylight: thin bright cloud with a soft low sun a little west of south. Returns a node holding the WorldEnvironment ("Air") and light ("Sun").
 const SUN_BEARING := 205.0   ## compass degrees, 0 = north
 const SUN_HEIGHT := 23.2     ## where the bright patch sits in the sky picture
