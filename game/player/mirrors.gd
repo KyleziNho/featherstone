@@ -94,6 +94,7 @@ func change(p_art: Node3D) -> void:
 	if art == null or p_art == null or art == p_art: return
 	art = p_art
 	for id in SPECS:
+		_views[id].size.y = roundi(SPECS[id].px.x / art.mirror_aspect(ART_NAMES[id]))      # its glass may have another shape
 		art.mirror_show(ART_NAMES[id], _views[id].get_texture())
 		glass[id] = art.mirror_glass(ART_NAMES[id])
 
@@ -153,6 +154,7 @@ func aim(id: String) -> void:
 	var m: MeshInstance3D = glass[id]
 	var g := m.global_transform.orthonormalized() * Transform3D(Basis(Vector3.RIGHT, _tilt[id]), Vector3.ZERO)
 	if art:                      # the same sums as ArtCockpit.mirror_aim, with the tilt and CLEAR
+		art.mirror_aim(ART_NAMES[id], _cams[id], camera.global_position, 260.0)      # sets the picture's brightness and the mirrors' own sun
 		var spec: Dictionary = art.MIRROR[ART_NAMES[id]]
 		var h := g.affine_inverse() * camera.global_position
 		var d := maxf(h.z, 0.05)
@@ -160,7 +162,7 @@ func aim(id: String) -> void:
 		var v: Vector3 = Vector3(h.x, h.y, -d) * k          # the eye behind the glass
 		var grow: float = (d * k + CLEAR) / (d * k)
 		_cams[id].global_transform = Transform3D(Basis(-g.basis.x, g.basis.y, -g.basis.z), g * v)
-		_cams[id].set_frustum(spec.size.y * grow, Vector2(v.x, -v.y) * grow, d * k * grow, 260.0)
+		_cams[id].set_frustum(art.mirror_size(ART_NAMES[id]).y * grow, Vector2(v.x, -v.y) * grow, d * k * grow, 260.0)
 		return
 	var e := g.affine_inverse() * camera.global_position
 	if e.z < 0.05: return

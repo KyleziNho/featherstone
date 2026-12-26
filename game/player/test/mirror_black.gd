@@ -42,7 +42,7 @@ func one_car() -> void:
 		m.dip(dip)
 		for id in ["left", "right", "rear"]:
 			var g: Transform3D = m.glass[id].global_transform
-			var half: Vector2 = main.cockpit.art.MIRROR[Mirrors.ART_NAMES[id]].size * 0.5
+			var half: Vector2 = main.cockpit.art.mirror_size(Mirrors.ART_NAMES[id]) * 0.5
 			var hidden := 0; var dark := 0; var n := 0
 			for h in heads:
 				var head: Vector3 = main.car.body.global_transform * (main.rig.eye() + h)
@@ -68,6 +68,16 @@ func one_car() -> void:
 			var what := "%s mirror, %s" % [id, "tilted down" if dip else "normal"]
 			ok(what + ": the glass is not hidden", hidden <= n * 0.002, "%.1f%% of %d" % [100.0 * hidden / (n * 2), n])
 			ok(what + ": no housing in the picture", dark <= n * 0.002, "%.1f%%" % [100.0 * dark / n])
+	# One sun each: the driver never sees the one that is only for mirrors, and the mirrors see no other.
+	var suns := root.find_children("*", "DirectionalLight3D", true, false).filter(func(l): return l.is_visible_in_tree())
+	for q in [["the driver", main.rig.camera], ["left mirror", m.camera_of("left")], ["rear mirror", m.camera_of("rear")], ["right mirror", m.camera_of("right")]]:
+		var seen: Array = suns.filter(func(l): return l.layers & q[1].cull_mask).map(func(l): return str(l.name))
+		ok(q[0] + " sees one sun", seen.size() == 1, seen)
+	for id in ["left", "right", "rear"]:
+		var gain: Variant = (m.glass[id].get_surface_override_material(0) as ShaderMaterial).get_shader_parameter("gain")
+		ok(id + " mirror: brightness is put back", gain != null and gain > 1.0 and m.camera_of(id).environment != null, gain)
+		m.aim(id)
+		ok(id + " mirror: the picture has the shape of the glass", absf(m.aspect_of(id) / main.cockpit.art.mirror_aspect(Mirrors.ART_NAMES[id]) - 1.0) < 0.02, m.aspect_of(id))
 	# It must still tilt: the middle of the picture meets the road nearer.
 	var near_at := {}
 	main.rig.camera.global_position = main.car.body.global_transform * main.rig.eye()
