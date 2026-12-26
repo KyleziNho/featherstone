@@ -42,7 +42,9 @@ var report := {}
 var picked := {}                  ## the fault being looked at
 var page := 0
 var card_open := {}               ## the examiner's tell-me card
-var settings := {"stick": false, "sticky": false, "vignette": 1, "voice": true, "sharp": 1.0, "exam": false, "seat": [0.0, 0.0, 0.0]}
+var settings := {"stick": false, "sticky": false, "vignette": 1, "voice": true, "sharp": 1.0, "exam": false, "seat": [0.0, 0.0, 0.0],
+	"arrows": 2, "arrow_good": 0, "learned": {}, "fixed": ""}      ## see menus.gd and stop_marks.gd
+var menus: Menus
 var _save_wait := 0.0
 const CAPTION_WIDE := 0.60        ## metres of words that fit between the pillars from the driver's seat
 const HANDS_SAY := 0.7            ## seconds with no hand on the wheel before "Hold the wheel" is said
@@ -180,6 +182,8 @@ func _ui() -> void:
 		panel.position = VRRig.EYE + (PANEL_AT - VRRig.EYE) * PANEL_NEAR
 		panel.scale = Vector3.ONE * PANEL_SCALE * PANEL_NEAR
 	panel.chosen.connect(_chosen)
+	panel.picked.connect(func(_id): audio.play("pick"))
+	menus = Menus.new(self, panel)
 	var cap := Node3D.new()
 	car.body.add_child(cap)
 	cap.position = Vector3(0.36, 1.045, -1.05)
@@ -261,6 +265,7 @@ func start_level(id: String, extra := {}) -> void:
 		return
 	_starting = true
 	panel.clear()
+	menus.starting(id, extra)
 	level = {"id": id, "seed": Time.get_ticks_usec() % 100000, "controls": DashScreen.CONTROLS.map(func(c): return c[0])}
 	level.merge(extra, true)
 	_note("level %s %s" % [id, extra.keys()])
@@ -386,6 +391,7 @@ func _make_coach() -> void:
 		coach.in_vr = rig.active or args.has("simvr")
 		coach.mirrors = mirrors
 		coach.moved.connect(func(): _fade = 1.0; rig.grab.reset())
+		coach.help = func() -> float: return 0.0 if panel.visible else StopMarks.strength(settings)
 		coach.lesson.connect(_lesson)
 	elif world is TestPad and level.get("mode") == "first":
 		coach = FirstMinute.new()
@@ -401,6 +407,7 @@ func _make_coach() -> void:
 			if coach == null and ResourceLoader.exists(path):
 				var r: Resource = load(path)
 				coach = r.instantiate() if r is PackedScene else r.new()
+				if coach and is_test(): coach.add_child(StopMarks.new(self))
 	if coach == null: return
 	coach.name = "Coach"
 	add_child(coach)
@@ -483,17 +490,15 @@ func _finished(r: Dictionary) -> void:
 	state = State.RESULT
 	car.enabled = false
 	audio.play("good")
+	menus.finished(r)
 	_note("RESULT " + JSON.stringify(r.duplicate()).left(1500))
 	if not is_test():
 		await get_tree().create_timer(0.7).timeout
 		if state != State.RESULT: return
 		_hide_caption()
 		rig.menu_open = true
-		if is_lesson():
-			var next: Array = {"show": ["quiz", "Now test me"], "quiz": ["drive", "Now on your own"]}.get(r.mode, ["show", "Show me again"])
-			panel.open(r.good, r.fix, [{"id": "mode:" + next[0], "title": next[1]}, {"id": "retry", "title": "Again"}, {"id": "park", "title": "Other lessons"}, {"id": "menu", "title": "Menu"}], 2, 0, [["Set your own reference points with your instructor.", "", CardPanel.DIM]])
-			return
-		panel.open(str(r.get("good", "Done")), str(r.get("fix", "")), r.get("cards", [{"id": "retry", "title": "Again"}, {"id": "menu", "title": "Menu"}]), 2)
+		if is_lesson(): menus.lesson_end(r)
+		else: menus.plain_end(r)
 		return
 	var whole := not level.has("from_s")
 	r = r.duplicate(true)
@@ -552,10 +557,9 @@ func _report_page(n: int) -> void:
 	var cards_ := []
 	for f in list.slice(page * 4, page * 4 + 4):
 		cards_.append({"id": "fault:" + str(f.id), "title": str(f.get("show", f.get("name"))), "tone": TONE.get(f.severity, CardPanel.INK), "sub": "%s, %s" % [SEVERITY.get(f.severity, ""), _when(f)]})
-	if cards_.size() % 2 == 1: cards_.append({"id": "none", "title": "", "off": true})
-	if page + 1 < pages: cards_.append({"id": "page:%d" % (page + 1), "title": "More faults"})
-	elif page > 0: cards_.append({"id": "page:0", "title": "First faults"})
-	cards_.append_array([{"id": "headings:0", "title": "By heading"}, {"id": "untested", "title": "Not tested here"}, {"id": "menu", "title": "Menu"}])
+	if page + 1 < pages: cards_.append(Menus.small("page:%d" % (page + 1), "More faults"))
+	elif page > 0: cards_.append(Menus.small("page:0", "First faults"))
+	cards_.append_array([Menus.small("report", "Report", "back"), Menus.small("menu", "Menu", "menu")])
 	var sub := "%d driving, %d serious, %d dangerous" % [report.get("driving", 0), report.get("serious", 0), report.get("dangerous", 0)]
 	panel.open(str(report.get("why", "")), sub + (". Pick a fault to try it again." if not list.is_empty() else ""), cards_, 2, 0, [["Practice marking, not an official result.", "", CardPanel.DIM]], Color(0.50, 0.95, 0.65) if ok else TONE.serious)
 
@@ -611,45 +615,14 @@ func _menu() -> void:
 	rig.menu_open = true
 	voice.hush()
 	_hide_caption()
-	var saved := _read(RESUME_FILE)
+	menus.banner.hush()
 	var headset: bool = rig.active or args.has("simvr")
-	var first: bool = headset and not look.complete()
-	var list := [
-		{"id": "mock", "title": "Mock test", "sub": "Do the headset check first" if first else "About 30 minutes" if routes.size() != 1 else routes[0].title, "off": routes.is_empty()},
-		{"id": "resume_test", "title": "Resume", "sub": "%d minutes in" % int(saved.minutes) if not saved.is_empty() else "Nothing saved", "off": saved.is_empty()},
-		{"id": "park", "title": "Parking lesson", "sub": "Four ways to park, step by step"},
-		{"id": "learn", "title": "Headset check", "sub": "Two minutes"},
-		{"id": "how", "title": "How it works", "sub": "Controls, and what counts"},
-		{"id": "report", "title": "Last report", "sub": "" if not report.is_empty() else "None yet", "off": report.is_empty()},
-		{"id": "options", "title": "Options"},
-		{"id": "quit", "title": "Quit"}]
-	panel.open("Featherstone Drive", ("No controllers. Press PS on both, or use arrows and Enter. C recentres" if rig.no_controllers() else "Touch a card, or point and pull") if headset else "Arrows and Enter, or the mouse", list, 2, 3 if first or routes.is_empty() else 1 if not saved.is_empty() else 0)
+	menus.home(("No controllers. Press PS on both, or use arrows and Enter. C recentres" if rig.no_controllers() else "Touch a card, or point and pull") if headset else "Arrows and Enter, or the mouse")
 
 
 func _pick_route() -> void:
-	if routes.size() == 1:
-		start_level(routes[0].id)
-		return
-	var list := []
-	for r in routes: list.append({"id": "go:" + r.id, "title": r.title})
-	list.append({"id": "back", "title": "Back"})
-	panel.open("Pick a route", "Practice routes, not official ones", list, 1)
-
-
-func _pick_lesson() -> void:
-	var list := []
-	for id in ParkingGeo.IDS: list.append({"id": "lesson:" + id, "title": ParkingCoach.TITLES[id]})
-	list.append({"id": "menu", "title": "Back"})
-	panel.open("Parking lesson", "The reference points suit this car. Set your own with your instructor.", list, 1)
-
-
-func _pick_mode(id: String) -> void:
-	picked = {"lesson": "park-" + id}
-	panel.open(ParkingCoach.TITLES[id], "", [
-		{"id": "mode:show", "title": "Show me", "sub": "Step by step, with arrows"},
-		{"id": "mode:quiz", "title": "Test me", "sub": "No arrows"},
-		{"id": "mode:drive", "title": "On my own", "sub": "The whole thing"},
-		{"id": "park", "title": "Back"}], 2)
+	if routes.size() == 1: start_level(routes[0].id)
+	else: menus.routes()
 
 
 func _pause() -> void:
@@ -663,18 +636,9 @@ func _pause() -> void:
 	voice.hush()
 	_hide_caption()
 	var kept := is_test() and not level.has("from_s") and FileAccess.file_exists(RESUME_FILE)
-	var list := [{"id": "resume", "title": "Carry on"}, {"id": "retry", "title": "Try it again" if level.has("from_s") or not is_test() else "Start again"}, {"id": "options", "title": "Options"}]
-	if level.has("from_s"): list.append({"id": "report", "title": "Full report"})
-	elif is_test(): list.append({"id": "finish", "title": "End the test"})
-	list.append({"id": "menu", "title": "Menu"})
-	if is_lesson():
-		list.append({"id": "park", "title": "Other lessons"})
-		if coach and coach.mode == "drive": list.insert(1, {"id": "parked", "title": "I have finished"})
-	elif coach and "examiner" in coach and coach.examiner and "_man" in coach.examiner and not coach.examiner._man.is_empty():
-		list.insert(1, {"id": "parked", "title": "I have finished parking"})
-	if coach is FirstMinute: list.append({"id": "skip", "title": "Skip this"})
-	if list.size() % 2 == 1: list.append({"id": "recentre", "title": "Recentre view"})
-	panel.open("Paused", "Your test is saved. Pausing is not a fault." if kept else "", list, 2)
+	menus.banner.hush()
+	menus.pause(kept)
+
 
 
 ## After a pause on the move. Everything stays still, steering as it was, until this has run out.
@@ -729,17 +693,7 @@ static func _read(path: String) -> Dictionary:
 	return v if v is Dictionary else {}
 
 
-func _options(at := 0) -> void:
-	var shade: String = ["Off", "Light", "Strong"][settings.vignette]
-	var sharp := "%d%%" % roundi(settings.sharp * 100)
-	panel.open("Options", "", [
-		{"id": "stick", "title": "Steering", "sub": "Thumbstick" if settings.stick else "Sticky hands: squeeze on, squeeze off" if settings.sticky else "Squeeze and hold the wheel"},
-		{"id": "shade", "title": "Comfort shade", "sub": shade},
-		{"id": "voice", "title": "Voice", "sub": "On" if settings.voice else "Off"},
-		{"id": "sharp", "title": "Sharpness", "sub": sharp + " (next start)"},
-		{"id": "exam", "title": "Mode", "sub": "Exam: nothing until the end" if settings.exam else "Practice: sounds and counter"},
-		{"id": "seat", "title": "Seat", "sub": "Closer, further, higher, lower"},
-		{"id": "back", "title": "Back"}], 2, at)
+func _options(at := 0) -> void: menus.options(at)
 
 
 # --- Seat ---------------------------------------------------------------------
@@ -775,8 +729,8 @@ func _seat(at := 0) -> void:
 		{"id": "seat_b", "title": "Further"},
 		{"id": "seat_u", "title": "Higher"},
 		{"id": "seat_d", "title": "Lower"},
-		{"id": "seat_c", "title": "Centre me", "sub": "Sit back, look ahead first"},
-		{"id": "seat_done", "title": "Done"}], 2, at)
+		{"id": "seat_c", "title": "Centre me", "small": true},
+		{"id": "seat_done", "title": "Done", "small": true}], 2, at)
 
 
 func _nudge_seat(d: Vector3, at: int) -> void:
@@ -793,7 +747,6 @@ func _saved_seat() -> Vector3:
 
 
 func _chosen(id: String) -> void:
-	audio.play("pick")
 	if rig.hints and menu_hands.used: rig.hints.use("pick0"); rig.hints.use("pick1")
 	var bits := id.split(":", true, 1)
 	match bits[0]:
@@ -802,19 +755,19 @@ func _chosen(id: String) -> void:
 		"page": _report_page(int(bits[1]))
 		"fault": _fault_card(bits[1])
 		"headings": _headings(int(bits[1]))
-		"lesson": _pick_mode(bits[1])
-		"mode": start_level(level.id if state == State.RESULT and is_lesson() else picked.lesson, {"mode": bits[1]})
+		"lesson": start_level("park-" + bits[1], {"mode": menus.mode_for(bits[1])})
+		"mode": start_level(level.id, {"mode": bits[1]})
+	if menus.chosen(id): return
 	match id:
 		"mock": _pick_route()
 		"park":
 			if state != State.MENU: _menu()
-			_pick_lesson()
+			menus.lessons()
 		"learn": start_level("learn")
 		"first", "not_now":
 			if not _testing(): FirstMinute.remember()
 			if id == "first": start_level("learn", {"mode": "first"})
 			else: _menu()
-		"how": WhatCounts.choose(panel)
 		"counts": WhatCounts.open(panel)
 		"skip":
 			_resume()
@@ -835,7 +788,7 @@ func _chosen(id: String) -> void:
 			if cockpit.screen:
 				cockpit.screen.hide_counts = settings.exam
 				rewards._dash()
-			_save(); _options(4)
+			_save(); _options(3)
 		"quit": get_tree().quit()
 		"retry": retry()
 		"menu": _menu()
@@ -849,7 +802,7 @@ func _chosen(id: String) -> void:
 		"seat_u": _nudge_seat(Vector3(0, 0.02, 0), 2)
 		"seat_d": _nudge_seat(Vector3(0, -0.02, 0), 3)
 		"seat_c": _act("recentre_now")
-		"seat_done": mirrors.adjust(rig.eye()); _save(); _options(5)
+		"seat_done": mirrors.adjust(rig.eye()); _save(); _options(1)
 		"seat_skip": _seat_found()
 		"stick":
 			# Squeeze and hold, then sticky hands, then thumbstick.
@@ -859,14 +812,14 @@ func _chosen(id: String) -> void:
 			rig.stick_only = settings.stick
 			rig.drive.sticky = settings.sticky
 			_save(); _options(0)
-		"shade": settings.vignette = (settings.vignette + 1) % 3; _save(); _options(1)
+		"shade": settings.vignette = (settings.vignette + 1) % 3; _save(); menus.options(0, true)
 		"voice":
 			settings.voice = not settings.voice
 			voice.on = settings.voice
-			_save(); _options(2)
+			_save(); menus.options(1, true)
 		"sharp":
 			settings.sharp = {1.0: 0.85, 0.85: 0.7, 0.7: 1.2}.get(settings.sharp, 1.0)
-			_save(); _options(3)
+			_save(); menus.options(2, true)
 
 
 func _resume() -> void:
@@ -1160,7 +1113,7 @@ func _check_controllers() -> void:
 	var none := rig != null and rig.no_controllers()
 	if none == _had_none: return
 	_had_none = none
-	if state == State.MENU and panel.visible and panel.cards.size() > 0 and panel.cards[0].id == "mock":
+	if state == State.MENU and panel.visible and panel.cards.size() > 1 and panel.cards[1].id == "practise":
 		var at := panel.index
 		_menu()
 		panel.index = at

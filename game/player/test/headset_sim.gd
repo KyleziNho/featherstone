@@ -74,7 +74,8 @@ func _tick() -> void:
 	if main.panel.visible and main.state == 3:
 		# point the right controller at "Again" and press
 		var pn = main.panel
-		var t0: Vector3 = pn.global_transform * Vector3(pn.cards[0].rect.get_center().x, pn.cards[0].rect.get_center().y, 0)
+		var again: Vector2 = pn.cards[pn.cards.find_custom(func(q): return q.id == "retry")].rect.get_center()
+		var t0: Vector3 = pn.global_transform * Vector3(again.x, again.y, 0)
 		var from: Vector3 = car.body.global_transform * Vector3(0.6, 0.8, -0.2)
 		rig.aims[1].global_position = from
 		rig.aims[1].look_at(t0)

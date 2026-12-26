@@ -55,9 +55,9 @@ func update(dt: float) -> void:
 
 
 func _press(i: int) -> void:
+	if not panel.press(): return
 	used = true
-	rig.pulse(i, 180.0, 0.7, 0.03)
-	panel.press_soft()
+	rig.pulse(i, 180.0, 0.8, 0.05)
 
 
 func _hit(i: int) -> bool:

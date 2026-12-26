@@ -14,9 +14,4 @@ static func open(panel: CardPanel) -> void:
 		{"id": "menu", "title": "Menu"}], 2, 0, rows, CardPanel.INK, ["Game sees", "Game can't see"])
 
 
-## The page behind the menu's "How it works".
-static func choose(panel: CardPanel) -> void:
-	panel.open("How it works", "", [
-		{"id": "first", "title": "The controls", "sub": "Two minutes"},
-		{"id": "counts", "title": "What counts", "sub": "What the game sees"},
-		{"id": "menu", "title": "Back"}], 2)
+

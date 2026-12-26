@@ -152,7 +152,7 @@ func point_hand(i: int, n: int) -> void:
 	rig.aims[i].look_at(car.body.global_transform * card(n, 0.0))
 func menu() -> void:
 	st.trigger = [0.0, 0.0]; st.grip = [0.0, 0.0]; at = [Vector3(0.16, 0.90, -0.15), Vector3(0.56, 0.90, -0.15)]; turn = [FIST, FIST]
-	main._menu(); await wait(0.4)
+	main._menu(); main._chosen("more"); await wait(0.4)      # Settings is on this page
 func press_tests() -> void:
 	await menu(); aim(Vector3(0.36, 1.12, -0.5), 75.0)
 	var got := []
@@ -166,23 +166,23 @@ func press_tests() -> void:
 	await snap("menu-point")
 	# the hand that is not showing the beam: one pull must do
 	main.menu_hands.aim = 1; rig.aims[1].rotation.y += 2.0; point_hand(0, opts); await wait(0.1)
-	st.trigger = [1.0, 0.0]; await wait(0.3); st.trigger = [0.0, 0.0]
+	st.trigger = [1.0, 0.0]; await wait(0.3); st.trigger = [0.0, 0.0]; ok("  the pick shows first", main.panel.pressing() and got.is_empty()); await wait(0.4)
 	ok("one trigger pull with the other hand presses its card", got == ["options"], got)
 	await menu(); got.clear(); point_hand(0, 0); point_hand(1, opts); main.menu_hands.aim = 0; await wait(0.1)
-	st.trigger = [0.0, 1.0]; await wait(0.3); ok("both hands on cards: the pulled one counts", got == ["options"], got)
+	st.trigger = [0.0, 1.0]; await wait(0.7); ok("both hands on cards: the pulled one counts", got == ["options"], got)
 	await wait(0.6); ok("a held trigger presses once", got.size() == 1, got); st.trigger = [0.0, 0.0]
 	# poke
 	await menu(); got.clear(); for i in 2: rig.aims[i].look_at(rig.aims[i].global_position + Vector3.UP + Vector3.BACK)
 	opts = main.panel.cards.find_custom(func(c): return c.id == "options")
 	await tip_to(1, card(opts, 0.05)); await wait(0.1)
 	ok("finger near: card lights, nothing pressed", main.panel.index == opts and got.is_empty()); await snap("menu-poke-near")
-	await tip_to(1, card(opts, -0.015), 0.15); await wait(0.2)
+	await tip_to(1, card(opts, -0.015), 0.15); await wait(0.7)
 	ok("finger through: pressed once", got == ["options"], got); await snap("menu-poked")
 	await wait(0.5); ok("resting there does not press the next page", got.size() == 1, got)
-	await tip_to(1, card(0, 0.05), 0.2); await tip_to(1, card(0, -0.015), 0.1); await wait(0.2)
+	await tip_to(1, card(0, 0.05), 0.2); await tip_to(1, card(0, -0.015), 0.1); await wait(0.7)
 	ok("back out and in presses again", got.size() == 2, got)
 	await menu(); got.clear()
-	await tip_to(1, card(opts, -0.05) + Vector3(0.4, 0, 0)); await tip_to(1, card(opts, -0.02)); await wait(0.2)
+	await tip_to(1, card(opts, -0.05) + Vector3(0.4, 0, 0)); await tip_to(1, card(opts, -0.02)); await wait(0.7)
 	ok("sliding in from the side presses nothing", got.is_empty(), got)
 	ok("menu hint gone once used", rig.hints.text(1) == "", rig.hints.text(1))
 	main.settings.merge(JSON.parse_string("{\"stick\": false, \"sticky\": false}"), true); rig.stick_only = false; rig.drive.sticky = false

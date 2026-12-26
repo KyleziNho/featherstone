@@ -177,12 +177,12 @@ func offered() -> void:
 	FirstMinute.offer(main.panel, true)
 	ok("offer: two cards, Show me first", main.panel.cards.size() == 2 and main.panel.cards[0].id == "first" and main.panel.index == 0)
 	main._chosen("not_now")
-	ok("offer: Skip goes to the menu", main.state == 0 and main.panel.cards[0].id == "mock")
+	ok("offer: Skip goes to the menu", main.state == 0 and main.panel.cards.map(func(c): return c.id).slice(1) == ["practise", "mock", "more"])
 
 
 ## The words on the page against the marking rules themselves.
 func pages() -> void:
-	main._chosen("how"); ok("menu: How it works", main.panel.cards.map(func(c): return c.id) == ["first", "counts", "menu"])
+	main._chosen("how"); ok("menu: How it works", main.panel.cards.map(func(c): return c.id) == ["first", "learn", "counts", "more"])
 	main._chosen("counts"); ok("menu: What counts", main.panel.visible and main.panel.cards[0].id == "learn")
 	var rules := {}
 	for h in JSON.parse_string(FileAccess.get_file_as_string("res://coach/marking.json")).headings: rules[h.id] = h
