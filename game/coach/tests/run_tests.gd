@@ -788,6 +788,13 @@ func manual() -> void:
 	mc("skips from fifth to third", [], change.call(5, 3, -1.2), 28.0)
 	mc("skips from second to fourth", [], change.call(2, 4, 0.5), 28.0)
 	mc("fourth to first by mistake: car slows hard", ["control_gears/low/driving"], change.call(4, 1, -4.0), 28.0, ["control_gears/low/driving"])
+	var slow := func(to: int, mph: float) -> Callable: return func(a, g):
+		a.go(2, mph, g.call({"gear": 3}))
+		a.go(0.6, mph, g.call({"gear": to}, {"accel": -3.5}))
+		a.go(3, mph, g.call({"gear": to}))
+	mc("third to second at 14, clutch works itself: not theirs", ["control_gears/low/driving"], slow.call(2, 14), 14.0, [])
+	mc("down to first at 8, clutch works itself: not theirs", ["control_gears/low/driving"], slow.call(1, 8), 8.0, [])
+	mc("down to first at 18 is too low in any car", ["control_gears/low/driving"], slow.call(1, 18), 18.0, ["control_gears/low/driving"])
 	mc("same, with someone close behind", ["control_gears/low/serious"], change.call(4, 1, -4.0, {"behind": {"id": 2, "gap": 6.0, "v": 28.0, "held": true}}), 28.0, ["control_gears/low/serious"])
 	mc("clutch up with a jerk", ["control_clutch/jerk/driving"], change.call(2, 3, 5.0), 28.0)
 	var looked := func(drift: float) -> Callable: return func(a, g):
