@@ -36,6 +36,9 @@ var estop := {}
 var show_t := -99.0
 var show_lat := 0.0
 var _conf := {}
+var _them := -99.0                ## last time someone had to brake for us and it was not our doing
+var _stood := 0.0                 ## seconds we have been standing still
+var _red_t := -99.0               ## last time we went through a red light
 var _haz := {}
 var _pass := {}
 var _maybe: Array = []            ## position faults waiting to see if a parked car explains them
@@ -370,6 +373,7 @@ func _light(j: Dictionary, d: float, state: String, crossed_now: bool) -> void:
 	if j.get("red", false):
 		if d < -3.0:
 			j.red = false
+			_red_t = t
 			_mark("lights", "red", "serious", id, "line", "A red light is law.")
 		elif v < th.stop_mph * MS:
 			j.red = false
@@ -726,7 +730,9 @@ func _conflicts() -> void:
 			continue
 		# Beside a parked car with nobody saying who should have waited: couldn't tell.
 		if c.kind == "meeting" and f.get("meet", {}).is_empty() and t - _parked_t < 4.0: mine = false
-		if not mine: continue
+		if not mine:
+			if c.kind != "behind": _them = t
+			continue
 		if not _conf.has(k):
 			var j := _junction()
 			_conf[k] = {"kind": c.kind, "decel": 0.0, "swerve": false, "hit": false, "event": j.e.id if not j.is_empty() else "with:%s:%d" % [k, int(t)], "at": _at()}
@@ -784,7 +790,8 @@ func _spotted(k: String) -> void:
 func _bumps() -> void:
 	var b: Dictionary = f.get("bump", {})
 	if not b.is_empty(): _hit_t = t
-	if not b.is_empty(): _bump = {"t": t, "kind": b.kind, "id": b.get("id", ""), "v": b.speed, "at": _at(), "blame": mph > 1.0 or b.speed > 1.0}
+	if not b.is_empty(): _bump = {"t": t, "kind": b.kind, "id": b.get("id", ""), "v": b.speed, "at": _at(), "blame": mph > 1.0 or b.speed > 1.0, "stood": _stood, "cut": _cut_up()}
+	_stood = _stood + f.dt if v < 0.3 else 0.0
 	if _bump.is_empty() or t - _bump.t < 0.4: return
 	var m := _bump
 	_bump = {}
@@ -804,6 +811,10 @@ func _bumps() -> void:
 			elif m.blame and _rude.has(who) and (_rude[who].react < 0.0 or _rude[who].t + _rude[who].react > m.t - 0.1) and m.t - _rude[who].t > th.hazard_react + 1.5:      # watched it creep out and did nothing
 				led.report("eta", "collision", "dangerous", "hazard:car:" + who, "hazard", m.at)
 			return
+		var ours: bool = _conf.values().any(func(c): return c.hit)
+		if not ours and (m.stood > 1.0 or m.cut):
+			led.couldnt_tell("eta", "hit:%d" % int(m.t), "Someone drove into you, or cut across you. Not clearly your fault.")
+			return
 		for h in _haz.values():
 			if t - h.t < 12.0 and (h.end < 0.0 or t - h.end < 2.0) and m.blame:
 				led.report("eta", "collision", "dangerous", h.event, h.root, m.at)     # the same mistake as reacting late
@@ -814,6 +825,18 @@ func _bumps() -> void:
 			if c.hit: return
 		if m.blame: led.report("eta", "collision", "dangerous", "hit:%d" % int(m.t), "emerge", m.at)
 	elif m.v > 1.5: led.report("eta", "collision", "dangerous", "hit:%d" % int(m.t), "impact", m.at)
+
+
+## Someone came across us, and we did what could be done: braked at once and hard, or were nearly stopped.
+## Never when we were on the wrong side, cutting across, or had just gone through a red light.
+func _cut_up() -> bool:
+	if float(f.get("wrong_side", 0.0)) > 0.4 or float(f.get("sideways", 0.0)) > 1.4 or t - _red_t < 10.0: return false
+	var quick := false
+	for h in _haz.values():
+		if h.kind != "pullout" or t - h.t > 12.0: continue
+		if h.react < 0.0 or h.react > 1.0: return false          # late: that one is ours
+		if h.peak > 4.0 or v < 0.5: quick = true
+	return quick or (t - _them < 4.0 and v < 2.0)
 
 
 func _hazards() -> void:
@@ -882,7 +905,7 @@ func _braking() -> void:
 ## Something else explains sudden braking.
 func _busy() -> bool:
 	var l: Dictionary = f.get("lead", {})
-	return not estop.is_empty() or t - _haz_t < 3.0 or t - _meet_t < 3.0 or t - _amber_t < 3.0 or not f.get("conflicts", []).is_empty() or (not l.is_empty() and l.gap < v * 2.0 and l.v < mph - 5.0)
+	return not estop.is_empty() or t - _haz_t < 3.0 or t - _meet_t < 3.0 or t - _amber_t < 3.0 or t - _them < 3.0 or not f.get("conflicts", []).is_empty() or (not l.is_empty() and l.gap < v * 2.0 and l.v < mph - 5.0)
 
 
 func _mirror(heading: String, event: String, when: float) -> void:

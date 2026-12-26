@@ -304,6 +304,43 @@ func others() -> void:
 		a.x.blocked = true
 		a.one(0, {"bump": {"kind": "vehicle", "speed": 0.4}})
 		a.go(2, 0), [], 0.0)
+	for q in [["stopped, and a car turns into us", 0.0, 3.0, []], ["still rolling when we hit a car", 12.0, 3.0, ["eta/collision/dangerous"]]]:
+		c(q[0], q[3], func(a):
+			a.x.blocked = true
+			a.go(3, q[1])
+			a.one(q[1], {"bump": {"kind": "vehicle", "speed": q[2]}})
+			a.go(2, 0), [], q[1])
+	# Someone swings across the road: brakes hard at once, or carries on into them.
+	var across := func(slow: float, hz: Dictionary, more := {}) -> Callable: return func(a):
+		a.x.look = "rear"
+		a.brake = 7.0
+		a.go(0.3, 28, {"hazards": [hz]})
+		a.go(1.3, slow, {"hazards": [hz], "conflicts": [{"id": 5, "kind": "lane", "by": "other", "decel": 5.0}]}.merged(more))
+		a.one(slow, {"hazards": [hz], "bump": {"kind": "vehicle", "speed": 3.0}}.merged(more))
+		a.go(2, 0, {"hazards": [{"id": 1, "kind": hz.kind, "on": false}]})
+	var out := {"id": 1, "kind": "pullout", "on": true}
+	c("cut up, braked at once and hard", [], across.call(2.0, out))
+	c("cut up, but never braked", ["eta/collision/dangerous"], across.call(28.0, out))
+	c("ran into the back of a slowing car", ["eta/collision/dangerous"], across.call(2.0, {"id": 1, "kind": "slowing", "on": true}))
+	c("braked hard, but was on the wrong side", ["eta/collision/dangerous"], across.call(2.0, out, {"wrong_side": 0.9}))
+	c("ran a red light and hit someone", ["lights/red/serious", "eta/collision/dangerous"], func(a):
+		a.x.look = "rear"
+		a.x.signals = {"9": "red"}
+		a.to(306, 26)
+		a.one(26, {"conflicts": [{"id": 5, "kind": "lane", "by": "other", "decel": 6.0, "hit": true}]})
+		a.brake = 8.0
+		a.go(1.6, 0)
+		a.one(0, {"bump": {"kind": "vehicle", "speed": 5.0}})
+		a.go(1, 0), [{"id": "z", "kind": "crossing", "type": "signal", "s": 300.0, "sLine": 300.0, "stop_id": "9"}])
+	c("brakes hard for a car that cuts in", [], func(a):
+		a.x.look = "rear"
+		a.brake = 7.0
+		a.one(28, {"conflicts": [{"id": 5, "kind": "lane", "by": "other", "decel": 3.0}]})
+		a.go(1, 8))
+	c("brakes hard for nothing", ["control_footbrake/harsh/driving"], func(a):
+		a.x.look = "rear"
+		a.brake = 7.0
+		a.go(1, 8))
 	c("passes parked car, good gap", [], func(a): a.go(1, 28, {"parked": [{"id": 1, "clear": 1.0, "room": true}]}))
 	c("passes parked car, close", ["clearance/close/driving"], func(a): a.go(1, 28, {"parked": [{"id": 1, "clear": 0.45, "room": true}]}))
 	c("passes parked car, very close", ["clearance/close/serious"], func(a): a.go(1, 28, {"parked": [{"id": 1, "clear": 0.15, "room": true}]}))
@@ -895,6 +932,7 @@ func speed_and_place() -> void:
 	c("too fast for the view", ["speed/view/driving"], func(a): a.x.limit = 60; a.go(6, 45, {"view": 30.0}), [], 45.0)
 	c("crawls on a clear road", ["progress_speed/slow/driving"], func(a): a.go(16, 16), [], 16.0)
 	c("crawls and holds someone up", ["progress_speed/slow/serious"], func(a): a.go(36, 16, {"behind": {"id": 2, "gap": 9.0, "v": 16.0, "held": true}}), [], 16.0)
+	c("crawls with a car coming but plenty of room", ["progress_speed/slow/driving"], func(a): a.go(16, 16, {"oncoming": 40.0}), [], 16.0)
 	c("slow behind traffic is fine", [], func(a): a.go(30, 16, {"lead": {"id": 4, "gap": 16.0, "v": 16.0}}), [], 16.0)
 	c("slow for a slow road is fine", [], func(a): a.go(30, 16, {"sensible": 18.0}), [], 16.0)
 	c("a bit wide, map not that good", [], func(a): a.go(10, 28, {"lat": 0.8}))
