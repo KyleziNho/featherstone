@@ -8,7 +8,10 @@ func _run() -> void:
 	await process_frame; var c := Art.cockpit("celica") as ArtCockpit; root.add_child(c); await process_frame; var m := c.model
 	for n in ["SteeringWheel", "SpeedNeedle", "RevNeedle", "Screen", "IndicatorStalk", "WiperStalk", "MirrorCentre", "MirrorLeft", "MirrorRight", "GearLever", "GearLever/GearKnob", "Gaiter", "Handbrake", "Handbrake/GripHandbrake", "PedalClutch", "PedalBrake", "PedalAccelerator", "Eye"]: ok(m.has_node(n), "node " + n)
 	var lever: Node3D = m.get_node("GearLever"); var knob: Node3D = m.get_node("GearLever/GearKnob"); ok(lever.position.is_equal_approx(Vector3(0, .40, -.20)), "lever pivot %s" % lever.position)
-	for g: String in ArtCockpit.GATE: c.set_lever(ArtCockpit.GATE[g].x, ArtCockpit.GATE[g].y); var d := knob.global_position - lever.global_position; ok(absf(d.x - ArtCockpit.GATE[g].x) < .001 and absf(d.z - ArtCockpit.GATE[g].y) < .001 and absf(d.length() - .24) < .001, "gear %s knob at %s" % [g, d])
+	ok(ArtCockpit.GATE["R"] == Vector2(.042, .050), "five gears by default"); ok(m.has_node("Hood") and not m.has_node("ShellOwn"), "real bonnet"); var car := Art.vehicle("celica") as ArtVehicle; ok(car.length == 4.42 and ArtVehicle.mesh("celica", 0) != ArtVehicle.mesh("saloon", 0), "outside car"); car.free()
+	for gate in ["6", "5r"]:
+		c.set_gate(gate)
+		for g: String in ArtCockpit.GATE: c.set_lever(ArtCockpit.GATE[g].x, ArtCockpit.GATE[g].y); var d := knob.global_position - lever.global_position; ok(absf(d.x - ArtCockpit.GATE[g].x) < .001 and absf(d.z - ArtCockpit.GATE[g].y) < .001 and absf(d.length() - .24) < .001, "gear %s knob at %s" % [g, d])
 	lever.basis = Basis(Vector3.RIGHT, .2); await process_frame; await process_frame; ok(m.get_node("Gaiter").basis.y.z > .2, "gaiter follows a lever turned from outside")
 	for p in ["PedalClutch", "PedalBrake", "PedalAccelerator"]: c.set_pedals(1, 1, 1); ok((m.get_node(p) as Node3D).rotation.x > .2, p + " moves")
 	c.set_handbrake(1.0); ok((m.get_node("Handbrake/GripHandbrake") as Node3D).global_position.y > (m.get_node("Handbrake") as Node3D).global_position.y + .1, "handbrake lifts")
