@@ -30,6 +30,7 @@ func move(i: int, to: Vector3, secs := 0.3) -> void:
 	for k in n: at[i] = a.lerp(to, (k + 1.0) / n); await wait(0.01)
 func tip_to(i: int, p: Vector3, secs := 0.3) -> void:
 	var off: Vector3 = car.body.global_transform.affine_inverse() * rig.fingertip(i) - rig.gloves[i].position
+	if rig.grab.held[i] or rig.presence._k[i] < 1.0: off = FIST * (StalkTouch.FINGER * Vector3(1 if i == 0 else -1, 1, 1))      # the glove is drawn on the rim: this is where the finger will be
 	await move(i, p - off, secs)
 func spot(id: String, off: float) -> Vector3: return box.spots[id].t * Vector3(0, 0, off)
 func rim(deg: float, out := 0.185, z := 0.0) -> Vector3:
@@ -174,7 +175,7 @@ func one_hand() -> void:
 			await do_it(id, 1); if id == "window": await do_it(id, 1)
 			var want := [id, id] if id == "window" else [id]
 			ok("right hand only, %s: %s" % ["driving" if driving else "parked", id], got == want, got)
-			if driving: ok("   still in lane", absf(main.world.locate(car.global_position).y - x0) < 0.4 and t0.distance_to(car.global_position) > 3.0, [snappedf(main.world.locate(car.global_position).y - x0, 0.01), snappedf(t0.distance_to(car.global_position), 0.1), snappedf(car.speed_mph, 0.1)])
+			if driving: ok("   still in lane: " + id, absf(main.world.locate(car.global_position).y - x0) < 0.4 and t0.distance_to(car.global_position) > 3.0, [snappedf(main.world.locate(car.global_position).y - x0, 0.01), snappedf(t0.distance_to(car.global_position), 0.1), snappedf(car.speed_mph, 0.1)])
 			await move(1, rim(75), 0.2); st.grip[1] = 1.0; await wait(0.1); ok("   and takes the wheel again", rig.grab.held[1], rig.controls.held); st.grip[1] = 0.0; st.trigger[1] = 0.0
 	st.tracked = [true, true]; at = [OUT[0], OUT[1]]; await wait(0.2)## A free hand going somewhere else, at several speeds and heights: over the wheel to the rim, the lever and the stalks,
 ## and over every button, dial and switch from four sides. Nothing may switch. Then a proper push still must.

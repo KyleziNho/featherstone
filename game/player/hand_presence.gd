@@ -114,6 +114,10 @@ func _go_home(i: int) -> void:
 	_k[i] = 0.0
 
 
+## The glove is where it belongs, not still sliding on to or off a control.
+func settled(i: int) -> bool: return _k[i] >= 1.0
+
+
 static func prompt_for(gone: Array[bool]) -> String:
 	if gone[0] and gone[1]: return "Press PS on both controllers"
 	for i in 2: if gone[i]: return "Press PS on the %s controller" % NAMES[i]

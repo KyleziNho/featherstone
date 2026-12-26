@@ -11,6 +11,7 @@ const LEAN := 1.3                ## sideways speed allowed for each bit of inwar
 const HORN_SLOW := 0.20          ## the horn is stricter: hands cross the wheel all the time
 const HORN_LEAN := 0.9
 const INWARD := 0.10             ## a finger already on the button presses it once the hand pushes this fast
+const REACHING := 0.05           ## metres in front of a button
 const HORN_HOLD := 0.08          ## seconds
 const HORN_DEEP := 0.06          ## further in than this so soon is a hand passing through
 
@@ -63,6 +64,23 @@ func _horn(i: int, middle: float, out: Vector3, dt: float) -> bool:
 	return false
 
 
+## Where the first finger of the real hand ends, in the world.
+func _real_tip(i: int) -> Vector3:
+	var t := rig.hands[i].global_transform
+	return t.origin + t.basis.orthonormalized() * (StalkTouch.FINGER * Vector3(1 if i == 0 else -1, 1, 1))
+
+
+## A hand that only rests on the wheel, with its finger going for a button close by (the light dial), has left the wheel.
+## The glove is still drawn on the rim, so this looks at the real hand.
+func _reach(i: int, to_car: Transform3D) -> void:
+	var id: String = cockpit.controls.touch(to_car * _real_tip(i), "")
+	if id == "" or cockpit.controls.touch_z > REACHING: return
+	var out: Vector3 = cockpit.controls.spots[id].t.basis.z
+	if -_speed[i].dot(out) < INWARD or not _pushing(i, out): return
+	rig.controls.resting.drop(i)
+	rig.grab.let_go_of(i)
+
+
 func update(on: bool) -> void:
 	var dt := rig.get_process_delta_time()
 	var near := ""
@@ -73,13 +91,14 @@ func update(on: bool) -> void:
 	for i in 2:
 		var held: String = "" if rig.grab.held[i] else rig.controls.held[i]
 		if on and held == "wiper": car.over("wash_front", 0.0)
-		var free: bool = on and rig.tracked(i) and not rig.grab.held[i] and held == ""
 		_track(i, to_car, on and rig.tracked(i), dt)
+		if on and rig.tracked(i) and rig.grab.held[i] and rig.controls.resting.on[i] and not rig.grab.firm[i]: _reach(i, to_car)
+		var free: bool = on and rig.tracked(i) and not rig.grab.held[i] and held == ""
 		var id := ""
 		var z := 1.0
 		var middle := 1.0
 		if free:
-			var tip := rig.fingertip(i)
+			var tip := rig.fingertip(i) if rig.presence.settled(i) else _real_tip(i)      # the glove is still sliding off the rim
 			var here := to_car * tip
 			if cockpit.screen and cockpit.screen.face == "first":
 				var at := cockpit.on_screen(tip)

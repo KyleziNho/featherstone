@@ -122,7 +122,7 @@ func fallback(at: Array[Vector3], on_rim: Array[Vector3], grips: Array[float], s
 	if not auto:
 		for i in 2:
 			# Hands that rest never need the button on the wheel, so there its absence says nothing.
-			if seen[i] and (grab.rim_distance(on_rim[i]) < 0.10 if not rest else not grab.held[i] and _pick(i, at[i], on_rim[i], use_wheel) in ["selector", "stalk"]):
+			if seen[i] and (grab.rim_distance(on_rim[i]) < 0.10 if not rest else not grab.held[i] and _pick(i, at[i], on_rim[i], use_wheel) in ["selector", "stalk", "wiper"]):
 				_at_wheel += dt
 				break
 		if _at_wheel < AUTO_AFTER: return
@@ -159,7 +159,7 @@ func _rest_hands(at: Array[Vector3], on_rim: Array[Vector3], grips: Array[float]
 		var fresh := firm and not _firm[i]
 		_firm[i] = firm
 		var item := _pick(i, at[i], on_rim[i], use_wheel) if seen[i] else ""
-		if fresh and resting.on[i] and item in ["selector", "stalk"]:
+		if fresh and resting.on[i] and item in ["selector", "stalk", "wiper"]:
 			resting.drop(i)
 			grab.let_go_of(i)
 			_squeezed[i] = false             # it counts as a new squeeze
