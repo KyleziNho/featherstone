@@ -24,6 +24,8 @@ PC: Ryzen 5700X, RTX 3060 Ti, PSVR2 with Sony's PC adapter, SteamVR, Sense contr
 3. Changed on the Mac on 26 December, **never tried in a headset**: gloves are bright orange; the car can drive at once in the headset check (before, it stayed locked until the wheel was held, then through six head-turn steps); head-turn steps come last; the menu says when no controllers are found.
 4. Then check fps: 90 fps is 11 ms a frame. Stutter causes sickness, so fix it before adding anything. If they feel sick, stop.
 
+**Then work through NEXT-STEPS.md**: visible hands, gripping the wheel and gear lever, quick glances that count, and rewards.
+
 ## Two computers, one private repo
 - **This PC: game/player, game/ui, Play.bat** (headset, controls, comfort, speed). **The Mac: game/world, game/traffic, game/coach, game/tools, game/data, game/art, the web app.** Keep to your side, so the two never clash.
 - `git pull` before you start. Commit and push when something works. Put what you learn about the headset in PC-NOTES.md.
