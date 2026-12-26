@@ -282,6 +282,11 @@ func coach_frame(car: Node3D) -> Dictionary:
 		elif same < -0.7 and al > 0.0 and la < 7.0: onc = minf(onc, al - Feel.HALF_LENGTH - c.hl)
 	f.near = near
 	if onc < 1e8: f.oncoming = onc
+	# Holding back for a car coming the other way where parked cars narrow the road.
+	if onc < 90.0 and s >= 0.0:
+		for q in world.data.get("parked", []):
+			var d := float(q.get("s", 1e9)) - s - NOSE
+			if d > -5.0 and d < 60.0: f.meet = true
 	f.parked = []
 	for i in world.data.get("parked", []).size():
 		var q: Dictionary = world.data.parked[i]

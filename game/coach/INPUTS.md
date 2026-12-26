@@ -17,6 +17,7 @@ Rule: leave a key OUT if you do not know it. Missing = "couldn't tell", never a 
 | behind | {id, gap, v, held (bool: slowed by us)} |
 | near | how many road users within 60 m who could use our signal |
 | oncoming | metres to nearest oncoming vehicle |
+| meet | true while a car is coming and parked cars narrow the road just ahead: holding back is right |
 | parked | [{id, clear (side gap, body to body), room (bool: 1 m was possible)}] while alongside |
 | gap | {clear: bool} at the junction ahead, from traffic.gap(). The ONLY gap test |
 | blocked | true if something legal stops us going (queue, pedestrian, red) |
