@@ -56,7 +56,7 @@ func _go() -> void:
 	main.start_level(route, extra)
 	while main._starting or main.state != 1: await process_frame
 	_hook()
-	ok("starts at once: no card, no question", not main.panel.visible and main.card_open.is_empty())
+	ok("starts at once: no card, no question", not main.panel.visible)
 	ok("help is on", main.help_on() and g.on and g.guided)
 	ok("nobody breaks the rules on purpose here", not w.traffic.rule_breakers)
 	s = float(a.get("from", 6.0))
@@ -264,41 +264,22 @@ func _nothing() -> bool:
 
 
 func _rules() -> void:
-	# A marked mock test: off until they press Help, and then the result says so.
-	main.settings.help = true
+	# A marked mock test: nothing, whatever the switch says.
+	main.settings.guidance = true
 	await _begin({})
-	if not main.card_open.is_empty(): main._answer(0)
 	await wait(1.5)
-	ok("mock test starts with help off, on the button too", not main.help_on() and main.cockpit.screen.help == "off")
-	ok("mock test: nothing shown", g.on and not g.guided and _nothing())
+	ok("mock test: no help, and nothing shown", not main.help_on() and g.on and not g.guided and _nothing())
 	ok("mock test: not marked as helped", not main.rewards.helped)
-	main._control("help")
-	await wait(0.8)
-	ok("mock test: help pressed, the cues come", not g.cue.is_empty(), g.cue.get("words"))
-	ok("mock test: now it says with help", main.rewards.helped and main.rewards.state().helped)
-	ok("the result says with help", str(Rewards.result_rows({"with_help": true, "drove": "manual"}, Color.WHITE)).contains("With help on"))
-	ok("no help, no such words", not str(Rewards.result_rows({"with_help": false, "drove": "manual"}, Color.WHITE)).contains("With help on"))
-	main._control("help")
-	await wait(0.2)
-	ok("mock test: off again, all gone", _nothing())
-	# Exam mode.
-	main.settings.exam = true
-	main._help_shown()
-	await _begin({})
-	if not main.card_open.is_empty(): main._answer(0)
-	await wait(1.5)
-	main._control("help")
-	await wait(0.5)
-	ok("exam mode: nothing, even when Help is pressed", _nothing())
+	ok("an old result says with help", str(Rewards.result_rows({"with_help": true, "drove": "manual"}, Color.WHITE)).contains("Guidance was on"))
+	ok("no help, no such words", not str(Rewards.result_rows({"with_help": false, "drove": "manual"}, Color.WHITE)).contains("Guidance was on"))
+	main.set_guidance(false)
 	await _begin(Guide.how())
 	await wait(1.0)
-	ok("exam mode: nothing in a Perfect drive", _nothing())
-	main.settings.exam = false
-	main._help_shown()
+	ok("Guidance off: nothing in a Guided drive, the clock on the small screen", _nothing() and main.step.is_empty())
+	main.set_guidance(true)
 	# A lesson has the learner's own choice back.
-	main.settings.erase("help_was"); main.settings.help = true
 	await _begin({})
-	main.start_level("park-parallel", {"mode": "show"})
+	main.start_level("park-parallel", {})
 	while main._starting or main.state != 1: await process_frame
 	ok("a lesson after a mock test has help back on", main.help_on())
 	ok("no guide in a lesson", not g.on)

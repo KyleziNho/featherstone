@@ -1,5 +1,5 @@
 extends SceneTree
-## Walks the mock test flow: tell-me card, drive a bit, controls, pause, resume from disk, report, retry a bit.
+## Walks the mock test flow: drive a bit, controls, pause, resume from disk, report, retry a bit.
 var main; var n := 0; var step := 0; var t := 0.0; var D := "user://test-flow-"
 func _initialize() -> void:
 	main = load("res://main.tscn").instantiate(); root.add_child(main); go()
@@ -19,15 +19,11 @@ func go() -> void:
 	await snap("menu")
 	var t0 := Time.get_ticks_msec()
 	main._chosen("mock")
-	if not main._starting: main._chosen("go:rio-10")
 	while main._starting or main.state != 1: await process_frame
 	print("load ", Time.get_ticks_msec() - t0, " ms")
 	await wait(3.0)
-	ok("tell-me card shown", main.panel.visible and not main.card_open.is_empty(), main.card_open.get("q", ""))
-	ok("car stays in park", main.car.speed_mph < 0.1 and main.car.hold)
-	await snap("tell")
-	await press(KEY_ENTER); await wait(0.7)
-	ok("card answered", main.card_open.is_empty() and main.coach.examiner.phase == "drive")
+	ok("no card, no question: the examiner talks", not main.panel.visible)
+	await wait(6.0)
 	await wait(6.0)
 	main.car.set_robot({"throttle": 0.35, "steer": 0.0})
 	await wait(3.0)
@@ -44,12 +40,12 @@ func go() -> void:
 	await wait(1.0)
 	ok("nothing moves while paused", main.car.global_position.distance_to(p) < 0.001 and is_equal_approx(main.coach.save_state().t, f0.t))
 	var d: Dictionary = main._read(main.RESUME_FILE + ".test"); DirAccess.remove_absolute(main.RESUME_FILE + ".test")
-	main.start_level("learn"); await wait(2.0); ok("switch to headset check", main.world is TestPad)
+	main.start_level("learn"); await wait(2.0); ok("switch to the tutorial", main.world is TestPad)
 	main.start_level(d.route, {"resume": d.coach, "pose": d.pose, "seed": 1})
 	while main._starting or main.state != 1: await process_frame
 	await wait(0.5)
 	ok("resumes at the same place", main.car.global_position.distance_to(p) < 0.3, main.car.global_position.distance_to(p))
-	ok("resumes without the question", main.card_open.is_empty() and main.coach.examiner.phase == "drive")
+	ok("resumes, nothing asked", not main.panel.visible and main.coach.examiner.phase == "drive")
 	# a made-up set of faults, only to look at the report
 	var L = main.coach.ledger
 	for i in 7: main.coach.fault.emit({"severity": "driving", "heading": "x", "show": "x"})
@@ -64,15 +60,11 @@ func go() -> void:
 	main.coach.finished.emit(r)
 	await wait(3.0); await snap("report")
 	main._chosen("fault:f1"); await snap("fault")
-	main._chosen("headings:0"); await snap("headings")
-	main._chosen("untested"); await snap("untested")
 	main._fault_card("f5"); main._chosen("bit")
 	while main._starting or main.state != 1: await process_frame
 	await wait(2.0)
 	var P: Array = main.world.data.paths[0].P[1700]
 	ok("retry starts at the right place", main.car.global_position.distance_to(Vector3(P[0], main.car.global_position.y, -P[1])) < 1.5)
-	main.settings.exam = true
-	main.coach.examiner._set_mode("satnav"); main.cockpit.screen.hide_counts = true
-	await wait(1.0); print("NAV mode=", main.coach.examiner.mode, " s=", main.coach.last_frame.get("s", "none"), " nav=", main.cockpit.screen.nav, " hold=", main.car.hold); await snap("bit")
-	main.settings.exam = false; main.cockpit.screen.hide_counts = false; main.cockpit.redraw(); await snap("nav")
+	main.coach.examiner._set_mode("satnav")
+	await wait(1.0); print("NAV mode=", main.coach.examiner.mode, " step=", main.step); await snap("bit")
 	main._report(); quit()

@@ -196,7 +196,7 @@ func _make(i: int) -> Dictionary:
 func _make_kind(kind: String, i: int) -> Dictionary:
 	var n := _body(kind, COLOURS[i % COLOURS.size()])
 	add_child(n)
-	n.global_position = Vector3(0, -60, 0)
+	n.position = Vector3(0, -60, 0)          # not global: the world is built before it is in the scene
 	n.visible = false
 	return {"node": n, "kind": kind}
 
@@ -233,7 +233,7 @@ func _parked(d: Dictionary) -> void:
 		n.remove_from_group("traffic")
 		n.add_to_group("parked")
 		add_child(n)
-		n.global_transform = DriveWorld.pose(q.x, q.y, q.h, q.dir)
+		n.transform = DriveWorld.pose(q.x, q.y, q.h, q.dir)
 
 
 static func size_of(kind: String) -> Vector2:   ## half length, half width: the same numbers for looks, following, gaps and crashes

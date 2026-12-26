@@ -1,6 +1,7 @@
 class_name CardIcon
 extends RefCounted
 ## Simple pictures for the cards, drawn from shapes so they stay sharp and need no files.
+## No picture may look like a UK road sign with another meaning: red and white discs, octagons and blue discs are not for us.
 ## make("wheel", 0.08, colour) gives one flat picture, that many metres across.
 
 static var _mats := {}
@@ -172,11 +173,11 @@ static func _draw(id: String, b: Pen) -> void:
 			b.c = Color(0.08, 0.05, 0.02)
 			b.line(Vector2(0, 0.16), Vector2(0, -0.12), 0.11); b.disc(Vector2(0, -0.29), 0.065)
 		"stop":
-			var pts := []
-			for i in 8: pts.append(Vector2.from_angle(PI / 8 + i * PI / 4) * 0.49)
-			b.c = Color.WHITE; b.poly(pts)
-			b.c = Color(0.86, 0.05, 0.05); b.poly(pts.map(func(p): return p * 0.88))
-			b.c = Color.WHITE; b.box(Vector2.ZERO, Vector2(0.56, 0.16))
+			# A raised flat hand. Never a disc or an octagon: those are road signs, and this only means "stop the car".
+			b.path([Vector2(-0.20, -0.02), Vector2(-0.20, 0.28)], 0.125); b.path([Vector2(-0.055, 0.0), Vector2(-0.055, 0.41)], 0.125)
+			b.path([Vector2(0.09, 0.0), Vector2(0.09, 0.36)], 0.125); b.path([Vector2(0.235, -0.04), Vector2(0.235, 0.22)], 0.125)
+			b.poly([Vector2(-0.262, 0.04), Vector2(-0.262, -0.26), Vector2(-0.12, -0.46), Vector2(0.17, -0.46), Vector2(0.297, -0.24), Vector2(0.297, 0.04)])
+			b.path([Vector2(-0.20, -0.24), Vector2(-0.40, 0.04)], 0.13)
 		"bend": b.path([Vector2(-0.20, -0.44), Vector2(-0.20, 0.0), Vector2(-0.10, 0.16), Vector2(0.10, 0.22)], 0.17); b.head(Vector2(0.48, 0.24), Vector2(1, 0.05), 0.42)
 		"slow": for y in [0.26, -0.06]: b.path([Vector2(-0.32, y), Vector2(0, y - 0.28), Vector2(0.32, y)], 0.14)
 		"meet": b.car(Vector2(-0.21, -0.06), Vector2.UP * -1.0, 0.74); b.car(Vector2(0.21, 0.06), Vector2.UP, 0.74, GREY)
@@ -189,6 +190,7 @@ static func _draw(id: String, b: Pen) -> void:
 			for i in 5:
 				var a := PI / 2 + i * TAU / 5
 				b.tri(Vector2.ZERO, Vector2.from_angle(a) * 0.50, Vector2.from_angle(a + PI / 5) * 0.21); b.tri(Vector2.ZERO, Vector2.from_angle(a) * 0.50, Vector2.from_angle(a - PI / 5) * 0.21)
+		"reverse": b.line(Vector2(0, 0.40), Vector2(0, -0.05), 0.18); b.head(Vector2(0, -0.48), Vector2(0, -1), 0.44)
 		"ahead": b.line(Vector2(0, -0.40), Vector2(0, 0.05), 0.18); b.head(Vector2(0, 0.48), Vector2(0, 1), 0.44)
 		"turn-left", "turn-right":
 			var k := -1.0 if id == "turn-left" else 1.0

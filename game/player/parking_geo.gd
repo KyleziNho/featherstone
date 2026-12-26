@@ -1,6 +1,7 @@
 class_name ParkingGeo
 extends RefCounted
-## Paths for the four parking lessons, worked out for this car's own size and turning circle.
+## The four parking lessons: where things are, what is asked, and the sums that go with this car's size.
+## The way in is worked out by parking_plan.gd.
 ## Lesson frame: metres, x east, y north, h radians anticlockwise from east, position = middle of
 ## the rear axle. k = 1 / turn radius, + is left. d < 0 means reverse.
 
@@ -72,54 +73,51 @@ static func parked(cx: float, cy: float, h: float) -> Vector3:
 	return Vector3(cx - BASE * 0.5 * cos(h), cy - BASE * 0.5 * sin(h), h)
 
 
-static func _shift(start: Vector3, segs: Array, x: float) -> Vector3:
-	return Vector3(start.x + x - run(start, segs)[-1].x, start.y, start.z)
-
-
-## {start, segs [Vector2(d, k)], cars, gap, poses}
+## One lesson: {start, cars, low, high (kerbs), wide, legs, target, edges}. Two or three legs, driven one after the other.
+## leg: {name, kind, back = the way it ends, goals [pose, cost], runs, say = the examiner's words, tip = said once,
+## look = what to check first, shift = the goals are counted from where the car stands}
 static func lesson(id: String) -> Dictionary:
 	if _all.has(id): return _all[id]
-	var r := radius()
-	var k := 1.0 / r
 	var up := PI / 2
-	var q := PI / 4 * r
 	var out := {}
+	var r := ParkingPlan.tightest()
 	match id:
 		"reverse-bay":     # bay x -1.25..1.25, y -5..0
-			var cars := [parked(-BAY_W, -2.6, up), parked(BAY_W, -2.6, up), parked(BAY_W * 2.0, -2.6, -up)]
-			var b := 0.3
-			while b < 2.6:
-				var start := pose(0, 1.95, PI)
-				var y1 := start.y + r * (1.0 - cos(PI / 4)) - (b + r) * sqrt(0.5)
-				var segs := [Vector2(2, 0), Vector2(q, -k), Vector2(-b, 0), Vector2(-q, k), Vector2(-(y1 + BAY_L - TAIL - 0.35), 0)]
-				var st := _shift(start, segs, 0.0)
-				var g := clear(st, segs, cars)
-				if segs[4].x < -0.8 and g >= 0.45: out = {"start": st, "segs": segs, "gap": g, "cars": cars}
-				b += 0.1
+			var y := -BAY_L + TAIL + 0.48        # in the middle of its length
+			var goals := []
+			for q in [[0.0, 0.0], [0.12, 0.4], [-0.12, 0.4], [0.2, 1.4], [-0.2, 1.4]]: goals.append([pose(q[0], y, up), q[1]])
+			var away := []
+			for x in [-8.0, -9.5]: for q in [[2.6, 0.0], [3.4, 0.4], [4.6, 1.5], [6.0, 3.0]]: away.append([pose(x, q[0], PI), q[1] + (-8.0 - x) * 0.1])
+			out = {"start": pose(5.6, 1.95, PI), "cars": [parked(-BAY_W, -2.6, up), parked(BAY_W, -2.6, up), parked(BAY_W * 2.0, -2.6, -up)], "legs": [
+				{"name": id, "kind": "bay", "back": true, "goals": goals, "runs": [1.0, 1.8, 2.6, 3.4, 4.2], "say": "Reverse into the empty bay on your left, please.", "tip": "Drive past it, about a metre from the lines."},
+				{"name": id + " out", "kind": "aisle", "back": false, "goals": away, "runs": [1.0, 0.0], "leads": [0.0, 1.0, 1.6, 2.2, 2.8, 3.4, 4.2], "say": "Now drive out, to the left.", "tip": "Go straight until your seat passes the next car. Then turn.", "go": "Drive out left", "look": "both"}]}
 		"parallel":        # behind a car centred on x = 0; kerb is y = 0
-			var cars := [parked(0, 1.13, PI)]
-			var y0 := 1.13 + 0.88 + 1.0 + HALF
 			var y1 := 0.28 + HALF
-			var b := (y0 - y1 - 2.0 * r * (1.0 - cos(PI / 4))) / sqrt(0.5)
-			var start := pose(BASE * 0.5 + 3.45, y0, PI)     # back bumper just behind its bumper
-			var segs := [Vector2(3, 0), Vector2(-q, k), Vector2(-b, 0), Vector2(-q, -k)]
-			out = {"start": start, "segs": segs, "cars": cars, "gap": clear(start, segs, cars)}
+			var goals := []
+			for i in 8: goals.append([pose(2.04 + 0.95 + BASE + TAIL + i * 0.4, y1, PI), absf(i - 1) * 0.35])
+			for i in 4: goals.append([pose(2.04 + 1.1 + BASE + TAIL + i * 0.8, y1 + 0.1, PI), 0.9 + i * 0.4])
+			out = {"start": pose(BASE * 0.5 + 6.5, 1.13 + 0.88 + 1.0 + HALF, PI), "cars": [parked(0, 1.13, PI)], "legs": [
+				{"name": id, "kind": "kerb", "back": true, "goals": goals, "runs": [0.9, 0.5, 0.0], "both": true, "beside": 1.13 + 0.88 + 1.0 + HALF, "say": "Park behind the car on the left, please.", "tip": "Pull up beside it, about a metre away."}]}
 		"forward-bay":     # bays either side empty
-			var cars := [parked(-BAY_W * 2.0, -2.6, up), parked(BAY_W * 2.0, -2.6, up)]
-			var start := pose(0, 4.5, PI)
-			var segs := [Vector2(2.5, 0), Vector2(2.0 * q, k), Vector2(start.y - r + BAY_L - BASE - TAIL - 0.35, 0)]
-			var st := _shift(start, segs, 0.0)
-			out = {"start": st, "segs": segs, "cars": cars, "gap": clear(st, segs, cars)}
-		"pull-up-right":   # right kerb is y = 7.3
-			var R := 14.0
-			var a := deg_to_rad(24)
-			var y0 := 1.6
+			var y := -(BAY_L - BASE - TAIL - 0.48)
+			var goals := []
+			for q in [[0.0, 0.0], [0.12, 0.4], [-0.12, 0.4], [0.2, 1.4], [-0.2, 1.4]]: goals.append([pose(q[0], y, -up), q[1]])
+			var away := []
+			for x in [6.0, 7.5]: for q in [[4.0, 0.0], [4.8, 0.2], [5.8, 0.8], [3.2, 0.8]]: away.append([pose(x, q[0], PI), q[1] + (x - 6.0) * 0.1])
+			out = {"start": pose(r + 3.4, 4.7, PI), "cars": [parked(-BAY_W * 2.0, -2.6, up), parked(BAY_W * 2.0, -2.6, up)], "legs": [
+				{"name": id, "kind": "bay", "back": false, "goals": goals, "runs": [0.4, 1.0, 1.7, 2.5], "say": "Drive into the bay on your left, please.", "tip": "Stay wide. Your back wheels cut the corner."},
+				{"name": id + " out", "kind": "aisle", "back": true, "goals": away, "runs": [1.0, 0.0], "leads": [0.0, 1.0, 1.6, 2.2, 2.8, 3.4, 4.2], "say": "Now reverse out, to the left.", "tip": "Go straight back first. Your front swings out when you steer.", "go": "Reverse out left"}]}
+		"pull-up-right":   # right kerb is y = ROAD
 			var y1 := ROAD - 0.35 - HALF
-			var b := (y1 - y0 - 2.0 * R * (1.0 - cos(a))) / sin(a)
-			var start := pose(0, y0, PI)
-			var segs := [Vector2(2, 0), Vector2(a * R, -1.0 / R), Vector2(b, 0), Vector2(a * R, 1.0 / R), Vector2(1.5, 0), Vector2(-8.4, 0)]
-			out = {"start": _shift(start, segs, 0.0), "segs": segs, "cars": [], "gap": 99.0}
-	out.poses = run(out.start, out.segs)
+			var there := []
+			for i in 7: there.append_array([[pose(-5.0 - i * 3.0, y1, PI), i * 0.4], [pose(-5.0 - i * 3.0, y1 - 0.2, PI), 3.0 + i * 0.4]])
+			var home := []
+			for i in 5: home.append([pose(-17.0 - i * 3.0, 1.85, PI), i * 0.3])
+			out = {"start": pose(13.0, 1.6, PI), "cars": [], "legs": [
+				{"name": id, "kind": "right", "back": false, "goals": there, "runs": [2.0, 0.5], "radii": [14.0, 8.0, r], "say": "Pull up on the right when it is safe, please.", "tip": "Look well ahead for oncoming cars.", "look": "right"},
+				{"name": id + " back", "kind": "right-back", "back": true, "goals": [[pose(8.4, y1, PI), 0.0], [pose(8.0, y1 - 0.1, PI), 0.5], [pose(8.8, y1 - 0.1, PI), 0.8], [pose(10.5, y1, PI), 2.0], [pose(13.0, y1 - 0.1, PI), 3.0]], "runs": [2.0, 0.5], "radii": [10.0, r], "shift": true, "say": "Now reverse about two car lengths.", "tip": "Look mainly out of the back window.", "both": true},
+				{"name": id + " on", "kind": "rejoin", "back": false, "goals": home, "runs": [2.0, 0.5], "radii": [14.0, 8.0, r], "shift": true, "say": "Now move back to the left, when it is safe.", "tip": "Check both ways and your left shoulder.", "go": "Back to the left", "look": "left"}]}
+	out.merge({"low": -5.55, "high": 9.0, "wide": 30.0} if id.ends_with("bay") else {"low": 0.0, "high": ROAD, "wide": 80.0})
 	_all[id] = out
 	return out
 

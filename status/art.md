@@ -1,4 +1,13 @@
 # ART
+## Smooth: route, practice places, touch glow (26 December)
+- **Route on the road:** `game/art/park_look.gd` (ArtRoute, or `Art.route()`): `show_route(r, strength)`, `move(at, strength)`, `clear()`; the fields are at the top of the file. Forward = blue, solid edges, one broad arrow. Reverse = purple, broken edges, two thin arrows. Checked amber gate with two posts = stop here; green = good. Told apart by shape too, so it works without colour.
+- The bonnet hides a short forward part from the seat: there you see the posts and the next part. The ground beside the car shows in the door mirrors only while they are dipped, as the game does in lessons.
+- **Practice places:** `game/art/yard.gd` (ArtYard) dresses the car park, street, learn loop, gear road and meeting road. Driving surfaces, bays, kerbs and collisions are where they were; five more parked cars stand at the far bays.
+- `Art.flat(name)` = a ground material that needs no UVs. Kerbs: `shaders/kerb.gdshader`.
+- **Touch glow:** `shaders/touch.gdshader`, used by `player/touch_areas.gd`, which decides the sizes.
+- Pictures: `player/test/parking_pics.gd` (route), `art/test/touch.gd` (glow and practice roads); how to run: top of each file.
+- **No headset has tried any of this.** Look first at: flicker of the route in the distance, posts close to the face, and whether the glow round the wheel is too much.
+
 ## Celica: how to switch it on
 `Art.cockpit("celica")` instead of `Art.cockpit()`. Same calls, same mirrors, wheel, stalks and Screen. Put the head at `cockpit.eye()` (y 1.085, lower than the automatic's 1.20).
 - Lever: `set_lever(x, z)` (places in `ArtCockpit.GATE`), or turn node `GearLever` yourself; the leather boot follows. `set_gate("5r")` (default: 1 3 5 over 2 4 R) or `set_gate("6")` changes the pattern on the knob. Hand points: `GearLever/GearKnob`, `Handbrake/GripHandbrake`.
