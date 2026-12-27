@@ -4,7 +4,7 @@ extends SceneTree
 ## while playing are not here: Voice notes them in heard.txt the first time, and they are added.
 ##   godot --headless --xr-mode off -s res://ui/voice_lines.gd
 ## Scripts that speak are found by themselves. These only hold the words for one that does.
-const WORDS := ["ledger.gd", "first_minute_manual.gd", "meeting_rules.gd", "manual_car.gd", "parking_geo.gd"]
+const WORDS := ["ledger.gd", "meeting_rules.gd", "manual_car.gd", "parking_geo.gd"]
 const OUT := "user://voice/lines.txt"
 
 
@@ -66,12 +66,16 @@ static func collect() -> Array:
 		for row in FileAccess.get_file_as_string("res://" + path).split("\n"):
 			if row.strip_edges().begins_with("#"): continue
 			var last := ""
+			var said := []
 			for m in find.search_all(row):
 				var t := m.get_string(1).c_unescape()
 				var after_do := last == "do"
 				last = t
 				if t.length() < 4 or t.length() > 160 or not t.contains(" ") and not t.ends_with("!") or t[0] == t[0].to_lower() or t.contains("\n") or t.contains("%") or t.contains("//"): continue
 				got[t] = true
+				if t.ends_with("."):                    # what to do and why stand in one row, and are said as one line
+					for q in said: got[q + ". " + t] = true
+				elif not t.ends_with("?") and not t.ends_with("!"): said.append(t)
 				if after_do and path.ends_with("parking_coach.gd"): got["Yes. " + t] = true
 	_put_together(got)
 	got.erase("")
@@ -103,6 +107,9 @@ static func _put_together(got: Dictionary) -> void:
 			"Lift, push left, then forward: R", "Lift, push left, then back: R", "Lift, push right, then forward: R", "Lift, push right, then back: R"]: got["Reverse gear. " + q] = true
 	for q in ["Push right stick up: 1st", "Push left, then forward: 1st", "Press full stop: 1st"]: got["First gear. " + q] = true
 	for q in ["Press Circle: handbrake off", "Press J: handbrake off"]: got["Handbrake off. " + q] = true
+	for w in ["left", "right"]: got["Press " + w] = true
+	for q in ["up", "down"]: for w in ["left", "right"]: got["Push stalk %s: %s" % [q, w]] = true
+	for q in [["A little gas", 1500], ["A bit more gas", 2000]]: got["%s. Hold it at about %d on the rev dial." % q] = true
 	for q in ["Stop", "Parked", "Good", "Nearly"]: got[q] = true
 	for w in ["left", "right"]: for q in ["Full lock ", "A little "]: got[q + w] = true
 	for q in ["Circle", "R"]: for w in ["reverse", "forward"]: got["Press %s: %s" % [q, w]] = true

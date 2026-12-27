@@ -61,9 +61,14 @@ func _run(list: Array, physics: bool, dt: float) -> void:
 		for i in range(list.size() - 1, -1, -1): if not is_instance_valid(list[i][0]) or not list[i][0].is_inside_tree(): list.remove_at(i)
 
 
+## speed.gd measures other moments than the drive.
+func _on() -> bool: return going and main.state == 1
+func _counts() -> bool: return t > 1.0
+
+
 func _physics_part() -> void:
 	if a.has("plain"): return
-	var on: bool = going and main.state == 1
+	var on := _on()
 	if on and a.has("density") and not set_up:
 		set_up = true
 		if w.traffic.has_method("set_density"): w.traffic.set_density(a.density)
@@ -86,7 +91,7 @@ func _process_part() -> void:
 	var now := Time.get_ticks_usec()
 	var whole := now - last
 	last = now
-	if not going: return
+	if not _on(): return
 	if holding: _run(pr, false, root.get_process_delta_time())
 	about = maxi(about, w.traffic.cars.size())
 	var sum := 0
@@ -94,7 +99,7 @@ func _process_part() -> void:
 		sum += frame[k]
 		if not totals.has(k): totals[k] = PackedInt32Array()
 		totals[k].append(frame[k])
-	if t > 1.0: frames.append([sum, s, t, frame, whole, _riders()])
+	if _counts(): frames.append([sum, s, t, frame, whole, _riders()])
 	frame = {}
 
 
