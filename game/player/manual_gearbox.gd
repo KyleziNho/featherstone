@@ -73,15 +73,6 @@ func reset() -> void:
 func save() -> void: if kept: super()
 
 
-## The stick stands where it is built, whatever was saved: the learner does not want it moved to the hand.
-func apply() -> void:
-	settings.place = [0.0, 0.0, 0.0]
-	super()
-
-
-func options() -> Array: return super().filter(func(o): return o.id != "place")
-
-
 # --- Standing still ---------------------------------------------------------------------------
 
 ## Like P in the automatic: after a pause or a card nothing moves until a pedal, the lever or the handbrake is used.
@@ -95,7 +86,7 @@ func toggle_handbrake() -> void:
 	_resting = false
 	super()
 	if rig and rig.hints: rig.hints.use("handbrake")
-	hint.emit("Handbrake on" if handbrake else "Handbrake off")
+	if not taught: hint.emit("Handbrake on" if handbrake else "Handbrake off")
 
 
 func _moved(g: int) -> void:
@@ -211,8 +202,8 @@ func vr_hands(p_rig: Node3D, grips: Array[float], dt: float) -> void:
 	var rim: float = rig.grab.rim_distance(rig.wheel_pivot.global_transform.affine_inverse() * rig.hands[0].global_position)
 	var a: TouchAreas = rig.areas
 	var ours: bool = not busy and minf(a.margin("lever", far), a.margin("brake", brake_far)) < a.margin("wheel", rim)
-	var by_hand: bool = settings.stick == "hand" and not placing
-	var near: bool = ours and rig.tracked(0) and (by_hand and far < TouchAreas.SIZE.lever[1] or brake_far < TouchAreas.SIZE.brake[1])
+	var by_hand: bool = settings.stick == "hand"
+	var near: bool = ours and rig.tracked(0) and (by_hand and far < TouchAreas.SIZE.lever[1] or brake_far < a.reach("brake"))
 	var mine: Array[float] = [grip, 0.0]
 	if holds(0):
 		if lost > HandControls.LOST:
@@ -231,7 +222,7 @@ func vr_hands(p_rig: Node3D, grips: Array[float], dt: float) -> void:
 		c.grabbed.emit("lever", 0)
 		_resting = false
 	_was_on = on
-	if near or _open_first or placing: grips[0] = 0.0
+	if near or _open_first: grips[0] = 0.0
 	lit = not on and near and a.margin("lever", far) < a.margin("brake", brake_far)
 	if lit: a.near("lever")
 	elif not on and near: a.near("brake")

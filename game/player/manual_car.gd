@@ -58,7 +58,7 @@ func set_on(yes: bool) -> void:
 ## A drive starts. In a lesson the lesson does the talking; in a mock test nobody does.
 func begin() -> void:
 	if not on(): return
-	box().taught = game.is_gears() or game.level.get("mode") == "first"
+	box().taught = game.is_gears() or str(game.level.get("mode")) in ["first", "comfort"]
 	box().quiet = game.is_mock()
 	box().tips = game.help_on()
 	if not game.is_lesson(): box().want = 1
@@ -77,7 +77,7 @@ func _once(keys: Array) -> String:
 # --- Gear lessons, res://gearbox/gear_lessons.gd ---------------------------------------------------
 
 ## The stick is never moved to the hand, so that lesson is left out.
-static func order() -> Array: return Lessons.ORDER.filter(func(id): return id != "place")
+static func order() -> Array: return Lessons.ORDER
 
 
 func lesson_done(r: Dictionary) -> void:

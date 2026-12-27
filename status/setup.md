@@ -1,4 +1,6 @@
 # Get comfortable: mirrors, wheel, seat (game/setup, owner GEARBOX on the Mac)
+
+**On `smooth` this is the first part of the one tutorial (`player/first_minute.gd`), see status/gearbox.md. No patch. It is not offered before a drive any more; Settings > Get comfortable starts it alone. Sizes and glow: `player/touch_areas.gd`.**
 **PC: ready to apply.** Made against `origin/pc-manual` 186f2a4. Not one part of it has been tried in a headset.
 ```
 git checkout pc-manual && git pull

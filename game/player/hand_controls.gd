@@ -136,14 +136,15 @@ func let_go() -> void:
 
 
 func _pick(i: int, p: Vector3, w: Vector3, use_wheel: bool) -> String:
-	if cockpit.selector and p.distance_to(cockpit.knob()) < float(TouchAreas.SIZE.selector[1]) + (0.01 if near[i] == "selector" else 0.0): return "selector"
+	if cockpit.selector and p.distance_to(cockpit.knob()) < _reach("selector") + (0.01 if near[i] == "selector" else 0.0): return "selector"
 	var rim := grab.rim_distance(w)
 	if cockpit.stalk:
 		var d := p.distance_to(Geometry3D.get_closest_point_to_segment(p, cockpit.stalk_point(0.45), cockpit.stalk_point(1.2)))
-		if d < TouchAreas.SIZE.stalk[1] and _margin("stalk", d) - (STICKS if near[i] == "stalk" else 0.0) < _margin("wheel", rim): return "stalk"
+		if d < _reach("stalk") and _margin("stalk", d) - (STICKS if near[i] == "stalk" else 0.0) < _margin("wheel", rim): return "stalk"
 	return "wheel" if use_wheel and rim < Feel.GRAB_REACH else ""
 
 
+func _reach(id: String) -> float: return areas.reach(id) if areas else float(TouchAreas.SIZE[id][1])
 func _margin(id: String, far: float) -> float: return areas.margin(id, far) if areas else far - float(TouchAreas.SIZE[id][0])
 
 

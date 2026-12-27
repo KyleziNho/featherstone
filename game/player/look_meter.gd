@@ -31,5 +31,9 @@ func update(id: String, now: Vector2, dt: float) -> bool:
 	# Wrong way, or an angle no head has for that mirror: keep waiting, never keep the number.
 	if not right_way or not Look.plausible(id, now.x, now.y) or _steady <= STEADY: return false
 	if id == "": ahead = now
-	else: found[id] = now
+	else:
+		var all := found.duplicate()
+		all[id] = now
+		if id in Look.odd(all): return false         # still at the mirror before it: that is not this one
+		found[id] = now
 	return true

@@ -1,4 +1,12 @@
 # GEARBOX
+**On `smooth`: one tutorial, touch areas, gear lessons in four words. No patch to apply. Nobody has tried it in a headset.**
+- **Tutorial** (`player/first_minute.gd`, Settings > Tutorial): seat, wheel, three mirrors, first gear, go, brake, indicate, second, stop, reverse, stop. It reads the car, so a step can be done in any way and in any state. After 8 s it shows more, after 16 s another way. Skip is a pill above the small screen, or Tab. "Get comfortable" is its first five steps.
+- **Touch areas** (`player/touch_areas.gd`): one list of sizes, used for the glow and for the grab. Whatever is asked for wins near misses. The wheel shows only a quarter to three, though the whole rim still works. An arrow points at the stalk and the tilt lever, which the rim hides.
+- **Gear lessons:** one action per step, why and how by voice once. The gear-stick set-up lesson is gone: the stick never moves. "1, 2, 3 and back" no longer asks for 1st at 19 mph the second time round.
+- The brake is asked for before the clutch when stopping. Clutch first is coasting.
+- **Tests** (from game/): `-s res://player/test/tutorial.gd -- --simvr --manual --mute --nosave [--who=clumsy|noleft|noright|lazy] [--help=helped|real] [--fit] [--pics=<folder>]`, keys only: `--flat --who=keys`. Grabs: `-s res://player/test/areas.gd -- --simvr --manual --mute --nosave`.
+
+## Before `smooth`
 **PC, do this (game/gearbox/CONNECT.md has the details):**
 1. `git pull`. That alone brings the new lever, whichever version you have.
 2. Run `-s res://gearbox/test/which.gd`. It says which wiring you have (none, first, 60c2f68, newest, home-made) and the one command to run. Commit your own work first.

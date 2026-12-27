@@ -1,81 +1,89 @@
 class_name FirstMinute
 extends Node
-## The controls, one thing at a time, at most six words: each hand on the wheel, D, go, brake, the stalk,
-## the signal buttons, R, then a look at each mirror and over each shoulder.
-## It waits for each one: no marks, no timer, no way to fail. Same interface as the other coaches.
+## The tutorial: from sitting down to a first short drive, in one go, about four minutes. The only place that teaches
+## the controls. "Get comfortable" in Settings is its first part on its own (level mode "comfort"): seat, wheel, mirrors.
 ##
-## The car is held still, in P, except while going and braking. As in a real automatic, the lever
-## only comes out of P with a foot on the brake: without it the lever goes back and the brake is asked for.
-## So nobody drives here without a brake that works, whichever controller is off.
-## Everything is judged by what the car does, not by which button did it, so a grip button that never
-## arrives, a thumbstick, keys or a pad all work. Looks are judged by the game's own test (look.gd).
+## Each step looks at the car, not at buttons, and says the ONE thing to do now: at most four words, the same on the
+## windscreen, on the dash and aloud. So a step can never be out of order or stuck: whatever is missing is asked for.
+## The next step starts half a second after the last is done; nothing waits for speech, nothing is marked, and the car
+## is never moved. After HELP seconds it shows the movement, after MORE it offers another way. Skip does the step for you.
 
-signal say(text: String)
+signal say(text: String)          ## not used: a step is shown and spoken, never captioned
+signal tell(text: String)         ## aloud only
 signal finished(result: Dictionary)
 signal noted(text: String)
+signal lesson(d: Dictionary)      ## {icon, main, next}: dash_screen.gd and hud.gd
+signal moved(step: String)
 
-enum { WHEEL_L, WHEEL_R, D, GO, BRAKE, LEFT, RIGHT, SQUARE, CROSS, R, AHEAD, REAR, MIRROR_L, MIRROR_R, OVER_L, OVER_R }
-const DOT := [0, 0, 1, 2, 3, 4, 4, 4, 4, 5, 6, 6, 6, 6, 7, 7]       ## which dot on the dash
-const DOTS := 8
-const NAMES := ["wheel left", "wheel right", "D", "go", "brake", "stalk left", "stalk right", "left button", "right button", "R", "ahead", "middle mirror", "left mirror", "right mirror", "left shoulder", "right shoulder"]
-const LOOKS := {REAR: "rear", MIRROR_L: "left", MIRROR_R: "right", OVER_L: "shoulder_l", OVER_R: "shoulder_r"}
+const SIT := ["seat", "wheel", "rear", "left", "right"]
+const MANUAL := ["first", "shoulder_r", "off", "go", "brake", "up", "second", "down", "stop", "reverse", "shoulder_l", "back", "end"]
+const AUTOMATIC := ["first", "shoulder_r", "go", "brake", "up", "down", "stop", "reverse", "shoulder_l", "back", "end"]
+## What the line under it says while the step before is on.
+const NEXT := {"seat": "", "wheel": "Hold the wheel", "rear": "Middle mirror", "left": "Door mirrors", "right": "The other side", "first": "First gear", "shoulder_r": "Right shoulder",
+	"off": "Handbrake off", "go": "Drive off", "brake": "Then stop", "up": "Indicate right", "second": "Second gear", "down": "Indicate left", "stop": "Stop here",
+	"reverse": "Reverse gear", "shoulder_l": "Left shoulder", "back": "Go back slowly", "end": "Stop. All done"}
+const MIRRORS := ["rear", "left", "right"]
+const KNOCK := {"rear": Vector2(10, -5), "left": Vector2(-5, 4), "right": Vector2(5, 4)}      ## as if somebody else drove it last
 const SEEN := "user://first-minute.done"
-const HELP := 8.0                 ## seconds before it shows an arrow, or says it another way
-const MORE := 16.0                ## and before it offers another way to do it
-const ONE_OFF := 6.0              ## a hand whose controller is off is asked for this long, then the other will do
-const TELL := 3.5                 ## seconds for "Turn your head, not just eyes"
-const TOP := 12.0 / Feel.MPH      ## never faster than this in the lesson
+const TICK := 0.5                 ## seconds the green tick stays before the next step
+const HELP := 8.0
+const MORE := 16.0
+const ONE_OFF := 6.0              ## a hand whose controller is off is waited for this long, then the other will do
+const SURE := 0.25                ## seconds the right thing must be true
+const TOP := 15.0 / Feel.MPH      ## never faster than this here
+const BACK_TOP := 4.0 / Feel.MPH
 const ROAD_END := 118.0           ## metres along the practice road where the straight stops
-const FOOT := 0.1                 ## brake pedal that counts as on
 const IN_VIEW := 0.6              ## radians from where the head points
-const FIND_LEVER := Vector3(0.10, 0.80, -0.42)
-const AMBER := Color(1.0, 0.76, 0.25)
-const CYAN := Color(0.35, 0.90, 1.0, 0.75)
-const GREEN := Color(0.50, 0.95, 0.65)
-## What to say. "hands" are the headset controllers; the label on the glove adds LEFT or RIGHT and the button.
-## A real UK stalk: down is left, up is right.
-const KEYS := {
-	"hands": {"go": "Squeeze R2 to go", "stop": "Squeeze L2 to stop", "foot": "Hold L2 to brake", "first": "Brake first: hold L2", "off": "Let go of L2", "steer": "Left hand: hold wheel", "D": "Lever back to D", "R": "Lever back to R", "past": "Lever forward to R", "left": "Stalk down for left", "right": "Stalk up for right", "not_left": "Wrong way. Push down", "not_right": "Wrong way. Push up"},
-	"keys": {"go": "Hold W to go", "stop": "Hold S to stop", "foot": "Hold S to brake", "first": "Brake first: hold S", "off": "Let go of S", "steer": "A and D steer", "D": "Press R until D", "R": "Press R for reverse", "left": "Q to indicate left", "right": "E to indicate right", "not_left": "Wrong side. Press Q", "not_right": "Wrong side. Press E"},
-	"pad": {"go": "Hold RT to go", "stop": "Hold LT to stop", "foot": "Hold LT to brake", "first": "Brake first: hold LT", "off": "Let go of LT", "steer": "Left stick steers", "D": "Press B until D", "R": "Press B for reverse", "left": "LB to indicate left", "right": "RB to indicate right", "not_left": "Wrong side. Press LB", "not_right": "Wrong side. Press RB"},
-}
-const LOOK_WORDS := {
-	"hands": {REAR: "Look at middle mirror", MIRROR_L: "Look at left mirror", MIRROR_R: "Look at right mirror", OVER_L: "Look over left shoulder", OVER_R: "Look over right shoulder"},
-	"keys": {REAR: "Hold 2: middle mirror", MIRROR_L: "Hold 1: left mirror", MIRROR_R: "Hold 3: right mirror", OVER_L: "Shift and 1: left shoulder", OVER_R: "Shift and 3: right shoulder"},
-	"pad": {REAR: "Right stick: middle mirror", MIRROR_L: "Right stick: left mirror", MIRROR_R: "Right stick: right mirror", OVER_L: "Right stick: left shoulder", OVER_R: "Right stick: right shoulder"},
-}
-const HEAD := "Turn your head, not just eyes"
+const HOLD := TouchAreas.HOLD
+const NOW := TouchAreas.NOW
+const KEYS := {"Hold the wheel": "A and D steer", "Move it to suit": "Arrows move it", "See back window": "Arrows turn it", "first": "Full stop: first", "second": "Full stop: second", "neutral": "N: neutral", "reverse": "B: reverse gear",
+	"off": "J: handbrake", "on": "J: handbrake", "go": "Hold W: go", "back": "Hold W: go back", "brake": "Hold S: stop", "up": "E: right", "down": "Q: left", "clutch": "Shift: clutch", "start": "G: start",
+	"rear": "Hold 2: middle", "left": "Hold 1: left", "right": "Hold 3: right", "shoulder_r": "Shift 3: look right", "shoulder_l": "Shift 1: look left", "drive": "R: drive", "back_gear": "R: reverse"}
+const PAD := {"Hold the wheel": "Left stick steers", "Move it to suit": "D-pad moves it", "See back window": "D-pad turns it", "first": "Right stick up-left", "second": "Right stick down-left", "neutral": "D-pad up: neutral", "reverse": "D-pad down: R",
+	"off": "B: handbrake", "on": "B: handbrake", "go": "Hold RT: go", "back": "Hold RT: go back", "brake": "Hold LT: stop", "up": "RB: right", "down": "LB: left", "clutch": "Clutch down", "start": "Click right stick",
+	"rear": "Look: rear mirror", "left": "Look: left mirror", "right": "Look: right mirror", "shoulder_r": "Look: right shoulder", "shoulder_l": "Look: left shoulder", "drive": "B: drive", "back_gear": "B: reverse"}
 
 var game: Node                    ## main.gd
+var setup: Node                   ## setup.gd: mirrors, wheel, seat
 var car: PlayerCar
 var rig: VRRig
 var world: Node
-var step := -1
+var areas: TouchAreas
+var fit_only := false             ## Get comfortable
+var order: Array = []
+var k := -1
 var done := false
 var words := ""                   ## what is asked for now
-var labels: Array = ["", ""]      ## what each glove's label says
+var share := 0.0
+var fresh := true                 ## the mirrors were never set by hand
 var meter := LookMeter.new()
-var _cue_id := ""
-var _cue_t := 0.0                 ## seconds on this cue
-var _step_t := 0.0
-var _gap := 0.0                   ## a breath between two steps
-var _good := 0.0                  ## seconds the right thing has been true
-var _no_foot := false             ## the lever was moved without the brake
-var _flat := "keys"
-var _by := ""                     ## device() a moment ago
+var log_: Array = []              ## [step, seconds], for the test
+var _t := 0.0                     ## seconds on this step
+var _cue_t := 0.0                 ## and on this cue
+var _good := 0.0
+var _gap := 0.0
+var _saw := 0.0
+var _touched := false
+var _circle := false             ## the automatic: Circle instead of the lever
+var _by_stick := false            ## the button on the door did not work out: the thumbstick instead
+var _still := 0.0
+var _head_was := Vector3.INF
+var _centred := false
+var _at := Vector3.ZERO           ## where the car stood when the step began
 var _spoken := {}
-var _blink := 0.0
-var _saw := -1.0                  ## seconds since this look registered, below 0 = not yet
-var _best := Vector2.ZERO         ## the furthest the head went while it counted
-var _blind := false               ## straight ahead could not be measured, so no angle is kept
-var _arrow: Node3D
-var _spark: MeshInstance3D        ## glows on the trigger finger
-var _frame: Node3D                ## round the mirror to look at, or where the shoulder look goes
-var _frame_mat: StandardMaterial3D
-var _tick: Node3D
+var _flat := "keys"
+var _picture: Node3D
+var _follower: Node3D
+var _pill: Node3D
+var _pill_text: Label3D
+var _poke: Array[Poke] = [Poke.new(), Poke.new()]
+var _shown := {}
+var _way_words := ""
+var _told := {}                   ## what the screens show: {icon, main, next}
 
+var gb: Node:
+	get: return car.gearbox
 
-# --- Offered once -----------------------------------------------------------------
 
 static func wanted(args: Dictionary) -> bool:
 	if args.has("first"): return true
@@ -83,539 +91,618 @@ static func wanted(args: Dictionary) -> bool:
 	return not FileAccess.file_exists(SEEN)
 
 
-## They have answered the offer: do not ask again.
 static func remember() -> void:
 	var f := FileAccess.open(SEEN, FileAccess.WRITE)
 	if f: f.store_string(Time.get_datetime_string_from_system())
 
 
-static func offer(panel: CardPanel, headset: bool) -> void:
-	panel.open("First, the controls?", "Touch a card, or point and pull R2" if headset else "Press Enter", [
-		{"id": "first", "title": "Show me", "sub": "Two minutes"},
-		{"id": "not_now", "title": "Skip"}], 2)
-
-
 # --- Start and end -----------------------------------------------------------------
 
-func start(_level: Dictionary, p_car: PlayerCar, p_world: Node) -> void:
-	car = p_car
-	world = p_world
-	rig = game.rig
-	done = false
-	words = ""
+func start(level: Dictionary, p_car: PlayerCar, p_world: Node) -> void:
+	_leave()
+	car = p_car; world = p_world; rig = game.rig; areas = rig.areas; setup = game.setup
+	fit_only = level.get("mode") == "comfort"
+	done = false; words = ""; k = -1; _spoken = {}; _shown = {}; log_ = []; _centred = false
 	meter = LookMeter.new()
-	_blind = false
 	_flat = "pad" if not Input.get_connected_joypads().is_empty() else "keys"
-	if _arrow == null: _make_marks()
-	if game.cockpit.screen:
-		game.cockpit.screen.face = "first"
-		game.cockpit.screen.strip = true
-	_quiet()
-	_park()
-	_go_to(WHEEL_L)
-
-
-func skip() -> void:
-	if done or step < 0: return
-	noted.emit("first minute: skipped at " + NAMES[step])
-	_end("Skipped", "It stays in the menu.")
-
-
-func repeat_last() -> void:
-	if not done and words != "": say.emit(words)
-
-
-## The Skip button is the right-hand end of the centre screen.
-func control_used(id: String) -> void:
-	if id in ["demist_front", "demist_rear", "window"]: skip()
-
-
-func _end(good: String, fix: String) -> void:
-	done = true
-	words = ""
-	_clean()
-	if rig.hints: rig.hints.only = labels          # no labels back over the last words; the next level brings them back
-	finished.emit({"good": good, "fix": fix, "cards": _cards()})
-
-
-func _cards() -> Array:
-	return [{"id": "learn", "title": "Headset check", "sub": "Next. A gentle drive"},
-		{"id": "counts", "title": "What counts", "sub": "What the game sees"},
-		{"id": "retry", "title": "Again"},
-		{"id": "menu", "title": "Menu"}]
-
-
-func _exit_tree() -> void:
-	_clean()
-	for n in [_arrow, _spark, _frame]: if is_instance_valid(n): n.queue_free()
-
-
-## Leave nothing lit, held or labelled.
-func _clean() -> void:
-	_quiet()
-	if is_instance_valid(rig) and rig.hints: rig.hints.only = []
-	if is_instance_valid(rig) and rig.controls: rig.controls.hint_only = false
-	if not is_instance_valid(game) or not is_instance_valid(game.cockpit) or game.cockpit.screen == null: return
-	if game.cockpit.screen.face == "first":
-		game.cockpit.screen.face = "status"
-		game.cockpit.screen.strip = false
-		game.cockpit.redraw()
-
-
-## Nothing is asked for just now.
-func _quiet() -> void:
-	labels = ["", ""]
-	for n in [_arrow, _spark, _frame]: if is_instance_valid(n): n.visible = false
-	if not is_instance_valid(rig): return
-	if rig.controls:
-		rig.controls.hint = ""
-		rig.hints.only = labels
-	elif is_instance_valid(game.cockpit):
-		for i in ["wheel", "selector", "stalk"]: game.cockpit.glow(i, false)
-
-
-# --- Steps -------------------------------------------------------------------------
-
-func _held() -> bool: return not step in [GO, BRAKE]
-func _changed_mind() -> bool: return not _held() and car.gear in ["P", "R"]
-func _slipped() -> bool: return _held() and car.gear != "P" and not _foot()       ## the lever was moved without the brake
-func _parked_words() -> String: return "Good. Parked in P."
-
-
-func _park() -> void:
+	setup.session = self
+	fresh = setup.art != null and not setup.all[setup.kind].own
+	order = SIT.filter(_fits)
+	if not fit_only: order += (MANUAL.filter(func(q): return q != "off" or not own_clutch())) if gb else AUTOMATIC      # with a clutch the handbrake comes off at the bite
+	if gb:
+		if gb._map != gb.wanted_map(): gb._map = gb.wanted_map()        # this is where the pedals are learned: no separate check
+		gb.lever.reset(0); gb.handbrake = true
 	car.hold = true
-	car.reverse = false           # the reverse button must give R from here
+	_told = {}
+	if rig.controls: rig.controls.hint_only = true
+	_someone_behind()
+	_make_pill()
+	_go_on.call_deferred()
 
 
-func _go_to(n: int, gap := 0.0) -> void:
-	step = n
-	_gap = gap
-	_good = 0.0
-	_step_t = 0.0
-	_cue_id = ""
-	_no_foot = false
-	_spoken = {}
-	_saw = -1.0
+func _fits(s: String) -> bool:
+	if setup.art == null and s in MIRRORS: return false
+	return s != "seat" and s != "wheel" or rig.origin != null or (s == "wheel" and fit_only and setup.has_column())
+
+
+func _exit_tree() -> void: _leave()
+
+
+## Leaves nothing lit, held, labelled or knocked out of place.
+func _leave() -> void:
+	if not is_instance_valid(setup) or setup.session != self: return
+	setup.session = null
+	setup.asking = ""
+	setup._drop_all()
+	if setup.art:
+		for id in MIRRORS: if fresh and not setup.good(id): setup._put(id, setup.best(id))
+		setup._switch(0)
+		setup._saved("all")
+	_clear_step()
+	for n in [_follower, _pill]: if is_instance_valid(n): n.queue_free()
+	if is_instance_valid(rig):
+		if rig.hints: rig.hints.only = []
+		if rig.controls: rig.controls.hint_only = false
+	lesson.emit({})
+
+
+func _clear_step() -> void:
+	if is_instance_valid(areas): areas.clear()
+	if is_instance_valid(_picture): _picture.queue_free()
+	_picture = null
+
+
+func step() -> String: return order[k] if k >= 0 and k < order.size() else ""
+
+
+func _go_on() -> void:
+	if done: return
+	_clear_step()
+	setup.asking = ""
+	k += 1
+	_t = 0.0; _cue_t = 0.0; _good = 0.0; _gap = 0.0; _saw = 0.0; _still = 0.0
+	_touched = false; _by_stick = false; _circle = false
+	_at = car.global_position
+	words = ""
+	share = float(k) / maxi(order.size(), 1)
+	if k >= order.size(): return _end()
+	var s := step()
 	meter.start()
-	if n >= LEFT and gap <= 0.0:
-		car.input.indicator = 0
-		car.indicator = 0
-	if n == GO: _back_on_the_road()
+	if s == "rear" or s == "wheel" and setup.has_column(): setup.asking = s
+	if s in MIRRORS:
+		if fresh and (s == "rear" or setup.touch_point("Pad/TouchUp")): setup._put(s, setup.angles(s) + KNOCK[s])
+		if s != "rear": setup._switch(0)
+		if not setup.good(s) or fit_only:
+			_picture = load("res://setup/mirror_picture.gd").new()
+			car.body.add_child(_picture)
+			_picture.show_for(setup, s)
+	if s in ["up", "down"]: _no_signal()
+	moved.emit(s)
 
 
-## Room ahead to move off, even after a restart far along or off the road.
-func _back_on_the_road() -> void:
-	var at: Vector2 = world.locate(car.global_position)
-	if at.x < 70.0 and absf(at.y - TestPad.LANE) < 1.5: return
-	car.reset_to(world.spawn(""))
-	rig.grab.reset()
-	game._fade = 1.0
+func _no_signal() -> void:
+	car.input.indicator = 0
+	car.indicator = 0
 
 
-func _chime() -> void:
+## This step is right: a green tick for a moment, then the next one.
+func _pass() -> void:
+	var s := step()
+	noted.emit("tutorial: %s in %.1f s" % [s, _t])
+	log_.append([s, _t])
 	game.audio.play("good", 0.6)
 	rig.pulse_both(180.0, 0.5, 0.06)
-	if device() == "pad": game._pad_rumble(0.3, 0.08)
+	if s in MIRRORS:
+		setup._drop_all()
+		setup._switch(0)
+	for id in areas.asked.keys(): areas.done(id)
+	areas.show_way([]); areas.point(Vector3.INF); areas.squeeze(-1)
+	setup.asking = ""
+	if rig.hints: rig.hints.only = ["", ""]
+	if is_instance_valid(_picture): _picture.tell(true)
+	if s in ["second", "stop"]: _no_signal()
+	_gap = TICK
+	_tell({"icon": "tick", "main": words, "next": _after()})
 
 
-func _next() -> void:
-	noted.emit("first minute: %s done in %.1f s" % [NAMES[step], _step_t])
-	if step == OVER_R:
+## What comes after this step, unless it would only say the same again.
+func _after() -> String:
+	if k + 1 >= order.size(): return ""
+	return NEXT[order[k + 1]] if DashScreen.wrong({"icon": "", "main": words, "next": NEXT[order[k + 1]]}) == "" else ""
+
+
+func _end() -> void:
+	done = true
+	share = 1.0
+	if not fit_only:
 		_keep_looks()
-		_end("You know the controls", "Now try a gentle drive.")
-		return
-	if not LOOKS.has(step): _chime()          # a look has had its chime, the moment it counted
-	var parked := step == BRAKE or step == R
-	if parked: _park()
-	_go_to(step + 1, 1.8 if parked else 1.3 if step in [LEFT, RIGHT, SQUARE, CROSS] else 0.4 if LOOKS.has(step) else 0.7)
-	words = ""
-	if parked: say.emit(_parked_words())
-	else: game.say_caption("Good")
+		if not game._testing(): remember()
+	var good: Dictionary = {"good": "All set", "fix": "Saved for every drive."} if fit_only else {"good": "You can drive it", "fix": ManualCar.HONEST.reverse if gb else ""}
+	_leave()
+	finished.emit(good)
 
 
-## Steps that only make sense for some controls.
-func _not_for_me() -> bool:
-	match step:
-		WHEEL_R: return device() != "hands" or rig.stick_only
-		SQUARE, CROSS: return device() != "hands"
-		AHEAD: return rig.controls == null
-	return false
+## Does this step for them and goes on. Get comfortable: the same button says Next.
+func skip() -> void:
+	if done or k < 0 or _gap > 0.0: return
+	var s := step()
+	noted.emit("tutorial: skipped %s after %.1f s" % [s, _t])
+	if s in MIRRORS and not setup.good(s): setup._drop_all(); setup._put(s, setup.best(s))
+	elif gb: match s:
+		"first": gb.lever.held = false; gb.lever.send(1)
+		"second": gb.lever.held = false; gb.lever.send(2)
+		"off": gb.set_handbrake(false)
+		"reverse": if car.speed_mph < 1.0: gb.lever.held = false; gb.lever.send(-1)
+	else: match s:
+		"first": car.set_gear("D")
+		"reverse": car.set_gear("R")
+	log_.append([s, _t])
+	_go_on()
 
 
-func _physics_process(_dt: float) -> void:
-	if car == null or done or step < 0 or _held(): return
-	# Gentle, and never past the end of the straight, however long the go pedal is held.
-	if car.speed > 0.0:
-		var left: float = ROAD_END - world.locate(car.global_position).x
-		car.speed = minf(car.speed, minf(TOP, sqrt(maxf(0.0, 2.0 * 0.9 * left))))
+func chosen(id: String) -> void: if id == "next": skip()
 
 
-func _process(dt: float) -> void:
-	if car == null or done or step < 0: return
-	if game.state != game.State.DRIVE:
-		_quiet()
-		return
-	if _changed_mind(): _go_to(D)       # paused, or changed their mind: D again
-	car.enabled = not _held()
-	if _slipped():
-		_park()
-		_no_foot = true
-		_good = 0.0
-		game.audio.play("drop")
-		rig.pulse_both(45.0, 1.0, 0.18)
-	if _foot(): _no_foot = false
-	_dash()
-	if _gap > 0.0:
-		_gap -= dt
-		if _gap > 0.0:
-			_quiet()
-			return
-		_go_to(step)
-	if _not_for_me():
-		_go_to(step + 1)
-		return
-	_step_t += dt
-	_cue_t += dt
-	if step >= AHEAD:
-		if _look(dt): _next()
-		else: _show(_look_cue(), dt)
-		return
-	_good = _good + dt if _right() else 0.0
-	if _good > _long_enough(): _next()
-	else: _show(_cue(), dt)
+func repeat_last() -> void: if not done and words != "": tell.emit(words)
 
 
-## A foot on the brake: L2, the spare brake, a key or a pad. Not the game holding the car by itself.
-func _foot() -> bool: return car.input.brake >= FOOT and not rig.spare.waiting
+func own_clutch() -> bool: return gb != null and gb.drive.help != 0
 
 
-func _off(i: int) -> bool: return device() == "hands" and rig.spare.off[i]
-
-
-func _long_enough() -> float:
-	if step == WHEEL_L or step == WHEEL_R: return ONE_OFF if _off(step - WHEEL_L) and not _steered() else 0.4
-	return 0.25
-
-
-func _steered() -> bool:
-	return absf(car.input.vr_stick) > 0.2 or (car.input.flat_steer() and absf(car.input.steer) > 0.08)
-
-
-## Is the thing asked for true now?
-func _right() -> bool:
-	var i := car.input
-	match step:
-		WHEEL_L, WHEEL_R:
-			var hand := step - WHEEL_L
-			return _steered() or (rig.controls != null and (rig.grab.held[hand] or _off(hand) and rig.grab.any_held()))
-		D: return car.gear == "D" and _foot()
-		GO: return car.gear == "D" and i.throttle > 0.05 and car.speed_mph > 3.0
-		BRAKE: return _foot() and car.speed_mph < 0.3
-		LEFT, SQUARE: return car.indicator == -1
-		RIGHT, CROSS: return car.indicator == 1
-		R: return car.gear == "R" and _foot()
-	return false
-
-
-## hands, keys or pad: whose buttons to name.
-func device() -> String:
-	return "hands" if rig.controls and not rig.no_controllers() else _flat
-
-
-func _input(e: InputEvent) -> void:
-	if e is InputEventKey and e.pressed: _flat = "keys"
-	elif e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value) > 0.5): _flat = "pad"
-
-
-func _unhandled_key_input(e: InputEvent) -> void:
-	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_TAB and game.state == game.State.DRIVE: skip()
-
-
-# --- What to ask for ------------------------------------------------------------------
-
-## words, glow (a control), hand (whose trigger it is), left / right (the button on that glove's label), point.
-func _cue() -> Dictionary:
-	var by := device()
-	var k: Dictionary = KEYS[by]
-	var hands := by == "hands"
-	if by != _by:                      # other buttons now: time to find them first
-		_by = by
-		_cue_t = 0.0
-		_step_t = 0.0
-	var stuck := hands and (_cue_t > HELP or _step_t > HELP * 2.5)
-	var very := hands and (_cue_t > MORE or _step_t > MORE * 2.5)
-	var left_side := step == LEFT or step == SQUARE
-	var wrong: bool = car.indicator == (1 if left_side else -1)
-	match step:
-		WHEEL_L, WHEEL_R:
-			var i := step - WHEEL_L
-			if _off(i): return _missing(i)
-			var c := {"id": "wheel", "words": k.steer if i == 0 else "Right hand: hold wheel", "glow": "wheel", "side": i, "button": _grip(i)}
-			if hands and rig.stick_only: return {"id": "wheel", "words": "Steer with a thumbstick", "glow": "wheel"}
-			if very: return {"id": "wheel", "words": "Or steer with a thumbstick", "glow": "wheel"}
-			return c
-		D: return _lever_cue("D", k, hands, stuck, very)
-		R: return _lever_cue("R", k, hands, stuck, very)
-		GO:
-			if car.gear == "N": return _lever_cue("D", k, hands, stuck, very)
-			if _foot(): return {"id": "off", "words": k.off, "side": 0, "button": "L2"} if not _off(0) else {"id": "off", "words": "Let the stick go"}
-			if _off(1): return _missing(1)
-			return {"id": "go", "words": k.go, "hand": 1, "side": 1, "button": "R2"}
-		BRAKE:
-			if _off(0): return {"id": "spare", "words": "Pull right stick back to stop"}
-			return {"id": "brake", "words": k.stop, "hand": 0, "side": 0, "button": "L2"}
-		LEFT, RIGHT:
-			var side := "left" if left_side else "right"
-			var c := {"id": side, "words": k["not_" + side] if wrong else k[side], "glow": "stalk"}
-			var i := 1 if _off(0) else 0
-			c.side = i
-			c.button = _grip(i)
-			if stuck: c.point = "stalk"
-			if very and not wrong and not _off(step - LEFT):
-				c.words = "Or press Square" if left_side else "Or press Cross"
-				c.side = step - LEFT
-				c.button = ""
-			return c
-		SQUARE, CROSS:
-			var i := step - SQUARE
-			if _off(i) and not very: return _missing(i)
-			if _off(i): return {"id": "other", "words": KEYS.hands["left" if i == 0 else "right"], "glow": "stalk"}
-			return {"id": "button", "words": "Square button: left" if i == 0 else "Cross button: right", "side": i, "button": "Square" if i == 0 else "Cross"}
-	return {}
-
-
-func _missing(i: int) -> Dictionary: return {"id": "asleep", "words": ControllerWatch.OFF[i]}
-
-
-## L1 or R1, but not when they do not work: then being there is enough.
-func _grip(i: int) -> String: return "" if rig.controls and rig.controls.auto else ["L1", "R1"][i]
-
-
-## Brake first, then the lever. L2 stays down while L1 takes it, both with the left hand.
-func _lever_cue(to: String, k: Dictionary, hands: bool, stuck: bool, very: bool) -> Dictionary:
-	if not _foot() and car.speed_mph < 0.5:
-		if _off(0): return {"id": "asleep", "words": "Or pull right stick back"} if very else _missing(0)
-		return {"id": "foot", "words": k.first if _no_foot else k.foot, "hand": 0, "side": 0, "button": "L2"}
-	var c := {"id": "lever", "words": k[to], "glow": "selector"}
-	if hands and to == "R" and car.gear in ["N", "D"]: c.words = k.past
-	if hands:
-		c.side = 1 if _off(0) else 0
-		c.button = "L2+L1" if not _off(0) and _grip(0) != "" else _grip(c.side) if _off(0) else "L2"
-	if stuck: c.point = "selector"
-	if very and not _off(1):
-		c.words = "Or press Circle until D" if to == "D" else "Or press Circle"
-		c.side = 1
-		c.button = ""
-	return c
-
-
-# --- Looking -----------------------------------------------------------------------------
-
-func _head() -> Vector2: return Vector2(car.head_yaw, car.head_pitch)
-
-
-## True when this look is finished. The chime comes the moment the game's own test says it counts;
-## after that there is a moment to hold still, so the angle is measured for the marking as well.
-func _look(dt: float) -> bool:
-	var headset := rig.controls != null
-	if step == AHEAD:
-		if _step_t < TELL: return false
-		if meter.update("", _head(), dt):
-			noted.emit("look ahead yaw %.1f pitch %.1f" % [_head().x, _head().y])
-			return true
-		_blind = _step_t > TELL + HELP * 2.5
-		return _blind
-	var id: String = LOOKS[step]
-	var there: bool = game.look.target(car.head_yaw, car.head_pitch) == id
-	var measured := headset and not meter.found.has(id) and meter.update(id, _head(), dt)
-	_good = _good + dt if there else 0.0
-	if _saw < 0.0:
-		if _good < Glance.LONG and not measured: return false
-		_saw = 0.0
-		_best = _head()
-		_chime()
-		noted.emit("first minute: look %s counted at yaw %.1f pitch %.1f" % [id, _head().x, _head().y])
-	_saw += dt
-	if there and absf(car.head_yaw) > absf(_best.x): _best = _head()
-	if not meter.found.has(id) and _saw < 1.2: return false
-	if _saw < 0.5: return false              # time to see the tick
-	if not meter.found.has(id): meter.found[id] = _best
-	return true
-
-
-## The same angles the headset check would measure, so it need not ask again.
+## The same angles as a headset check would measure, kept for the marking.
 func _keep_looks() -> void:
-	if rig.controls == null or _blind: return
+	if rig.controls == null or meter.found.is_empty(): return
 	var bad := Look.odd(meter.found)
 	if not bad.is_empty(): noted.emit("looks not kept: " + ", ".join(bad))
 	game.look.learn_all(meter.found)
 	game.look.save()
 
 
-func _look_cue() -> Dictionary:
-	if step == AHEAD:
-		if _step_t < TELL: return {"id": "head", "words": HEAD}
-		if _step_t > TELL + HELP and not _off(0): return {"id": "face", "words": "Look ahead, press Triangle", "side": 0, "button": "Triangle"}
-		return {"id": "ahead", "words": "Look straight ahead"}
-	var who: String = "hands" if rig.controls else _flat
-	var c := {"id": "look", "words": LOOK_WORDS[who][step], "look": LOOKS[step]}
-	if _saw >= 0.0: c.words = "Good"
-	elif who == "hands" and fmod(_step_t, HELP * 1.5) > HELP: c.words = HEAD       # now and then, for as long as it takes
+## A car waiting behind, so the mirrors have something to show.
+func _someone_behind() -> void:
+	if is_instance_valid(_follower): _follower.queue_free()
+	_follower = load("res://art/art.gd").vehicle("hatchback", Color(0.16, 0.30, 0.55))
+	world.add_child(_follower)
+	_follower.global_transform = car.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 0, 13.0))
+
+
+# --- What to do now ------------------------------------------------------------------
+
+## The one thing to do now, from how the car is: {id, main, icon, why, ask: [[area, colour]], left, right: labels on the
+## gloves, squeeze: hand, way: points the hand follows, point: [at, way]}. {ok = true}: this step is done.
+func _now() -> Dictionary:
+	var s := step()
+	if s in SIT: return _sit(s)
+	if s.begins_with("shoulder"): return _look(s, "Right shoulder" if s == "shoulder_r" else "Left shoulder", "shoulder-right" if s == "shoulder_r" else "shoulder-left", "Bikes hide there" if s == "shoulder_r" else "Always, before you reverse")
+	if gb and not gb.running and not s in ["up", "down"]: return _restart()
+	match s:
+		"first": return {"ok": true} if _in(1) else _gear(1)
+		"off": return _brake_off()
+		"go": return {"ok": true} if car.speed_mph > 7.0 else _go(1)
+		"brake": return _stop() if car.speed_mph > 0.3 or _t < 0.4 else _neutral()
+		"up", "down": return _signal(s)
+		"second":
+			if gb.gear == 2 and car.speed_mph < 4.0: return _gear(1)                  # too slow for second, or it stalled: first again
+			if gb.gear == 2: return {"ok": true} if not own_clutch() or gb.clutch < 0.2 else _pedal("up2", "Clutch up", "clutch", 0, "L2  Clutch")
+			if car.speed_mph < 7.0 and _road_left() > 8.0 and (gb.gear != 1 or not gb.lever.held): return _go(1)
+			return _gear(2)
+		"stop", "end":
+			if car.speed_mph > 0.3: return _stop()
+			if gb == null: return {"ok": true}
+			if not gb.handbrake: return _button("on", "Handbrake on", "stop", "Circle")
+			return _neutral()
+		"reverse":
+			if car.speed_mph > 0.3: return _stop()
+			return {"ok": true} if _in(-1) else _gear(-1)
+		"back":
+			var gone: float = (car.global_position - _at).dot(car.global_basis.z)
+			return {"ok": true} if gone > 1.5 else _go(-1)
+	return {"ok": true}
+
+
+func _in(g: int) -> bool: return gb.gear == g if gb else car.gear == ("D" if g > 0 else "R")
+func _road_left() -> float: return ROAD_END - world.locate(car.global_position).x
+
+
+## Hands may rest on the wheel with no button at all (rest_hold.gd, from the PC). Then L1 is only for moving things.
+func _rests() -> bool: return rig.controls != null and "rest" in rig.controls and rig.controls.rest
+
+
+func _grip(i: int, what: String) -> String: return what if rig.controls and rig.controls.auto else ["L1  ", "R1  "][i] + what
+
+
+func _missing(i: int) -> Dictionary:
+	return {"id": "off%d" % i, "main": "PS: %s controller" % ["left", "right"][i], "why": "Press the PS button to wake it.", "icon": "warn"}
+
+
+func _sit(s: String) -> Dictionary:
+	match s:
+		"seat":
+			var c := {"id": s, "main": "Look ahead", "icon": "look", "why": "Sit back in your chair first.", "left": "Stick  Closer, back", "right": "Stick  Up, down"}
+			if not hands_on(): c.main = "Sit back, look ahead"
+			if _cue_t > HELP and not _centred:
+				c.merge({"main": "Press Triangle", "id": "centre", "left": "Triangle"}, true)
+			if _centred and not fit_only: c.ok = true
+			return c
+		"wheel":
+			var n := 0
+			for i in 2: if setup.held[i] == "wheel" or rig.grab.held[i]: n += 1
+			var enough := 1 if (_off(0) or _off(1)) and _t > ONE_OFF else 2
+			if not hands_on(): return {"id": "fit", "main": "Move it to suit", "icon": "wheel", "ok": _touched and not fit_only}
+			if n >= enough: _touched = true
+			elif not _touched or setup.held.has("wheel"):
+				for i in 2: if _off(i) and n == 0 and _t < ONE_OFF: return _missing(i)
+				return {"id": s, "main": "Rest hands on wheel" if _rests() else "Hold the wheel", "icon": "hands", "ask": [["wheel", HOLD]], "left": "" if _rests() else _grip(0, "Hold"), "right": "" if _rests() else _grip(1, "Hold")}
+			if not setup.has_column(): return {"ok": true}
+			var c := {"id": "fit", "main": "Move it to suit", "icon": "wheel", "why": "Up, down, closer, further. Then let go.", "ask": [["wheel", NOW]], "left": _grip(0, "Move") if _rests() else "", "right": _grip(1, "Move") if _rests() else ""}
+			c.ok = not setup.held.has("wheel") and not _rests() or _still > (1.5 if fit_only else 2.5)
+			return c
+		"rear":
+			if setup.good(s) and not (fit_only and not _touched): return _seen_mirror(s)
+			if not hands_on(): return {"id": s, "main": "See back window", "icon": "mirror"}
+			if not setup.held.has("rear"):
+				var c := {"id": s, "main": "Hold the mirror", "icon": "mirror", "ask": [["rear", HOLD]], "left": _grip(0, "Hold")}
+				if _off(0): c.left = ""; c.right = _grip(1, "Hold")
+				return c
+			_touched = true
+			return {"id": "turn", "main": "See back window", "icon": "mirror", "ask": [["rear", NOW]], "why": "Like the small picture."}
+	# The door mirrors.
+	if setup.good(s) and not (fit_only and not _touched): return _seen_mirror(s)
+	if not hands_on(): return {"id": s, "main": "See back window", "icon": "mirror"}
+	var side: int = -1 if s == "left" else 1
+	_by_stick = _by_stick or _cue_t > MORE and _shown.get("id") in ["pad", s] and setup.moving == "" and not _off(0)
+	if setup.touch_point("Pad/TouchUp") == null or _by_stick:
+		return {"id": s, "main": "Left stick turns it", "icon": "mirror", "left": "Stick"}
+	if setup.side != side: return {"id": s, "main": "Press %s" % s, "icon": "mirror", "touch": "Switch/Touch" + s.capitalize(), "ask": [["finger", HOLD]]}
+	_touched = _touched or setup.moving != ""
+	var a: String = setup.advice(s)
+	var to := "Up" if a.begins_with("Up") else "Down" if a.begins_with("Down") else "Left" if a.ends_with("left") else "Right"
+	return {"id": "pad", "main": "Press the lit button", "icon": "mirror", "touch": "Pad/Touch" + to, "ask": [["finger", HOLD]], "why": "Thin strip of car, horizon halfway."}
+
+
+## The mirror is right. Whoever just set it was looking at it: that angle is kept, and only asked for if it was missed.
+func _seen_mirror(s: String) -> Dictionary:
+	if fit_only: return {"ok": true, "id": "good", "main": words, "icon": "mirror"} if not setup.held.has(s) and setup.moving == "" else {"id": "good", "main": words if words != "" else "Let go", "icon": "tick"}
+	if meter.found.has(s) or not hands_on() and rig.origin == null: return {"ok": true}
+	return _look(s, "See %s mirror" % {"rear": "middle"}.get(s, s), "mirror", "")
+
+
+func _look(s: String, main: String, icon: String, why: String) -> Dictionary:
+	var there: bool = game.look.target(car.head_yaw, car.head_pitch) == s
+	_saw = _saw + get_process_delta_time() if there else 0.0
+	if meter.found.has(s) or _saw > 0.9 or (rig.origin == null and _saw > 0.3): return {"ok": true}
+	var c := {"id": "look", "main": main, "icon": icon, "why": why, "key": s, "left": _foot().strip_edges() if gb and gb.gear != 0 else ""}
+	if rig.origin and _cue_t > HELP: c.main = "Turn your whole head"
+	var way: Vector2 = Look.TYPICAL[s]
+	if rig.origin and absf(car.head_yaw - way.x) > 25.0: c.point = [rig.eye() + Basis.from_euler(Vector3(deg_to_rad(-6.0), deg_to_rad(-24.0 * signf(way.x)), 0)) * Vector3.FORWARD * 0.75, Vector3(signf(way.x), 0, 0)]
 	return c
 
 
-## Where to look, in the car's space, and how big the thing is there.
-func _look_at(id: String) -> Array:
-	var eye := _eye()
-	var glass: Node3D = game.mirrors.glass.get(id)
-	if glass == null:
-		var a: Vector2 = Look.TYPICAL[id]
-		return [eye + _way(a.x, a.y) * 0.75, Vector2(0.24, 0.24)]
-	var box := glass.global_transform * (glass as VisualInstance3D).get_aabb() if glass is VisualInstance3D else AABB(glass.global_position, Vector3.ONE * 0.1)
-	var at := car.body.global_transform.affine_inverse() * box.get_center()
-	return [at, Vector2(maxf(Vector2(box.size.x, box.size.z).length(), 0.1) + 0.03, box.size.y + 0.03)]
+# --- The stick, the pedals, the stalk ---------------------------------------------------------------
+
+func _gear(g: int) -> Dictionary:
+	var key: String = {1: "first", 2: "second", -1: "reverse", 0: "neutral"}[g]
+	if gb == null: return _selector(g, key)
+	if own_clutch() and gb.clutch < 0.8: return _pedal("clutch", "Clutch down", "clutch", 0, "L2  Clutch")
+	if not hands_on(): return {"id": key, "main": key, "icon": "lever", "key": key}
+	if _off(0): return {"id": "spare", "main": "Right stick up" if g > 0 else "Click right stick", "icon": "lever", "right": "Stick"}
+	if not gb.lever.held: return {"id": "take", "main": "Hold the stick", "icon": "lever", "ask": [["lever", HOLD]], "left": _foot() + _grip(0, "Hold")}
+	if _shown.get("id") != key: _way_words = _way_to(g)             # said once, not again half way there
+	return {"id": key, "main": _way_words, "icon": "lever", "ask": [["lever", NOW]], "way": _stick_way(g), "left": _foot().strip_edges(), "why": "" if g != -1 else "In your own car it may be elsewhere."}
 
 
-static func _way(yaw: float, pitch: float) -> Vector3:
-	return Basis.from_euler(Vector3(deg_to_rad(pitch), -deg_to_rad(yaw), 0.0)) * Vector3.FORWARD
+## With a clutch of one's own: out of gear before the foot comes up, as in the real car.
+func _neutral() -> Dictionary:
+	if not own_clutch() or gb.gear == 0 or _off(0): return {"ok": true}
+	var c := _gear(0)
+	if c.id == "neutral": c.main = "Stick to the middle"
+	return c
 
 
-func _eye() -> Vector3: return car.body.global_transform.affine_inverse() * rig.camera.global_position
+## With a clutch on L2 it stays down until the gear is in.
+func _foot() -> String: return "L2  Keep down\n" if own_clutch() and gb._map == "left_foot" else ""
 
 
-# --- Showing it ----------------------------------------------------------------------------
-
-func _show(c: Dictionary, dt: float) -> void:
-	if c.id != _cue_id:
-		_cue_id = c.id
-		_cue_t = 0.0
-	if c.words != words:
-		words = c.words
-		if _spoken.has(words) or words == "Good": game.say_caption(words)
-		else: say.emit(words)
-		_spoken[words] = true
-	elif game.caption.text == "": game.say_caption(words)       # it stays until it is done
-	var was := labels
-	var glow: String = c.get("glow", "")
-	var hands_on := rig.controls != null and not rig.no_controllers()
-	labels = ["", ""]
-	if hands_on and c.has("side"): labels[c.side] = ("LEFT" if c.side == 0 else "RIGHT") + ("\n" + c.button if c.button != "" else "")
-	_blink = fmod(_blink + dt, 0.9)
-	var on := _blink < 0.55
-	if rig.controls:
-		rig.controls.hint = glow
-		rig.controls.hint_only = true
-		rig.hints.only = labels
-		if labels != was: rig.hints.update(rig, false)          # words and labels change together
-		rig.presence._sign_t = HandPresence.DRIVE_PROMPT       # the caption says it; not twice
-	else:
-		for i in ["wheel", "selector", "stalk"]: game.cockpit.glow(i, on and glow == i)
-	var hand: int = c.get("hand", -1) if hands_on else -1
-	_spark.visible = hand >= 0 and rig.tracked(hand) and rig.trigger(hand) < 0.3 and on
-	if _spark.visible: _spark.global_position = rig.fingertip(hand)
-	_point(c.get("point", ""), hands_on and glow == "selector")
-	_show_look(c.get("look", ""), on)
+## The words come from the gate itself, so they stay right whichever pattern it has.
+func _way_to(g: int) -> String:
+	var to: Vector2 = gb.lever.slot(g)
+	var from: Vector2 = gb.lever.pos
+	var along := "forward" if to.y < 0.0 else "back"
+	if absf(to.x - from.x) < 0.015: return "Straight %s" % along
+	return "%s, then %s" % ["Left" if to.x < from.x else "Right", along]
 
 
-## A frame round the mirror, or where the shoulder look goes. Green with a tick when it counted.
-func _show_look(id: String, on: bool) -> void:
-	_frame.visible = id != "" and (on or _saw >= 0.0)
-	if id == "": return
-	var spot := _look_at(id)
-	var eye := _eye()
-	var at: Vector3 = spot[0]
-	var size: Vector2 = spot[1]
-	at += (eye - at).normalized() * 0.04
-	_frame.position = at
-	_frame.basis = Basis.looking_at(at - eye, Vector3.UP)
-	_frame_mat.albedo_color = GREEN if _saw >= 0.0 else CYAN
-	_tick.visible = _saw >= 0.0
-	for i in 4:
-		var bar: Node3D = _frame.get_child(i)
-		var tall := i < 2
-		bar.position = Vector3((size.x if i == 0 else -size.x) * 0.5, 0, 0) if tall else Vector3(0, (size.y if i == 2 else -size.y) * 0.5, 0)
-		bar.scale = Vector3(1, size.y + 0.012, 1) if tall else Vector3(size.x + 0.012, 1, 1)
-	# Out of sight: an arrow, not far from straight ahead, points the way to turn.
-	var ahead: Vector3 = car.body.global_basis.inverse() * -rig.camera.global_basis.z
-	if rig.controls == null or _saw >= 0.0 or ahead.angle_to(at - eye) < IN_VIEW: return
-	var side := signf(at.x - eye.x)
-	_put_arrow(eye + _way(24.0 * side, -8.0) * 0.75, Vector3(side, 0, 0))
+func _stick_way(g: int) -> PackedVector3Array:
+	var at: Transform3D = car.body.global_transform.affine_inverse() * gb._root.global_transform
+	var to: Vector2 = gb.lever.slot(g)
+	var p: Vector2 = gb.lever.pos
+	var up: float = gb.Model.LEN + 0.06
+	var out := PackedVector3Array()
+	for q in [p, Vector2(p.x, 0), Vector2(to.x, 0), to]: out.append(at * Vector3(q.x, up, q.y))
+	return out
 
 
-## An arrow at the lever, or by the end of the stalk pointing the way to push it. The lever is low down, out
-## of sight when you look ahead, so until you look at it an arrow under the screen shows where it is.
-func _point(item: String, find_lever: bool) -> void:
-	_arrow.visible = false
+## The automatic: brake first, then the selector.
+func _selector(g: int, key: String) -> Dictionary:
+	if not hands_on(): return {"id": key, "main": key, "icon": "lever", "key": "drive" if g > 0 else "back_gear"}
+	if car.input.brake < 0.1: return _pedal("foot", "Hold the brake", "brake", 0, "L2  Brake", "stop") if not _off(0) else _stop()
+	var foot := "L2  Keep down\n" if not _off(0) else ""
+	if _cue_t > MORE and _shown.get("id") in ["take", key] or _circle or _off(0):
+		_circle = true
+		return {"id": "circle", "main": "Press Circle", "icon": "lever", "left": foot.strip_edges(), "right": "Circle" if foot != "" else "Stick  Keep back\nCircle"}
+	if not rig.controls.holding("selector"): return {"id": "take", "main": "Hold the lever", "icon": "lever", "ask": [["selector", HOLD]], "left": foot + _grip(0, "Hold")}
+	var by: int = HandControls.GEARS.find("D" if g > 0 else "R") - HandControls.GEARS.find(car.gear)
 	var knob: Vector3 = game.cockpit.knob()
+	if _shown.get("id") != key: _way_words = "%s to %s" % ["Back" if by > 0 else "Forward", "D" if g > 0 else "R"]
+	return {"id": key, "main": _way_words, "icon": "lever", "ask": [["selector", NOW]], "left": foot.strip_edges(), "way": PackedVector3Array([knob + Vector3(0, 0.05, 0), knob + Vector3(0, 0.05, by * Cockpit.PLACE)])}
+
+
+func _brake_off() -> Dictionary: return {"ok": true} if not gb.handbrake else _button("off", "Handbrake off", "go", "Circle")
+
+
+func _button(id: String, main: String, icon: String, what: String) -> Dictionary: return {"id": id, "main": main, "icon": icon, "right": what, "key": id} if not _off(1) else _missing(1)
+
+
+func _pedal(id: String, main: String, key: String, hand: int, label: String, icon := "slow") -> Dictionary:
+	if _off(hand): return _missing(hand)
+	return {"id": id, "main": main, "icon": icon, "squeeze": hand, ["left", "right"][hand]: label, "key": key}
+
+
+## Moving off, in whatever state the car is: gear, handbrake, then the pedals.
+func _go(g: int) -> Dictionary:
+	if gb and (gb.gear < 1 if g > 0 else gb.gear != -1): return _gear(g)
+	if gb == null and not _in(g): return _gear(g)
+	if hands_on() and rig.spare.waiting: return _stop()              # no L2: the car waits until the other brake has been used once
+	# With the left controller off the car holds the brake itself until go is pressed (manual_gearbox.gd).
+	if car.input.brake > 0.1 and car.speed_mph < 1.0 and hands_on() and (not _off(0) or rig.stick(1).y < -0.3):
+		return {"id": "lift", "main": "Let the brake go", "icon": "go", "left": "L2  Let go" if not own_clutch() and not _off(0) else _foot().strip_edges(), "right": "Stick  Let go" if own_clutch() or _off(0) else ""}
+	var key := "go" if g > 0 else "back"
+	if g > 0 and hands_on() and not rig.on_stick() and not _off(1) and not (rig.grab.held[0] or rig.grab.held[1]):
+		return {"id": "hold", "main": "Hold the wheel", "icon": "hands", "ask": [["wheel", HOLD]], "left": _foot().strip_edges(), "right": "" if _rests() else _grip(1, "Hold")}
+	if own_clutch() and gb.clutch > 0.05:
+		if car.input.throttle < 0.10: return _pedal("gas", "A little gas", key, 1, "R2  Go", "go").merged({"left": _foot().strip_edges()})
+		if gb.handbrake and gb.drive.grip < 0.05: return _pedal("bite", "Clutch up slowly", "clutch", 0, "L2  Clutch").merged({"right": "R2  Keep gas"})
+		if gb.handbrake: return _button("off", "Handbrake off", "go", "Circle").merged({"left": "L2  Keep still", "right": "R2  Keep gas\nCircle"}, true)
+		return _pedal("up", "Clutch slowly up", "clutch", 0, "L2  Clutch").merged({"right": "R2  Keep gas"})
+	if gb and gb.handbrake: return _button("off", "Handbrake off", "go", "Circle")
+	return _pedal(key, "Gently go" if g > 0 else "Gently go back", key, 1, "R2  Go", "go")
+
+
+func _stop() -> Dictionary:
+	# Brake first, the clutch only just before it stops. The other way round is coasting.
+	if own_clutch() and car.speed_mph < 6.0 and gb.gear != 0 and gb.clutch < 0.5: return _pedal("clutch", "Clutch down", "clutch", 0, "L2  Clutch").merged({"right": "Stick  Keep back"})
+	if hands_on() and (_off(0) or gb and gb._map == "left_foot"):
+		return {"id": "brake", "main": "Stick back: brake", "icon": "stop", "left": _foot().strip_edges() if own_clutch() and gb.clutch > 0.5 else "", "right": "Stick back"}
+	return _pedal("brake", "Brake to a stop", "brake", 0, "L2  Brake", "stop")
+
+
+func _restart() -> Dictionary:
+	if not gb.handbrake: return _button("on", "Handbrake on", "stop", "Circle")
+	if gb.clutch < 0.8 and own_clutch(): return _pedal("clutch", "Clutch down", "clutch", 0, "L2  Clutch")
+	return {"id": "start", "main": "Click right stick", "icon": "again", "left": _foot().strip_edges(), "right": "Click stick", "key": "start", "why": "It stalled. Everybody does that."}
+
+
+## A real UK stalk: up is right, down is left.
+func _signal(s: String) -> Dictionary:
+	var want := 1 if s == "up" else -1
+	if car.indicator == want: return {"ok": true}
+	var other: String = "Cross" if want > 0 else "Square"
+	var c := {"id": s, "main": "Push stalk %s: %s" % [s, "right" if want > 0 else "left"], "icon": "turn-right" if want > 0 else "turn-left", "key": s, "ask": [["stalk", HOLD]], ["left", "right"][int(_off(0))]: "" if _rests() else _grip(int(_off(0)), "Hold")}
+	if hands_on() and rig.controls.holding("stalk") or _cue_t > HELP:
+		c.ask = [["stalk", NOW]]
+		c.way = _stalk_way(want)
+	var hand := 1 if want > 0 else 0
+	if hands_on() and (_off(0) or _cue_t > MORE) and not _off(hand):
+		c.main = "%s: %s" % [other, "right" if want > 0 else "left"]
+		c.ask = []; c.erase("way"); c.erase("left"); c.erase("right"); c[["left", "right"][hand]] = other
+	return c
+
+
+func _stalk_way(up: int) -> PackedVector3Array:
+	var p: Vector3 = game.cockpit.stalk_point(1.0) + Vector3(0, 0, 0.03)
+	return [p, p + game.cockpit.stalk_up() * 0.06 * up]
+
+
+# --- Every frame ---------------------------------------------------------------------------
+
+func _off(i: int) -> bool: return hands_on() and rig.spare.off[i]
+func hands_on() -> bool: return rig.controls != null and not rig.no_controllers()
+
+
+func _physics_process(_dt: float) -> void:
+	if car == null or done or k < 0: return
+	# Gentle, and never past the end of the straight, however long go is held.
+	if car.speed > 0.0: car.speed = minf(car.speed, minf(TOP, sqrt(maxf(0.0, 2.0 * 0.9 * _road_left()))))
+	else: car.speed = maxf(car.speed, -BACK_TOP)
+
+
+func _process(dt: float) -> void:
+	if car == null or done or k < 0: return
+	if game.state != game.State.DRIVE:
+		areas.clear()
+		if _pill: _pill.visible = false
+		if _picture: _picture.visible = false
+		return
+	if _picture: _picture.visible = true
+	car.enabled = not step() in SIT
+	_press(dt)
+	if done: return
+	_measure(dt)
+	if _gap > 0.0:
+		_gap -= dt
+		if _gap <= 0.0: _go_on()
+		return
+	_t += dt
+	_cue_t += dt
+	var c := _now()
+	var ok: bool = c.get("ok", false)
+	_good = _good + dt if ok else 0.0
+	if ok and not c.has("main"): c = _shown.duplicate()
+	if _good > SURE: _pass()
+	elif not c.is_empty(): _show(c)
+
+
+## The head, the seat and the wheel, while a step needs them.
+func _measure(dt: float) -> void:
+	var s := step()
+	if s in SIT: setup.nudge("tilt" if s == "wheel" and Input.is_physical_key_pressed(KEY_SHIFT) else s, _arrows(), dt)
+	if rig.origin == null: return
+	var head := Vector2(car.head_yaw, car.head_pitch)
+	match s:
+		"seat":
+			var f: Vector3 = -rig.camera.global_basis.z
+			_still = _still + dt if _head_was != Vector3.INF and f.angle_to(_head_was) < 0.010 else maxf(_still - dt, 0.0)
+			_head_was = f
+			var go := Vector2(rig.stick(0).y, rig.stick(1).y)
+			for i in 2: if absf(go[i]) < 0.3: go[i] = 0.0
+			if go != Vector2.ZERO: rig.move_seat(Vector3(0, go.y, -go.x) * 0.06 * dt); game.mirrors.adjust(rig.eye()); _still = 0.0
+			if not _centred and _still > 0.6 and _t > 1.2 and absf(head.x) < 40.0 and absf(head.y) < 25.0: centre()
+			elif _centred: meter.update("", head, dt)
+		"wheel":
+			var v := 0.0
+			for i in 2: v = maxf(v, rig.grab.speed if rig.grab.held[i] else 0.0)
+			_still = _still + dt if _touched and setup.column().distance_to(_column_was) < 0.0004 and absf(v) < 5.0 else 0.0
+			_column_was = setup.column()
+		_:
+			# While a mirror is being set the eyes also go to the hand: then only a head turned to that mirror is measured.
+			if Look.TYPICAL.has(s) and _gap <= 0.0 and not meter.found.has(s) and (_shown.get("id") == "look" or game.look.target(head.x, head.y) == s): meter.update(s, head, dt)
+
+
+var _column_was := Vector3.ZERO
+
+
+## Puts the eyes in the seat. By itself when the head is still, or with Triangle.
+func centre() -> void:
+	if not _centred: rig.recentre()
+	_centred = true
+	meter.ahead = Vector2.ZERO
+	game.mirrors.adjust(rig.eye())
+	game._seat_found()
+
+
+# --- Showing it --------------------------------------------------------------------------------
+
+func _show(c: Dictionary) -> void:
+	if c.id != _shown.get("id"):
+		_cue_t = 0.0
+		c = _now()                       # the late hint of the cue before is not for this one
+		if c.get("ok", false): return
+	var by: Dictionary = KEYS if _flat == "keys" else PAD
+	if not hands_on(): c.main = by.get(c.get("key", c.main), c.main)
+	if c.main != words or c.id != _shown.get("id"):
+		words = c.main
+		var why: String = c.get("why", "")
+		if not _spoken.has(words):
+			tell.emit(words + (". " + why if why != "" and not _spoken.has(why) else ""))
+			_spoken[words] = true
+			_spoken[why] = true
+	_shown = c
+	_tell({"icon": c.icon, "main": c.main, "next": _after()})
+	if not hands_on():
+		areas.clear()
+		return
+	if c.has("touch"): areas.touch = setup.touch_point(c.touch)
+	areas.ask_only(c.get("ask", []))
+	areas.squeeze(c.get("squeeze", -1))
+	areas.show_way(c.get("way", PackedVector3Array()) if c.id in ["first", "second", "reverse", "neutral"] or _cue_t > HELP or rig.controls.holding("stalk") else PackedVector3Array())
+	var a: Array = c.get("point", [])
+	if a.is_empty() and not c.get("ask", []).is_empty(): a = _where(c.ask[0][0])
+	if a.is_empty(): areas.point(Vector3.INF)
+	else: areas.point(a[0], a[1])
+	rig.hints.only = [c.get("left", ""), c.get("right", "")]
+	rig.presence._sign_t = HandPresence.DRIVE_PROMPT          # a sleeping controller is said here, not twice
+
+
+## Out of sight, or not found after a while: an arrow. Just under the view it points the way to turn the head.
+func _where(id: String) -> Array:
+	var l := areas.line(id)
+	if l.is_empty(): return []
+	var at: Vector3 = (l[0] + l[1]) * 0.5
+	var eye: Vector3 = car.body.global_transform.affine_inverse() * rig.camera.global_position
 	var ahead: Vector3 = car.body.global_basis.inverse() * -rig.camera.global_basis.z
-	if find_lever and not rig.controls.holding("selector") and ahead.angle_to(knob - _eye()) > IN_VIEW:
-		_put_arrow(FIND_LEVER + rig.low, knob - FIND_LEVER - rig.low)
-	elif item == "selector" and not rig.controls.holding(item): _put_arrow(knob + Vector3(0, 0.075, 0), Vector3.DOWN)
-	elif item == "stalk" and not rig.controls.holding(item): _put_arrow(game.cockpit.stalk_point(1.25), Vector3.UP if step == RIGHT else Vector3.DOWN)
+	if ahead.angle_to(at - eye) > IN_VIEW + (0.0 if _cue_t > 2.0 else 0.35):
+		var turn := ahead.slerp((at - eye).normalized(), 0.35 / maxf(ahead.angle_to(at - eye), 0.36))
+		return [eye + turn * 0.60, at - (eye + turn * 0.60)]
+	return [at + Vector3(0, areas.shown(id) + 0.045, 0), Vector3.DOWN] if _cue_t > HELP else []
 
 
-## Flat to the eye, its tip towards `way`.
-func _put_arrow(at: Vector3, way: Vector3) -> void:
-	_arrow.visible = true
-	var z := (_eye() - at).normalized()
-	var y := (way - z * way.dot(z)).normalized()
-	_arrow.position = at + y * 0.008 * sin(Time.get_ticks_msec() * 0.006)
-	_arrow.basis = Basis(y.cross(z), y, z)
+func _tell(d: Dictionary) -> void:
+	if d == _told: return
+	_told = d
+	lesson.emit(d)
 
 
-func _dash() -> void:
-	game._lesson({"done": DOT[step], "of": DOTS, "gear": car.gear, "skip": {"hands": "Skip", "keys": "Skip: Tab", "pad": "Skip: Menu"}[device()]})
+## Skip: a small button over the centre screen, for a fingertip. In Get comfortable it says Next.
+func _make_pill() -> void:
+	if is_instance_valid(_pill): _pill.queue_free()
+	_pill = Node3D.new()
+	car.body.add_child(_pill)
+	_pill.add_child(CardPanel.plate(Vector2(0.10, 0.040), CardPanel.BASE, 0.018, 6))
+	_pill_text = CardPanel.text("Skip", 0.020)
+	_pill_text.position.z = 0.002
+	_pill_text.render_priority = 8
+	_pill.add_child(_pill_text)
+	_place_pill()
 
 
-func _paint(c: Color, order: int) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = c
-	m.no_depth_test = true
-	m.render_priority = order
-	return m
+func _place_pill() -> void:
+	var at := Vector3(0.0, 0.80, -0.46) + (Vector3.ZERO if game.cockpit.kind == "celica" else Vector3(0.05, 0.12, 0.0))
+	_pill.transform = Transform3D(Basis.looking_at(at - rig.eye(), Vector3.UP), at)
 
 
-func _make_marks() -> void:
-	_arrow = Node3D.new()
-	var m := _paint(AMBER, 14)
-	var head := PrismMesh.new()
-	head.size = Vector3(0.040, 0.026, 0.004)
-	var stem := BoxMesh.new()
-	stem.size = Vector3(0.014, 0.028, 0.004)
-	_mark(head, m, _arrow).position.y = 0.013
-	_mark(stem, m, _arrow).position.y = -0.014
-	var s := SphereMesh.new()
-	s.radius = 0.013
-	s.height = 0.026
-	var g := _paint(CYAN, 0)
-	g.no_depth_test = false
-	g.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_spark = _mark(s, g, car.body)
-	_frame = Node3D.new()
-	_frame_mat = _paint(CYAN, 13)
-	for i in 4:
-		var bar := BoxMesh.new()
-		bar.size = Vector3(0.010, 1.0, 0.002) if i < 2 else Vector3(1.0, 0.010, 0.002)
-		_mark(bar, _frame_mat, _frame)
-	_tick = Node3D.new()
-	var ok := _paint(GREEN, 15)
-	for b in [[0.030, Vector3(-0.016, -0.008, 0), 45.0], [0.062, Vector3(0.015, 0.003, 0), -45.0]]:
-		var q := BoxMesh.new()
-		q.size = Vector3(0.012, b[0], 0.002)
-		var i := _mark(q, ok, _tick)
-		i.position = b[1]
-		i.rotation_degrees.z = b[2]
-	_frame.add_child(_tick)
-	for n in [_arrow, _frame]: car.body.add_child(n)
-	for n in [_arrow, _spark, _frame]: n.visible = false
+func _press(_dt: float) -> void:
+	_pill.visible = hands_on() and _gap <= 0.0
+	if not _pill.visible: return
+	_place_pill()
+	var s := step()
+	var right: bool = fit_only and (not s in MIRRORS or setup.good(s))
+	_pill_text.text = "Next" if right else "Do it for me" if _t > MORE and not fit_only else "Skip"
+	var plate: MeshInstance3D = _pill.get_child(0)
+	var wide := 0.10 if _pill_text.text.length() < 6 else 0.17
+	(plate.mesh as QuadMesh).size.x = wide
+	(plate.material_override as ShaderMaterial).set_shader_parameter("size", Vector2(wide, 0.040))
+	var lit := false
+	for i in 2:
+		var tip: Vector3 = _pill.global_transform.affine_inverse() * rig.fingertip(i)
+		var on: bool = rig.tracked(i) and not rig.grab.held[i] and setup.held[i] == "" and not (gb and gb.holds(i)) and absf(tip.x) < wide * 0.5 + 0.01 and absf(tip.y) < 0.032
+		var hit := _poke[i].update("skip" if on else "", tip.z)
+		if _poke[i].over != "": lit = true; rig.presence.pointing[i] = true
+		if hit != "":
+			rig.pulse(i, 200.0, 0.7, 0.03)
+			game.audio.play("pick")
+			skip()
+			return
+	_pill_text.modulate = TouchAreas.HOLD if lit or _t > MORE else CardPanel.INK
 
 
-func _mark(mesh: Mesh, m: Material, parent: Node) -> MeshInstance3D:
-	var i := MeshInstance3D.new()
-	i.mesh = mesh
-	i.material_override = m
-	i.layers = game.LAYER_UI
-	i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(i)
-	return i
+# --- Keys and pad --------------------------------------------------------------------------------
+
+func _input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed: _flat = "keys"
+	elif e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value) > 0.5): _flat = "pad"
+
+
+func _arrows() -> Vector2:
+	var w := Vector2(float(Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_LEFT)), float(Input.is_physical_key_pressed(KEY_UP)) - float(Input.is_physical_key_pressed(KEY_DOWN)))
+	for id in Input.get_connected_joypads():
+		w += Vector2(float(Input.is_joy_button_pressed(id, JOY_BUTTON_DPAD_RIGHT)) - float(Input.is_joy_button_pressed(id, JOY_BUTTON_DPAD_LEFT)), float(Input.is_joy_button_pressed(id, JOY_BUTTON_DPAD_UP)) - float(Input.is_joy_button_pressed(id, JOY_BUTTON_DPAD_DOWN)))
+	if rig.origin and step() in ["left", "right"] and rig.stick(0).length() > 0.3: w += rig.stick(0)
+	return w.clamp(-Vector2.ONE, Vector2.ONE)
+
+
+## Tab or the pad's right shoulder skips. The arrows belong to the mirrors while they are being set.
+func key(e: InputEvent) -> bool:
+	if done or k < 0 or game.state != game.State.DRIVE: return false
+	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_TAB: skip(); return true
+	if not step() in SIT: return false
+	if e is InputEventKey: return e.physical_keycode in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN]
+	if e is InputEventJoypadButton: return e.button_index in [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN]
+	return false
+
+
+## Flat screen: where the camera looks while something is being set, [yaw to the left, pitch], or [].
+func looking() -> Array:
+	if not step() in MIRRORS or setup.art == null or done: return []
+	var d: Vector3 = (setup._glass(step()).origin - rig.eye()).normalized()
+	var a := Vector2(rad_to_deg(atan2(d.x, -d.z)), rad_to_deg(asin(d.y)))
+	return {"rear": [-(a.x + 4), -10.0], "left": [-(a.x + 13), -14.0], "right": [-(a.x - 22), -9.0]}[step()]

@@ -43,7 +43,7 @@ var side := 0                    ## the switch: -1 left, 0 off, 1 right
 var pad := Vector2.ZERO
 var file := FILE
 var keep := true
-var session: Node                ## comfort.gd while it runs
+var session: Node                ## player/first_minute.gd while it runs: the tutorial, or Get comfortable
 
 var _seat := Vector3.INF
 var _start := {}                 ## glass as the car came, for a cockpit without set_mirror
@@ -387,7 +387,7 @@ func _near(p: Vector3) -> String:
 	var t := area("tilt")
 	if t.is_empty(): return ""
 	var far: float = t[0].distance_to(p)
-	if far < TouchAreas.SIZE.tilt[1] and rig.areas.margin("tilt", far) < rig.areas.margin("wheel", rig.areas.far("wheel", p)): return "lever"
+	if far < rig.areas.reach("tilt") and rig.areas.margin("tilt", far) < minf(rig.areas.margin("wheel", rig.areas.far("wheel", p)), rig.areas.margin("stalk", rig.areas.far("stalk", p))): return "lever"
 	return ""
 
 
@@ -654,66 +654,13 @@ func _hold_still(on: bool) -> void:
 		car.hold = true
 
 
-# --- Menu, session, first time ------------------------------------------------------------------
-
-var _go_on := Callable()
-var _seen := false               ## the menu has suggested it since the game was started
-
-## Nothing is ever asked on the way into a drive. The menu's "Carry on" card suggests this once; driving off without
-## taking it is an answer too, and after that it is only in Settings. Never stops a drive: always false.
-func offer(_id: String, extra: Dictionary, _then: Callable) -> bool:
-	if art == null or extra.get("mode") == "comfort" or main._testing() and not main.args.has("offer"): return false
-	if wanted() and _seen:
-		all[kind].asked = true
-		_write()
-	_told_car()
-	return false
-
-
-## The Celica, and never done.
-func wanted() -> bool: return art != null and (not main._testing() or main.args.has("offer")) and kind == "celica" and not all[kind].asked
-
-
-## What the menu should suggest, as a "Carry on" card, or {}.
-func suggest() -> Dictionary:
-	if wanted():
-		_seen = true
-		return {"id": "fit:start", "sub": "Get comfortable", "icon": "seat"}
-	var bad: Dictionary = car.mirrors_bad if art and "mirrors_bad" in car and (not main._testing() or main.args.has("offer")) else {}
-	if bad.is_empty(): return {}
-	return {"id": "fit:auto_go", "sub": "Put your %s mirror right" % {"rear": "middle"}.get(bad.keys()[0], bad.keys()[0]), "icon": "seat"}
+# --- Menu, session ------------------------------------------------------------------------------
 
 ## Cards of ours. True when it was one.
 func chosen(id: String) -> bool:
 	if not id.begins_with("fit:"): return false
-	match id.trim_prefix("fit:"):
-		"start":
-			if art: all[kind].asked = true; _write()
-			main.start_level("learn", {"mode": "comfort"})
-		"auto_go", "go":
-			if art: all[kind].asked = true; _write()
-			if id == "fit:auto_go": set_for_me()
-			_carry_on()
-		_: if session: session.chosen(id.trim_prefix("fit:"))
+	if id == "fit:start": main.start_level("learn", {"mode": "comfort"})
 	return true
-
-
-func _carry_on() -> void:
-	var then := _go_on
-	_go_on = Callable()
-	if then.is_valid(): then.call()
-	else: main._menu()
-
-
-## After the session: the drive that was about to start, if there was one.
-func waiting() -> bool: return _go_on.is_valid()
-
-
-func new_session() -> Node:
-	var s: Node = load("res://setup/comfort.gd").new()
-	s.setup = self
-	s.game = main
-	return s
 
 
 ## Keys and pad go to the session first. True when it used them.

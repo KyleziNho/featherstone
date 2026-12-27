@@ -241,9 +241,9 @@ func what_it_shows() -> void:
 ## Every sentence in the examiner's script and the lessons.
 func words_said() -> Array:
 	var out := ["At the roundabout, take the third exit, signed Wolverhampton and the city centre.", "At the roundabout, follow the road ahead. It's the 2nd exit.", "In 200 yards, turn left.", "At the end of the road, turn right, please.", "At the traffic lights, turn left, please.", "Take the next road on the right, please.", "Turn left onto Cat and Kittens Lane."]
-	for path in ["res://coach/script.gd", "res://player/meeting_coach.gd", "res://player/parking_coach.gd", "res://player/learn_coach.gd", "res://player/controller_watch.gd", "res://gearbox/gear_lessons.gd", "res://gearbox/gearbox.gd", "res://player/manual_gearbox.gd"]:
+	for path in ["res://coach/script.gd", "res://player/meeting_coach.gd", "res://player/parking_coach.gd", "res://player/controller_watch.gd", "res://gearbox/gear_lessons.gd", "res://gearbox/gearbox.gd", "res://player/manual_gearbox.gd"]:
 		if not FileAccess.file_exists(path): continue
-		for m in RegEx.create_from_string("(?:line|say|emit|speak)\\(\"([A-Z][^\"%]{3,})\"").search_all(FileAccess.get_file_as_string(path)): out.append(m.get_string(1))
+		for m in RegEx.create_from_string("(?:line|say|emit|speak|_s_)\\(\"([A-Z][^\"%]{3,})\"").search_all(FileAccess.get_file_as_string(path)): out.append(m.get_string(1))
 	return out
 
 

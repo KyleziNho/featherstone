@@ -1,7 +1,7 @@
 class_name Glance
 extends RefCounted
 ## Counts quick looks. A look counts when the head has been in one zone for about 0.15 s.
-## It does not have to be still. (The 0.55 s in learn_coach.gd is only for measuring angles.)
+## It does not have to be still. (The 0.55 s in look_meter.gd is only for measuring angles.)
 
 const LONG := 0.15               ## seconds. Tune with the "glance" lines in headset-test.log
 const KEEP := 6                  ## visits remembered for each zone
