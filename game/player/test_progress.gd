@@ -12,6 +12,7 @@ signal changed(d: Dictionary)
 const PACE := 1.12               ## careful drives took this much longer than the plan speeds, with waits
 const TRUST := 240.0             ## seconds of the learner's own driving before their pace counts half
 const SLOWED := 0.6              ## someone in front below this share of the plan speed is holding us up
+const BEHIND := 2500.0           ## metres: nobody is expected to stay behind the same one for longer than this
 const RISE := 45.0               ## held up longer than planned: one minute more at a time, and never sooner than this
 const STOP_SECS := {"normal_stop": 30.0, "manoeuvre": 75.0, "emergency": 45.0}
 const CELL := 5.0
@@ -32,6 +33,9 @@ var _from := 0.0
 var _spent := 0.0
 var _planned := 0.0
 var _far := 0.0
+var _behind := 0.0               ## metres driven behind the slow one in front, and their speed in m/s
+var _slow := 0.0
+var _free := 0.0                 ## seconds since then
 var _wait := 0.0
 var _shown := 0
 
@@ -51,6 +55,7 @@ func begin(coach: Node, saved := {}) -> void:
 	_spent = 0.0
 	_planned = 0.0
 	_far = 0.0
+	_behind = 0.0
 	_shown = -1
 	if _coach == null or not "route_line" in main.world:
 		_coach = null
@@ -78,6 +83,10 @@ func state() -> Dictionary:
 	var st := {}
 	for m in marks: st[m.id] = m.state
 	return {"fraction": fraction, "spent": _spent, "planned": _planned, "s": _s, "marks": st}
+
+
+## Looks once more, when nothing moves any longer.
+func look() -> void: _update()
 
 
 func whole() -> bool: return fraction >= 1.0
@@ -109,6 +118,14 @@ func _physics_process(dt: float) -> void:
 		else:
 			_far += dt
 			if _far > 2.0: _go_to(s, false)
+	if _held():
+		_free = 0.0
+		var v := maxf(float(_coach.last_frame.lead.v) * 0.44704, 2.0)
+		_slow = v if _behind <= 0.0 else lerpf(_slow, v, minf(1.0, dt * 0.2))
+		_behind += absf(float(_coach.last_frame.get("v", 0.0))) * dt
+	else:
+		_free += dt
+		if _free > 8.0: _behind = 0.0
 	_wait -= dt
 	_rose += dt
 	if _wait <= 0.0 or ex.phase == "done":
@@ -122,6 +139,13 @@ func _held() -> bool:
 	var lead: Dictionary = f.get("lead", {})
 	if lead.is_empty() or _s < 0.0: return false
 	return float(lead.v) * 0.44704 < main.world.route_line.speed(_s) * SLOWED and float(lead.gap) < 10.0 + absf(float(f.get("v", 0.0))) * 3.0
+
+
+## Behind someone slow: likely for about as long again as it has been already. The seconds that costs.
+func _held_up() -> float:
+	if _behind <= 0.0: return 0.0
+	var far := minf(minf(_behind, BEHIND), length - _s)
+	return maxf(0.0, far / _slow - (plan_left(_s) - plan_left(_s + far)) * pace())
 
 
 func _go_to(s: float, driven: bool) -> void:
@@ -143,7 +167,7 @@ func _update() -> void:
 		else: words = "Ended here"
 	else:
 		fraction = maxf(fraction, clampf(_s / length, 0.0, 0.99))
-		var secs := plan_left(_s) * pace()
+		var secs := plan_left(_s) * pace() + _held_up()
 		for e in ex.events:
 			if STOP_SECS.has(e.kind) and not ex._said.has(e.id) and float(e.s) > _s - 40.0 and (e.kind != "emergency" or ex.use_emergency): secs += STOP_SECS[e.kind]
 		var m := secs / 60.0

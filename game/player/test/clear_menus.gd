@@ -163,7 +163,7 @@ func suggestions() -> void:
 	await home(); ok("a fault in the last test comes before a lesson", hero() == "fix" and "Fix: No look right" in texts(pn.cards[0].back), texts(pn.cards[0].back))
 	main.level = {"id": "rio-10", "from_s": 900.0}; main.menus.step.finished({}); main.level = {}; await home()
 	ok("until that bit has been tried again", hero() == "mock", hero())
-	main._write(main.RESUME_FILE, {"minutes": 12.4})
+	main._write(main.RESUME_FILE, {"minutes": 12.4, "coach": {}})
 	await home(); ok("a test left half way comes before everything", hero() == "resume_test" and "Your test, 12 min in" in texts(pn.cards[0].back), texts(pn.cards[0].back)); await snap("home-resume")
 	DirAccess.remove_absolute(main.RESUME_FILE)
 	var long := []

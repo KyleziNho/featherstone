@@ -178,7 +178,7 @@ func _ready() -> void:
 	if args.has("level"):
 		start_level(args.level, {"from_s": float(args.from)} if args.has("from") else {"mode": args.mode} if args.has("mode") else {})
 	else:
-		await _load_world("learn")
+		await _load_world("learn", _start_no)
 		report = _read(REPORT_FILE)
 		if args.get("card") == "report" and not report.is_empty(): _report_open()
 		else: _menu()
@@ -267,23 +267,24 @@ func _title(id: String) -> String:
 func start_level(id: String, extra := {}) -> void:
 	if _starting: return
 	if rig.active and (not _seated or rig.seat_watch.away): _sit_quietly()
-	_starting = true
-	panel.clear()
-	await _go_dark()
+	var no := _new_start()
+	if not await _go_dark(no): return
 	_sign_up(menus.starting(id, extra))          # only in the dark, when the page is long gone
 	_note("level %s %s" % [id, extra.keys()])
 	level = {"id": id, "seed": Time.get_ticks_usec() % 100000, "controls": []}      # no controls: the examiner asks for none on the way
 	level.merge(extra, true)
 	if id.begins_with("gears-"): manual.set_on(true)
 	var began := clock
-	await _load_world(id)
+	if not await _load_world(id, no): return
 	_hide_caption()
 	_make_coach()
 	mirrors.dip(is_lesson())
 	if is_mock() and not _testing():
 		settings.routes[id] = Time.get_unix_time_from_system()
 		_save()
-	while clock - began < READ: await get_tree().process_frame       # long enough to read what is starting
+	while clock - began < READ:       # long enough to read what is starting
+		await get_tree().process_frame
+		if no != _start_no: return
 	_starting = false
 	_sign_down()
 	retry()
@@ -294,18 +295,46 @@ const BAR := 0.40
 const FADE := 0.22                ## seconds to black, and back
 
 
-## Black first, then the place changes, so nothing is ever seen to jump, appear or stand empty.
-func _go_dark() -> void:
+## Every start has a number. Menu can call one off at any moment: then the number is no longer its own, and it stops by itself.
+var _start_no := 0
+var _half := {}                  ## a town that was still being built when it was called off: {id, town, work}
+
+
+func _new_start() -> int:
+	_starting = true
+	_start_no += 1
+	panel.clear()
+	return _start_no
+
+
+## Menu while something is starting: the menu, at once. Whatever was being made is no longer waited for.
+func _call_off() -> void:
+	_note("start called off")
+	_start_no += 1
+	_starting = false
+	_sign_down()
+	if world == null or not world.is_inside_tree():
+		world = TestPad.new()
+		world_name = "learn"
+		add_child(world)
+		car.world = world
+		world.load_scene("learn")
+		car.reset_to(world.spawn(""))
+	if state == State.DRIVE: state = State.MENU
+	_menu()
+
+
+## Black first, then the place changes, so nothing is ever seen to jump, appear or stand empty. False: called off.
+func _go_dark(no: int) -> bool:
 	_dark = true
-	while _fade < 1.0: await get_tree().process_frame
+	while _fade < 1.0 and no == _start_no: await get_tree().process_frame
+	return no == _start_no
 
 
 ## The same place once more, or the next situation on it.
 func go_again(what := retry) -> void:
 	if _starting: return
-	_starting = true
-	panel.clear()
-	await _go_dark()
+	if not await _go_dark(_new_start()): return
 	_starting = false
 	what.call()
 
@@ -451,8 +480,9 @@ func _pose_at(s: float) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, -atan2(q[0] - p[0], q[1] - p[1])), Vector3(p[0], p[2] if p.size() > 2 else 0.0, -p[1]))
 
 
-func _load_world(want: String) -> void:
-	if world and world_name == want: return
+## False: it was called off meanwhile.
+func _load_world(want: String, no: int) -> bool:
+	if world and world_name == want: return true
 	if coach:                      # it must not run on without its road
 		remove_child(coach)
 		coach.queue_free()
@@ -461,29 +491,40 @@ func _load_world(want: String) -> void:
 		remove_child(world)
 		world.queue_free()
 		world = null
-	world_name = want
-	if want.begins_with("park-"): world = ParkingLot.new()
-	elif want.begins_with("gears-"): world = load("res://gearbox/gear_road.gd").new()
-	elif want.begins_with("meet-"): world = MeetingRoad.new()
+	world_name = ""
+	var place: Node = null
+	if want.begins_with("park-"): place = ParkingLot.new()
+	elif want.begins_with("gears-"): place = load("res://gearbox/gear_road.gd").new()
+	elif want.begins_with("meet-"): place = MeetingRoad.new()
+	elif _half.get("id", "") == want: place = _half.town
 	elif want != "learn":
 		for path in ["res://world/world.tscn", "res://world/world.gd"]:
-			if world == null and ResourceLoader.exists(path):
+			if place == null and ResourceLoader.exists(path):
 				var r: Resource = load(path)
-				world = r.instantiate() if r is PackedScene else r.new()
-	if world == null:
+				place = r.instantiate() if r is PackedScene else r.new()
+	if place == null:
 		if want != "learn": push_warning("No world for '%s', using the practice road" % want)
-		world = TestPad.new()
-	if world is DriveWorld:            # a whole town: built beside the game, so that the headset keeps its pictures meanwhile
-		var work := Thread.new()
-		work.start(world.load_scene.bind(want))
+		place = TestPad.new()
+	if place is DriveWorld:            # a whole town: built beside the game, so that the headset keeps its pictures meanwhile
+		var work: Thread
+		if _half.get("id", "") == want: work = _half.work
+		else:
+			_let_go(_half)
+			work = Thread.new()
+			work.start(place.load_scene.bind(want))
+		_half = {"id": want, "town": place, "work": work}
 		while work.is_alive():
-			_show_bar()
+			_show_bar(place)
 			await get_tree().process_frame
+			if no != _start_no: return false      # it is built all the same: starting it again goes on from there
+		_half = {}
 		work.wait_to_finish()
-		await _add_slowly()
+		if not await _add_slowly(place, no): return false
+		world = place
+		world_name = want
 		car.world = world
-		await _world_in()
-		return
+		return await _world_in(no)
+	world = place
 	add_child(world)
 	car.world = world
 	var ready_now := [false]
@@ -493,21 +534,36 @@ func _load_world(want: String) -> void:
 	var waited := 0.0
 	while not ready_now[0] and waited < 30.0:
 		await get_tree().process_frame
+		if no != _start_no: return false
 		waited += get_process_delta_time()
-	await _world_in()
+	world_name = want
+	return await _world_in(no)
 
 
-func _show_bar() -> void:
+## A town that nobody wants any more, once it is finished.
+func _let_go(half: Dictionary) -> void:
+	if half.is_empty(): return
+	while half.work.is_alive(): await get_tree().process_frame
+	half.work.wait_to_finish()
+	half.town.queue_free()
+
+
+func _exit_tree() -> void:
+	if _half.is_empty(): return
+	_half.work.wait_to_finish()
+	_half.town.free()
+
+
+func _show_bar(town: DriveWorld) -> void:
 	if _sign == null: return
-	var k: float = maxf(world.built, 0.01)
+	var k: float = maxf(town.built, 0.01)
 	_bar.visible = true
 	_bar.scale.x = k
 	_bar.position.x = BAR * (k - 1.0) * 0.5
 
 
 ## The finished town goes into the scene a few pieces at a time, never more than a moment in one picture. It stands still until all is there.
-func _add_slowly() -> void:
-	var town: Node = world
+func _add_slowly(town: DriveWorld, no: int) -> bool:
 	var parts := []
 	for part in town.get_children():
 		var inner: Array[Node] = []
@@ -525,17 +581,35 @@ func _add_slowly() -> void:
 		if p[1] is CollisionObject3D: p[1].disable_mode = CollisionObject3D.DISABLE_MODE_KEEP_ACTIVE      # into the physics now, not all of them at the end
 		p[0].add_child(p[1])
 		if Time.get_ticks_usec() - t0 > 9000:
-			_show_bar()
+			_show_bar(town)
 			await get_tree().process_frame
+			if no != _start_no:
+				_take_apart(town, parts)
+				return false
 			t0 = Time.get_ticks_usec()
 	town.process_mode = Node.PROCESS_MODE_INHERIT
+	return true
 
 
-func _world_in() -> void:
+## Out again the way it came in, a little in each picture.
+func _take_apart(town: Node, parts: Array) -> void:
+	remove_child(town)
+	var t0 := Time.get_ticks_usec()
+	for i in range(parts.size() - 1, -1, -1):
+		parts[i][1].free()
+		if Time.get_ticks_usec() - t0 > 3000:
+			await get_tree().process_frame
+			t0 = Time.get_ticks_usec()
+	town.free()
+
+
+func _world_in(no: int) -> bool:
 	_light_shadows()
 	await get_tree().physics_frame
 	await get_tree().physics_frame
+	if no != _start_no: return false
 	car.reset_to(world.spawn(""))
+	return true
 
 
 ## Four layers of sun shadow took a quarter of the drawing time on the processor (test/draw_cost.gd): the road is gone
@@ -627,10 +701,11 @@ func _fault(f: Dictionary) -> void:
 	if not rewards.has_signal("faulted"): hud.fault(str(f.get("show", f.get("name", ""))), str(f.get("severity", "")), f.get("sure", true) and not f.get("estimate", false))
 
 
-func _finished(r: Dictionary) -> void:
+func _finished(r: Dictionary, at_once := false) -> void:
 	if state == State.RESULT: return
 	state = State.RESULT
 	car.enabled = false
+	panel.clear()
 	_step({})
 	audio.play("good")
 	if guide.finish(): return
@@ -638,7 +713,7 @@ func _finished(r: Dictionary) -> void:
 	_note("RESULT " + JSON.stringify(r.duplicate()).left(1500))
 	if not is_test():
 		await get_tree().create_timer(0.7).timeout
-		if state != State.RESULT: return
+		if state != State.RESULT or panel.visible: return
 		_hide_caption()
 		rig.menu_open = true
 		if is_gears(): manual.lesson_done(r)
@@ -651,18 +726,30 @@ func _finished(r: Dictionary) -> void:
 	r.whole = whole
 	r.with_help = rewards.helped
 	if whole:
+		rewards.progress.look()
 		r.reached_end = rewards.progress.whole()
+		if not r.reached_end and test_over.over.is_empty(): _not_finished(r)
 		if not _testing():
 			r.last = WentWell.keep(r, _read(REPORT_FILE))
 		report = r
 		if not _testing():
 			_write(REPORT_FILE, r)
 			DirAccess.remove_absolute(RESUME_FILE)
-	await get_tree().create_timer(2.5).timeout
-	if state != State.RESULT: return
+	if not at_once: await get_tree().create_timer(2.5).timeout
+	if state != State.RESULT or panel.visible: return      # Menu brought it up sooner
 	_hide_caption()
+	rig.menu_open = true
 	if whole: _report_open()
 	else: _bit_done(r)
+
+
+## Ended before the yard: no pass and no fail, only what was seen so far.
+func _not_finished(r: Dictionary) -> void:
+	var length: float = coach.examiner.length
+	var s: float = rewards.progress.fraction * length
+	r.passed = false
+	r.verdict = "unfinished"
+	r.why = "You ended it after %.1f of %.1f km. So far: %d driving, %d serious, %d dangerous." % [s / 1000.0, length / 1000.0, r.get("driving", 0), r.get("serious", 0), r.get("dangerous", 0)]
 
 
 ## Started by a test script (-s). Loaded only then: test/ does not go with the game.
@@ -777,15 +864,34 @@ func _autosave() -> void:
 	if state != State.DRIVE or coach == null or not is_mock(): return
 	if not coach.has_method("save_state") or _testing(): return
 	if "examiner" in coach and coach.examiner and coach.examiner.phase != "drive": return
+	if not test_over.over.is_empty():         # already failed, and carried on: nothing to come back to
+		DirAccess.remove_absolute(RESUME_FILE)
+		return
 	var d: Dictionary = coach.save_state()
 	d.rewards = rewards.state()
-	d.failed = not test_over.over.is_empty()
 	_write(RESUME_FILE, {"route": level.id, "seed": level.seed, "pose": Transform3D(Basis(Vector3.UP, car._yaw), car.global_position), "minutes": float(d.get("t", 0.0)) / 60.0, "manual": manual.on(), "coach": d})
 
 
-func _resume_test() -> void:
+## The test that was left, if it can still be passed. One that had already failed is thrown away: a new one is better.
+func saved_test() -> Dictionary:
 	var d := _read(RESUME_FILE)
-	if d.is_empty(): return
+	if d.is_empty() or not d.get("coach") is Dictionary: return {}
+	var bad := bool(d.coach.get("failed", false))
+	var n := 0
+	for f in d.coach.get("ledger", {}).get("faults", []) + d.coach.get("ledger", {}).get("wait", []):
+		if f.get("estimate", false) or not f.get("sure", true): continue
+		if f.severity == "driving": n += 1
+		else: bad = true
+	if not bad and n <= 15: return d
+	if not _testing(): DirAccess.remove_absolute(RESUME_FILE)
+	return {}
+
+
+func _resume_test() -> void:
+	var d := saved_test()
+	if d.is_empty():
+		_menu()
+		return
 	manual.set_on(d.get("manual", manual.on()))        # in the car it was started in
 	start_level(d.route, {"resume": d.coach, "pose": d.pose, "seed": d.seed})
 
@@ -852,8 +958,8 @@ func _chosen(id: String) -> void:
 		"report": _report_open()
 		"anyway": test_over.carry_on()
 		"finish":
-			_resume()
-			if coach.has_method("finish_now"): coach.finish_now()
+			state = State.DRIVE            # it stands still from here on, and the result comes at once
+			_finished(coach.end_now(), true)
 		"retry": go_again()
 		"menu": _menu()
 		"resume": _resume()
@@ -875,7 +981,10 @@ func _resume(count := false) -> void:
 
 ## One button starts a lesson again. In a test it only opens the pause page, where Start again is.
 func _ask_restart() -> void:
-	if state == State.MENU or _starting: return
+	if _starting or state != State.DRIVE and not panel.visible:       # Menu held a little too long is still Menu
+		_press_menu()
+		return
+	if state == State.MENU: return
 	if is_mock() and state == State.DRIVE: _pause()
 	elif not is_mock(): go_again()
 
@@ -896,16 +1005,47 @@ func _act(what: String) -> void:
 			if what == "recentre_now": rig.recentre()
 			mirrors.adjust(rig.eye())
 			_seat_found()
-		"menu" when _starting: pass
-		"menu":
-			if state == State.DRIVE: _pause()
-			elif state == State.PAUSE: _resume()
-			elif state == State.RESULT and not panel.visible: _back()      # a page that did not come up must never lock anyone in
+		"menu": _press_menu()
 		"retry": _ask_restart()
 		"repeat" when manual.clicked(): pass
 		"repeat": if state == State.DRIVE and coach and coach.has_method("repeat_last"): coach.repeat_last()
 		"ok": if panel.visible: panel.press()
 		"back": if panel.visible: _back()
+
+
+## Menu always does something, whatever is going on: it stops a start or a drive, brings up a page that is missing, goes
+## back a page, or carries on from a pause. Nobody can be locked in. test/always_menu.gd presses it everywhere.
+func _press_menu() -> void:
+	if _starting: _call_off()
+	elif state == State.DRIVE: _pause()
+	elif not panel.visible: _back()
+	elif state == State.PAUSE: _resume(); return
+	elif state == State.RESULT and not panel.cards.any(func(c): return c.id == "retry"): _back()
+	else: _menu()
+	_page_or_menu()
+
+
+func _page_or_menu() -> void:
+	if panel.visible: return
+	_note("PAGE MISSING in state %d" % state)
+	_menu()
+	if panel.visible: return
+	panel.open(Names.PAUSED, "", [{"id": "menu", "title": Names.MENU, "icon": "menu", "hero": true}], 1)
+
+
+## The same by itself: a page that should be there and is not, or a start that died half way.
+func _never_locked_in(dt: float) -> void:
+	_lost = _lost + dt if state != State.DRIVE and not panel.visible and not _starting else 0.0
+	_black = _black + dt if _dark and not _starting else 0.0
+	if _black > 1.0: _dark = false
+	if _lost > 4.0:
+		_lost = 0.0
+		_back()
+		_page_or_menu()
+
+
+var _lost := 0.0
+var _black := 0.0
 
 
 ## THE place to ask whether to help on the way: route, arrows, tips, praise. One switch, Settings > Guidance. Never in a mock test.
@@ -922,15 +1062,12 @@ func set_guidance(on: bool) -> void:
 
 ## Car controls: touched on the centre screen, or keys 4 to 9 and H.
 func _control(id: String) -> void:
-	if id == "menu" and state == State.RESULT:
+	if id == "menu":              # a tap on the screen itself: in every state
+		audio.play("pick")
 		_act("menu")
 		return
 	if id == "" or state != State.DRIVE: return
 	_note("control " + id)
-	if id == "menu":              # a tap on the screen itself
-		audio.play("pick")
-		_act("menu")
-		return
 	audio.play({"horn": "horn", "wash_front": "wash", "wash_rear": "wash", "window": "window"}.get(id, "pick"))
 	if cockpit.screen:
 		var lit: Dictionary = cockpit.screen.lit
@@ -945,7 +1082,7 @@ func _control(id: String) -> void:
 ## A fingertip on the screen, or a palm on the middle of the wheel for the horn.
 func _touch(dt: float) -> void:
 	if _sitting and car.speed_mph > 0.5: _stop_waiting()
-	if dash_hands: dash_hands.update(state == State.DRIVE and not panel.visible, dt)
+	if dash_hands: dash_hands.update(not panel.visible and not _starting, dt)
 
 
 ## The next turn on the small screen: in the sat-nav part of a test, and all the way in the guided drive.
@@ -1000,7 +1137,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_7: _control("demist_front")
 			KEY_8: _control("demist_rear")
 			KEY_9: _control("window")
-			KEY_ESCAPE: _act("back" if state == State.RESULT or state == State.MENU else "menu")
+			KEY_ESCAPE: _act("back" if panel.visible and state in [State.RESULT, State.MENU] else "menu")
 			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE: if panel.visible: _act("ok")
 			KEY_LEFT, KEY_A: panel.move(Vector2i(-1, 0))
 			KEY_RIGHT, KEY_D: panel.move(Vector2i(1, 0))
@@ -1020,7 +1157,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			JOY_BUTTON_DPAD_RIGHT: panel.move(Vector2i(1, 0))
 			JOY_BUTTON_DPAD_UP: panel.move(Vector2i(0, -1))
 			JOY_BUTTON_DPAD_DOWN: panel.move(Vector2i(0, 1))
-	elif state == State.DRIVE and not panel.visible and not rig.active and e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+	elif not panel.visible and not _starting and not rig.active and e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 		var spot := cockpit.screen_ray(rig.camera.project_ray_origin(e.position), rig.camera.project_ray_normal(e.position))
 		var id: String = cockpit.screen.at(spot.x, spot.y) if cockpit.screen and spot.z > 0.0 else ""
 		if id != "": _control(id)
@@ -1043,6 +1180,7 @@ func _process(dt: float) -> void:
 	_point()
 	_comfort(dt)
 	_count_down(dt)
+	_never_locked_in(dt)
 	cockpit.update(car, rig.grab.angle if rig.origin else Feel.steer_to_wheel(car.steer, car.speed), dt)
 	if _cap_left > 0.0:
 		_cap_left -= dt

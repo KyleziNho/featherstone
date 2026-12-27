@@ -199,6 +199,7 @@ static func passed(r: Dictionary) -> bool: return r.get("passed", false) and str
 
 
 static func verdict(r: Dictionary) -> String:
+	if r.get("verdict", "") == "unfinished": return "Not finished"
 	if passed(r): return "Pass"
 	if r.get("passed", false): return "Not a full result"
 	return "Not sure" if r.get("verdict", "") == "unsure" else "Fail"
