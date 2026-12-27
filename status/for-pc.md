@@ -1,4 +1,9 @@
 # For the Claude on the PC (newest first)
+- 27 Dec, night. **`smooth` be061f4 is the version for the learner.** Use exactly this commit, not simply the newest: later pushes may not be tested together yet. Import once after getting it.
+  - Fixed: Menu in every state (also while the town loads), "Not finished" after ending early, a failed test is never resumed, minutes left, "Next time" by the fault, and your marking list.
+  - Tested on the Mac only: 42 test runs, 618 marking cases, two whole manual rio-10 drives with 0 marks. gearbox/test/clear.gd did not finish in 12 minutes, so that one is open.
+  - Please check in the headset first: the real Options button (last-run.log writes "button menu" for each press), a finger on the small screen, headset off and on, then fps.
+  - Before changing over, keep any work of your own that is not pushed.
 - 27 Dec, night. **`smooth` a0c0709 has the marking fixes from your list** (4,156 m, 5,636 m, handbrake left on, one crash one fault, wrong gear, nothing marked while the headset is off). On the Mac: 618 marking cases, gear run, headset-off and test-over pass. Not tried in a headset.
   - lost_controller.gd now calls coach.nobody(): please keep that call.
   - FLOW is on: Menu in every state, "End the test" never says Pass, "Carry on" never resumes a failed test. Not in yet.
