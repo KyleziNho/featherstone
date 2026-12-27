@@ -52,6 +52,7 @@ var cockpit: Cockpit:
 var hints: HandHints               ## what L1, R1, L2 and R2 do, until each has been used
 var _wait_up := false              ## the pull that chose a card must not drive the car. The brake always works
 var lever_wanted := false          ## mock test: choose D with the lever before the trigger drives
+var stalk_touch := StalkTouch.new()    ## signalling with an open hand
 var spare := SpareBrake.new()      ## which controller is off, and a brake for the right hand when it is the left
 var seat_watch := SeatWatch.new()  ## when to put the eyes back in the seat by itself
 var _rim_flip: Array[float] = [1.0, 1.0]
@@ -253,6 +254,16 @@ func _pressed(button: String, hand: int) -> void:
 			action.emit("menu" if hand == 0 else "repeat")    # left: spare way in if Options is not passed on
 
 
+## Is the headset on a head in the seat? {} when there is no headset to ask about.
+func head_now() -> Dictionary:
+	var far := (origin.transform * camera.position).distance_to(eye())
+	if _sim: return {"on": sim_state.worn, "seen": sim_state.get("head", true), "far": far} if sim_state.has("worn") else {}
+	if not active or not seat_watch.centred: return {}
+	var head := XRServer.get_tracker("head") as XRPositionalTracker
+	var pose := head.get_pose("default") if head else null
+	return {"on": _xr.get_session_state() == OpenXRInterface.SESSION_STATE_FOCUSED, "seen": pose != null and pose.has_tracking_data, "far": far}
+
+
 func on_stick() -> bool: return stick_only or drive.on_stick
 func grip(i: int) -> float: return sim_state.get("grip", [0.0, 0.0])[i] if _sim else hands[i].get_float("grip")
 func trigger(i: int) -> float: return sim_state.get("trigger", [0.0, 0.0])[i] if _sim else hands[i].get_float("trigger")
@@ -314,6 +325,7 @@ func _menu_hold(dt: float) -> void:
 	_menu_was = down
 
 
+var _glitch: Array[HandGlitch] = [HandGlitch.new(), HandGlitch.new()]
 func _hands(dt: float) -> void:
 	var pos: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]     # in the wheel's space
 	var at: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]      # in the car's space
@@ -325,23 +337,29 @@ func _hands(dt: float) -> void:
 	var to_wheel := wheel.affine_inverse()
 	for i in 2:
 		seen[i] = tracked(i)
-		at[i] = to_car * hands[i].global_position
+		at[i] = _glitch[i].update(to_car * hands[i].global_position, seen[i], dt)
 		pos[i] = to_wheel * at[i]
 		grips[i] = 0.0 if menu_open else grip(i)
 	presence.watch(seen, dt, focused or _sim, menu_open)
 	if menu_open: _wait_up = true
-	elif trigger(1) < 0.1: _wait_up = false
+	elif trigger(1) < 0.1 and sticks[1].y < 0.2: _wait_up = false
 	if menu_open: controls.let_go()
 	else:
+		controls.resting.stalk_gap = StalkTouch.gap_of(self)
+		controls.aim_at(to_wheel)
 		controls.fallback(at, pos, grips, seen, dt, not stick_only and not drive.thumb_busy(sticks))
 		if setup_node: setup_node.hands(at, grips, seen, dt)
 		if car.gearbox: car.gearbox.vr_hands(self, grips, dt)        # left hand on the gear lever or the handbrake
 		controls.update(at, pos, grips, seen, dt, not stick_only)
 	# Steering, pedals, the feel in the hands and the 10 Hz recording: all in hand_drive.gd.
-	drive.update(pos, grips, [grip(0), grip(1)], [trigger(0), trigger(1)], sticks, seen, dt, car, menu_open, pulse, input.flat_steer(), controls.auto)
+	drive.update(pos, grips, [grip(0), grip(1)], [trigger(0), trigger(1)], sticks, seen, dt, car, menu_open, pulse, input.flat_steer(), controls.auto or controls.rest)
 	if _wait_up: input.vr_go = 0.0
 	if car.gearbox: car.gearbox.vr_pedals(self)
+	stalk_touch.update(self, 1.0 if controls.resting.on[0] else grip(0), dt)
 	spare.update(self, dt)
+	input.vr_brake = drive.foot.update(input.vr_brake, dt)
+	if drive.foot.buzz and car.speed_mph > 5.0: pulse(1 if drive.thumb.brake > 0.5 else 0, 70.0, 0.35, 0.08)
+	input.vr_go = ThumbPedals.one_foot(input.vr_go, input.vr_brake)
 	controls.finish()
 	# A hand on the lever decides; otherwise only a mock test asks for it, and only if a hand can reach it.
 	car.lever_first = controls.holding("selector") or (lever_wanted and not stick_only and cockpit != null and cockpit.selector != null and (seen[0] or seen[1]))

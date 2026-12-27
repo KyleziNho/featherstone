@@ -91,7 +91,7 @@ func go() -> void:
 				await physics_frame
 				secs += 1.0 / Engine.physics_ticks_per_second
 				car.input.source = "vr"; car.speed = 6.0
-				if told < 0.0 and main.caption.text.begins_with("Hold the wheel"): told = secs
+				if told < 0.0 and main.caption.text.begins_with("Hands on the wheel"): told = secs
 				if holds and told >= 0.0 and secs > told + 1.5: rig.grab.held[0] = true
 				if marked < 0.0 and main.coach.ledger.faults.filter(func(f): return f.kind == "hands").size() + main.coach.ledger._wait.filter(func(f): return f.kind == "hands").size() > before: marked = secs
 			rig.grab.held[0] = false

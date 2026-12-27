@@ -44,6 +44,15 @@ var _before := "D"               ## gear when the selector was taken
 var _refused := 0                ## direction being refused, so it buzzes once
 var _was_wheel: Array[bool] = [false, false]
 var _t := 0.0
+var rest := not "--hands=squeeze" in OS.get_cmdline_user_args()      ## a hand resting on the wheel or the gear stick holds it, no button needed. The other way is only for tests
+var resting := RestHold.new()
+var raw: Array[float] = [0.0, 0.0]           ## what the grip buttons really say
+var knob := Vector3.INF          ## the manual's gear stick, in the car's space: it wants the left hand too
+var knob_far := Callable()       ## from a hand to it, as the stick itself measures: where this arm comes down counts
+const LAP := [Vector3(0.28, 0.60, 0.0), Vector3(0.44, 0.60, 0.0), Vector3(0.68, 0.70, -0.20)]      ## left, right, and the right door
+const AT_KNOB := 0.10
+var poking: Array[bool] = [false, false]      ## a finger is on the centre screen: that hand is not resting on the rim
+var _firm: Array[bool] = [false, false]
 var auto := false                ## no grip button in this session: a hand on a control holds it
 var _grip_seen: Array[bool] = [false, false]
 var _at_wheel := 0.0
@@ -99,28 +108,33 @@ func finish() -> void:
 ## Stands in for L1 and R1 when they never arrive: holding is being there, letting go is moving away.
 func fallback(at: Array[Vector3], on_rim: Array[Vector3], grips: Array[float], seen: Array[bool], dt: float, use_wheel := true) -> void:
 	if cockpit == null: return
+	raw = grips.duplicate()
 	for i in 2:
 		if grips[i] > 0.3 and not _grip_seen[i]:
 			_grip_seen[i] = true
 			noted.emit("grip button works: %s %.2f" % [HandPresence.NAMES[i], grips[i]])
 			if auto: noted.emit("holding by itself is off again")
 			auto = false
+	grab.soft = rest
+	if rest: _rest_hands(at, on_rim, grips, seen, dt, use_wheel)
 	if _grip_seen[0] or _grip_seen[1]: return
 	if not auto:
 		for i in 2:
-			if seen[i] and grab.rim_distance(on_rim[i]) < 0.10:
+			# Hands that rest never need the button on the wheel, so there its absence says nothing.
+			if seen[i] and (grab.rim_distance(on_rim[i]) < 0.10 if not rest else not grab.held[i] and _pick(i, at[i], on_rim[i], use_wheel) in ["selector", "stalk"]):
 				_at_wheel += dt
 				break
 		if _at_wheel < AUTO_AFTER: return
 		auto = true
 		noted.emit("no grip button in %.0f s at the wheel: hands now hold by themselves" % AUTO_AFTER)
 	for i in 2:
+		if rest and resting.on[i]: continue
 		if not seen[i]:
 			grips[i] = 1.0 if _auto_on[i] else 0.0
 			continue
 		var item := held[i] if held[i] != "" else "wheel" if grab.held[i] else _pick(i, at[i], on_rim[i], use_wheel)
 		var far := grab.rim_distance(on_rim[i]) if item == "wheel" else at[i].distance_to(cockpit.knob()) if item == "selector" else at[i].distance_to(cockpit.stalk_point(0.8)) if item == "stalk" else 9.0
-		if item == "wheel" and not use_wheel: far = 9.0          # the thumbstick is steering: it wins over a hand that is only near
+		if item == "wheel" and (rest or not use_wheel): far = 9.0          # the thumbstick is steering: it wins over a hand that is only near
 		if _auto_on[i]: _auto_on[i] = far < AUTO_BREAK
 		else:
 			_auto_t[i] = _auto_t[i] + dt if far < 0.075 else 0.0
@@ -133,6 +147,46 @@ func fallback(at: Array[Vector3], on_rim: Array[Vector3], grips: Array[float], s
 func let_go() -> void:
 	for i in 2: if held[i] != "": _release(i)
 	near = ["", ""]
+	resting.reset()
+
+
+## What a hand on the wheel may set off for: the stick, the screen, the stalk, the lap or the door.
+func aim_at(to_wheel: Transform3D) -> void:
+	if not rest or cockpit == null: return
+	var left: Array = [LAP[0], cockpit.stalk_point(1.0)]
+	if knob.is_finite(): left.append(knob)
+	elif cockpit.selector: left.append(cockpit.knob())
+	if cockpit.glass: left.append(cockpit.global_transform.affine_inverse() * cockpit.glass.global_position)
+	for id in ["brake", "rear"]:
+		var l := areas.line(id) if areas else []
+		if not l.is_empty(): left.append((l[0] + l[1]) * 0.5)
+	resting.aims = [left.map(func(p): return to_wheel * p), LAP.slice(1).map(func(p): return to_wheel * p)]
+
+
+## A hand at rest on the rim counts as holding it. The stalk and the automatic's lever still want a squeeze:
+## a fresh one beside them takes the hand off the rim.
+func _rest_hands(at: Array[Vector3], on_rim: Array[Vector3], grips: Array[float], seen: Array[bool], dt: float, use_wheel: bool) -> void:
+	for i in 2:
+		var firm := grips[i] > (Feel.GRAB_OFF if _firm[i] else Feel.GRAB_ON)
+		var fresh := firm and not _firm[i]
+		_firm[i] = firm
+		var item := _pick(i, at[i], on_rim[i], use_wheel) if seen[i] else ""
+		if fresh and resting.on[i] and item in ["selector", "stalk"]:
+			resting.leave(i, grab)
+			grab.let_go_of(i)
+			_squeezed[i] = false             # it counts as a new squeeze
+		var far: float = knob_far.call() if i == 0 and seen[i] and knob_far.is_valid() else 9.0
+		var to_stick := far < AT_KNOB and _margin("lever", far) < _margin("wheel", grab.rim_distance(on_rim[i]))
+		if to_stick and not firm and resting.on[i]:
+			resting.leave(i, grab)
+			grab.let_go_of(i)
+		grab.firm[i] = firm
+		if car.adjusting and resting.on[i] and not firm:      # a mirror or the wheel itself is being moved (game/setup)
+			resting.leave(i, grab)
+			grab.let_go_of(i)
+		if held[i] != "" or not use_wheel and not grab.held[i]: resting.drop(i)
+		elif resting.update(i, on_rim[i], seen[i], firm, not _busy[i] and not poking[i] and not car.adjusting and not to_stick and item in ["", "wheel"], grab, dt): grips[i] = maxf(grips[i], 1.0 if resting.on[i] else 0.0)
+		grab.ease[i] = resting.ease[i]
 
 
 func _pick(i: int, p: Vector3, w: Vector3, use_wheel: bool) -> String:

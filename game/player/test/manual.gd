@@ -253,8 +253,9 @@ func drop_out() -> void:
 	ok("and the right glove says what to use", "Stick back  Brake" in rig.hints.text(1), rig.hints.text(1))
 	st.trigger[1] = 0.5; await wait(1.5); ok("R2 lets the kept brake go", car.speed_mph > 3.0, car.speed_mph)
 	var g: int = gb.gear
-	st.stick[1] = Vector2(0.05, 0.95); await wait(0.4); ok("right stick up: next gear, once", gb.gear == g + 1, [g, gb.gear])
-	await wait(0.6); ok("holding it up does not run on", gb.gear == g + 1, gb.gear)
+	var ind: int = car.input.indicator
+	rig._pressed("ax_button", 1); await wait(0.4); ok("Cross: next gear, and no signal", gb.gear == g + 1 and car.input.indicator == ind, [g, gb.gear])
+	st.trigger[1] = 0.0; st.stick[1] = Vector2(0.05, 0.6); await wait(0.6); ok("right stick up is go, never a gear", gb.gear == g + 1 and car.throttle > 0.2, [gb.gear, car.throttle])
 	st.stick[1] = Vector2(0.8, 0.6); await wait(0.4); st.stick[1] = Vector2.ZERO; await wait(0.1)
 	ok("steering with a sloppy thumb changes nothing", gb.gear == g + 1, gb.gear)
 	rig._pressed("primary_click", 1); await wait(0.5); ok("click: lower gear", gb.gear == g, gb.gear)
@@ -273,7 +274,7 @@ func never_on() -> void:
 	rig.presence._gone[0] = 60.0; rig.presence.ever[0] = false; await wait(0.2); rig.spare._silent[0] = 1e6; rig.spare._life[0] = 1e6; await wait(2.0)
 	st.trigger[1] = 0.6; await wait(1.0); ok("left one never on: does not move off before a brake is known", car.speed_mph < 0.5, car.speed_mph)
 	st.trigger[1] = 0.0; st.stick[1] = Vector2(0, -0.9); await wait(0.5); st.stick[1] = Vector2.ZERO; await wait(0.2)
-	st.stick[1] = Vector2(0, 0.9); await wait(0.4); st.stick[1] = Vector2.ZERO; ok("stick up: 1st", gb.gear == 1, gb.gear)
+	rig._pressed("ax_button", 1); await wait(0.4); ok("Cross: 1st", gb.gear == 1, gb.gear)
 	rig._pressed("by_button", 1); st.trigger[1] = 0.6; await wait(2.0); ok("drives with the right hand alone", car.speed_mph > 6.0, car.speed_mph)
 	st.trigger[1] = 0.0; st.stick[1] = Vector2(0, -0.9); await wait(3.0); st.stick[1] = Vector2.ZERO; ok("and stops", car.speed == 0.0)
 	await wait(0.2); rig._pressed("primary_click", 1); await wait(0.4); rig._pressed("primary_click", 1); await wait(0.5); ok("click twice from 1st: reverse", gb.gear == -1, gb.gear)
@@ -354,10 +355,12 @@ func first_time() -> void:
 	main._menu()
 	# press-once grip and the controller goes: the right hand can still change gear
 	await level("learn"); if main.coach: main.coach.set_physics_process(false)
+	rig.controls.rest = false      # that grip is only for hands that squeeze
 	await begin(); gb.choose("hold"); await move(0, gate(Vector3.ZERO)); st.grip[0] = 1.0; await wait(0.1); st.grip[0] = 0.0; await wait(0.3)
 	ok("pressed once: holds", gb.lever.held and not rig.gloves[0].visible)
-	st.tracked[0] = false; await wait(LostController.GRACE + 1.0); st.stick[1] = Vector2(0, 0.95); await wait(0.5); ok("lost while held: right stick up still changes gear", gb.gear == 1, gb.gear)
+	st.tracked[0] = false; await wait(LostController.GRACE + 1.0); rig._pressed("ax_button", 1); await wait(0.5); ok("lost while held: Cross still changes gear", gb.gear == 1, gb.gear)
 	rest(); gb.choose("hold"); await wait(0.3); ok("one hand again after letting go", rig.gloves[0].visible)
+	rig.controls.rest = true
 
 
 ## Flat out up a hill in too high a gear: it slows, sounds heavy, and says so once, but never in a marked test.

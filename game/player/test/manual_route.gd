@@ -11,6 +11,7 @@ func _tick() -> void:
 		linked.settings.help = a.get("help_level", "gears"); linked.apply()
 		linked.stalled.connect(func(i): stalls += 1; print("STALLED s=%d %s step %s" % [s, i, step]))
 		linked.hint.connect(func(x): print("HINT s=%d %s" % [s, x]))
+		coach.fault.connect(func(f): print("GEARFAULT s=%d gear %d clutch %.2f step %s mph %.1f | %s %s/%s | %s" % [f.s, linked.gear, clutch, step, car.speed_mph, f.severity, f.heading, f.kind, f.why]))
 	super()
 	if car == null: return
 	var r: Variant = car.input._robot
@@ -21,6 +22,7 @@ func _tick() -> void:
 
 func _done(how: String) -> void:
 	print("MANUAL level ", car.gearbox.settings.help if car.gearbox else "none", ", gear changes ", changes, ", stalls ", stalls)
+	print("PASSCARD drove=", res.get("drove", "(no report in this part)"), " | car_note=", res.get("car_note", "-"))
 	super(how)
 
 

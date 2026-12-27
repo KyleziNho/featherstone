@@ -19,6 +19,10 @@ var just_grabbed: Array[bool] = [false, false]
 var just_dropped: Array[bool] = [false, false]
 var buzz: Array = [null, null]        ## [Hz, strength, seconds] for each hand this frame, or null
 
+var ease: Array[float] = [1.0, 1.0]   ## less than 1: this hand is being lifted off and turns the wheel less (rest_hold.gd)
+var firm: Array[bool] = [false, false]        ## squeezing: it leads a hand that only rests
+var soft := false                     ## taking hold happens often, with no button: a smaller buzz
+
 var _raw := 0.0                       ## where the hands say the wheel is, before smoothing
 var _squeezed: Array[bool] = [false, false]
 var _since: Array[float] = [9.0, 9.0] ## seconds since the squeeze began
@@ -28,6 +32,7 @@ var _pace: Array[float] = [0.0, 0.0]  ## smoothed deg/s of each hand
 var _lost: Array[float] = [0.0, 0.0]
 var _raw_lost: Array[float] = [0.0, 0.0]      ## where the wheel was when the hand vanished
 var _catch: Array[float] = [0.0, 0.0] ## degrees still to catch up after a short loss
+var undo := 0.0                       ## degrees the only hand turned while it was really reaching for something: given back
 var _notch := 0
 var _stop_quiet := 0.0
 
@@ -48,6 +53,12 @@ func reset() -> void:
 func let_go() -> void:
 	for i in 2: if held[i]: _drop(i)
 	_since = [9.0, 9.0]
+
+
+## This hand is wanted elsewhere, even if it still squeezes.
+func let_go_of(i: int) -> void:
+	if held[i]: _drop(i)
+	_since[i] = 9.0
 
 
 ## Seconds since this hand could last be seen.
@@ -125,12 +136,13 @@ func _hold(i: int, p: Vector3, grip: float, seen: bool, dt: float) -> void:
 func _take(i: int, p: Vector3) -> void:
 	held[i] = true
 	just_grabbed[i] = true
+	undo = 0.0
 	_clock[i] = clock(p)
 	_off[i] = _raw - _clock[i]
 	_pace[i] = 0.0
 	_catch[i] = 0.0
 	_lost[i] = 0.0
-	buzz[i] = [160.0, 0.85, 0.07]         # unmistakable: the first player could not tell
+	buzz[i] = [160.0, 0.45, 0.04] if soft else [160.0, 0.85, 0.07]         # unmistakable: the first player could not tell
 
 
 func _drop(i: int) -> void:
@@ -154,7 +166,7 @@ func _follow(i: int, p: Vector3, dt: float) -> void:
 		_off[i] -= d
 		return
 	# Near the hub a small wobble is a big angle, so it counts for less.
-	var keep := clampf((Vector2(p.x, p.y).length() - 0.03) / 0.07, 0.0, 1.0)
+	var keep := clampf((Vector2(p.x, p.y).length() - 0.03) / 0.07, 0.0, 1.0) * ease[i]
 	_off[i] -= d * (1.0 - keep)
 	_pace[i] = lerpf(_pace[i], d * keep / dt, 1.0 - exp(-dt / 0.06))
 	if _catch[i] != 0.0:
@@ -169,7 +181,7 @@ func _follow(i: int, p: Vector3, dt: float) -> void:
 func _turn(tracked: Array[bool], dt: float, car_speed: float) -> void:
 	var w := [0.0, 0.0]
 	for i in 2:
-		if held[i] and tracked[i]: w[i] = _pace[i] * _pace[i] + 150.0
+		if held[i] and tracked[i]: w[i] = (_pace[i] * _pace[i] + 150.0) * (0.0005 + 0.9995 * ease[i]) * (9.0 if firm[i] and not firm[1 - i] else 1.0)
 	var top := maxf(w[0], w[1])
 	var goal := _raw
 	if top > 0.0:
@@ -199,6 +211,10 @@ func _centre(dt: float, car_speed: float) -> void:
 	if angle != 0.0 and next * angle <= 0.0:
 		next = 0.0
 		speed = 0.0
+	if undo != 0.0:
+		var c := undo * (1.0 - exp(-dt / 0.08))
+		undo = undo - c if absf(undo) > 0.2 else 0.0
+		next += c
 	angle = clampf(next, -lock, lock)
 	_raw = angle
 

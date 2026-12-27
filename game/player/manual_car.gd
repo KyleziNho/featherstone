@@ -35,7 +35,7 @@ func set_on(yes: bool) -> void:
 	game.settings.manual = yes
 	if yes == on(): return
 	if game.rig.hints:
-		game.rig.hints.drive = [["lever", "brake"], ["hold1", "go", "handbrake"]] if yes else HandHints.DRIVE
+		game.rig.hints.drive = HandHints.wanted(game.rig.controls.rest, yes)
 		game.rig.hints.always = ["", ""]
 	if not yes: game.car.gearbox.detach()
 	game.cockpit.use(str(Profile.of("car_model")) if yes else "automatic")
@@ -91,6 +91,10 @@ func lesson_done(r: Dictionary) -> void:
 
 ## What is said, in words that fit this car.
 func words(text: String) -> String: return WORDS.get(text, text) if on() else text
+
+
+## Cross was pressed. True when it was the next gear, because the left controller is off.
+func crossed() -> bool: return on() and game.state == game.State.DRIVE and game.car.gearbox.cross()
 
 
 ## The right thumbstick was clicked in, or F on the keyboard. True when the car used it.

@@ -195,9 +195,10 @@ func dash(id: String, off: float) -> Vector3:
 func dash_tests() -> void:
 	if cockpit.screen == null: print("no centre screen here"); return
 	await reset(true); cockpit.screen.face = "test"; cockpit.screen.strip = true; cockpit.redraw()
-	ok("hints: what the buttons do", rig.hints.used.has("hold0") and rig.hints.used.has("go"), rig.hints.used.keys())
+	ok("hints: what the buttons do", rig.hints.used.has("thumb"), rig.hints.used.keys())
+	rig.hints.drive = HandHints.wanted(true, false)
 	rig.hints.used.clear(); at = [Vector3(0.18, 0.92, -0.22), Vector3(0.56, 0.92, -0.22)]; await wait(0.1)
-	ok("hints: by both hands when driving", rig.hints.text(0) == "L1  Hold\nL2  Brake" and rig.hints.text(1) == "R1  Hold\nR2  Go"); aim(Vector3(0.36, 0.95, -0.4), 70.0); await snap("hints")
+	ok("hints: by both hands when driving", rig.hints.text(1) == "Stick up  Go\nStick back  Brake" and rig.hints.text(0) == "", [rig.hints.text(0), rig.hints.text(1)]); aim(Vector3(0.36, 0.95, -0.4), 70.0); await snap("hints")
 	var got := []; var on := func(id): got.append(id)
 	main.dash_hands.pressed.connect(on)
 	await tip_to(0, dash("lights", 0.05)); await wait(0.15)
