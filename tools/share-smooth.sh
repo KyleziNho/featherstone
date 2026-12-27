@@ -5,6 +5,8 @@ cd "${0:A:h}/.." || exit 1
 [ $# -ge 2 ] || { echo 'usage: tools/share-smooth.sh "WHO: what" path...'; exit 1; }
 [ "$(git branch --show-current)" = smooth ] || { echo "not on smooth"; exit 1; }
 msg=$1; shift
+# This repository only: never the address of the computer it runs on.
+git config user.name KyleziNho; git config user.email 186487895+KyleziNho@users.noreply.github.com
 export GH_TOKEN=$(gh auth token --user KyleziNho)
 g() { git -c credential.helper= -c credential.helper='!gh auth git-credential' "$@"; }
 git add -A -- "$@" || exit 1

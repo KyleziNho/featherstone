@@ -38,7 +38,6 @@ func _init(game: Node) -> void: main = game
 func begin() -> void:
 	over = {}
 	_off = []
-	if main.level.get("failed", false): over = {"severity": "", "carried": true}      # stopped once, and carried on: not again
 
 
 func _physics_process(_dt: float) -> void:
@@ -104,11 +103,12 @@ func _end() -> void:
 	show_page()
 
 
-## The one thing to do next time: what is known about this place, else what goes with this kind of fault.
+## The one thing to do next time: what goes with this kind of fault, and only without that what is known about the place.
 static func advice(f: Dictionary) -> String:
-	if f.get("fix") is Array and not f.fix.is_empty(): return str(f.fix[0])
 	var k := str(f.get("kind", ""))
-	return str(NEXT.get("%s/%s" % [f.get("heading", ""), k], NEXT.get(k, f.get("say", ""))))
+	var tip := str(NEXT.get("%s/%s" % [f.get("heading", ""), k], NEXT.get(k, "")))
+	if tip != "": return tip
+	return str(f.fix[0]) if f.get("fix") is Array and not f.fix.is_empty() else str(f.get("say", ""))
 
 
 ## What to show, and which bit to try again: the fault itself, or after too many small ones the kind there was most of.
@@ -146,4 +146,4 @@ func carry_on() -> void:
 	main._resume()
 	main.car.enabled = true
 	main.car.hold = true
-	main._save_wait = 99.0          # saved at once, so that it can also be finished another day
+	if not main._testing(): DirAccess.remove_absolute(main.RESUME_FILE)

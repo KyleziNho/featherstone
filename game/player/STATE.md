@@ -63,6 +63,8 @@
 - menus.gd holds every page. Home: Carry on, Practise, Mock test, Settings. Practise: Parking (four lessons), Gears, Parked cars, Guided drive. Settings is one page. Each activity starts from one place only (Carry on aside).
 - next_step.gd: what Carry on offers (unfinished test, tutorial, worst fault, next lesson, mock test) and reading settings saved by older versions. profile.gd + data/profile.json: test centre, routes, car, gear pattern. Read those there, never write a car or centre name in code.
 - ui/names.gd: one name for each thing. test/names.gd fails on a name that is gone.
+- **Menu always works**: every way in ends in `main._press_menu()`, in every state. Each start has a number (`_start_no`): code that waits during a start checks it after every wait and stops when it is no longer its own. A half built town is kept in `_half`. test/always_menu.gd presses it everywhere, test/gone_names.gd finds uses of main.x that is gone.
+- A test ended early is "Not finished". `main.saved_test()` is the only way to a test that was left: one that has failed is never given back.
 - Every end page and the pause page come from `menus.end()` / `menus.pause()`: Carry on, Again, Menu.
 - **Guidance**: `main.help_on()` is the one place to ask, `help_changed` the signal, `set_guidance()` to change it, `settings.guidance` keeps it. Always off in a mock test.
 - **Small screen** (ui/dash_screen.gd): a coach emits `lesson({icon, main, next})`, 4 words each at most, nothing else; {} brings the clock back. The windscreen shows the same words. test/small_screen.gd fails on long, repeated or cut off words. In a mock test only the sat nav or the clock.

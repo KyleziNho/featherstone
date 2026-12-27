@@ -171,6 +171,13 @@ func result() -> Dictionary:
 func finish_now() -> void:
 	examiner.end()
 
+## The learner ends the test from the pause page: the result, at once.
+func end_now() -> Dictionary:
+	examiner.end()
+	running = false
+	ledger.finish()
+	return result()
+
 func answer(i: int) -> void: examiner.answer(i)
 func control_used(name: String) -> void: examiner.control_used(name)
 func repeat_last() -> void: examiner.repeat_last()

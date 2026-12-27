@@ -61,7 +61,7 @@ func card(group: String, id: String) -> Dictionary:
 ## The one thing to do next: an unfinished test, the tutorial, the worst fault to try again, a lesson not done yet, a mock test.
 ## after: something has just ended, so it is not the same again, and a lesson is followed by its own kind first.
 func next(after := false) -> Dictionary:
-	var saved: Dictionary = main._read(main.RESUME_FILE)
+	var saved: Dictionary = main.saved_test()
 	if not saved.is_empty(): return {"id": "resume_test", "sub": "Your test, %d min in" % int(saved.get("minutes", 0)), "icon": "road"}
 	if not tutorial_done(): return {"id": "first", "sub": Names.TUTORIAL, "icon": "hand"}
 	var f := to_fix()
