@@ -241,7 +241,7 @@ func _lane(e: Dictionary, id: String, at: float, end: float) -> void:
 	var seen: bool = lane != "" and mine >= 0 and mine < arrows.size() and arrows.size() == int(a.get("n", 0)) and arrows[mine] != null and way in arrows[mine]
 	if not seen: unsure.append([at - 90.0, end + 5.0])
 	if not seen and lane != "" or GUESSED_LANES.has(str(e.get("rb", ""))): ask[id] = ASK_LANE
-	_step(id, "note", "lane", at - 45.0, at - 28.0, {"lead": LANE_NOTE, "lo": 40.0, "words": {"left": "Left-hand lane", "middle": "Middle lane", "right": "Right-hand lane"}[lane] if seen else "Usually %s lane" % lane if lane in ["left", "middle", "right"] else "Follow the signs", "src": "lane" if seen else "round", "scored": false})
+	_step(id, "note", "lane", at - 45.0, at - 28.0, {"lead": LANE_NOTE, "lo": maxf(40.0, at - 53.0 - float(a.get("from", at))) if seen else 40.0, "words": {"left": "Left-hand lane", "middle": "Middle lane", "right": "Right-hand lane"}[lane] if seen else "Usually %s lane" % lane if lane in ["left", "middle", "right"] else "Follow the signs", "src": "lane" if seen else "round", "scored": false})
 
 
 ## The last side road before s on the side we are going to turn: how far along it is. A signal before it would mislead.

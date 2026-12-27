@@ -5,6 +5,7 @@ extends Node3D
 ## Everything is made once at the start of a drive. While driving, only a few shader numbers and positions change.
 
 const WIDE := 1.25               ## ribbon, metres: well inside the lane, so the painted lines stay in sight
+const OFF := 0.07                ## the frame stands this much nearer than the glass, clear of the mirror's own shell
 const PIECE := 100               ## metres of ribbon in one mesh
 const AMBER := Color(1.0, 0.76, 0.25)      ## do this now. Cyan is for things to touch, green for done: status/smooth.md
 
@@ -78,6 +79,7 @@ func setup(game: Node) -> void:
 		looks[side] = n
 		var a := CardIcon.make("arrow", 0.045, AMBER, 8)
 		if side > 0: a.rotation.z = PI          # up is right, down is left
+		(a.material_override as StandardMaterial3D).no_depth_test = true      # the rim of the wheel is in front of it
 		var holder := Node3D.new()
 		holder.add_child(a)
 		holder.visible = false
@@ -198,13 +200,13 @@ func place() -> void:
 			lo = lo.min(Vector2(p.x, p.y))
 			hi = hi.max(Vector2(p.x, p.y))
 		var q: MeshInstance3D = rings[side]
-		var near := 1.0 - 0.045 / (eye - mid).length()        # it stands nearer than the glass, so it is made smaller
+		var near := 1.0 - OFF / (eye - mid).length()        # it stands nearer than the glass, so it is made smaller
 		lo *= near
 		hi *= near
 		var size := hi - lo + Vector2(0.026, 0.026)
 		if (q.mesh as QuadMesh).size.distance_to(size) > 0.001: (q.mesh as QuadMesh).size = size
 		(q.material_override as ShaderMaterial).set_shader_parameter("size", size)
-		q.transform = Transform3D(look, mid + look * Vector3((lo.x + hi.x) * 0.5, (lo.y + hi.y) * 0.5, 0.0) + (eye - mid).normalized() * 0.045)
+		q.transform = Transform3D(look, mid + look * Vector3((lo.x + hi.x) * 0.5, (lo.y + hi.y) * 0.5, 0.0) + (eye - mid).normalized() * OFF)
 	for side in looks:
 		var yaw := deg_to_rad(33.0 if side > 0 else -30.0)
 		var at := eye + Vector3(sin(yaw), -0.135, -cos(yaw)) * 0.8
@@ -259,7 +261,7 @@ func stalk_to(side: int) -> void:
 			var eye: Vector3 = main.rig.eye()
 			# From the real stalk, wherever the wheel and the seat have been put.
 			var t: Transform3D = main.car.body.global_transform.affine_inverse() * (main.cockpit.stalk as Node3D).global_transform.orthonormalized()
-			var at: Vector3 = t * Vector3(-0.137, 0.0235 + 0.032 * k, 0.020)
+			var at: Vector3 = t * Vector3(-0.137, 0.0235 + 0.052 * k, 0.020)
 			stalk[k].transform = Transform3D(Basis.looking_at(at - eye, Vector3.UP), at)
 
 
