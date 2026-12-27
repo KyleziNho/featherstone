@@ -86,6 +86,8 @@ var _off_t := -99.0               ## last time we set off from the side of the r
 
 var placed := false                ## started part way along, standing in our lane ("Retry this bit")
 var _odo := 0.0
+var _crash := {}                  ## the last thing we hit: {last, odo, marked}. Hitting it again, or being pushed on, is the same crash
+var _off_place := false           ## the car rolled on with nobody driving: where it stands is not the learner's doing
 
 ## A fair place to start again: not in or just before a junction, so there is time to look and signal.
 func safe_start(at: float) -> float:
@@ -106,6 +108,39 @@ func setup(ledger: RefCounted, route_events: Array, from_s := 0.0) -> void:
 	events = route_events
 	for e in events:
 		if float(e.get("sLine", e.s)) < from_s: done[e.id] = true
+
+
+## The car was on its own for a while (headset off, or both controllers out of sight). Nothing that began then, or was half
+## seen, is judged. What is still well ahead starts afresh; what we are already in is left out.
+func catch_up(frame: Dictionary) -> void:
+	f = frame
+	t = f.t
+	s = float(f.get("s", -1.0))
+	nobody_drove()
+
+func nobody_drove() -> void:
+	for id in act.keys():
+		var e: Dictionary = act[id].e
+		led.close(id)
+		if float(e.get("sLine", e.s)) - s < 40.0:
+			done[id] = true
+			led.couldnt_tell("junction_obs" if e.kind != "crossing" else "pedestrian_crossings", id, "Nobody was driving.")
+	for e in events: if float(e.get("sLine", e.s)) < s: done[e.id] = true
+	for d in [act, hold, _conf, _haz, _pass, _brk, _bump, _meets, _ride, _rude, _go, _crash]: d.clear()
+	_maybe.clear()
+	_clean.clear()
+	_stood = 0.0
+	_rolled = 0.0
+	_left_on = -1.0
+	_lane = ""
+	_ind_t = t
+	_ind_s = s
+	_hit_t = -99.0
+	_off_t = -99.0
+	placed = true
+	_odo = 0.0
+	_off_place = true
+	gears.nobody_drove()
 
 
 # --- Helpers ----------------------------------------------------------------
@@ -589,12 +624,18 @@ func _meeting() -> void:
 	var k := str(m.id)
 	if not _meets.has(k): _meets[k] = {"v0": -1.0, "low": 99.0, "hard": false, "decel": 0.0, "swerve": false, "hit": false, "in": false, "waited": 0.0, "free": 0.0, "late": false, "from": -1.0, "at": _at()}
 	var w: Dictionary = _meets[k]
+	# Pulling up because we were asked to, or an emergency stop, is not giving way: judged from when we drive on.
+	var asked: bool = parked or not estop.is_empty()
+	if asked and not m.entered:
+		w.v0 = -1.0
+		w.hard = false
+	elif not stopping.is_empty() and _stood > 1.5: w.hard = false      # to pull up, or to wait: we cannot tell which
 	if not m.entered:
 		if v < 0.5 and m.priority == "other" and not m.oncoming.is_empty(): w.waited += f.dt
 		w.at = _at()
 		# Someone we can see comes first: did we ease off and leave them room?
 		if m.clear: w.free += f.dt
-		if m.priority == "other" and not m.clear and m.seen:
+		if m.priority == "other" and not m.clear and m.seen and not asked:
 			# The way was clear and somebody new closes it: judged from now, not from the car before.
 			if w.v0 >= 0.0 and w.free > 0.3:
 				w.late = w.late or _late_meet(w)
@@ -628,6 +669,10 @@ func _judge_meeting(m: Dictionary) -> void:
 	# The game put us there, or somebody was already in our path when we stopped.
 	if (placed and _odo < 12.0) or f.get("stopped_for", false): w.excused = true
 	if m.why == "stopped" and w.get("excused", false): return
+	if w.hit and _same_crash():
+		if _crash.marked and not w.has("ours"): return
+		_crash.marked = true
+		w.ours = true
 	var sev := "serious"
 	var why := "They had to wait for you."
 	if w.hit or w.swerve or w.decel >= th.conflict_serious:
@@ -797,6 +842,9 @@ func _conflicts() -> void:
 		_conf.erase(k)
 		var sev := _severity(m)
 		if sev == "": continue
+		if m.hit and _same_crash():
+			if _crash.marked: continue          # that crash is written down already
+			_crash.marked = true
 		var h: String = HEAD_FOR.get(m.kind, "judge_meeting")
 		var root: String = "emerge" if m.kind in ["emerge", "crossing"] else "with:" + m.kind
 		var kind := "hook" if m.kind == "hook" else "conflict"
@@ -840,6 +888,10 @@ func _spotted(k: String) -> void:
 func _bumps() -> void:
 	var b: Dictionary = f.get("bump", {})
 	if not b.is_empty(): _hit_t = t
+	if not b.is_empty() and _same_crash():
+		_crash.last = t
+		if _crash.marked: b = {}
+	elif not b.is_empty(): _crash = {"last": t, "odo": _odo, "marked": false}
 	if not b.is_empty(): _bump = {"t": t, "kind": b.kind, "id": b.get("id", ""), "v": b.speed, "at": _at(), "blame": mph > 1.0 or b.speed > 1.0 or t - _rolled_t < 3.0, "stood": _stood, "cut": _cut_up(),
 		"ours": _ours(), "sure": b.get("still", false) or float(f.get("lead", {}).get("gap", 99.0)) < 4.0}
 	_stood = _stood + f.dt if v < 0.3 else 0.0
@@ -850,6 +902,16 @@ func _bumps() -> void:
 	if _bump.is_empty() or t - _bump.t < 0.4: return
 	var m := _bump
 	_bump = {}
+	var before: int = led.dangers
+	_crashed(m)
+	if led.dangers > before: _crash.marked = true
+
+
+func _same_crash() -> bool:
+	return not _crash.is_empty() and (_odo - _crash.odo < 3.0 or t - _crash.last < 10.0 and _odo - _crash.odo < 15.0)
+
+
+func _crashed(m: Dictionary) -> void:
 	if not man.is_empty():
 		led.report(MAN[man.type] + "_control", "contact", "dangerous", man.id, "control", m.at)
 	elif m.kind == "parked": led.report("clearance", "hit", "dangerous", "hit:%d" % int(m.t), "clear", m.at)
@@ -1078,7 +1140,7 @@ func _position() -> void:
 			else: _mark("mirrors_direction", "none", "driving", id, "mirror", "Head direction only.")
 	_lane = lane
 	_sure = sure
-	var plain := not near and v > 3.0 and stopping.is_empty() and estop.is_empty() and s >= 0.0
+	var plain := not _off_place and not near and v > 3.0 and stopping.is_empty() and estop.is_empty() and s >= 0.0
 	if plain and f.has("lat"): led.chance("position_normal", _slot())
 	if _held("off", plain and absf(float(f.get("lat", 0.0))) > th.lane_off and absf(float(f.get("lat", 0.0))) < 2.5) > th.lane_hold: _maybe_mark("off", "driving")
 	if _held("kerbside", plain and float(f.get("kerb_gap", 9.0)) < th.kerb_near and float(f.get("lat", -9.0)) < -th.map_error) > 3.0: _mark("position_normal", "kerb", "driving", _slot(), "kerb")
@@ -1092,10 +1154,16 @@ func _position() -> void:
 	if show_t > 0.0 and t - show_t < 12.0 and f.has("lat") and absf(float(f.lat) - show_lat) > th.lane_off and t - _parked_t > 6.0 and not near:
 		_mark("vehicle_checks", "control", "driving", "checks", "lane")
 	# Sitting in the right-hand lane.
-	var ahead := _next_event(600.0)
-	var why: bool = not ahead.is_empty() and (ahead.get("turn", "") == "right" or ahead.get("lane", "") == "right" or _any_lane(ahead))
+	var why := _right_ahead()
 	if int(f.get("lanes", 1)) >= 2 and mph > 15.0: led.chance("position_lane", "dual:" + _slot())
 	if _held("rightlane", lane == "right" and int(f.get("lanes", 1)) >= 2 and mph > 15.0 and not why and not near and f.get("lead", {}).is_empty() and not f.get("passing", false)) > th.right_lane_s: _mark("position_lane", "right", "driving", "dual:" + _slot(), "rightlane")
+
+
+## Does anything in the next 600 m need the right-hand lane? A crossing or lights on the way there do not hide it.
+func _right_ahead() -> bool:
+	if s < 0.0: return false
+	return events.any(func(e): return not e.kind in QUIET and float(e.get("sExit", e.s)) > s and float(e.get("sLine", e.s)) - s < 600.0 \
+		and (e.get("turn", "") == "right" or e.get("lane", "") == "right" or _any_lane(e)))
 
 
 ## A roundabout ahead whose arrows are not all read: the right-hand lane may be the lane for it.
@@ -1114,6 +1182,9 @@ func _maybe_mark(kind: String, sev: String) -> void:
 func _kerb() -> void:
 	if v > 2.0 and man.is_empty(): led.chance("control_steering", _slot())
 	var up := int(f.get("wheels_up", 0))
+	if _off_place:
+		if _odo < 60.0 and (up > 0 or float(f.get("wrong_side", 0.0)) > 0.2 or absf(float(f.get("lat", 0.0))) > th.lane_off): return
+		_off_place = false
 	# In the middle of your lane there is no pavement: that is a map error, not a fault.
 	var mid: bool = man.is_empty() and f.has("lat") and absf(float(f.lat)) < th.map_error
 	var bump: bool = float(f.get("kerb", 0.0)) > 0.0 and not mid

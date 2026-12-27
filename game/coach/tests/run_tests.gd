@@ -53,6 +53,7 @@ func _init() -> void:
 	others()
 	meeting()
 	riders()
+	alone()
 	breakers()
 	manual()
 	speed_and_place()
@@ -651,9 +652,67 @@ func meeting() -> void:
 		a.det.ask_stop("st")
 		a.x.look = "rear"
 		a.go(10, 0, {"kerb_gap": 1.4}))
+	# Asked to pull up just before a narrow place: that braking is not "late to give way".
+	for empty in [false, true]:
+		c("brakes hard to pull up when asked, then drives on past the parked car, %s" % ("nobody coming while parked" if empty else "someone coming"), [], func(a):
+			a.x.look = "rear"
+			var m := {"id": "m:1", "pin": 1, "priority": "other", "dist": 60.0, "in": false, "entered": false, "clear": false, "clear_in": false, "seen": true, "could_wait": true, "held": false, "held_s": 0.0, "held_id": 0, "by": "", "why": "", "stopped_s": 0.0, "oncoming": {"id": 40, "gap": 60.0, "v": 9.0, "yield": false}}
+			a.go(3, 28)
+			a.det.ask_stop("st")
+			a.brake = 5.0
+			a.go(1, 28, {"meet": m, "ind": -1})
+			m.dist = 14.0
+			var car: Dictionary = m.oncoming
+			if empty: m.oncoming = {}
+			a.go(3, 0, {"meet": m, "ind": -1, "kerb_gap": 0.2})
+			a.go(17, 0, {"meet": m, "kerb_gap": 0.2})
+			for q in ["shoulder_r", "right"]: a.go(0.7, 0, {"meet": m, "look": q, "yaw": 100.0})
+			a.go(2.5, 12, {"meet": m})
+			m.entered = true
+			m.clear_in = true
+			a.go(2, 12, {"meet": m})
+			a.go(5, 28, {"met": [], "meet": {}}), [], 28.0)
+	# Lights on the way to a roundabout do not hide that it needs the right-hand lane.
+	for r in ["right", "left"]:
+		var way := [{"id": "x", "kind": "crossing", "type": "signal", "s": 700.0, "sLine": 700.0, "turn": "ahead", "control": "signals"}, with(RB, {"s": 740.0, "sLine": 740.0, "sPrev": 770.0, "sExit": 792.0, "lane": r, "turn": "right" if r == "right" else "ahead"})]
+		c("right-hand lane for the last 400 m, the roundabout after the lights wants the %s one" % r, [] if r == "right" else ["position_lane/right/driving"], func(a):
+			a.x.look = "rear"
+			a.to(440.0, 30, {"lane": "right", "lanes": 2, "limit": 40, "sensible": 30.0}), way, 30.0)
+
 
 
 ## One rider. al = centre to centre ahead at the start. at.call(a, r) may change it each tick.
+## The car went on by itself: headset off, or both controllers out of sight.
+func alone() -> void:
+	var gone := func(told: bool, early := false) -> Callable: return func(a):
+		a.x.look = "rear"
+		a.go(5, 28)
+		if early:
+			a.one(28, {"bump": {"kind": "solid", "speed": 5.0}})
+			a.go(0.5, 28)
+		var since: float = a.t
+		if not early: a.go(0.5, 28)
+		a.go(0.6 if not early else 0.2, 28, {"kerb": 1.0, "wheels_up": 2, "lat": -2.0})
+		a.go(0.6 if not early else 0.2, 20, {"wheels_up": 2, "bump": {"kind": "solid", "speed": 6.0}, "lat": -2.0})
+		if told:
+			a.led.forget(since)
+			a.det.nobody_drove()
+		a.go(3, 8, {"wheels_up": 2, "lat": -2.0})
+		a.go(5, 25)
+	c("nobody drove: kerb and crash are not marked", [], gone.call(true))
+	c("the same with somebody driving", ["control_steering/mount/serious", "eta/collision/dangerous", "position_normal/off/driving"], gone.call(false))
+	c("nobody drove, but the crash before that was theirs", ["eta/collision/dangerous"], gone.call(true, true))
+	for d in [100.0, 20.0]:
+		c("nobody drove %d m before a junction, then rolls over the stop line" % d, ["signs/stop/serious"] if d > 40.0 else [], func(a):
+			var e := with(TURN_L, {"control": "stop"})
+			a.x.look = "rear"
+			a.to(300.0 - d, 25)
+			a.det.nobody_drove()
+			a.x.ind = -1
+			a.to(290.0, 11, {"yaw": 45.0, "look": "right"})
+			a.to(330.0, 6, {"yaw": -45.0, "look": "left"}), [with(TURN_L, {"control": "stop"})])
+
+
 func ride(a: RefCounted, secs: float, goal: Variant, r0: Dictionary, each := Callable()) -> void:
 	var r := {"id": 9, "kind": "cycle", "ahead": 30.0, "side": -2.4, "clear": 1.6, "v": 12.0, "way": "same", "moved": 0.0}
 	r.merge(r0, true)
@@ -976,6 +1035,35 @@ func manual() -> void:
 	mc("uphill in fourth, gas down, losing speed", ["control_gears/high/driving"], func(a, g): a.go(5, 26, g.call({"gear": 4, "rpm": 1700.0}, {"throttle": 0.9, "slope": 0.08, "accel": -0.3})), 28.0, ["control_gears/high/driving"])
 	mc("uphill in third, gas down, holding speed", [], func(a, g): a.go(5, 26, g.call({"gear": 3, "rpm": 2300.0}, {"throttle": 0.9, "slope": 0.08, "accel": 0.0})), 28.0)
 	mc("still speeding up briskly in second", [], func(a, g): a.go(6, 28, g.call({"gear": 2, "rpm": 4700.0}, {"throttle": 0.7, "accel": 1.0})), 28.0)
+	mc("full gas against the handbrake, hardly creeps", ["move_off_control/handbrake/driving"], func(a, g):
+		a.go(2, 0, g.call({"gear": 1, "clutch": 1.0, "handbrake": true}))
+		a.go(3, 0.45, g.call({"gear": 1, "handbrake": true}, {"throttle": 1.0}))
+		a.go(3, 0, g.call({"gear": 1, "clutch": 1.0, "handbrake": true}))
+		away(a, g))
+	mc("holds it on the bite with the handbrake on, waiting for a gap", [], func(a, g):
+		a.go(1, 0, g.call({"gear": 1, "clutch": 1.0, "handbrake": true}))
+		a.go(6, 0, g.call({"gear": 1, "clutch": 0.55, "handbrake": true}, {"throttle": 0.35}))
+		away(a, g))
+	mc("fifth at 16 on a little gas", ["control_gears/high/driving"], func(a, g): a.go(8, 16, g.call({"gear": 5, "rpm": 1150.0}, {"throttle": 0.12})), 16.0, ["control_gears/high/driving"])
+	mc("fourth at 16 on a little gas: not marked, it may do", [], func(a, g): a.go(8, 16, g.call({"gear": 4, "rpm": 1150.0}, {"throttle": 0.12})), 16.0)
+	mc("fifth, slowing to a stop on the brake", [], func(a, g): a.go(3, 8, g.call({"gear": 5, "rpm": 1150.0}, {"brake": 0.3})), 20.0)
+	mc("stays in first at 16", ["control_gears/stayed/driving"], func(a, g): a.go(10, 16, g.call({"gear": 1, "rpm": 3100.0}, {"throttle": 0.2})), 16.0, ["control_gears/stayed/driving"])
+	mc("first at 9, creeping along", [], func(a, g): a.go(12, 9, g.call({"gear": 1, "rpm": 1800.0}, {"throttle": 0.15})), 9.0)
+	mc("first at 16 behind a queue", [], func(a, g): a.go(10, 16, g.call({"gear": 1, "rpm": 3100.0}, {"throttle": 0.2, "lead": {"id": 3, "gap": 8.0, "v": 7.0}})), 16.0)
+	mc("hits a wall in third, bumps it again, then drives on in third: one mistake", ["eta/collision/dangerous"], func(a, g):
+		a.go(2, 20, g.call())
+		a.brake = 60.0
+		a.one(4, g.call({}, {"bump": {"kind": "solid", "speed": 8.0}}))
+		a.go(1.5, 0, g.call())
+		a.one(2, g.call({"stall": {"moving_off": false}}, {"bump": {"kind": "solid", "speed": 2.0}}))
+		a.brake = 2.0
+		a.go(5, 0, g.call())
+		a.one(1, g.call({}, {"bump": {"kind": "parked", "speed": 2.0}}))
+		a.go(5, 14, g.call({"rpm": 1500.0}, {"throttle": 0.2})), 20.0, ["eta/collision/dangerous"])
+	mc("two crashes in two places are two", ["eta/collision/dangerous", "eta/collision/dangerous"], func(a, g):
+		for i in 2:
+			a.go(12, 20, g.call())
+			a.one(20, g.call({}, {"bump": {"kind": "solid", "speed": 8.0}})), 20.0, ["eta/collision/dangerous", "eta/collision/dangerous"])
 	mc("handbrake off a moment after the bite", [], func(a, g):
 		a.go(2, 0, g.call({"gear": 1, "clutch": 1.0, "handbrake": true}))
 		a.go(0.4, 6, g.call({"gear": 1, "handbrake": true}, {"throttle": 0.4}))

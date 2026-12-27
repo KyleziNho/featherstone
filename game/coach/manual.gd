@@ -33,10 +33,24 @@ var _foot_t := -99.0              ## last time the foot brake was on
 var _held_t := -99.0              ## last time a brake was on
 var _est_t := -99.0               ## last time an emergency stop was on
 var _down_lat := 0.0
+var _knocked := false             ## a crash, or nobody driving, brought us to this stand: its gear and its stall are not a new mistake
 var _down_t := -99.0              ## last time the head was down at the lever
 
 
 func setup(det: RefCounted) -> void: d = det
+
+## The car was on its own: whatever was under way is forgotten, and the gear it stopped in was not chosen.
+func nobody_drove() -> void:
+	_run.clear()
+	_go = {}
+	_shift = {}
+	_stall = {}
+	_bang = {}
+	_hand = {}
+	_roll = 0.0
+	_fwd = 0.0
+	_first = true
+	_knocked = true
 
 func _held(name: String, yes: bool) -> float:
 	_run[name] = _run.get(name, 0.0) + d.f.dt if yes else 0.0
@@ -84,6 +98,8 @@ func step() -> void:
 		_n += 1
 		_place = "stand:%d" % _n
 		_still_t = d.t
+	if d.t - d._hit_t < 2.0: _knocked = true
+	elif d.v > 3.0 or gear in [0, 1]: _knocked = false
 	if _num("brake", 0.0) > 0.05: _foot_t = d.t
 	_shifts(clutch)
 	_starting(clutch)
@@ -93,6 +109,7 @@ func step() -> void:
 	_brake(hb)
 	_coasting(clutch, still)
 	_wrong_gear(clutch)
+	_unsuited(clutch)
 	_revs(clutch, still)
 	_was_still = still
 
@@ -112,6 +129,8 @@ func _stalling(still: bool) -> void:
 	if not m.has("stall") or not _does("clutch"): return
 	# Told to stop as fast as possible: the clutch is not what is being tested.
 	if d.t - _est_t < 3.0: return
+	# Nor when a crash stopped the car: that is one mistake, and it is marked as the crash.
+	if d.t - d._hit_t < 3.0: return
 	if not _bang.is_empty(): return
 	stalls += 1
 	var h := "move_off_control"
@@ -167,11 +186,17 @@ func _moving(clutch: float, hb: bool, still: bool, vv: float) -> void:
 	if _held("nogear", still and _does("gears") and gear == 0 and clutch < 0.3 and gas > 0.3 and m.get("running", true)) > d.th.no_gear:
 		d.led.chance("move_off_control", _event())
 		d._mark("move_off_control", "nogear", "driving", _event(), "nogear")
+	# Gas and clutch up against the handbrake: the car hardly moves, but it is moving off with it on.
+	# Waiting on the bite is right, so the car must creep or the clutch be right up.
+	if _held("pushing", hb and _does("handbrake") and gear > 0 and vv < 1.0 and gas > 0.25 and m.get("running", true) and (vv > 0.05 or clutch < 0.2)) > d.th.hand_try:
+		_hand = {"t": d.t, "e": _event()}
+		d.led.chance("move_off_control", _hand.e)
+		d._mark("move_off_control", "handbrake", "driving", _hand.e, "handbrake")
 	if _go.is_empty():
 		if _still_t > -900.0 and vv > 0.5 and gear > 0:
 			_go = {"e": _event(), "up": _num("slope", 0.0), "hb": 0.0, "bad": false}
 			d.led.chance("move_off_control", _go.e)
-			if _does("gears") and gear >= int(d.th.high_start): _off_bad("highgear")
+			if _does("gears") and gear >= int(d.th.high_start) and not _knocked: _off_bad("highgear")
 		return
 	if hb and vv > 0.5: _go.hb += d.f.dt
 	if _go.hb > d.th.hand_on and _does("handbrake"):
@@ -291,6 +316,15 @@ func _wrong_gear(clutch: float) -> void:
 	# Screaming along at a steady speed. A steep hill or a strong pull explains it.
 	var why: bool = absf(_num("slope", 0.0)) > d.th.hill or _num("accel", 0.0) > d.th.still_pulling or gear >= int(m.get("gears", 6))
 	if _held("high", on and not why and r > minf(_high(), d.th.high_rpm)) > d.th.gear_hold * 2.0: d._mark("control_gears", "stayed", "driving", "gear:%d" % _gear_n, "gear")
+
+
+## Clearly the wrong gear, though the engine copes: fifth at 16 mph on a little gas, or first long after second would do.
+func _unsuited(clutch: float) -> void:
+	var on: bool = _does("gears") and gear > 0 and clutch < 0.3 and d.man.is_empty() and d.estop.is_empty() and _num("brake", 0.0) < 0.05 and absf(_num("slope", 0.0)) < d.th.hill
+	var top := int(m.get("sensible", [1, 9])[1])
+	if _held("toohigh", on and d.v > 1.5 and gear >= top + 3 and _num("throttle", 0.0) > 0.03) > d.th.gear_long: d._mark("control_gears", "high", "serious" if _affects() else "driving", "gear:%d" % _gear_n, "gear", "Too high for this speed.")
+	var slow: bool = not d._next_event(60.0, 15.0).is_empty() or float(d.f.get("lead", {}).get("gap", 99.0)) < 15.0 or d.f.get("reverse", false)
+	if _held("first", on and gear == 1 and d.mph > d.th.first_mph and not slow and _num("throttle", 0.0) > 0.03) > d.th.first_s: d._mark("control_gears", "stayed", "driving", "gear:%d" % _gear_n, "gear")
 
 
 ## Revving hard with nothing connected.

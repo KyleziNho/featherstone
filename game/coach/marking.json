@@ -479,6 +479,12 @@
    "from": "estimate",
    "why": "driving with the handbrake on"
   },
+  "hand_try": {
+   "v": 2.0,
+   "unit": "s",
+   "from": "estimate",
+   "why": "gas on against the handbrake, creeping or with the clutch right up"
+  },
   "hand_early": {
    "v": 1.0,
    "unit": "m/s",
@@ -556,6 +562,24 @@
    "unit": "s",
    "from": "estimate",
    "why": "in the wrong gear this long; twice this for too low"
+  },
+  "gear_long": {
+   "v": 5.0,
+   "unit": "s",
+   "from": "estimate",
+   "why": "DT1 12: the wrong gear for the road; three or more too high on light gas, this long"
+  },
+  "first_mph": {
+   "v": 13.0,
+   "unit": "mph",
+   "from": "estimate",
+   "why": "DT1 12: the wrong gear for the road; second suits from about 10"
+  },
+  "first_s": {
+   "v": 8.0,
+   "unit": "s",
+   "from": "estimate",
+   "why": "still in first above that speed, on a clear road"
   },
   "look_down": {
    "v": 20.0,

@@ -15,6 +15,7 @@ var game: Node
 var excused := {}                ## "heading event" that began while a controller was off
 var _left := 0.0
 var _why := ""
+var _from := -99.0               ## what was seen before this, the learner did
 var _all := 0.0                  ## seconds for which looking and lanes are not judged either: nobody was driving (headset_off.gd)
 
 
@@ -24,10 +25,12 @@ func _init(p_game: Node) -> void: game = p_game
 ## Whatever is about to be written down, danger too: nobody is driving.
 func nobody(why: String) -> void:
 	_why = why
+	if _all <= 0.0 and game.coach and "detectors" in game.coach and game.coach.detectors: _from = float(game.coach.detectors.t) - 1.5
 	_all = 1.5
 	_left = GRACE
 	var coach: Node = game.coach
-	if coach and "ledger" in coach and coach.ledger and "_wait" in coach.ledger: look(coach.ledger, true)
+	if coach and coach.has_method("nobody"): coach.nobody()          # it judges nothing until this stops
+	elif coach and "ledger" in coach and coach.ledger and "_wait" in coach.ledger: look(coach.ledger, true)
 
 
 func _physics_process(dt: float) -> void:
@@ -47,6 +50,7 @@ func look(ledger: RefCounted, now: bool) -> void:
 	for w: Dictionary in ledger._wait.duplicate():
 		var id := "%s %s" % [w.heading, w.event]
 		if _all <= 0.0 and (w.severity == "dangerous" or not CAUSED.any(func(h): return str(w.heading).begins_with(h))): continue
+		if _all > 0.0 and float(w.get("t", 0.0)) < _from: continue
 		if not now and not excused.has(id): continue
 		if not excused.has(id): game._note("not marked, %s: " % (_why if _all > 0.0 else "a controller was off") + id)
 		excused[id] = true

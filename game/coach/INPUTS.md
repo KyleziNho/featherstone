@@ -62,6 +62,10 @@ Signals used: stalled({moving_off}), restarted({in_gear, clutch_down}). The rest
 | rough clutch after a change | clutch | driving |
 | revving hard at a stand | accelerator | driving |
 
+Gas on against the handbrake for 2 s (creeping, or the clutch right up) counts as moving off with it on, even if the car hardly moves. Holding the bite does not.
+Fifth at 16 mph (three or more gears too high) for 5 s, or first above 13 mph for 8 s on a clear road, is a driving fault. DVSA lists "the wrong gear for the road and traffic conditions"; the numbers are ours.
+One crash is one fault: touching again within 15 m, the stall and the gear it stopped in are not marked as well.
+**Nobody driving:** call `coach.nobody()` each tick while the headset is off or both controllers are out of sight (lost_controller.gd does). Nothing is judged then, nor what began 1.5 s before.
 A stall caused by starting in gear is one mistake, not two. So is a stall from driving against the handbrake.
 Losing speed with the gas well down in 3rd or higher is "gear too high". A low gear at a steady speed is marked above 4200 rpm (about 21 mph in 1st, 36 in 2nd). Skipped at the "gears" help level: anything the clutch does.
 While `gearbox.checking()` is true (controls check) nothing about gears, clutch or handbrake is marked.
