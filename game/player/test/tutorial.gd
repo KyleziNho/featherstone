@@ -165,6 +165,7 @@ func act() -> void:
 			await look_to(Look.TYPICAL[cue.key] + (Vector2(rng.randf_range(-5, 5), rng.randf_range(-4, 4)) if clumsy else Vector2.ZERO))
 			for n in 30: if id() == now: await wait(0.05)
 			await look_to(Vector2.ZERO)
+		"behind": await home(0); await look_to(Vector2(-115, -4)); await wait(0.2)
 		"lift": st.trigger[0] = 0.0 if not "Keep down" in str(cue.get("left", "")) else 1.0; await wait(0.1)
 		"hold": await take("wheel", 1)
 		"circle": await press("by_button", 1)
@@ -186,7 +187,8 @@ func act() -> void:
 			for k in range(1, way.size()): await hand(0, a + (way[k] - way[0]) * 1.12, 0.16)
 			await wait(0.08); await home(0); await look_to(Vector2.ZERO, 0.2)
 		"off", "on": await press("by_button", 1)
-		"go", "back": await home(0); st.trigger[1] = 0.35; await wait(0.4)
+		"back": st.trigger[1] = 0.35; await wait(0.4)          # the head stays round
+		"go": await home(0); st.trigger[1] = 0.35; await wait(0.4)
 		"brake":
 			st.trigger[1] = 0.0
 			if cue.get("right", "") != "": st.stick[1] = Vector2(0, -0.9)

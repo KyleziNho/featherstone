@@ -212,6 +212,15 @@ static func _draw(id: String, b: Pen) -> void:
 			b.path([Vector2(-0.40, 0.18), Vector2(0.40, 0.18), Vector2(0.34, -0.20), Vector2(-0.34, -0.20), Vector2(-0.40, 0.18)], 0.09)
 			b.line(Vector2(0, 0.20), Vector2(0, 0.42), 0.09)
 		"hand", "hands": b.ring(Vector2.ZERO, 0.46, 0.09); b.disc(Vector2(-0.38, 0.10), 0.15); b.disc(Vector2(0.38, 0.10), 0.15); b.disc(Vector2.ZERO, 0.10)
+		"handbrake-on", "handbrake-off":
+			# The lever on its base, up or down, and an arrow the way it goes.
+			var up := id == "handbrake-on"
+			b.poly([Vector2(-0.48, -0.44), Vector2(0.30, -0.44), Vector2(0.22, -0.30), Vector2(-0.40, -0.30)])
+			var tip := Vector2(0.24, 0.40) if up else Vector2(0.42, -0.02)
+			b.line(Vector2(-0.30, -0.26), tip, 0.17)
+			b.c = GO; b.disc(tip, 0.075)
+			var x := -0.26 if up else 0.0
+			b.line(Vector2(x, 0.02 if up else 0.44), Vector2(x, 0.20 if up else 0.26), 0.11); b.head(Vector2(x, 0.46 if up else 0.04), Vector2(0, 1 if up else -1), 0.24)
 		"shoulder-left", "shoulder-right":
 			var k := -1.0 if id == "shoulder-left" else 1.0
 			b.disc(Vector2(-0.22 * k, 0.16), 0.17); b.poly([Vector2(-0.48, -0.44) if k > 0 else Vector2(-0.04, -0.44), Vector2(0.04, -0.44) if k > 0 else Vector2(0.48, -0.44), Vector2(-0.10, -0.08) if k > 0 else Vector2(0.38, -0.08), Vector2(-0.34, -0.08) if k > 0 else Vector2(0.10, -0.08)])
