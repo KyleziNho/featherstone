@@ -697,6 +697,13 @@ func riders() -> void:
 		a.x.look = ""
 		ride(a, 14, 20, {}, func(_a, _r, k): k.sideways = 1.2))
 	cs.call("moves out with a mirror", [], func(a): ride(a, 14, 20, {}, func(_a, _r, k): k.sideways = 1.2), true)
+	# Held a few metres in front of them for a while: no room to pull in yet. Or we are long past and stay out.
+	var stay := func(held: bool) -> Callable: return func(a):
+		ride(a, 9.3, 20, {}, func(_a, r, k): if r.ahead < 20.0: k.lat = 1.6)
+		ride(a, 12, 12 if held else 20, {"ahead": -4.0}, func(_a, _r, k): k.lat = 1.6)
+		a.go(8, 20)
+	cs.call("just past them, no room to pull back in yet", [], stay.call(true))
+	cs.call("long past them and still out", ["position_normal/off/driving"], stay.call(false))
 	cs.call("over the centre line to give room", [], func(a): ride(a, 14, 20, {}, func(_a, r, k): if absf(r.ahead) < 20.0:
 		k.wrong_side = 1.0
 		k.lat = 1.6))

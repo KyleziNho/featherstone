@@ -682,6 +682,8 @@ func _riders() -> void:
 			# Sideways movement of their own is not held against the learner.
 			var room: float = float(r.clear) + float(r.get("moved", 0.0))
 			if room < m.min and not m.past: m.merge({"min": room, "v": mph, "at": _at()}, true)
+		# Still too close in front of them to pull back in (Bee Lane, 3035 m: a bend slowed us just past one).
+		if m.beside and r.ahead < 0.0 and r.gap < 6.0: _ride_t = t
 		if m.beside and not m.past and r.ahead < 0.0 and r.gap > 0.0:
 			m.past = true
 			m.passed = t
