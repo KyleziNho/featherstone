@@ -122,8 +122,8 @@ func go() -> void:
 	await reset(); seen.clear(); rig.grab.angle = 0.0
 	var home: Vector3 = cockpit.stalk_point(0.9) - cockpit.pivot.basis.z * 0.015
 	await move(0, home); await wait(0.1); ok("stalk: glows in reach", cockpit.is_glowing("stalk"), rig.controls.near); await snap("stalk-near")
-	st.grip[0] = 1.0; await wait(0.1); ok("stalk: taken", rig.controls.held[0] == "stalk")
-	await move(0, home - cockpit.stalk_up() * 0.03); await wait(0.1); ok("stalk: down is left", car.indicator == -1 and seen == [["stalk", -1]], seen); await snap("stalk-left")
+	st.grip[0] = 1.0; await wait(0.1)
+	await move(0, home - cockpit.stalk_up() * 0.03); await wait(0.1); ok("stalk: taken by a push", rig.controls.held[0] == "stalk"); ok("stalk: down is left", car.indicator == -1 and seen == [["stalk", -1]], seen); await snap("stalk-left")
 	ok("stalk: the tip is down for left", cockpit.stalk.transform.origin.y > (cockpit.stalk.transform * Vector3(-0.137, 0, 0)).y)
 	await move(0, home + cockpit.stalk_up() * 0.03, 0.6); await wait(0.1); ok("stalk: up is right", car.indicator == 1, seen)
 	st.grip[0] = 0.0; await wait(0.1); await move(0, OUT[0]); ok("stalk: stays on", car.indicator == 1)
