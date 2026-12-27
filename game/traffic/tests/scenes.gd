@@ -84,6 +84,22 @@ func _plan() -> Array:
 		{"name": "bike: a queue with a bus and a van behind a cyclist gets by too", "from": 9100, "to": 9900, "v": 5.0, "max": 200, "set": func(): bag.bike = _on("cyclist", 9160.0); _on("bus", 9143.0); _on("van", 9127.0); _on("hatchback", 9115.0); _stream(),
 			"each": func(): if fmod(stat.t, 3.0) < 0.012 and bag.bike.kerb == 0.0: _stream(),
 			"ok": func(): return _nobody_hurt() and _room_ok() and bag.bike.kerb != 0.0 and stat.others.stuck < 8.0 and stat.t < 150.0},
+		{"name": "bike: cars go past one that stands on the pavement at a give-way line", "map": "rio-8", "from": 6530, "to": 6680, "v": 7.0, "max": 150, "set": func(): _at_line(Vector2(492.0, -1386.8)),
+			"ok": func(): return _nobody_hurt() and stat.others.stuck < 12.0 and stat.t < 100.0},
+		{"name": "bike: cars passing one never drive on the central reservation, 3729", "from": 3539, "to": 3959, "v": 6.0, "max": 150, "set": func(): _row(3729.0),
+			"each": func(): _wheels(),
+			"ok": func(): return _nobody_hurt() and _room_ok() and bag.wheels.is_empty() and _passed() > 0},
+		{"name": "bike: cars passing one never drive on the central reservation, 3907", "from": 3717, "to": 4137, "v": 6.0, "max": 150, "set": func(): _row(3907.0),
+			"each": func(): _wheels(),
+			"ok": func(): return _nobody_hurt() and _room_ok() and bag.wheels.is_empty() and _passed() > 0},
+		{"name": "a car backing out goes forward again once the narrow place is free", "from": 8060, "to": 8110, "v": 2.0, "max": 60, "set": func(): _backing(2),
+			"each": func(): bag.far = maxf(bag.far, bag.s0 - bag.car.s) if bag.car.back else bag.far; bag.side = maxf(bag.side, absf(bag.car.off)),
+			"ok": func(): return _nobody_hurt() and bag.far < 5.0 and bag.side < 0.7 and not bag.car.back},
+		{"name": "learner waits at the narrow place just after a roundabout, the car at its line comes through", "from": 8150, "to": 8240, "v": 4.0, "max": 90, "set": func(): _at_ring(2),
+			"ok": func(): return _nobody_hurt() and not _blamed() and stat.t < 55.0},
+		{"name": "bike: two cyclists in a row never block each other's place on the pavement", "from": 9100, "to": 9900, "v": 5.0, "max": 260, "set": func(): bag.bike = _on("cyclist", 9135.0); bag.two = _on("cyclist_hivis", 9128.0); _stream(),
+			"each": func(): if fmod(stat.t, 3.0) < 0.012 and (bag.bike.kerb == 0.0 or bag.two.kerb == 0.0): _stream(),
+			"ok": func(): return _nobody_hurt() and _room_ok() and bag.bike.kerb != 0.0 and stat.others.stuck < 8.0 and stat.t < 200.0},
 		{"name": "bike: traffic passes it", "from": 9560, "to": 9900, "v": 5.0, "stop": 9562.0, "stop_for": 45.0, "set": func(): _on("cyclist", 9650.0); _on("van", 9625.0); _on("hatchback", 9605.0),
 			"ok": func(): return _nobody_hurt() and _room_ok() and _passed() >= 2},
 		{"name": "bike: through the mini roundabout and past the parked car", "from": 7840, "to": 8010, "v": 8.0, "set": func(): _on("cyclist", 7870.0); _oncoming(1, 3, 60.0),
@@ -286,6 +302,54 @@ func _on_ring() -> void:
 func _stream() -> void:
 	var p := line.at(minf(line.L, s + 130.0))
 	if w.traffic.cars.all(func(c): return Vector2(c.x - p.x, c.y - p.y).length() > 16.0): _facing("hatchback", s + 130.0)
+
+
+## A cyclist some way before this place and four cars behind it, all ahead of the learner.
+func _row(at: float) -> void:
+	bag.wheels = []
+	_on("cyclist", at - 75.0)
+	for i in 4: _on("hatchback", at - 95.0 - i * 16.0)
+
+
+## Every car that is moved over: is there road under its right-hand wheels?
+func _wheels() -> void:
+	for c in w.traffic.cars:
+		if c.kind == "cycle" or c.off < 0.3: continue
+		var x: float = c.x + cos(c.dir) * c.hw
+		var y: float = c.y - sin(c.dir) * c.hw
+		var road: Dictionary = w.road_at(x, y, c.h)
+		if (road.is_empty() or road.over > 0.05) and bag.wheels.size() < 5: bag.wheels.append([c.id, snappedf(c.off, 0.1), int(line.project(c.x, c.y).x)]); print("OFF ROAD ", bag.wheels[-1])
+
+
+## A car just before this narrow place, backing out a little to one side, with nobody coming any more.
+func _backing(pin: int) -> void:
+	for l in w.traffic.lines:
+		for e in l.pins:
+			if e.pin != pin or not e.own or e.back < 20.0: continue
+			bag.car = w.traffic.put("hatchback", l, e.a - 6.0, 0.0)
+			bag.car.back = true; bag.car.off = -0.6; bag.s0 = bag.car.s; bag.far = 0.0; bag.side = 0.0
+			return
+	push_error("no such narrow place")
+
+
+## A car coming the other way that has just come through this narrow place's far side, up to the roundabout.
+func _at_ring(pin: int) -> void:
+	for l in w.traffic.lines:
+		for e in l.pins:
+			if e.pin == pin and not e.own and l.leave > e.b: w.traffic.put("hatchback", l, e.a + 6.0, 6.0); return
+	push_error("no such narrow place")
+
+
+## A cyclist standing on the pavement just before a give-way line, and a car beside it waiting at that line.
+func _at_line(p: Vector2) -> void:
+	for l in w.traffic.lines:
+		var z: Vector3 = l.project(p.x, p.y)
+		if l.leave < 0.0 or z.z > 4.0 or not l.gives.any(func(g): return g.s > z.x and g.s < z.x + 6.0): continue
+		bag.bike = w.traffic.put("cyclist", l, z.x, 0.0)
+		bag.bike.kerb = -3.0; bag.bike.ride = -3.0; bag.bike.off = -2.9
+		w.traffic.put("hatchback", l, z.x - 0.3, 0.0)
+		return
+	push_error("no give-way line there")
 
 
 ## A vehicle on the learner's own road at this place.

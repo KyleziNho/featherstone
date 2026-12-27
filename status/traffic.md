@@ -15,7 +15,11 @@
 - Cars change to a road that goes on before their own line ends. Lines that lead nowhere, or turn right round in the road (PC's fix), are not used. List: `res://traffic/tests/line_ends.tscn -- --scene=rio-9`.
 - Pulling out: the car now waits at a fair side road for the learner and dawdles across. rio-10 has 12 such places. Same room to brake as before, more if the learner is speeding up.
 - Scenes now cover all ten rules, measured from outside. Red lights: rio-10 5,320, rio-9 4,861, rio-8 3,596 (`--scene=rio-9`, `rio-8`, `rio-6` run their own).
-**Checked (stand-in driver, normal traffic):** rio-10 whole, seeds 1 to 4: no hits, touches, jams, wrong blame or cars vanishing in view. Longest wait behind one cyclist 209 s before, 59 s now; slowest drive 25.0 min before, 23.2 now; average the same, 22.3 and 22.5.
+- Cars start passing a cyclist only if there is road under their wheels until they are back in (EXAMINER's fix, central reservation on Stafford Road).
+- A car that backs out goes forward again once its way is clear. A learner who stands and waits at a narrow place is seen to be waiting, so a car at its give-way line comes through.
+**Checked (stand-in driver, not a person):** rio-10 whole, normal traffic, seeds 1 to 4, and busy traffic on rio-10 (2 seeds) and rio-5, 6, 8, 9 (1 seed each, in stretches): no hits, touches, wrong blame, cars vanishing in view or jams that stay. The busy runs of rio-5, 6, 8, 9 were just before the last change (cars go when the learner waits at a narrow place). Longest time a car stood still: 40 s, busy, rio-5 before 3,000 m, cause not looked into.
+**Rule-breakers in those 4 whole drives (26):** speeding 11, pulls_out 5, stops_suddenly 3, no_signal 2, wrong_signal 2, over_line 1, tailgates 1, passes_close 1, runs_red 0, cuts_in 0. The last two are only shown in scenes.
+**Known faults:** where two roads merge at a roundabout exit, a car can go past a cyclist much too close (0.2 m, rio-10 about 3,241 m, seed 1; 0.9 m once with seed 4). Not a rule-breaker, not marked, not fixed yet.
 **Known limits:** on rio-10 cars only cross the learner's road at one set of lights (5,320). Finding the line changes takes 0.6 s once while a route loads (Mac).
-**Next:** busy traffic on this code; the other routes from end to end; how often each rule comes up.
+**Next:** the merge with cyclists above; the other routes in one go, normal traffic; make red-light jumpers and cutting in come up more.
 **Needs from the PC:** menu switches for `set_density` and `rule_breakers`; frame time in the headset at normal and busy.
