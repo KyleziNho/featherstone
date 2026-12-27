@@ -682,7 +682,7 @@ func _judge_meeting(m: Dictionary) -> void:
 	elif m.why == "stopped": why = "You stopped where they could not get past."
 	# They had waited first, or the way was clear when they went: too close to call.
 	var doubt := ""
-	if sev == "serious" and m.why == "went" and (w.waited > 3.0 or m.get("clear_in", false)): doubt = "You had waited, so it is not clear who should have gone."
+	if sev == "serious" and m.why == "went" and (w.waited > 3.0 or m.get("clear_in", false)): doubt = "Not clear who should go first."
 	led.report("judge_meeting", "conflict", sev, str(m.id), "with:meeting", w.at, why, doubt)
 
 

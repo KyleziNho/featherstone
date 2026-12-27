@@ -7,24 +7,6 @@ extends Node
 
 const GRACE := 3.0               ## seconds after a controller is back that are still not held against them
 
-## The marking says what went wrong. For these its words are no advice, so this says what to do. Kind, or heading/kind.
-const NEXT := {
-	"wrong": "Learn that answer.", "vehicle_checks/control": "Eyes on the road. Find it by feel.", "stall": "Clutch down, start again, take your time.",
-	"shunts": "Go slower, so you have time to steer.", "line": "Go slower and check both mirrors.", "outside": "Check both mirrors, correct it, then stop.",
-	"kerb": "Slow down, and watch the kerb in the mirror.", "mount": "Slow down, and watch the kerb in the mirror.", "far": "Finish closer to the kerb.",
-	"long": "Start turning sooner.", "contact": "Go slower. Stop if you are not sure.", "none": "Look all round before you move.",
-	"reverse_right_obs/conflict": "Stop and wait for them.", "reverse_park_obs/conflict": "Stop and wait for them.", "forward_park_obs/conflict": "Stop and wait for them.",
-	"mirrors_signal/none": "Check your mirrors before you signal.", "mirrors_direction/none": "Check the mirror before you move across.", "mirrors_speed/none": "Check your mirror before you brake.",
-	"move_off_safely/conflict": "Check the blind spot. Wait for a safe gap.", "missing": "Mirrors, then signal in good time.", "signals_correctly/wrong": "Signal the way you are going.",
-	"junction_obs/conflict": "Not sure of the gap? Wait.", "cut": "Go further forward before you turn right.", "judge_overtaking/conflict": "Not sure it is clear? Stay behind.",
-	"judge_meeting/conflict": "Slow early. Too narrow for two? Hold back.", "judge_crossing/conflict": "Wait for a gap where nobody has to slow.",
-	"position_lane/choice": "Read signs early. Wrong lane? Follow it.", "position_lane/conflict": "Mirror and blind spot before you move over.",
-	"crossing": "Slow down early. Stop if someone is on it.", "waiting": "Slow down early. Be ready to stop.", "illegal": "Never stop on the zigzags.",
-	"sudden": "Look further ahead and ease off sooner.", "hit": "Leave more room, and slow down.", "position_normal/kerb": "Keep a little further from the kerb.",
-	"wait": "Clear? Then go.", "breach": "Read every sign before you turn.", "red": "Red means stop behind the line.", "amber": "Amber means stop, if you can stop safely.",
-	"control_gears/low": "Change up a little sooner.", "rollback": "Find the bite before the handbrake comes off.", "nogear": "Clutch down, first gear, then go.",
-	"eta/collision": "Slow down sooner and leave more room."}
-
 var main: Node
 var over := {}                   ## the fault that ended it. {} = still going
 var _before := {}               ## the marking as it was before it was closed, to carry on with
@@ -103,12 +85,8 @@ func _end() -> void:
 	show_page()
 
 
-## The one thing to do next time: what goes with this kind of fault, and only without that what is known about the place.
-static func advice(f: Dictionary) -> String:
-	var k := str(f.get("kind", ""))
-	var tip := str(NEXT.get("%s/%s" % [f.get("heading", ""), k], NEXT.get(k, "")))
-	if tip != "": return tip
-	return str(f.fix[0]) if f.get("fix") is Array and not f.fix.is_empty() else str(f.get("say", ""))
+## The one thing to do next time: player/tips.gd, never a tip for the place.
+static func advice(f: Dictionary) -> String: return Tips.of(f)
 
 
 ## What to show, and which bit to try again: the fault itself, or after too many small ones the kind there was most of.
@@ -125,7 +103,7 @@ func show_page() -> void:
 	var f := worst()
 	main.picked = f
 	var many: bool = over.severity == "driving"
-	var show := str(f.get("show", f.get("name", "")))
+	var show := str(f.get("show", f.get("name", ""))).get_slice(". ", 0)
 	main.menus.end("Test over", ["%d driving faults, 15 is the limit" % int(main.report.driving), "Most often: " + show.left(1).to_lower() + show.substr(1)] if many else [show, advice(f)], {"id": "bit", "title": Names.TRY_BIT, "sub": "", "icon": "again"},
 		[{"id": "anyway", "title": "Carry on anyway", "sub": "As in a real test", "icon": "go"}], main.menus.TONE.driving if many else main.menus.TONE.serious, Menus.FOOT)
 

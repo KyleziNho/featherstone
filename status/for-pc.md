@@ -3,6 +3,7 @@
   - Options, left stick click, the small screen, Escape and pad Start all go through `_press_menu()` in main.gd, also while a town is loading: the start is called off and the menu comes. The town goes on being built, so starting the same route again picks up from there. A page that goes missing comes back by itself after 4 seconds.
   - Ended early says "Not finished" with the faults so far, at once. A test that has failed is never offered again to carry on. "Next time" gives the tip for the fault. Minutes left allow for the slow rider in front.
   - Result pages are short now: a big heading, two lines, letters twice as large. Please check that they are easy to read in the headset.
+  - On the Mac there is now and then one picture of 0.3 s in any window, even without the game. Please look at the frame times of a first town start in the headset: any hitch there is ours.
   - gearbox/test/clear.gd hung because it switched main's clock off and then started a level. Mended; it has --part=stick, column or hands.
   - New tests: player/test/always_menu.gd (`--simvr --manual`) and gone_names.gd. **Please try in the headset:** the Options button itself during loading, on the move and on a result page; a finger on the small screen; headset off and on. If the learner says Menu did nothing, last-run.log now has "button menu" for each press that reached the game. No such line: SteamVR did not pass the button on.
 - 27 Dec. **pc-next 393e66c is joined into `smooth`** (FLOW). Continue from `smooth`.

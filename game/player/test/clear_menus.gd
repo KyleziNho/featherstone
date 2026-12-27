@@ -314,7 +314,7 @@ func results() -> void:
 	main._chosen("page:1"); await page("result-faults-2")
 	main._chosen("fault:f6"); await page("result-fault"); ok("a fault has the button to try it", ids() == ["bit", "page:1", "menu"], ids())
 	ok("  one heading, at most two lines, the rest small", texts(pn).size() <= 4 and texts(pn)[0] == "No mirror check" and texts(pn).any(func(t): return t == "Driving fault, 6:00, Marsh Lane"), texts(pn))
-	main.menus.fault(fs[0].merged({"doubt": "A car was hidden.", "why": "They braked. Hard."})); ok("  a doubt is told", "We are not sure of this one" in texts(pn) and texts(pn).any(func(t): return t.contains("Not sure: A car was hidden.")), texts(pn))
+	main.menus.fault(fs[0].merged({"doubt": "A car was hidden.", "why": "They braked. Hard."})); ok("  a doubt is told", "We are not sure of this one" in texts(pn) and texts(pn).any(func(t): return t.contains("A car was hidden.")), texts(pn))
 	main.menus.fault(fs[0].merged({"estimate": true, "severity": "serious", "doubt": "x", "why": "Missed 4 of 6. Game estimate."}, true)); ok("  an estimate is called one", "Missed 4 of 6" in texts(pn) and texts(pn).any(func(t): return t.contains("game estimate")), texts(pn))
 	main.report = r.merged({"verdict": "pass", "passed": true, "why": "", "driving": 0, "faults": [], "worst_first": []}, true); main._report_open(); ok("no faults: the same page, and what is not checked still one press away", "No faults. Clutch made easier" in texts(pn) and "page:0" in ids(), texts(pn)); await snap("result-clean")
 	main._chosen("page:0"); ok("  there", title() == "No faults seen" and texts(pn).any(func(t): return t.begins_with("Not every fault is checked.")) and ids() == ["report"], texts(pn)); await snap("result-faults-none")

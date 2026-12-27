@@ -215,6 +215,7 @@ static func lines(r: Dictionary, worst: Dictionary) -> Array:
 	var but := changes(r)
 	if but != "": out[0] += ". " + but
 	var show := str(worst.get("show", worst.get("name", "")))
+	show = show.get_slice(". ", 0)
 	if show != "": out.append("Work on: " + show.left(1).to_lower() + show.substr(1))
 	elif passed(r) and good_things(r) != []: out.append(good_things(r)[0])
 	return out

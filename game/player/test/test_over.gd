@@ -146,7 +146,7 @@ func endings() -> void:
 	main.coach.ledger.report("judge_meeting", "conflict", "serious", "meet", "meet", {"t": main.coach.detectors.t, "s": 7952.0, "x": 0, "y": 0, "place": ""}, "", "They may have moved off first."); await settle()
 	ok("nor a serious fault that may not have been theirs; it stays on the sheet", main.state == 1 and main.coach.running and main.coach.ledger.doubtful().size() == 1 and main.coach.ledger.ends_test().is_empty())
 	main.report = main.coach.result(); main._report_open(); ok("  and the report says Not sure, never Fail", main.report.verdict == "unsure" and words().contains("Not sure") and not words().contains("Fail"), words())
-	main._chosen("fault:" + str(main.report.faults[0].id)); ok("  on the fault's own page too", words().contains("Not sure") and not words().contains("Fail"), words())
+	main._chosen("fault:" + str(main.report.faults[0].id)); ok("  on the fault's own page too", words().contains("We are not sure of this one") and not words().contains("Fail"), words())
 	await begin()
 	var t: float = main.coach.detectors.t
 	st.tracked = [false, true]; await wait(1.2)

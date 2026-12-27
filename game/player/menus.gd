@@ -143,7 +143,7 @@ func fault(f: Dictionary) -> void:
 	if f.get("estimate", false): foot += "\nRepeats are a game estimate. DVSA gives no fixed number."
 	elif str(f.get("doubt", "")) != "":
 		what = "We are not sure of this one"
-		foot += "\nNot sure: " + str(f.doubt)
+		foot += "\n" + str(f.doubt)
 	panel.open(str(f.get("show", f.get("name", ""))), "", [{"id": "bit", "title": Names.TRY_BIT, "icon": "again", "hero": true}, small("page:%d" % main.page, "Back", "back"), _menu_card()], 2, 0, [],
 		TONE.get(f.severity, CardPanel.INK), [], short([what, TestOver.advice(f)]), foot)
 
