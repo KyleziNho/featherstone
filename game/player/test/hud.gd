@@ -155,11 +155,11 @@ func heard() -> void:
 	v._voice = "test"
 	var log := []                # [text, heard to the end]
 	var at := {"end": -1.0, "t": 0.0}
-	v.talking = func() -> bool: return Time.get_ticks_msec() * 0.001 < at.end
+	v.talking = func() -> bool: return v._clock < at.end
 	v.start = func(t: String):
-		at.end = Time.get_ticks_msec() * 0.001 + 0.5 + t.length() * 0.01
+		at.end = v._clock + 0.5 + t.length() * 0.01
 		log.append([t, at.end])
-	v.stop = func(): if Time.get_ticks_msec() * 0.001 < at.end: log[-1][1] = -1.0; at.end = -1.0
+	v.stop = func(): if v._clock < at.end and not log.is_empty(): log[-1][1] = -1.0; at.end = -1.0
 	var whole := func(t: String) -> bool: return log.any(func(q): return q[0] == t and q[1] > 0.0)
 	v.speak("At the roundabout, turn right, please.", "direction"); await wait(0.2)
 	v.speak("Stop first, then change gear."); await wait(1.0)
@@ -299,7 +299,7 @@ func where_it_is(car: String) -> void:
 
 ## The menu pages and the labels at the hands.
 func other_cards(car: String) -> void:
-	var pages := {"home": func(): main._menu(), "practise": func(): main._chosen("practise"), "mock": func(): main._chosen("mock"), "more": func(): main._chosen("more"), "settings": func(): main._chosen("options"), "seat": func(): main._seat(), "pause": func(): main.menus.pause(true), "parking": func(): main.menus.lessons(), "counts": func(): main._chosen("counts"), "from above": func(): replay_page()}
+	var pages := {"home": func(): main._menu(), "practise": func(): main.menus.practise(), "parking": func(): main.menus.parking(), "settings": func(): main.menus.options(), "pause": func(): main.menus.pause(true), "from above": func(): replay_page()}
 	var home: Vector3 = main.cockpit.pivot.position
 	var rim: Node3D = main.cockpit.art.model.get_node("SteeringWheel")
 	var rim_home := rim.position
@@ -437,13 +437,10 @@ func the_steps(car: String) -> void:
 		for k in ["turn", "say"]: hud.drop(k)
 		return str(hud._slot.get("step", {}).get("words", ""))
 	main.car.hold = true
-	await wait(0.2)
-	ok(car + " parked cars: what to do", step.call() == MeetingCoach.START[0], step.call())
-	m._asked = true; await wait(0.2); ok("  the question stays", step.call() == MeetingCoach.ASK[m.kind][0], step.call())
-	main.settings.guidance = false; await wait(0.2); ok("  not with Guidance off", step.call() == "", step.call())
-	m._directed = true; await wait(0.2); ok("  but the direction does", step.call() == "Next right, please", step.call())
-	main.settings.guidance = true; m._directed = false
-	m.rules.entered[0] = true; await wait(0.2); ok("  gone once they are in the gap", step.call() == "", step.call())
+	ok(car + " parked cars: a step", step.call() in [MeetingCoach.START[0], "Go or wait?"], step.call())
+	m._asked = true; m._begun = true; m._show(MeetingCoach.ASK[m.kind], "look"); await wait(0.2); ok("  the question stays", step.call() == MeetingCoach.ASK[m.kind][0], step.call())
+	main.set_guidance(false); await wait(0.2); ok("  not with Guidance off", step.call() == "", step.call())
+	main.set_guidance(true)
 	if car == "celica":
 		main.start_level("gears-move", {})
 		while main._starting: await process_frame

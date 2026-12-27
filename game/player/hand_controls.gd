@@ -25,6 +25,20 @@ const LOST := 0.6                ## seconds without tracking before a held contr
 
 var car: PlayerCar
 var areas: TouchAreas
+const WIDE := 0.045              ## a hand further than this from the rim took it by a near miss
+## A squeeze near the rim is the wheel, unless something else is asked for. Closer to the stalk than to the rim, a clear push up or down
+## while the wheel has not been turned yet makes it the stalk after all.
+const PUSH := 0.018              ## metres up or down...
+const PUSH_REACH := 0.055        ## ...by a hand this close to the stalk...
+const PUSH_FOR := 0.5            ## ...this soon...
+const SWERVE := 0.055            ## ...and no further than this: then it was steering, and it gets the wheel back
+var _maybe: Array[float] = [0.0, 0.0]        ## seconds left in which it may still be the stalk
+var _from: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _pushed: Array[bool] = [false, false]
+var _back: Array[bool] = [false, false]      ## it gets the wheel back in the middle of a swerve: at once
+var _was := 0                    ## the indicator before the push
+var _at: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _rim_at: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var cockpit: Cockpit
 var grab: WheelGrab
 var pulse := func(_hand: int, _freq: float, _amp: float, _secs: float): pass
@@ -65,6 +79,7 @@ func holding(item: String) -> bool:
 ## that is on another control has none left for the wheel.
 func update(at: Array[Vector3], on_rim: Array[Vector3], grips: Array[float], seen: Array[bool], dt: float, use_wheel := true) -> void:
 	_t += dt
+	_at = at.duplicate(); _rim_at = on_rim.duplicate()
 	if cockpit == null: return
 	for i in 2:
 		var squeeze := grips[i] > (Feel.GRAB_OFF if _squeezed[i] else Feel.GRAB_ON)
@@ -73,6 +88,9 @@ func update(at: Array[Vector3], on_rim: Array[Vector3], grips: Array[float], see
 		if not squeeze: _busy[i] = false
 		if held[i] != "":
 			_hold(i, at[i], squeeze, seen[i], dt)
+			grips[i] = 0.0
+			continue
+		if _maybe[i] > 0.0 and _to_stalk(i, at[i], seen[i], dt):
 			grips[i] = 0.0
 			continue
 		near[i] = _pick(i, at[i], on_rim[i], use_wheel) if seen[i] and not grab.held[i] and not _busy[i] else ""
@@ -88,12 +106,48 @@ func finish() -> void:
 	for i in 2:
 		if grab.held[i] != _was_wheel[i]:
 			_was_wheel[i] = grab.held[i]
-			if grab.held[i]: grabbed.emit("wheel", i)
+			if grab.held[i]:
+				# Not really on the rim, and close to the stalk or the lever under the wheel: they may have been meant.
+				if areas and not _back[i]:
+					var rim: float = grab.rim_distance(_rim_at[i])
+					var stalk: float = areas.far("stalk", _at[i])
+					var other := minf(stalk, areas.far("tilt", _at[i]))
+					# On the rim itself: only when the other hand is steering and the wheel is quiet. Never in the middle of a turn.
+					var spare_hand: bool = grab.held[1 - i] and not grab.just_grabbed[1 - i] and grab.calm > 0.5 and other < 0.18
+					if rim > WIDE or other < rim or spare_hand: grab.slack[i] = WheelGrab.SLACK_FOR
+					_maybe[i] = PUSH_FOR if stalk < minf(rim, PUSH_REACH) and not areas.asked.has("wheel") else 0.0
+					_from[i] = _at[i]
+				grabbed.emit("wheel", i)
+				_back[i] = false
 			else: released.emit("wheel", i)
 	var blink := fmod(_t, 0.9) < 0.55
 	for item in ["wheel", "selector", "stalk"]:
-		var on: bool = not holding(item) and (not hint_only or hint == item) and (near[0] == item and not grab.held[0] or near[1] == item and not grab.held[1] or (hint == item and blink))
+		var could: bool = item == "stalk" and areas != null and [0, 1].any(func(i): return near[i] == "wheel" and not grab.held[i] and areas.far("stalk", _at[i]) < minf(grab.rim_distance(_rim_at[i]), PUSH_REACH))
+		var on: bool = not holding(item) and (not hint_only or hint == item) and (could or near[0] == item and not grab.held[0] or near[1] == item and not grab.held[1] or (hint == item and blink))
 		cockpit.glow(item, on)
+
+
+## True while the only right answer to a doubtful squeeze is the wheel: nobody asked for something else.
+func _wheel_first() -> bool:
+	return areas != null and hint in ["", "wheel"] and areas.asked.keys().all(func(x): return x == "wheel")
+
+
+## A hand that holds the wheel, but began on the stalk, and now pushes it.
+func _to_stalk(i: int, p: Vector3, seen: bool, dt: float) -> bool:
+	_maybe[i] -= dt
+	if not grab.held[i] or not seen or cockpit.stalk == null or held[1 - i] == "stalk": _maybe[i] = 0.0; return false
+	var gone := p - _from[i]
+	var up := gone.dot(cockpit.stalk_up())
+	if absf(up) < PUSH: return false
+	_maybe[i] = 0.0
+	if absf(up) < gone.length() * 0.85: return false
+	_was = car.input.indicator
+	grab.let_go_of(i)
+	near[i] = "stalk"
+	_take(i, _from[i])
+	_pushed[i] = true
+	_hold(i, p, true, true, dt)
+	return true
 
 
 ## Stands in for L1 and R1 when they never arrive: holding is being there, letting go is moving away.
@@ -138,7 +192,7 @@ func let_go() -> void:
 func _pick(i: int, p: Vector3, w: Vector3, use_wheel: bool) -> String:
 	if cockpit.selector and p.distance_to(cockpit.knob()) < _reach("selector") + (0.01 if near[i] == "selector" else 0.0): return "selector"
 	var rim := grab.rim_distance(w)
-	if cockpit.stalk:
+	if cockpit.stalk and not (use_wheel and _wheel_first() and rim < Feel.GRAB_REACH):
 		var d := p.distance_to(Geometry3D.get_closest_point_to_segment(p, cockpit.stalk_point(0.45), cockpit.stalk_point(1.2)))
 		if d < _reach("stalk") and _margin("stalk", d) - (STICKS if near[i] == "stalk" else 0.0) < _margin("wheel", rim): return "stalk"
 	return "wheel" if use_wheel and rim < Feel.GRAB_REACH else ""
@@ -177,6 +231,7 @@ func _rebase(i: int, p: Vector3, at: float) -> void:
 func _release(i: int) -> void:
 	var item := held[i]
 	held[i] = ""
+	_pushed[i] = false
 	_busy[i] = _squeezed[i]
 	if item == "selector":
 		cockpit.lever_at = -1.0
@@ -188,6 +243,13 @@ func _release(i: int) -> void:
 
 func _hold(i: int, p: Vector3, squeeze: bool, seen: bool, dt: float) -> void:
 	var item := held[i]
+	if _pushed[i] and squeeze and seen and p.distance_to(_from[i]) > SWERVE:
+		_release(i)
+		_busy[i] = false
+		_back[i] = true
+		grab.again(i)
+		car.input.indicator = _was
+		return
 	if not squeeze:
 		_release(i)
 		return

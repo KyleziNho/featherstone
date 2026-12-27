@@ -273,7 +273,7 @@ func _rules() -> void:
 	main.settings.guidance = true
 	await _begin({})
 	await wait(1.5)
-	ok("mock test: no help, and nothing shown", not main.help_on() and g.on and not g.guided and _nothing())
+	ok("mock test: no help, and nothing shown", not main.help_on() and not g.on and not g.guided and _nothing())
 	ok("mock test: not marked as helped", not main.rewards.helped)
 	ok("an old result says with help", str(Rewards.result_rows({"with_help": true, "drove": "manual"}, Color.WHITE)).contains("Guidance was on"))
 	ok("no help, no such words", not str(Rewards.result_rows({"with_help": false, "drove": "manual"}, Color.WHITE)).contains("Guidance was on"))

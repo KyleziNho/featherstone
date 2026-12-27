@@ -13,7 +13,7 @@ extends Node3D
 
 const Lever := preload("res://gearbox/gear_lever.gd")
 const SIZE := {"wheel": [0.035, Feel.GRAB_REACH], "stalk": [0.030, 0.090], "selector": [0.050, 0.12], "lever": [0.055, Lever.REACH], "brake": [0.045, 0.12],
-	"rear": [0.055, 0.17], "tilt": [0.020, 0.11], "finger": [0.026, 0.026], "screen": [0.0, 0.0]}
+	"rear": [0.055, 0.17], "tilt": [0.020, 0.11], "finger": [0.026, 0.026], "hover": [0.026, 0.026], "screen": [0.0, 0.0]}
 const EXTRA := 0.015
 const PULL := 0.09                ## and between two parts it wins by this much more: they were just told to take it
 const ASKED_REACH := 0.16
@@ -27,6 +27,7 @@ const GREEN_FOR := 0.45
 var rig: VRRig
 var asked := {}                  ## id -> colour
 var touch: Node3D                ## which button on the door is asked for
+var _hover: Node3D               ## the door button a finger would press now
 var _near := {}                  ## a hand could take it now, told by whoever decides
 var _lit := {}                   ## the same, last frame
 var _green := {}
@@ -77,8 +78,9 @@ func line(id: String) -> Array:
 			return [inv * g.global_position, inv * g.global_position] if g else []
 		"rear", "tilt":
 			return rig.setup_node.area(id) if rig.setup_node else []
-		"finger":
-			return [inv * (touch.global_transform.orthonormalized() * Vector3(0, 0, -0.006)), inv * (touch.global_transform.orthonormalized() * Vector3(0, 0, 0.010))] if is_instance_valid(touch) else []
+		"finger", "hover":
+			var b := touch if id == "finger" else _hover
+			return [inv * (b.global_transform.orthonormalized() * Vector3(0, 0, -0.006)), inv * (b.global_transform.orthonormalized() * Vector3(0, 0, 0.010))] if is_instance_valid(b) else []
 	return []
 
 
@@ -108,6 +110,9 @@ func done(id: String) -> void:
 
 ## Told every frame by whoever would take the hand.
 func near(id: String) -> void: _near[id] = true
+func hover(b: Node3D) -> void:
+	if b == touch and asked.has("finger"): near("finger")
+	else: _hover = b; near("hover")
 func lit(id: String) -> bool: return _lit.has(id)
 
 
@@ -205,7 +210,7 @@ func _process(dt: float) -> void:
 			_green[id] -= dt
 			if _green[id] <= 0.0: _green.erase(id)
 		var by_hand: bool = _near.has(id) or c != null and id in ["wheel", "stalk", "selector"] and c.is_glowing(id)
-		var want := 1.0 if asked.has(id) or _green.has(id) else 0.45 if by_hand else 0.0
+		var want := 1.0 if asked.has(id) or _green.has(id) else 0.0 if not by_hand else 0.9 if id == "hover" else 0.45
 		if want == 0.0 and not _mesh.has(id): continue
 		_draw(id, want, DONE if _green.has(id) else asked.get(id, HOLD), 1.0 if by_hand else 0.0, dt)
 	_lit = _near.duplicate()
@@ -234,6 +239,11 @@ func _draw(id: String, want: float, tint: Color, close: float, dt: float) -> voi
 	m.set_shader_parameter("tint", tint)
 	m.set_shader_parameter("strength", s[2])
 	m.set_shader_parameter("near", close)
+	var g: Node3D = rig.cockpit.glass if rig.cockpit else null
+	if g:
+		rig.cockpit.on_screen(Vector3.ZERO)          # makes sure its plane is known
+		var f: Transform3D = g.global_transform * rig.cockpit._face
+		m.set_shader_parameter("screen_at", f.origin); m.set_shader_parameter("screen_x", f.basis.x); m.set_shader_parameter("screen_y", f.basis.y)
 	var r := shown(id)
 	if id == "wheel":
 		if s[1] != r:
@@ -245,13 +255,13 @@ func _draw(id: String, want: float, tint: Color, close: float, dt: float) -> voi
 		return
 	var l := line(id)
 	if l.is_empty(): n.visible = false; return
-	if id == "finger": r = _finger_wide()
+	if id in ["finger", "hover"]: r = _finger_wide(touch if id == "finger" else _hover)
 	var flat := FLAT_Y if id == "lever" else 1.0
 	var way: Vector3 = (l[1] - l[0]) * Vector3(1, flat, 1)
 	var key := [r, snappedf(way.length(), 0.004)]
 	if s[1] != key:
 		s[1] = key
-		if id == "finger":
+		if id in ["finger", "hover"]:
 			var d := CylinderMesh.new(); d.top_radius = r; d.bottom_radius = r; d.height = maxf(way.length(), 0.004); d.radial_segments = 28
 			n.mesh = d
 		else:
@@ -292,8 +302,8 @@ static func _arcs(big: float, r: float) -> ArrayMesh:
 
 
 ## A finger on the door gets the nearest button, so a shape ends half way to the next one.
-func _finger_wide() -> float:
+func _finger_wide(b: Node3D) -> float:
 	var r: float = SIZE.finger[0]
 	for t in rig.setup_node._touch.values():
-		if t != touch: r = minf(r, touch.global_position.distance_to(t.global_position) * 0.5)
+		if t != b: r = minf(r, b.global_position.distance_to(t.global_position) * 0.5)
 	return r

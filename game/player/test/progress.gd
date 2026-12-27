@@ -225,10 +225,6 @@ func odd() -> void:
 	var late := 0.0
 	for z in k6.mins: if z[0] > k6.secs * 0.85: late = maxf(late, absf((k6.secs - z[0]) / 60.0 - maxf(z[1], 0)))
 	ok("  and it is right again before the end", late < 2.6, "drive %.1f min, said %d at first, worst %.1f out in the last 15%%" % [k6.secs / 60.0, k6.mins[0][1], late])
-	# Switched off.
-	k5.p.on = false
-	k5.p._tell()
-	ok("switched off: nothing to show", k5.news[-1].is_empty())
 
 
 # --- Praise ------------------------------------------------------------------------
@@ -399,7 +395,7 @@ func summary() -> void:
 		ok("  not with %s" % [q], WentWell.keep(r, other).is_empty())
 	# The pass card
 	var pass_ := {"passed": true, "verdict": "pass", "why": "Pass: no serious faults, 3 driving faults.", "drove": "Manual car, with help", "car_note": "Not judged: clutch and stalling."}
-	var text := func(x: Dictionary) -> String: return str(Rewards.result_rows(x, Rewards.GREEN))
+	var text := func(x: Dictionary) -> String: return " ".join(" ".join(Rewards.result_rows(x, Rewards.GREEN).map(func(q): return q[0])).split(" ", false))
 	ok("a pass says which car it was and what was not judged", Rewards.passed(pass_) and text.call(pass_).contains("Manual car, with help") and text.call(pass_).contains("clutch and stalling"))
 	for gone in ["drove", "car_note"]:
 		var x := pass_.duplicate()

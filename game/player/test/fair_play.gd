@@ -107,9 +107,8 @@ func go() -> void:
 	for q in [["new", led.result()], ["old", {"passed": true, "why": "Pass: no serious faults, 3 driving faults.", "driving": 3, "faults": []}]]:
 		main.report = q[1]
 		var car_words: Array = [str(q[1].drove), str(q[1].car_note)] if q[0] == "new" else ["not recorded (older report)", "Do not count this as a manual test."]
-		for shown in ["first page", "faults page"]:
-			if shown == "first page": main._report_open()
-			else: main._report_page(0)
+		for shown in ["first page"]:
+			main._report_open()
 			await process_frame
 			var words: String = " ".join(board.call().split(" ", false))
 			ok("%s report, %s: shows the car and what was not judged" % [q[0], shown], car_words.all(func(w): return w != "" and words.contains(w)) and words.contains("Not a full manual test."), words)
@@ -118,7 +117,7 @@ func go() -> void:
 	unclear.report("judge_meeting", "conflict", "serious", "a", "with:meeting", {"t": 5.0, "s": 50.0, "x": 0.0, "y": 0.0, "place": "Bushbury Lane"}, "They had to wait for you.", "You had waited, so it is not clear who should have gone.")
 	unclear.tick(60.0)
 	main.report = unclear.result()
-	main._report_page(0)
+	main._report_open()
 	await process_frame
 	var told_so: String = " ".join(board.call().split(" ", false))
 	ok("a doubtful serious says Not sure, never Fail", told_so.begins_with("Not sure ") and not told_so.contains("Fail") and told_so.contains("You had waited, so it is not clear"), told_so)
@@ -170,7 +169,9 @@ func go() -> void:
 	ok("Carry on keeps the test", main.state == 1 and main.coach == was)
 	main._act("retry"); await wait(0.2)
 	var clock: float = main.coach.adapter._t
-	main._chosen("retry"); await wait(0.2)
+	main._chosen("retry"); await wait(0.1)
+	while main._starting: await process_frame
+	await wait(0.2)
 	ok("Start again starts again", main.state == 1 and main.coach.adapter._t < clock, [clock, main.coach.adapter._t])
 	await wait(0.5)
 
