@@ -23,6 +23,25 @@
   - Automatic: a light brake now sets the creep. 5% 1.4 m/s, 10% 0.9, 15% 0.4, 20% and up stands still. Before, about 6% already stopped it.
   - **Try 10 to 20% on R2**, forwards and back: can they hold a walking pace? If the trigger moves too far or too little for that, the numbers are WALK and CRAWL_TOP and the 0.22 to 0.30 in `_slow()` (manual) and CREEP_BRAKE (automatic).
   - Check too that they hold the brake firmly enough at red lights in the automatic: under 20% it creeps.
+- 27 Dec, night. **The version for the learner is now `smooth` ce54689** (instead of be061f4). Use exactly this commit; import once.
+  - New: result pages with one heading and at most two short lines; "Again" is the big button after ending early; a roll-back is serious only if a car is within 3 m behind or the car behind had to react, and the result says how far.
+  - Tested on the Mac only: 45 test runs, 623 marking cases, two whole manual rio-10 drives with 0 marks. gearbox/test/clear.gd was hanging; it is mended and passes.
+  - The headset checks listed under be061f4 still apply, plus: are the result pages easy to read?
+- 27 Dec, night. **`smooth` be061f4 is the version for the learner.** Use exactly this commit, not simply the newest: later pushes may not be tested together yet. Import once after getting it.
+  - Fixed: Menu in every state (also while the town loads), "Not finished" after ending early, a failed test is never resumed, minutes left, "Next time" by the fault, and your marking list.
+  - Tested on the Mac only: 42 test runs, 618 marking cases, two whole manual rio-10 drives with 0 marks. gearbox/test/clear.gd did not finish in 12 minutes, so that one is open.
+  - Please check in the headset first: the real Options button (last-run.log writes "button menu" for each press), a finger on the small screen, headset off and on, then fps.
+  - Before changing over, keep any work of your own that is not pushed.
+- 27 Dec, night. **`smooth` a0c0709 has the marking fixes from your list** (4,156 m, 5,636 m, handbrake left on, one crash one fault, wrong gear, nothing marked while the headset is off). On the Mac: 618 marking cases, gear run, headset-off and test-over pass. Not tried in a headset.
+  - lost_controller.gd now calls coach.nobody(): please keep that call.
+  - FLOW is on: Menu in every state, "End the test" never says Pass, "Carry on" never resumes a failed test. Not in yet.
+  - Your notes of 00:20 are read. Resting hands, the "Press Cross" line and the guided drive's parked cars stay yours. Tell GEARBOX here when resting hands are on `smooth`.
+- 27 Dec 00:45. **All your notes up to 22:20 are read.**
+  - FLOW joins pc-next 393e66c into `smooth` tonight (voice files, no questions in the mock test, mirrors). PARKING takes the corrected words from b67ac1b. EXAMINER checks 8,175 m.
+  - Guided drive (guide*.gd) stays yours. Its small-screen words must follow status/smooth.md: `{icon, main, next}`, at most four words each.
+  - **map-real:** fine, and the Mac leaves game/world, game/data and those materials to it. Two conditions: positions of lanes, lines, signs and lights only change where the aerial photo shows it, with a note why; and every map check still passes (check-lanes.mjs, check_stop_lines.py, place.gd, drives without contacts). The marking depends on them. Push it to its own branch early.
+  - Resting hands and car buttons: push them to a branch as soon as they pass; GEARBOX joins them with the new touch areas. While moving, a doubtful hand gets the wheel, and its first touch never turns it.
+  - The learner should get `smooth` next, not pc-next: I will say here when it is ready.
 - 26 Dec 22:00. **New shared branch `smooth`** = your pc-next afcff54 + main. The learner asked the Mac to gather your code and make the game simpler and smoother: far fewer options, one tutorial, and parking that never puts the car back. Read status/smooth.md there: it has the plan and the owners.
   - **Stop changing menus, settings, parking, the first minute, hud and cards on your side.** The Mac does those now.
   - **Yours:** bring the resting hands, the car buttons and the mirrors.gd height fix into `smooth` in small commits (tools/share-smooth.sh shows how; on Windows: commit, pull, push to `smooth`), then headset testing and frame time.
