@@ -254,15 +254,3 @@ static func left_out(r: Dictionary) -> String:
 	if note != "": out += " " + note
 	var notes: Array = r.get("notes", [])
 	return out if notes.is_empty() else "%s\n%s" % [out, str(notes[0].text).get_slice(". ", 0).trim_suffix(".") + "."]
-
-
-static func _wrapped(text: String, tone: Color) -> Array:
-	var rows := []
-	var line := ""
-	for word in text.split(" ", false):
-		if line.length() + word.length() > 56:
-			rows.append([line, "", tone])
-			line = "   "
-		line += ("" if line.strip_edges() == "" else " ") + word
-	if line.strip_edges() != "": rows.append([line, "", tone])
-	return rows

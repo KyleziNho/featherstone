@@ -114,7 +114,8 @@ func open(title: String, sub: String, list: Array, p_cols: int, start := 0, rows
 		var many := 0
 		for s in lines_big: many += ceili(wide_of(s, tall) / (w - 0.10))
 		head = 0.150 + many * tall * 1.45 + 0.020
-	var foot_lines := ceili(wide_of(foot, 0.027) / (w - 0.12)) if foot != "" else 0
+	var foot_lines := 0
+	for s in foot.split("\n", false): foot_lines += ceili(wide_of(s, 0.027) / (w - 0.12))
 	var h := head + 0.04 + foot_lines * 0.040
 	for r in pack: h += r[1] + gap
 	var back := plate(Vector2(w, h), BASE, 0.035, 0)

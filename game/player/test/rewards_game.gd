@@ -171,7 +171,7 @@ func go() -> void:
 	await snap("report")
 	main._chosen("fault:f0")
 	var shown: Array = main.panel.get_children().filter(func(x): return x is Label3D).map(func(x): return x.text)
-	ok("the fault card names the tricky place and what to do there", shown.has("Vine Island, right from Wobaston Road") and shown.any(func(x): return x.begins_with("Next time: Read signs")), shown)
+	ok("the fault card names the tricky place and what to do there", shown.any(func(x): return x.contains("Vine Island, right from Wobaston Road")) and shown.any(func(x): return x == TestOver.advice(main.report.faults[0])), shown)
 	await snap("report-fix")
 	main._chosen("page:0")
 	await snap("report-faults")

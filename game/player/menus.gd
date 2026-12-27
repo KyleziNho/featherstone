@@ -136,13 +136,16 @@ func faults(n := 0) -> void:
 	panel.open(Names.FAULTS if not list.is_empty() else "No faults seen", "", cards + [small("report", "Back", "back")], 2, 0, [], CardPanel.INK, [], [], Rewards.left_out(main.report))
 
 
+## One fault: what happened, and what to do about it. How bad, when, where and any doubt are small, at the bottom.
 func fault(f: Dictionary) -> void:
-	var rows := [["%s, %s" % [SEVERITY.get(f.severity, ""), main._when(f)], ""]]
-	var where := str(f.get("spot", f.get("place", "")))
-	if where != "": rows.append([where, ""])
-	if str(f.get("doubt", "")) != "": rows.append_array(Rewards._wrapped("Not sure: " + str(f.doubt), CardPanel.INK))
-	rows.append_array(Rewards._wrapped("Next time: " + TestOver.advice(f), Rewards.GREEN))
-	panel.open(str(f.get("show", f.get("name", ""))), str(f.get("why", "")), [{"id": "bit", "title": Names.TRY_BIT, "icon": "again", "hero": true}, small("page:%d" % main.page, "Back", "back"), _menu_card()], 2, 0, rows, TONE.get(f.severity, CardPanel.INK))
+	var what := str(f.get("why", "")).get_slice(". ", 0)
+	var foot := ", ".join([SEVERITY.get(f.severity, ""), main._when(f), str(f.get("spot", f.get("place", "")))].filter(func(x): return x != ""))
+	if f.get("estimate", false): foot += "\nRepeats are a game estimate. DVSA gives no fixed number."
+	elif str(f.get("doubt", "")) != "":
+		what = "We are not sure of this one"
+		foot += "\nNot sure: " + str(f.doubt)
+	panel.open(str(f.get("show", f.get("name", ""))), "", [{"id": "bit", "title": Names.TRY_BIT, "icon": "again", "hero": true}, small("page:%d" % main.page, "Back", "back"), _menu_card()], 2, 0, [],
+		TONE.get(f.severity, CardPanel.INK), [], short([what, TestOver.advice(f)]), foot)
 
 
 # --- What is starting ----------------------------------------------------------------
