@@ -253,6 +253,16 @@ func _pressed(button: String, hand: int) -> void:
 			action.emit("menu" if hand == 0 else "repeat")    # left: spare way in if Options is not passed on
 
 
+## Is the headset on a head in the seat? {} when there is no headset to ask about.
+func head_now() -> Dictionary:
+	var far := (origin.transform * camera.position).distance_to(eye())
+	if _sim: return {"on": sim_state.worn, "seen": sim_state.get("head", true), "far": far} if sim_state.has("worn") else {}
+	if not active or not seat_watch.centred: return {}
+	var head := XRServer.get_tracker("head") as XRPositionalTracker
+	var pose := head.get_pose("default") if head else null
+	return {"on": _xr.get_session_state() == OpenXRInterface.SESSION_STATE_FOCUSED, "seen": pose != null and pose.has_tracking_data, "far": far}
+
+
 func on_stick() -> bool: return stick_only or drive.on_stick
 func grip(i: int) -> float: return sim_state.get("grip", [0.0, 0.0])[i] if _sim else hands[i].get_float("grip")
 func trigger(i: int) -> float: return sim_state.get("trigger", [0.0, 0.0])[i] if _sim else hands[i].get_float("trigger")
@@ -342,6 +352,7 @@ func _hands(dt: float) -> void:
 	if _wait_up: input.vr_go = 0.0
 	if car.gearbox: car.gearbox.vr_pedals(self)
 	spare.update(self, dt)
+	_nobody(seen, dt)
 	controls.finish()
 	# A hand on the lever decides; otherwise only a mock test asks for it, and only if a hand can reach it.
 	car.lever_first = controls.holding("selector") or (lever_wanted and not stick_only and cockpit != null and cockpit.selector != null and (seen[0] or seen[1]))
@@ -349,6 +360,20 @@ func _hands(dt: float) -> void:
 		if menu_open: presence.pointing[i] = grip(i) < 0.5
 		_place_hand(i, to_car * hands[i].global_transform, wheel, seen[i], dt)
 	hints.update(self, menu_open)
+
+
+var stopping := 0.0               ## both controllers are lost: headset_off.gd brings the car to a stand with this much brake
+var _wheel_was := 0.0
+func _nobody(seen: Array[bool], dt: float) -> void:
+	if seen[0] or seen[1]: _wheel_was = grab.angle
+	if stopping <= 0.0 or menu_open: return
+	input.vr_go = 0.0                 # a trigger that nobody can see stays where it was: 33 mph into a wall on 27 December
+	input.vr_brake = stopping
+	# In a corner the steering stays as they had it. On a straight a few degrees would lead off the road.
+	var to := _wheel_was * smoothstep(10.0, 30.0, absf(_wheel_was))
+	grab.follow(move_toward(grab.angle, to, 200.0 * dt))
+	input.vr_wheel = Feel.wheel_to_steer(grab.angle, absf(car.speed))
+	input.vr_wheel_live = true
 
 
 ## On the controller, or snapped on to whatever the hand is holding.
