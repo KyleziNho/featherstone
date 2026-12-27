@@ -28,6 +28,8 @@ var _pace: Array[float] = [0.0, 0.0]  ## smoothed deg/s of each hand
 var _lost: Array[float] = [0.0, 0.0]
 var _raw_lost: Array[float] = [0.0, 0.0]      ## where the wheel was when the hand vanished
 var _catch: Array[float] = [0.0, 0.0] ## degrees still to catch up after a short loss
+var settle: Array[float] = [0.0, 0.0] ## seconds this hand does not turn the wheel yet: it may have meant the stalk (hand_controls.gd)
+var shy: Array[bool] = [false, false]  ## this hand is nearer to another control than to the rim: it does not take the wheel
 var _notch := 0
 var _stop_quiet := 0.0
 
@@ -118,11 +120,12 @@ func _hold(i: int, p: Vector3, grip: float, seen: bool, dt: float) -> void:
 		return
 	_lost[i] = 0.0
 	# A squeeze counts a little before the hand arrives, and a hand that slides on to the rim holds too.
-	if squeeze and near < (Feel.GRAB_REACH if _since[i] < Feel.GRAB_LATE else Feel.GRAB_SLIDE):
+	if squeeze and not shy[i] and near < (Feel.GRAB_REACH if _since[i] < Feel.GRAB_LATE else Feel.GRAB_SLIDE):
 		_take(i, p)
 
 
 func _take(i: int, p: Vector3) -> void:
+	settle[i] = 0.0
 	held[i] = true
 	just_grabbed[i] = true
 	_clock[i] = clock(p)
@@ -142,6 +145,11 @@ func _drop(i: int) -> void:
 func _follow(i: int, p: Vector3, dt: float) -> void:
 	var d := wrapf(clock(p) - _clock[i], -180.0, 180.0)
 	_clock[i] += d
+	if settle[i] > 0.0:
+		settle[i] -= dt
+		_off[i] -= d
+		_pace[i] = 0.0
+		return
 	if _lost[i] > 0.0:
 		# Back again. After a blink, make up the difference smoothly; after longer, carry on from here.
 		var blink := _lost[i] <= Feel.LOST_BLINK and absf(d) < 70.0

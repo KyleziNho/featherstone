@@ -25,6 +25,13 @@ const LOST := 0.6                ## seconds without tracking before a held contr
 
 var car: PlayerCar
 var areas: TouchAreas
+const WIDE := 0.045              ## a hand further than this from the rim took it by a near miss
+const SHY := 0.03
+const SETTLE_LONG := 1.0        ## the same when it began nearer to the stalk or the lever than to the rim
+const SETTLE := 0.4              ## and turns nothing for this long: a push meant for the stalk must not steer
+var _shy_from: Array[bool] = [false, false]
+var _at: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _rim_at: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var cockpit: Cockpit
 var grab: WheelGrab
 var pulse := func(_hand: int, _freq: float, _amp: float, _secs: float): pass
@@ -65,6 +72,7 @@ func holding(item: String) -> bool:
 ## that is on another control has none left for the wheel.
 func update(at: Array[Vector3], on_rim: Array[Vector3], grips: Array[float], seen: Array[bool], dt: float, use_wheel := true) -> void:
 	_t += dt
+	_at = at.duplicate(); _rim_at = on_rim.duplicate()
 	if cockpit == null: return
 	for i in 2:
 		var squeeze := grips[i] > (Feel.GRAB_OFF if _squeezed[i] else Feel.GRAB_ON)
@@ -75,6 +83,10 @@ func update(at: Array[Vector3], on_rim: Array[Vector3], grips: Array[float], see
 			_hold(i, at[i], squeeze, seen[i], dt)
 			grips[i] = 0.0
 			continue
+		var rim: float = grab.rim_distance(on_rim[i])
+		grab.shy[i] = areas != null and rim > WIDE and minf(areas.far("stalk", at[i]), areas.far("tilt", at[i])) < rim + SHY and not areas.asked.has("wheel")
+		if _since[i] == 0.0 or not squeeze: _shy_from[i] = false
+		if squeeze and grab.shy[i]: _shy_from[i] = true
 		near[i] = _pick(i, at[i], on_rim[i], use_wheel) if seen[i] and not grab.held[i] and not _busy[i] else ""
 		if near[i] in ["selector", "stalk"] and squeeze and _since[i] < LATE and held[1 - i] != near[i]:
 			_take(i, at[i])
@@ -88,7 +100,14 @@ func finish() -> void:
 	for i in 2:
 		if grab.held[i] != _was_wheel[i]:
 			_was_wheel[i] = grab.held[i]
-			if grab.held[i]: grabbed.emit("wheel", i)
+			if grab.held[i]:
+				# Not really on the rim, and close to the stalk or the lever under the wheel: they may have been meant.
+				if areas and not areas.asked.has("wheel"):
+					var rim: float = grab.rim_distance(_rim_at[i])
+					var other := minf(areas.far("stalk", _at[i]), areas.far("tilt", _at[i]))
+					if _shy_from[i] or other < rim: grab.settle[i] = SETTLE_LONG
+					elif rim > WIDE and other < 0.18: grab.settle[i] = SETTLE
+				grabbed.emit("wheel", i)
 			else: released.emit("wheel", i)
 	var blink := fmod(_t, 0.9) < 0.55
 	for item in ["wheel", "selector", "stalk"]:

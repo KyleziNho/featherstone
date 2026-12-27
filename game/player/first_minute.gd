@@ -16,13 +16,18 @@ signal lesson(d: Dictionary)      ## {icon, main, next}: dash_screen.gd and hud.
 signal moved(step: String)
 
 const SIT := ["seat", "wheel", "rear", "left", "right"]
-const MANUAL := ["first", "shoulder_r", "off", "go", "brake", "up", "second", "down", "stop", "reverse", "shoulder_l", "back", "end"]
-const AUTOMATIC := ["first", "shoulder_r", "go", "brake", "up", "down", "stop", "reverse", "shoulder_l", "back", "end"]
+const MANUAL := ["first", "leave", "off", "go", "brake", "up", "second", "down", "stop", "reverse", "round", "back", "end"]
+const AUTOMATIC := ["first", "leave", "go", "brake", "up", "down", "stop", "reverse", "round", "back", "end"]
 ## What the line under it says while the step before is on.
-const NEXT := {"seat": "", "wheel": "Hold the wheel", "rear": "Middle mirror", "left": "Door mirrors", "right": "The other side", "first": "First gear", "shoulder_r": "Right shoulder",
-	"off": "Handbrake off", "go": "Drive off", "brake": "Then stop", "up": "Indicate right", "second": "Second gear", "down": "Indicate left", "stop": "Stop here",
-	"reverse": "Reverse gear", "shoulder_l": "Left shoulder", "back": "Go back slowly", "end": "Stop. All done"}
+const NEXT := {"seat": "", "wheel": "Hold the wheel", "rear": "Middle mirror", "left": "Door mirrors", "right": "The other side", "first": "First gear", "leave": "Check mirrors",
+	"off": "Handbrake off", "go": "Drive off", "brake": "Brake", "up": "Indicate right", "second": "Second gear", "down": "Indicate left", "stop": "Stop here",
+	"reverse": "Reverse gear", "round": "Look all round", "back": "Reverse slowly", "end": "Finished"}
 const MIRRORS := ["rear", "left", "right"]
+## Highway Code 159: all mirrors, then the blind spot. 202: look all round first, then mainly through the rear window
+## while it moves. The words are those of parking_coach.gd.
+const LOOKS := {"leave": ["left", "rear", "right", "shoulder_r"], "round": ["shoulder_l", "shoulder_r"]}
+const TURNED := 70.0              ## degrees: a head turned this far is looking behind
+const GLANCE := 0.3
 const KNOCK := {"rear": Vector2(10, -5), "left": Vector2(-5, 4), "right": Vector2(5, 4)}      ## as if somebody else drove it last
 const SEEN := "user://first-minute.done"
 const TICK := 0.5                 ## seconds the green tick stays before the next step
@@ -67,6 +72,9 @@ var _touched := false
 var _circle := false             ## the automatic: Circle instead of the lever
 var _by_stick := false            ## the button on the door did not work out: the thumbstick instead
 var _still := 0.0
+var _glanced := {}                ## looks done in this step
+var _want := ""                   ## the look asked for now
+var _behind := 0.0                ## seconds of reversing with the head turned
 var _head_was := Vector3.INF
 var _centred := false
 var _at := Vector3.ZERO           ## where the car stood when the step began
@@ -162,6 +170,7 @@ func _go_on() -> void:
 	k += 1
 	_t = 0.0; _cue_t = 0.0; _good = 0.0; _gap = 0.0; _saw = 0.0; _still = 0.0
 	_touched = false; _by_stick = false; _circle = false
+	_glanced = {}; _want = ""; _behind = 0.0
 	_at = car.global_position
 	words = ""
 	share = float(k) / maxi(order.size(), 1)
@@ -273,7 +282,7 @@ func _someone_behind() -> void:
 func _now() -> Dictionary:
 	var s := step()
 	if s in SIT: return _sit(s)
-	if s.begins_with("shoulder"): return _look(s, "Right shoulder" if s == "shoulder_r" else "Left shoulder", "shoulder-right" if s == "shoulder_r" else "shoulder-left", "Bikes hide there" if s == "shoulder_r" else "Always, before you reverse")
+	if LOOKS.has(s): return _looks(s)
 	if gb and not gb.running and not s in ["up", "down"]: return _restart()
 	match s:
 		"first": return {"ok": true} if _in(1) else _gear(1)
@@ -289,14 +298,15 @@ func _now() -> Dictionary:
 		"stop", "end":
 			if car.speed_mph > 0.3: return _stop()
 			if gb == null: return {"ok": true}
-			if not gb.handbrake: return _button("on", "Handbrake on", "stop", "Circle")
+			if not gb.handbrake: return _button("on", "Handbrake on", "handbrake-on", "Circle")
 			return _neutral()
 		"reverse":
 			if car.speed_mph > 0.3: return _stop()
 			return {"ok": true} if _in(-1) else _gear(-1)
 		"back":
 			var gone: float = (car.global_position - _at).dot(car.global_basis.z)
-			return {"ok": true} if gone > 1.5 else _go(-1)
+			if gone > 1.5 and (_behind > 0.5 or rig.origin == null): return {"ok": true}
+			return _look_behind(_go(-1))
 	return {"ok": true}
 
 
@@ -367,10 +377,45 @@ func _seen_mirror(s: String) -> Dictionary:
 	return _look(s, "See %s mirror" % {"rear": "middle"}.get(s, s), "mirror", "")
 
 
+## Some looks in a row, each one a glance. One whose angle is not known yet is held a little longer, to measure it.
+func _looks(s: String) -> Dictionary:
+	for l in LOOKS[s]:
+		if _glanced.has(l): continue
+		if _want != l: _want = l; _saw = 0.0; _cue_t = 0.0
+		_saw = _saw + get_process_delta_time() if _looks_at(l) else 0.0
+		if _saw > (GLANCE if meter.found.has(l) or rig.origin == null else 0.9): _glanced[l] = true; continue
+		var side: String = {"shoulder_l": "Left shoulder", "shoulder_r": "Right shoulder"}.get(l, "")
+		var c := _look_cue(l, "Look all round" if s == "round" else side if side != "" else "Check mirrors", "mirror" if side == "" else "shoulder-left" if l == "shoulder_l" else "shoulder-right",
+			"Both shoulders and every mirror." if s == "round" else "All three." if side == "" else "Bikes hide there.")
+		if s == "round": c.next = side
+		elif side == "": c.next = "Right shoulder"
+		return c
+	return {"ok": true}
+
+
+func _looks_at(l: String) -> bool:
+	var head := Vector2(car.head_yaw, car.head_pitch)
+	return game.look.target(head.x, head.y) == l or meter.found.has(l) and head.distance_to(meter.found[l]) < 12.0
+
+
+## Reversing: the head goes round before the car does, and stays there.
+func _look_behind(c: Dictionary) -> Dictionary:
+	if c.get("id") != "back" or rig.origin == null: return c
+	if absf(car.head_yaw) > TURNED or _t > MORE:
+		if car.speed < -0.1: _behind += get_process_delta_time()
+		return c
+	return {"id": "behind", "main": "Look behind", "icon": "look", "why": "Mostly through the back window.", "next": "Reverse slowly", "key": "back", "point": _look_cue("shoulder_l", "", "", "").get("point", [])}
+
+
 func _look(s: String, main: String, icon: String, why: String) -> Dictionary:
 	var there: bool = game.look.target(car.head_yaw, car.head_pitch) == s
 	_saw = _saw + get_process_delta_time() if there else 0.0
 	if meter.found.has(s) or _saw > 0.9 or (rig.origin == null and _saw > 0.3): return {"ok": true}
+	_want = s
+	return _look_cue(s, main, icon, why)
+
+
+func _look_cue(s: String, main: String, icon: String, why: String) -> Dictionary:
 	var c := {"id": "look", "main": main, "icon": icon, "why": why, "key": s, "left": _foot().strip_edges() if gb and gb.gear != 0 else ""}
 	if rig.origin and _cue_t > HELP: c.main = "Turn your whole head"
 	var way: Vector2 = Look.TYPICAL[s]
@@ -437,10 +482,10 @@ func _selector(g: int, key: String) -> Dictionary:
 	return {"id": key, "main": _way_words, "icon": "lever", "ask": [["selector", NOW]], "left": foot.strip_edges(), "way": PackedVector3Array([knob + Vector3(0, 0.05, 0), knob + Vector3(0, 0.05, by * Cockpit.PLACE)])}
 
 
-func _brake_off() -> Dictionary: return {"ok": true} if not gb.handbrake else _button("off", "Handbrake off", "go", "Circle")
+func _brake_off() -> Dictionary: return {"ok": true} if not gb.handbrake else _button("off", "Handbrake off", "handbrake-off", "Circle")
 
 
-func _button(id: String, main: String, icon: String, what: String) -> Dictionary: return {"id": id, "main": main, "icon": icon, "right": what, "key": id} if not _off(1) else _missing(1)
+func _button(id: String, main: String, icon: String, what: String) -> Dictionary: return {"id": id, "main": main, "icon": icon, "right": what, "key": id, "why": "The lever works by hand too."} if not _off(1) else _missing(1)
 
 
 func _pedal(id: String, main: String, key: String, hand: int, label: String, icon := "slow") -> Dictionary:
@@ -462,10 +507,10 @@ func _go(g: int) -> Dictionary:
 	if own_clutch() and gb.clutch > 0.05:
 		if car.input.throttle < 0.10: return _pedal("gas", "A little gas", key, 1, "R2  Go", "go").merged({"left": _foot().strip_edges()})
 		if gb.handbrake and gb.drive.grip < 0.05: return _pedal("bite", "Clutch up slowly", "clutch", 0, "L2  Clutch").merged({"right": "R2  Keep gas"})
-		if gb.handbrake: return _button("off", "Handbrake off", "go", "Circle").merged({"left": "L2  Keep still", "right": "R2  Keep gas\nCircle"}, true)
+		if gb.handbrake: return _button("off", "Handbrake off", "handbrake-off", "Circle").merged({"left": "L2  Keep still", "right": "R2  Keep gas\nCircle"}, true)
 		return _pedal("up", "Clutch slowly up", "clutch", 0, "L2  Clutch").merged({"right": "R2  Keep gas"})
-	if gb and gb.handbrake: return _button("off", "Handbrake off", "go", "Circle")
-	return _pedal(key, "Gently go" if g > 0 else "Gently go back", key, 1, "R2  Go", "go")
+	if gb and gb.handbrake: return _button("off", "Handbrake off", "handbrake-off", "Circle")
+	return _pedal(key, "Gently go" if g > 0 else "Reverse slowly", key, 1, "R2  Go", "go")
 
 
 func _stop() -> Dictionary:
@@ -477,7 +522,7 @@ func _stop() -> Dictionary:
 
 
 func _restart() -> Dictionary:
-	if not gb.handbrake: return _button("on", "Handbrake on", "stop", "Circle")
+	if not gb.handbrake: return _button("on", "Handbrake on", "handbrake-on", "Circle")
 	if gb.clutch < 0.8 and own_clutch(): return _pedal("clutch", "Clutch down", "clutch", 0, "L2  Clutch")
 	return {"id": "start", "main": "Click right stick", "icon": "again", "left": _foot().strip_edges(), "right": "Click stick", "key": "start", "why": "It stalled. Everybody does that."}
 
@@ -565,7 +610,8 @@ func _measure(dt: float) -> void:
 			_column_was = setup.column()
 		_:
 			# While a mirror is being set the eyes also go to the hand: then only a head turned to that mirror is measured.
-			if Look.TYPICAL.has(s) and _gap <= 0.0 and not meter.found.has(s) and (_shown.get("id") == "look" or game.look.target(head.x, head.y) == s): meter.update(s, head, dt)
+			var l: String = s if s in MIRRORS else _want if LOOKS.has(s) else ""
+			if l != "" and _gap <= 0.0 and not meter.found.has(l) and (_shown.get("id") == "look" or game.look.target(head.x, head.y) == l): meter.update(l, head, dt)
 
 
 var _column_was := Vector3.ZERO
@@ -592,12 +638,12 @@ func _show(c: Dictionary) -> void:
 	if c.main != words or c.id != _shown.get("id"):
 		words = c.main
 		var why: String = c.get("why", "")
-		if not _spoken.has(words):
+		if not _spoken.has(words) or rig.origin and absf(car.head_yaw) > 60.0 and step() in ["back", "end"]:      # nothing to read behind you: say it
 			tell.emit(words + (". " + why if why != "" and not _spoken.has(why) else ""))
 			_spoken[words] = true
 			_spoken[why] = true
 	_shown = c
-	_tell({"icon": c.icon, "main": c.main, "next": _after()})
+	_tell({"icon": c.icon, "main": c.main, "next": c.next if c.has("next") and hands_on() else _after()})
 	if not hands_on():
 		areas.clear()
 		return
@@ -610,6 +656,7 @@ func _show(c: Dictionary) -> void:
 	if a.is_empty(): areas.point(Vector3.INF)
 	else: areas.point(a[0], a[1])
 	rig.hints.only = [c.get("left", ""), c.get("right", "")]
+	rig.hints.now = c.id in ["go", "back", "brake", "off", "on", "lift", "gas", "clutch", "up2", "start", "foot", "circle"]
 	rig.presence._sign_t = HandPresence.DRIVE_PROMPT          # a sleeping controller is said here, not twice
 
 

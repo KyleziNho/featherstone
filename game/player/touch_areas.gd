@@ -234,6 +234,11 @@ func _draw(id: String, want: float, tint: Color, close: float, dt: float) -> voi
 	m.set_shader_parameter("tint", tint)
 	m.set_shader_parameter("strength", s[2])
 	m.set_shader_parameter("near", close)
+	var g: Node3D = rig.cockpit.glass if rig.cockpit else null
+	if g:
+		rig.cockpit.on_screen(Vector3.ZERO)          # makes sure its plane is known
+		var f: Transform3D = g.global_transform * rig.cockpit._face
+		m.set_shader_parameter("screen_at", f.origin); m.set_shader_parameter("screen_x", f.basis.x); m.set_shader_parameter("screen_y", f.basis.y)
 	var r := shown(id)
 	if id == "wheel":
 		if s[1] != r:
