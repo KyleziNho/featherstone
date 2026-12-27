@@ -998,6 +998,20 @@ func manual() -> void:
 		a.go(2, 0, g.call({"gear": 1, "clutch": 1.0}, {"slope": 0.06}))
 		if g.call().manual.learner.clutch: back.call(a, g, 1.2, 1.0, {}, {"behind": {"id": 2, "gap": 1.5, "v": 0.0, "held": true}})
 		away(a, g, {"slope": 0.06}))
+	mc("hill start, rolls back, somebody else brakes for another reason", ["move_off_control/rollback/driving"], func(a, g):
+		a.go(2, 0, g.call({"gear": 1, "clutch": 1.0}, {"slope": 0.06}))
+		if g.call().manual.learner.clutch: back.call(a, g, 1.2, 1.0, {}, {"behind": {"id": 2, "gap": 12.0, "v": 0.0, "held": false}, "conflicts": [{"id": 7, "kind": "meeting", "by": "other", "decel": 3.0}]})
+		away(a, g, {"slope": 0.06}))
+	for q in [[{"behind": {"id": 2, "gap": 2.3, "v": 0.0, "held": false}}, " towards the car behind"], [{"behind": {"id": 2, "gap": 5.0, "v": 4.0, "held": false}, "conflicts": [{"id": 2, "kind": "behind", "by": "other", "decel": 3.0}]}, ". The car behind had to react"], [{}, ""]]:
+		var a = Sim.new([], 0.0, 0.0)
+		var g := box(ALL)
+		a.x.look = "rear"
+		a.go(2, 0, g.call({"gear": 1, "clutch": 1.0}, {"slope": 0.06}))
+		back.call(a, g, 1.2, 1.0, {}, q[0])
+		away(a, g, {"slope": 0.06})
+		a.done()
+		var f: Dictionary = a.led.faults.filter(func(w): return w.root == "roll")[0]
+		check("rolled back, in words:" + q[1], [f.show, f.severity], ["Rolled back 50 cm" + q[1], "serious" if q[1] != "" else "driving"])
 	mc("rolls back while waiting, no handbrake", ["control_parking_brake/roll/driving"], func(a, g):
 		a.go(2, 0, g.call({"gear": 0}, {"slope": 0.06}))
 		if g.call().manual.learner.clutch: back.call(a, g, 1.2, 1.0, {"gear": 0, "clutch": 0.0}, {"throttle": 0.0})

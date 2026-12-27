@@ -25,6 +25,8 @@ var _coast_n := 0
 var _gear_n := 0
 var _roll := 0.0
 var _fwd := 0.0
+var _rolled_near := false
+var _rolled_made := false
 var _change_said := -99.0
 var _bang := {}
 var _hb := true
@@ -226,16 +228,31 @@ func _rolling(clutch: float, hb: bool, vv: float) -> void:
 	if vv < -0.02: _roll += -vv * d.f.dt
 	elif vv > 0.1 or d.v < 0.02: _roll = 0.0
 	if _roll > d.th.roll_back:
-		var near: bool = float(d.f.get("behind", {}).get("gap", 99.0)) < 3.0 or not d.f.get("conflicts", []).is_empty()
+		var b: Dictionary = d.f.get("behind", {})
+		var close: bool = float(b.get("gap", 99.0)) < d.th.roll_near
+		# Only the one behind us can have reacted to it. Somebody braking elsewhere has another reason.
+		var made: bool = not b.is_empty() and d.f.get("conflicts", []).any(func(c): return str(c.id) == str(b.get("id", "")) and str(c.get("rule", "")) == "")
+		var near: bool = close or made
 		# Trying to go is moving off. Just standing there means nothing was holding it.
 		# So is letting the brakes off in gear a moment ago.
 		var going: bool = gas > 0.05 or (gear > 0 and (clutch < 0.95 or d.t - _held_t < 2.5))
 		var h := "move_off_control" if going or not _does("handbrake") else "control_parking_brake"
 		d.led.chance(h, _event())
-		d._mark(h, "rollback" if h == "move_off_control" else "roll", "serious" if near or _roll > d.th.roll_far else "driving", _event(), "roll", "You rolled back %.1f m." % _roll)
+		d._mark(h, "rollback" if h == "move_off_control" else "roll", "serious" if near or _roll > d.th.roll_far else "driving", _event(), "roll")
+		_rolled_near = _rolled_near or close
+		_rolled_made = _rolled_made or made
+		d.led.words[_event() + "/roll"] = "Rolled back %s%s" % [_far(_roll), ". The car behind had to react" if _rolled_made else " towards the car behind" if _rolled_near else ""]
+	else:
+		_rolled_near = false
+		_rolled_made = false
 	if _does("handbrake") and vv > 0.02 and d.v < 3.0 and gear == 0 and not hb and gas < 0.05 and _num("brake", 0.0) < 0.05 and _still_t > -900.0: _fwd += vv * d.f.dt
 	else: _fwd = 0.0
-	if _fwd > d.th.roll_forward: d._mark("control_parking_brake", "roll", "serious" if float(d.f.get("lead", {}).get("gap", 99.0)) < 1.0 else "driving", _event(), "roll", "You rolled forward %.1f m." % _fwd)
+	if _fwd > d.th.roll_forward:
+		d.led.words[_event() + "/roll"] = "Rolled forward %s" % _far(_fwd)
+		d._mark("control_parking_brake", "roll", "serious" if float(d.f.get("lead", {}).get("gap", 99.0)) < 1.0 else "driving", _event(), "roll")
+
+
+static func _far(m: float) -> String: return "%d cm" % (roundi(m * 10.0) * 10) if m < 0.95 else "%.1f m" % m
 
 
 func _brake(hb: bool) -> void:

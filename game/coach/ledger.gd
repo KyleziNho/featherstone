@@ -23,6 +23,7 @@ var repeated := {}
 var car := {"kind": "automatic", "help": "", "mine": {}, "changed": false}
 var _wait: Array = []             ## reported, not yet judged
 var _serial := 0
+var words := {}                   ## "event/root" -> what to show for that fault instead of the general words
 var dangers := 0                 ## times something dangerous was reported, written down or not
 var _open := {}                   ## event id -> true while it is still going on
 
@@ -140,12 +141,12 @@ func _uncount(f: Dictionary) -> void:
 
 
 func _write(f: Dictionary) -> void:
-	var words: Dictionary = heads[f.heading].kinds[f.kind]
+	var kind: Dictionary = heads[f.heading].kinds[f.kind]
 	_serial += 1
 	f.id = "f%d" % _serial
 	f.name = heads[f.heading].name
-	f.say = words.say
-	f.show = words.show
+	f.say = kind.say
+	f.show = words.get("%s/%s" % [f.event, f.root], kind.show)
 	f.retry_s = maxf(0.0, float(f.get("s", 0.0)) - 200.0)
 	faults.append(f)
 	if not misses.has(f.heading): misses[f.heading] = {}
