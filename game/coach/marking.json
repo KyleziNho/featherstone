@@ -497,6 +497,12 @@
    "from": "estimate",
    "why": "steep enough to need a hill start"
   },
+  "roll_near": {
+   "v": 3.0,
+   "unit": "m",
+   "from": "estimate",
+   "why": "rolled back with a car this close behind is serious"
+  },
   "roll_far": {
    "v": 1.5,
    "unit": "m",
