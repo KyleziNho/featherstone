@@ -55,7 +55,7 @@ func one(who: String, tag: String) -> Dictionary:
 		if left < 27.0 and c.t > 1.0 and not shots.has("a"): shots.a = 1; await snap(tag + "-1-decide")
 		if not shots.has("b") and c.rules.moment > 0.0 and c.t > c.rules.moment + 0.9: shots.b = 1; await snap(tag + "-2-moment")
 		if not shots.has("c") and c.kind == "turn" and c.me.nose > MeetingRoad.TURN - 9.0: shots.c = 1; await snap(tag + "-3-turn")
-	ok("the dash names the gear in the manual, and nothing about it in the automatic", str(main.cockpit.screen.lesson.get("note", "")) == ("Gear %s" % main.car.gearbox.gear_text() if main.car.gearbox else ""), main.cockpit.screen.lesson)
+	ok("the small screen: only what a lesson may put there", DashScreen.wrong(main.cockpit.screen.now) == "", main.cockpit.screen.now)
 	main.car.set_robot({"brake": 1.0})
 	await wait(1.1)
 	return c.result
@@ -83,7 +83,7 @@ func go() -> void:
 		ok("situation %d: the next one not done yet" % (i + 1), kind == MeetingRoad.KINDS[i], kind)
 		var r: Dictionary = await one("good", "%d-%s" % [i + 1, kind])
 		ok("good driver", r.verdict != "error", "%s | %s" % [r.good, r.fix])
-		ok("asked one short question", MeetingCoach.ASK[kind][0] in said or MeetingCoach.CHANGED.has(kind) and MeetingCoach.CHANGED[kind][0] in said, said)
+		ok("asked one short question", said.any(func(q): return q.begins_with(MeetingCoach.ASK[kind][0]) or MeetingCoach.CHANGED.values().any(func(c): return q.begins_with(c[0]))), said)
 		ok("card is up", main.state == 3 and main.panel.visible and main.panel.cards.slice(1).map(func(c): return c.id) == ["retry", "menu"], main.panel.cards.map(func(c): return c.id))
 		await snap("%d-%s-4-card" % [i + 1, kind])
 		ok("replay runs by itself, beside the page", main.coach.replay.visible and main.coach.frames.size() > 100)

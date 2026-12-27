@@ -25,7 +25,8 @@ var people: Node3D
 var track: Node                   ## where the learner is on the route
 var route_line: DriveLine
 var clock := 0.0                  ## drives the traffic lights
-var _solids: StaticBody3D
+var _bodies := {}                 ## what stands still, in bodies of a few shapes: one body with thousands stops the game for seconds as it goes in
+var _solids: Array[RID] = []
 var _ray := PhysicsRayQueryParameters3D.new()
 var _lens: MultiMesh
 var _lens_state := {}
@@ -34,6 +35,8 @@ var _box: Array = []
 var _ground := PackedInt32Array()
 var _art: Script
 var bin := PackedByteArray()      ## unpacked mesh and traffic buffers, let go once everything is built
+var built := 0.0                  ## how much of it is ready, for the bar while it loads
+var kept := {}                    ## arrays of the walls and hedges by name, for scenery.gd while building
 static var _seen := {}            ## parsed scenes, so going back to one is quick
 
 
@@ -62,6 +65,7 @@ func load_scene(want: String) -> void:
 		add_child(traffic)
 		traffic.setup(self)
 	bin = PackedByteArray()
+	built = 0.5
 	if data.has("route"):
 		route_line = DriveLine.from_points(data.paths[0].P, data.route.v)
 		route_line.gives = data.route.gives
@@ -73,11 +77,15 @@ func load_scene(want: String) -> void:
 		track = RouteTrack.new()
 		add_child(track)
 		track.setup(self)
+		traffic.know_route(track.line)
 	var extra: GDScript = load("res://world/scenery.gd") if ResourceLoader.exists("res://world/scenery.gd") else null
 	if extra and extra.can_instantiate():
 		var sc: Node3D = extra.new()
 		add_child(sc)
+		built = 0.6
 		sc.build(self)
+	built = 0.85
+	kept = {}
 	ready_to_drive.emit.call_deferred()
 
 
@@ -121,7 +129,6 @@ func height_at(p: Vector3) -> float:
 	_ray.from = p + Vector3.UP * 1.2
 	_ray.to = p + Vector3.DOWN * 12.0
 	_ray.collision_mask = LAYER_GROUND
-	if _solids: _ray.exclude = [_solids.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(_ray)
 	return hit.position.y if hit else ground_at(p.x, -p.z)
 
@@ -203,6 +210,16 @@ func _state(s: Dictionary) -> String:
 
 # --- Building -------------------------------------------------------------
 
+## Everything made here goes to the graphics card in the game's next picture. On a thread, wait now and then, so that it
+## goes in small helpings and no picture takes long.
+var _made := 0
+func breathe(vertices: int) -> void:
+	_made += vertices + 400
+	if _made < 24000 or OS.get_thread_caller_id() == OS.get_main_thread_id(): return
+	_made = 0
+	OS.delay_msec(9)
+
+
 func material(n: String) -> Material:
 	if _art and _art.has_method("material"):
 		var m: Variant = _art.call("material", n)
@@ -246,17 +263,6 @@ static func read_bin(base: String) -> PackedByteArray:
 func _meshes(base: String) -> void:
 	bin = read_bin(base)
 	var mats := {}
-	var ground := StaticBody3D.new()
-	ground.name = "Ground"
-	ground.collision_layer = LAYER_GROUND
-	ground.collision_mask = 0
-	add_child(ground)
-	_solids = StaticBody3D.new()
-	_solids.name = "Solids"
-	_solids.collision_layer = LAYER_GROUND
-	_solids.collision_mask = 0
-	_solids.add_to_group("solid")
-	add_child(_solids)
 	for p in data.mesh.parts:
 		var nv := int(p.nv)
 		var a := []
@@ -274,6 +280,8 @@ func _meshes(base: String) -> void:
 		a[Mesh.ARRAY_INDEX] = bin.slice(int(p.i), int(p.i) + int(p.ni) * 4).to_int32_array()
 		var m := ArrayMesh.new()
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		breathe(nv)
+		built += 0.35 / data.mesh.parts.size()
 		var n: String = p.mat
 		if not mats.has(n): mats[n] = _sign_material(base) if n == "sign" else material(n)
 		m.surface_set_material(0, mats[n])
@@ -284,13 +292,38 @@ func _meshes(base: String) -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if flat else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		if n in ["paint", "kerb", "metal", "sign"]: mi.visibility_range_end = 380.0
 		add_child(mi)
+		if n in SOLID_WALLS: kept[str(mi.name)] = a
 		if n in GROUND or n in SOLID_WALLS:
 			var cs := CollisionShape3D.new()
-			var tri := m.create_trimesh_shape()
-			if tri == null: continue
+			# From the arrays in hand: asking the mesh for them back waits a whole picture each time (built on a thread).
+			var bare := []
+			bare.resize(Mesh.ARRAY_MAX)
+			bare[Mesh.ARRAY_VERTEX] = a[Mesh.ARRAY_VERTEX]
+			bare[Mesh.ARRAY_INDEX] = a[Mesh.ARRAY_INDEX]
+			var st := SurfaceTool.new()
+			st.create_from_arrays(bare)
+			st.deindex()
+			var tri := ConcavePolygonShape3D.new()
+			tri.set_faces(st.commit_to_arrays()[Mesh.ARRAY_VERTEX])
 			cs.shape = tri
 			cs.name = "c_" + str(mi.name)
-			(ground if n in GROUND else _solids).add_child(cs)
+			_still(cs, "Ground" if n in GROUND else "Solids")
+
+
+func _still(cs: CollisionShape3D, what: String) -> void:
+	var b: StaticBody3D = _bodies.get(what)
+	if b == null or b.get_child_count() >= 40:
+		b = StaticBody3D.new()
+		b.name = what + str(get_child_count())
+		b.collision_layer = LAYER_GROUND
+		b.collision_mask = 0
+		if what == "Solids":
+			b.add_to_group("solid")
+			_solids.append(b.get_rid())
+			_ray.exclude = _solids                # height_at asks for the ground, not for what stands on it
+		add_child(b)
+		_bodies[what] = b
+	b.add_child(cs)
 
 
 func _index_tarmac() -> void:
@@ -318,7 +351,7 @@ func _solid_things() -> void:
 		var cs := CollisionShape3D.new()
 		cs.shape = shapes[s[2]]
 		cs.position = to3(s[0], s[1], ground_at(s[0], s[1]) + 1.5)
-		_solids.add_child(cs)
+		_still(cs, "Solids")
 
 
 ## Same mesh many times, one MultiMesh per 200 m square so they can be culled.

@@ -19,6 +19,7 @@ func update(on: bool, dt := 1.0 / 90.0) -> void:
 		var free: bool = on and rig.tracked(i) and not rig.grab.held[i] and rig.controls.held[i] == ""
 		var id := ""
 		var z := 1.0
+		var face := false
 		var middle := 1.0
 		if free:
 			var tip := rig.fingertip(i)
@@ -26,6 +27,9 @@ func update(on: bool, dt := 1.0 / 90.0) -> void:
 				var at := cockpit.on_screen(tip)
 				id = cockpit.screen.at(at.x, at.y)
 				z = at.z
+				# A straight finger reaches further than a bent one: pointing over the whole face, or it would bend and
+				# straighten at the edge of every button.
+				if cockpit.screen.strip and at.x > -0.15 and at.x < 1.15 and at.y > -0.15 and at.y < 1.15: face = true
 			var to_wheel := cockpit.pivot.global_transform.affine_inverse()
 			for p: Vector3 in [to_wheel * tip, to_wheel * rig.hands[i].global_position]:
 				if Vector2(p.x, p.y).length() < 0.06: middle = minf(middle, p.z - 0.03)
@@ -37,7 +41,7 @@ func update(on: bool, dt := 1.0 / 90.0) -> void:
 			rig.pulse(i, 200.0, 0.7, 0.03)
 			pressed.emit(hit)
 		if poke[i].over != "": near = poke[i].over
-		rig.presence.pointing[i] = poke[i].over != "" or horn[i].over != "" or (id != "" and z < 0.2) or tap[i].near or tap[i].close
+		rig.presence.pointing[i] = poke[i].over != "" or horn[i].over != "" or (face and z < 0.2 and z > Poke.DEEP) or tap[i].near or tap[i].close
 	if near == "tap!" and cockpit.screen and cockpit.screen.near != near:
 		for i in 2: if tap[i].touching: rig.pulse(i, 220.0, 0.35, 0.02)
 	if cockpit.screen and cockpit.screen.near != near:

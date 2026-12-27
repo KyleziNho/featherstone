@@ -44,7 +44,7 @@ static func fill(p: MeshInstance3D, c: Dictionary, size: Vector2, ink: Color) ->
 		if c.has("icon"):
 			x = 0.026
 			_put(p, CardIcon.make(c.icon, 0.034, ink), Vector3(-size.x * 0.5 + 0.038, 0, 0.004))
-		_put(p, CardPanel.text(title, _fit(title, 0.027, size.x - 0.02 - x * 2.2), ink), Vector3(x, 0, 0.004))
+		_put(p, CardPanel.text(title, _fit(title, 0.033, size.x - 0.02 - x * 1.7), ink), Vector3(x, 0, 0.004))
 		return
 	var words := size.x - 0.03
 	var mid := 0.0
@@ -62,7 +62,7 @@ static func fill(p: MeshInstance3D, c: Dictionary, size: Vector2, ink: Color) ->
 			return
 	if c.get("hero", false): big = 0.050
 	if c.has("value"):
-		_put(p, CardPanel.text(title, _fit(title, 0.030, words), CardPanel.DIM), Vector3(mid, size.y * 0.24, 0.004))
+		_put(p, CardPanel.text(title, _fit(title, 0.034, words), CardPanel.DIM), Vector3(mid, size.y * 0.24, 0.004))
 		_value(p, c, mid, words, -size.y * 0.17)
 		return
 	var lift := size.y * (0.17 if c.get("hero", false) else 0.16)

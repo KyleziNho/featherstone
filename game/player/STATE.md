@@ -3,17 +3,16 @@
 ## Done (tested on a Mac only, flat screen or simulated controllers)
 - Car, flat controls, three mirrors, cockpit, captions, sounds. All feel numbers are in feel.gd.
 - The tutorial (first_minute.gd), which also measures the glances (look_meter.gd).
-- Mock test: tell-me card, dash fault counter, exam conditions option, sat-nav strip, pause, resume after quitting, report, "Retry this bit".
-- The centre screen always has Menu and Help ON/OFF on tests and lessons.
+- Mock test: sat nav on the small screen, pause, resume after quitting, report, one thing to practise with a button.
 - Show-me controls: horn, wash_front, wash_rear, lights, demist_front, demist_rear, window. Touch the centre screen, or keys H and 4 to 9. They light a button and make a sound only.
 
-## Perfect drive (26 December, robot and flat screen only, not yet in the headset)
-- Practise > Perfect drive: rio-10 with every step shown when it is due, stars for what was really done. Starts at once; carries on where they left off.
+## Guided drive (26 December, robot and flat screen only, not yet in the headset)
+- Practise > Guided drive: rio-10 with every step shown when it is due, stars for what was really done. Starts at once; carries on where they left off.
 - guide_plan.gd makes the plan from the route events, the route's own speeds and the marking numbers. To read it: guide_plan_rio-10.txt, written by `test/guide.gd -- --plan`. Write it again after every map export; `--rules` fails if it is out of date. Then run test/make_stop_places.gd.
 - guide.gd decides and counts, from the examiner's own record only (detectors.seen, .act, last_frame). guide_show.gd draws. Words go through `_say` to ui/hud.gd.
 - It never says go. A lane is named only where its arrows were seen in the photo; elsewhere "Follow the signs" and a dashed ribbon.
 - Two good goes at a place: its cues come 2 s later. Four: none. Less than 3 stars: all back. Kept in settings.guide.
-- A marked mock test starts with help off. Pressing Help turns the cues on, and the result says "With help on".
+- Never in a mock test: its plan is not even built there.
 - test/guide.gd is a driver who only knows the cues. A new route: add it to GuidePlan.ROUTES after that driver has done it and someone has looked at the pictures.
 - About right, not rules: speeds, gears, how early each cue comes.
 
@@ -32,7 +31,7 @@
 - Rewards (rewards.gd shows and sounds; the examiner decides, through `coach.good(kind, id)`). Not tried in a headset.
   - Praise and marking come from the same test in coach/detectors.gd, so they cannot disagree. glance.gd is now only for the log and for which mirror gets the tick.
   - Not praised: speed, extra looks, looking round while parking, a lane the examiner did not judge.
-  - Options > Mode: Practice, or Exam (silent until the report, still counted).
+  - A mock test is silent until the report, still counted.
   - "glance" lines in headset-test.log show how long real looks last. Tune Glance.LONG with them.
 - A pause stops the car dead. Carrying on from a pause at speed counts down 3 s first.
 - T, Backspace and pad Y restart a practice bit at once, but ask before throwing away a whole test.
@@ -44,7 +43,7 @@
 
 ## Steering and pedals (26 December, tested with made-up hands only, not yet in the headset)
 - hand_drive.gd decides who steers: a hand that holds, else thumbstick or keys, else a lost hand (3 s), else the wheel straightens. Every change starts from the present steering.
-- wheel_grab.gd: soft lock. A squeezed hand never drops the wheel, however far it drifts. The drawn hand stays on its bit of rim. Options > Steering: squeeze and hold, sticky hands, thumbstick.
+- wheel_grab.gd: soft lock. A squeezed hand never drops the wheel, however far it drifts. The drawn hand stays on its bit of rim. With no hand on the wheel the thumbstick steers.
 - feel.gd: 200 degrees centre to lock, linear below 9 mph, calmer in the middle up to 40 mph (`wheel_to_steer`). The rim always matches the hands; only the road wheels change.
 - stick_steer.gd: up and down never steer. Car and pedal numbers are in feel.gd.
 - drive_recorder.gd: 10 lines a second in a headset, user://drive-trace.csv. The top of that file says how to read it.
@@ -52,28 +51,29 @@
 - **Not like a real car:** a real wheel needs about 500 degrees to full lock, so a tight left takes roughly 270 degrees there against about 115 here, with pull-push. The last moment of a gentle stop eases off by itself; in a real car the foot must do that. No force in the wheel.
 
 ## First minute (26 December, tested with made-up hands only, not yet in the headset)
-- first_minute.gd, in order: left hand on the wheel, right hand, brake + D, go, brake, stalk left and right, Square, Cross, brake + R, then looks: middle mirror, left, right, left shoulder, right shoulder. Level "learn", mode "first". Menu > How it works > The controls. Never offered by itself: Carry on suggests it until a drive has been started (user://first-minute.done). --first shows the offer.
+- first_minute.gd, in order: left hand on the wheel, right hand, brake + D, go, brake, stalk left and right, Square, Cross, brake + R, then looks: middle mirror, left, right, left shoulder, right shoulder. Level "learn", mode "first". Settings > Tutorial, and Carry on offers it until it is done (user://first-minute.done).
 - It judges what the car does, not which button did it. So no grip button, thumbstick, keys and pad all work. Words change with what is in use. Glove labels say LEFT or RIGHT.
 - Held still in P except for go and brake; at most 12 mph, and it stops before the first bend. The lever goes back to P if moved without the brake. Only this lesson does that: elsewhere the lever still moves without it.
 - Stuck 8 s: an arrow. 16 s: another way (Square, Cross, Circle, thumbstick).
 - Looks count by the game's own test (look.gd), and a quick one is enough. look_meter.gd measures the angles, shared with the headset check, which skips its looks once they are known.
 - Skip: the dash button, Tab, or the pause menu. Nothing is marked.
-- what_counts.gd: "Game sees / Game can't see". The test checks its words against coach/marking.json, so change both together.
 
-## Menus, picks, arrows, mirrors (26 December, not yet in the headset)
-- menus.gd holds every page except the report, the seat and the first minute. At most four big cards, one suggested, the rest one page in or in the small strip. Home: Carry on, Practise, Mock test, More.
-- **To add a page:** Practise and More both have their four cards now, so "Find the controls" goes under How it works; then put the id in main.gd `_chosen`. test/clear_menus.gd fails if a page gets too full.
-- Lessons start at once in the first way not finished yet ("learned" in the settings). Other ways are offered after a run.
-- A pick (CardPanel.press): card sinks, turns green, gets a tick, others fade, 0.5 s, then `chosen` once. Settings change on the page. start_banner.gd then says what is starting.
-- ui/card_icon.gd draws the pictures, ui/card_face.gd lays out a card.
-- stop_marks.gd, routes: arrow at a red light or a zebra with someone at it, hollow triangle at a give way or roundabout, box for "Pull up on the left". From the examiner's own events. Never in exam mode.
+## Menus, flow and the small screen (27 December, not yet in the headset)
+- status/smooth.md is the plan and decides. test/clear_menus.gd is the plan as a test: run it twice, with --flat and with --simvr, always with --manual.
+- menus.gd holds every page. Home: Carry on, Practise, Mock test, Settings. Practise: Parking (four lessons), Gears, Parked cars, Guided drive. Settings is one page. Each activity starts from one place only (Carry on aside).
+- next_step.gd: what Carry on offers (unfinished test, tutorial, worst fault, next lesson, mock test) and reading settings saved by older versions. profile.gd + data/profile.json: test centre, routes, car, gear pattern. Read those there, never write a car or centre name in code.
+- ui/names.gd: one name for each thing. test/names.gd fails on a name that is gone.
+- Every end page and the pause page come from `menus.end()` / `menus.pause()`: Carry on, Again, Menu.
+- **Guidance**: `main.help_on()` is the one place to ask, `help_changed` the signal, `set_guidance()` to change it, `settings.guidance` keeps it. Always off in a mock test.
+- **Small screen** (ui/dash_screen.gd): a coach emits `lesson({icon, main, next})`, 4 words each at most, nothing else; {} brings the clock back. The windscreen shows the same words. test/small_screen.gd fails on long, repeated or cut off words. In a mock test only the sat nav or the clock.
+- Changing place: main.gd goes dark, builds, signs up the starting line, opens. A town is built on a thread (`_load_world`), then put in the scene a few ms per frame (`_add_slowly`). So nothing called from DriveWorld.setup may use get_tree(), global_* or the player. test/start_times.gd measures it.
+- A pick (CardPanel.press): card sinks, turns green, gets a tick, others fade, 0.5 s, then `chosen` once.
+- park_marks.gd is PARKING's. stop_marks.gd, routes: arrow at a red light or a zebra with someone at it, hollow triangle at a give way or roundabout, box for "Pull up on the left". From the examiner's own events. Only with Guidance.
 - stop_places.json: the places where the painted line agrees with the examiner's line; anywhere else gets no marker. **After the Mac changes a route or its paint, run** test/make_stop_places.gd (`-- --check` only compares).
-- Settings > Arrows: On, Fade away (gone after about 11 good stops), Off.
-- **Help**: `main.help_on()` is the one place to ask, `help_changed` the signal, `set_help()` to change it, settings.help keeps it. Off in exam mode.
-- **No questions on the way in.** One card, once ever: which car. The seat centres itself while the car stands (`_sit_quietly`). test/clear_quiet.gd walks every menu and start twice.
-- screen_tap.gd: a tap on the dash screen itself = Options. An open hand, straight at it, and back or resting; not a sweep, a closed hand or an arm going through. Pointing only standing still, within 32 cm, away from the lever.
-- test_over.gd: a sure serious or dangerous fault, or the 16th driving fault, ends a whole mock test. Not for doubtful faults, a lost controller, the gear controls check, a bit tried again or lessons. More settings > Stop at a fail. TestOver.NEXT holds the "next time" words.
-- Door mirrors: the glass no longer turns inside its housing for parking (that made a third of it black). Only the reflection tilts.
+- screen_tap.gd: a tap on the dash screen itself = the pause page. An open hand, straight at it, and back or resting. Pointing only standing still, within 32 cm, away from the lever.
+- test_over.gd: a sure serious or dangerous fault, or the 16th driving fault, ends a whole mock test. "Carry on anyway" goes on from the same spot; the result stays a fail. Not for doubtful faults, a lost controller, the gear controls check, a bit tried again or lessons.
+- Door mirrors: the glass no longer turns inside its housing for parking. Only the reflection tilts.
+- A test ends by itself: test/test_end.gd stops it after an error in the test or after --limit=<minutes> (20). Never wait for frame_post_draw when headless: it does not come.
 
 ## Parking (27 December, pretend drivers only, not yet in the headset)
 - Four lessons, one way to do each: one drive from start to finish. **The car is never moved** except at the start and on Again. No modes. Guidance off = the same drive, only what is asked for is shown, and a calm result.
@@ -89,7 +89,7 @@
 - Left off for 20 s or never on: the car will not leave a standstill until that brake, a key or a pad has been used.
 
 ## Parked cars: go or wait? (26 December, scripted drivers only, not yet in the headset)
-- Menu > Practise > Parked cars starts "meet-guide" at once; "No help" is on the card after a go. Hints, arrow and band follow the Help button. "meet-guide": nine situations in order, yellow Decide band and one short question. "meet-solo": mixed, no help. Card after each: one good, one fix, "See it from above", Again, Next.
+- Menu > Practise > Parked cars starts "meet-cars" at once: nine situations in order, then mixed. Yellow Decide band and one short question with Guidance. Card after each: one good, one fix, a film from above.
 - meeting_road.gd (made-up road, NOT a real place, `plan_for(kind, seed)` makes every go different), meeting_driver.gd (oncoming drivers), meeting_rules.gd (the judge, with the Highway Code and DT1 wording quoted at the top), meeting_coach.gd (flow, prompts, card), meeting_replay.gd (plan view on a board).
 - `rules.meet` has the keys of coach/INPUTS.md `meeting` and agrees with traffic.gd: own lane is never blamed, backing out counts as letting you through, stopping over 5 s in the narrow part while they wait is blamed.
 - Ours, not from a source: every number in meeting_rules.gd (seconds in hand, 6 and 9 s of waiting, how far back the band is) and tucking into a gap. Rule 155 is for single-track roads only.
@@ -115,7 +115,6 @@
 - godot --headless --fixed-fps 90 -s res://player/test/handling.gd -- --level=learn --mute --nosave --flat
 - powershell -File player\test\feel_bench.ps1 -Out <folder>
 - Set APPDATA to a spare folder first, so tests never touch the player's own files.
-- godot --headless --fixed-fps 90 -s res://player/test/headset_sim.gd -- --level=learn --simvr --mute --nosave
 - godot --headless --fixed-fps 90 -s res://player/test/hands_sim.gd -- --simvr --mute --nosave   (--mock: real route, heavy. --pics: pictures, not headless)
 - godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/parking.gd -- --mute --nosave --flat --onethread   (four pretend drivers; --manual --seeds= --only= --who= --v; --nohelp: guidance off; --time without --onethread: what it costs)
 - godot --xr-mode off --resolution 1280x800 --fixed-fps 90 -s res://player/test/parking_pics.gd -- --mute --nosave --flat --onethread --out=<folder>   (--only= --manual)
@@ -125,8 +124,8 @@
 - godot --headless --xr-mode off -s res://player/test/rewards.gd -- --mute --nosave   (reward and marking agree; --runs= --seed=)
 - godot --headless --xr-mode off -s res://player/test/rewards_game.gd -- --mute --nosave --flat   (add --pics=<folder>, not headless)
 - godot --headless --xr-mode off -s res://player/test/fair_play.gd -- --simvr --mute --nosave   (pause, restart, retry, hands, captions; pictures without --headless)
-- godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/first_minute.gd -- --simvr --mute --nosave   (--flat: keys and pad. --pics=<folder>: pictures, not headless)
-- godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/clear_menus.gd -- --flat --mute --nosave   (pages, picks; --pics=<folder>, not headless)
+- godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/tutorial.gd -- --simvr --mute --nosave   (--flat: keys and pad. --pics=<folder>: pictures, not headless)
+- godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/clear_menus.gd -- --flat --manual --mute --nosave   and again with --simvr for --flat   (pages, picks; --pics=<folder>, not headless)
 - godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/clear_marks.gd -- --flat --mute --nosave   (arrows on the routes; --pics=<folder>)
 - godot --headless --xr-mode off -s res://player/test/mirror_black.gd   (no black in the mirrors)
 - godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/test_over.gd -- --simvr --mute --nosave   (test over, screen tap, Help; --taps: only the screen; --pics=<folder>)

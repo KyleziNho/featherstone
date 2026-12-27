@@ -346,6 +346,7 @@ func lesson() -> void:
 
 func first_time() -> void:
 	var was: Vector3 = gb._stick.position; gb.settings.place = [0.02, 0.03, 0.01]; gb.apply(); await wait(0.1); ok("the stick stays where it is built, whatever was saved", gb._stick.position == was and not gb.options().any(func(o): return o.id == "place"))
+	FirstMinute.remember()                 # else Carry on offers the tutorial first
 	main._menu(); main.settings.told = []; gb.settings.erase("clean")
 	var ids := func() -> Array: return main.panel.cards.map(func(c): return c.id)
 	main._menu(); ok("the drill first, lit, and moves are saved on this PC only", ids.call()[0] == "go:gears-drill" and main.panel.index == 0 and "record" in main.settings.told and main.panel.find_children("*", "Label3D", true, false).any(func(l): return "this PC only" in l.text))
