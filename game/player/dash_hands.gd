@@ -56,6 +56,7 @@ const HONK_STRAIGHT := 0.80      ## share of the movement that goes towards the 
 const HONK_MOVE := 0.012         ## metres it must have come in the last 0.15 s
 const HONK_SLIDE := 0.018        ## metres sideways that make it a crossing
 const HONK_DEEP := 0.070         ## metres further in after touching it: it was going somewhere else
+const HONK_STILL := 0.10         ## metres a second: slower than this is stopped
 const HONK_REST := 0.10          ## seconds it has to stay
 var _trail: Array = [[], []]
 var _on := [-1.0, -1.0]          ## seconds on the horn, -1 = not on it
@@ -71,7 +72,10 @@ func _honk(i: int, p: Vector3, z: float, dt: float) -> bool:
 	if _on[i] >= 0.0:
 		_on[i] += dt
 		if Vector2(p.x - _spot[i].x, p.y - _spot[i].y).length() > HONK_SLIDE or _spot[i].z - p.z > HONK_DEEP: _on[i] = -1.0; return false
-		if _on[i] < HONK_REST and z < Poke.ARM: return false
+		# Stopped, or already on its way back out. A hand still going in or across is not done yet.
+		var ago: Array = _trail[i].filter(func(q): return q[0] <= 0.06)[0]
+		var pace: float = p.distance_to(ago[1]) / maxf(ago[0], dt)
+		if z < Poke.ARM and (_on[i] < HONK_REST or pace > HONK_STILL): return false
 		_on[i] = -1.0
 		return true
 	if z > Poke.ARM: _armed[i] = true
