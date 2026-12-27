@@ -97,6 +97,8 @@ func _plan() -> Array:
 			"ok": func(): return _nobody_hurt() and bag.far < 5.0 and bag.side < 0.7 and not bag.car.back},
 		{"name": "learner waits at the narrow place just after a roundabout, the car at its line comes through", "from": 8150, "to": 8240, "v": 4.0, "max": 90, "set": func(): _at_ring(2),
 			"ok": func(): return _nobody_hurt() and not _blamed() and stat.t < 55.0},
+		{"name": "bike: a car whose road joins the cyclist's keeps 1.5 m or stays behind, 3,241", "from": 3200, "to": 3260, "v": 4.0, "max": 60, "set": func(): _join_rider(),
+			"ok": func(): return _nobody_hurt() and _passed() < 3 and _room_ok() and stat.others.stuck < 8.0},
 		{"name": "bike: two cyclists in a row never block each other's place on the pavement", "from": 9100, "to": 9900, "v": 5.0, "max": 260, "set": func(): bag.bike = _on("cyclist", 9135.0); bag.two = _on("cyclist_hivis", 9128.0); _stream(),
 			"each": func(): if fmod(stat.t, 3.0) < 0.012 and (bag.bike.kerb == 0.0 or bag.two.kerb == 0.0): _stream(),
 			"ok": func(): return _nobody_hurt() and _room_ok() and bag.bike.kerb != 0.0 and stat.others.stuck < 8.0 and stat.t < 200.0},
@@ -338,6 +340,23 @@ func _at_ring(pin: int) -> void:
 		for e in l.pins:
 			if e.pin == pin and not e.own and l.leave > e.b: w.traffic.put("hatchback", l, e.a + 6.0, 6.0); return
 	push_error("no such narrow place")
+
+
+## Off the roundabout at 3,241 m two ways come together: a cyclist on one, a car a little behind it on the other.
+func _join_rider() -> void:
+	bag.car = _heading("hatchback", Vector2(-314.5, 81.0), deg_to_rad(-159.0), Vector2(-324.8, 12.5), 7.7)
+	bag.bike = _heading("cyclist", Vector2(-338.4, 60.6), deg_to_rad(108.0), Vector2(-323.2, 27.0), 5.4)
+	bag.bike.cruise = 5.4
+
+
+## A vehicle at this place and in this direction, on a line that also goes through the second place.
+func _heading(kind: String, p: Vector2, d: float, via: Vector2, v0: float) -> DriveTraffic.Car:
+	for l in w.traffic.lines:
+		var z: Vector3 = l.project(p.x, p.y)
+		var y: Vector3 = l.project(via.x, via.y)
+		if z.z < 1.0 and y.z < 1.5 and y.x > z.x and y.x < z.x + 120.0 and cos(angle_difference(l.dir(z.x), d)) > 0.9: return w.traffic.put(kind, l, z.x, v0)
+	push_error("no such line")
+	return null
 
 
 ## A cyclist standing on the pavement just before a give-way line, and a car beside it waiting at that line.
