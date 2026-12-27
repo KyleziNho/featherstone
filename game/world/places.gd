@@ -134,7 +134,7 @@ func _wood(P: PackedVector2Array, gap: float) -> void:
 			var p := at + Vector2(r, DriveScenery._r(at.y, at.x, 5.0)) * gap * 0.9
 			if not Geometry2D.is_point_in_polygon(p, P): continue
 			var u := DriveScenery._r(p.x, p.y, 6.0)
-			_tree("bareLarge" if u < 0.42 else "bareSmall" if u < 0.76 else "evergreen" if u < 0.93 else "conifer", p, 0.75 + 0.4 * r, gap * 0.45)
+			_tree("bareLarge" if u < 0.2 else "bareSmall" if u < 0.76 else "evergreen" if u < 0.93 else "conifer", p, 0.75 + 0.4 * r, gap * 0.45)
 	for i in P.size():
 		var a := P[i]
 		var b := P[(i + 1) % P.size()]

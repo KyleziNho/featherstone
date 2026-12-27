@@ -66,7 +66,7 @@ static func _wood(sc: DriveScenery, P: PackedVector2Array, here: Callable) -> vo
 	var hi := P[0]
 	for q in P: lo = lo.min(q); hi = hi.max(q)
 	if not here.call((lo + hi) * 0.5): return
-	var step := 5.2
+	var step := 6.4   # big bare crowns are see-through and dear to draw when they stack up, so few and well apart
 	for i in ceili((hi.x - lo.x) / step) + 1:
 		for j in ceili((hi.y - lo.y) / step) + 1:
 			var a := DriveScenery._r(lo.x + i, lo.y + j, 1.0)
@@ -77,7 +77,7 @@ static func _wood(sc: DriveScenery, P: PackedVector2Array, here: Callable) -> vo
 			var far: float = r[0] if not r.is_empty() else 40.0
 			var u := DriveScenery._r(p.x, p.y, 3.0)
 			if far < 14.0 or u < 0.55:
-				var kind := "bareLarge" if u < 0.36 else "bareSmall" if u < 0.94 else "evergreen"
+				var kind := "bareLarge" if u < 0.2 and far > 17.0 else "bareSmall" if u < 0.94 else "evergreen"
 				_tree(sc, p, kind, (0.75 if kind == "bareLarge" else 1.0) + 0.45 * a)
 			if far < 22.0:
 				for k in 3:
