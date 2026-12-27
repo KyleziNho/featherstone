@@ -63,7 +63,8 @@ func card(group: String, id: String) -> Dictionary:
 func next(after := false) -> Dictionary:
 	var saved: Dictionary = main.saved_test()
 	if not saved.is_empty(): return {"id": "resume_test", "sub": "Your test, %d min in" % int(saved.get("minutes", 0)), "icon": "road"}
-	if not tutorial_done(): return {"id": "first", "sub": Names.TUTORIAL, "icon": "hand"}
+	# Not for somebody who has driven a test or done lessons: they know the car.
+	if not tutorial_done() and not (after and main.is_test()) and settled() == 0: return {"id": "first", "sub": Names.TUTORIAL, "icon": "hand"}
 	var f := to_fix()
 	if not f.is_empty():
 		var words := Hud.brief_fault(str(f.get("show", f.get("name", "One bit again"))))
@@ -74,6 +75,13 @@ func next(after := false) -> Dictionary:
 		var but: String = now[1] if g == now[0] else ""
 		if left(g, but): return card(g, lesson(g, but))
 	return {"id": "mock", "sub": Names.MOCK, "icon": "test"}
+
+
+## Lessons finished so far.
+func settled() -> int:
+	var n := 0
+	for g in GROUPS: n += main.settings.did.get(g, {}).size()
+	return n
 
 
 static func tutorial_done() -> bool: return FileAccess.file_exists(FirstMinute.SEEN)

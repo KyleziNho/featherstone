@@ -1,7 +1,7 @@
 extends SceneTree
 ## Nothing in the car may cut into anything else: the stick, its boot and the hand on it in every gear; the wheel and its
 ## column at every setting; the handbrake up and down.  Triangle against triangle, on the real models.
-## godot --headless --xr-mode off -s res://gearbox/test/clear.gd -- --simvr --manual --mute --nosave
+## godot --headless --xr-mode off -s res://gearbox/test/clear.gd -- --simvr --manual --mute --nosave [--part=stick|column|hands]
 var main; var art; var gb; var bad := 0
 var tri := {}                 ## mesh -> TriangleMesh
 var edges := {}               ## mesh -> PackedVector3Array, pairs
@@ -67,11 +67,13 @@ func go() -> void:
 	var show := OS.get_cmdline_user_args().has("--show")
 	gb.shown.hand.visible = true
 	var res := {}
+	var part := ""
+	for a in OS.get_cmdline_user_args(): if a.begins_with("--part="): part = a.trim_prefix("--part=")
 	var note := func(k: String, where: String, p: Array) -> void:
 		if not res.has(k): res[k] = []
 		if not p.is_empty(): res[k].append([where, p])
 	var kinds := [[-1, "R"], [0, "N"], [1, "1"], [2, "2"], [3, "3"], [4, "4"], [5, "5"]]
-	for up in [0.0, 1.0]:
+	for up in ([0.0, 1.0] if part in ["", "stick"] else []):
 		art.set_handbrake(up)
 		if up == 0.0: note.call("handbrake and cabin", "down", meet(brake, cabin, AABB(Vector3(0.0, 0.35, 0.02), Vector3(0.2, 0.17, 0.3))))
 		else: note.call("handbrake and cabin", "up", meet(brake, cabin, AABB(Vector3(0.0, 0.35, 0.02), Vector3(0.2, 0.17, 0.3))))
@@ -91,35 +93,37 @@ func go() -> void:
 			note.call("hand and wheel", w, meet(hand, wheel + column))
 	art.set_handbrake(0.0)
 	var lo: Vector3 = art.COLUMN_MIN; var hi: Vector3 = art.COLUMN_MAX
-	var c0 := meet(wheel, cabin); var c1 := meet(column, cabin)
-	print("as built: wheel ", box(c0), " | column ", box(c1))
-	for h in [lo.x, hi.x]: for r in [lo.y, hi.y]: for t in [lo.z, hi.z]:
-		art.set_column(h, r, t)
-		var w := "height %.2f reach %.2f tilt %.0f" % [h, r, t]
-		for turn in [0.0, 90.0]:
-			art.set_wheel_angle(turn)
-			note.call("wheel and cabin", w, meet(wheel, cabin))
-			note.call("wheel and column", w, meet(wheel, meshes(n.call("IndicatorStalk")) + meshes(n.call("WiperStalk")) + meshes(n.call("TiltLever"))))
-		note.call("column and cabin", w, meet(column, cabin, AABB(Vector3(0.2, 0.5, -0.9), Vector3(0.36, 0.4, 0.40))))
+	if part in ["", "column"]:
+		var c0 := meet(wheel, cabin); var c1 := meet(column, cabin)
+		print("as built: wheel ", box(c0), " | column ", box(c1))
+		for h in [lo.x, hi.x]: for r in [lo.y, hi.y]: for t in [lo.z, hi.z]:
+			art.set_column(h, r, t)
+			var w := "height %.2f reach %.2f tilt %.0f" % [h, r, t]
+			for turn in [0.0, 90.0]:
+				art.set_wheel_angle(turn)
+				note.call("wheel and cabin", w, meet(wheel, cabin))
+				note.call("wheel and column", w, meet(wheel, meshes(n.call("IndicatorStalk")) + meshes(n.call("WiperStalk")) + meshes(n.call("TiltLever"))))
+			note.call("column and cabin", w, meet(column, cabin, AABB(Vector3(0.2, 0.5, -0.9), Vector3(0.36, 0.4, 0.40))))
 	art.set_column(0, 0, 0); art.set_wheel_angle(0.0)
 	# Both hands on the rim, as the game draws them, at each end of the column.
-	var rig: Node = main.rig
-	await main.start_level("learn"); if main.coach: main.coach.process_mode = Node.PROCESS_MODE_DISABLED
-	if "rest" in rig.controls: rig.controls.rest = false
-	var drawn := 0
-	for c in ([lo, Vector3.ZERO, hi, Vector3(lo.x, hi.y, hi.z), Vector3(hi.x, lo.y, lo.z)] if "setup" in main and main.setup else [Vector3.ZERO]):
-		if "setup" in main and main.setup: main.setup._move_column(c - main.setup.column())
-		for deg in [0, 30, 60, 100]:
-			for squeeze in [0.0, 1.0]:
-				rig.sim_state = {"grip": [squeeze, squeeze], "trigger": [0.0, 0.0], "tracked": [true, true], "stick": [Vector2.ZERO, Vector2.ZERO]}
-				for k in 12:
-					for i in 2: rig.hands[i].global_transform = main.car.body.global_transform * Transform3D(Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN), main.cockpit.pivot.transform * (Vector3(cos(deg_to_rad(deg)) * (1 if i else -1), sin(deg_to_rad(deg)), 0) * 0.185))
-					await process_frame
-			for i in 2:
-				if not rig.grab.held[i]: continue
-				drawn += 1
-				note.call("hands on the wheel and cabin", "%s hand, %d degrees up, column %s" % [["left", "right"][i], deg, c], meet(meshes(rig.gloves[i]), cabin))
-	check(drawn >= 8, "hands were on the wheel: %d places" % drawn)
+	if part in ["", "hands"]:
+		var rig: Node = main.rig
+		main.set_process(true); await main.start_level("learn"); main.set_process(false); if main.coach: main.coach.process_mode = Node.PROCESS_MODE_DISABLED
+		if rig.get("controls") and "rest" in rig.controls: rig.controls.rest = false
+		var drawn := 0
+		for c in ([lo, Vector3.ZERO, hi, Vector3(lo.x, hi.y, hi.z), Vector3(hi.x, lo.y, lo.z)] if "setup" in main and main.setup else [Vector3.ZERO]):
+			if "setup" in main and main.setup: main.setup._move_column(c - main.setup.column())
+			for deg in [0, 30, 60, 100]:
+				for squeeze in [0.0, 1.0]:
+					rig.sim_state = {"grip": [squeeze, squeeze], "trigger": [0.0, 0.0], "tracked": [true, true], "stick": [Vector2.ZERO, Vector2.ZERO]}
+					for k in 12:
+						for i in 2: rig.hands[i].global_transform = main.car.body.global_transform * Transform3D(Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN), main.cockpit.pivot.transform * (Vector3(cos(deg_to_rad(deg)) * (1 if i else -1), sin(deg_to_rad(deg)), 0) * 0.185))
+						await process_frame
+				for i in 2:
+					if not rig.grab.held[i]: continue
+					drawn += 1
+					note.call("hands on the wheel and cabin", "%s hand, %d degrees up, column %s" % [["left", "right"][i], deg, c], meet(meshes(rig.gloves[i]), cabin))
+		check(drawn >= 8, "hands were on the wheel: %d places" % drawn)
 	# This test can fail: the stick where an older version once put it.
 	(n.call("GearLever") as Node3D).position += Vector3(-0.08, -0.06, -0.10)
 	check(not meet(stick, cabin, AABB(Vector3(-0.23, 0.14, -0.5), Vector3(0.3, 0.275, 0.4))).is_empty() or not meet(hand, cabin).is_empty(), "the old moved stick is caught")

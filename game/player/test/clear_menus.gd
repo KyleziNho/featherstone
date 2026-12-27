@@ -152,6 +152,9 @@ func suggestions() -> void:
 	await home(); await page("home")
 	ok("never done: the tutorial", hero() == "first", hero())
 	FirstMinute.remember(); await home()
+	if true:
+		main.level = {"id": "rio-10"}; DirAccess.remove_absolute(FirstMinute.SEEN); ok("not after a mock test", main.menus.step.next(true).id != "first", main.menus.step.next(true)); main.level = {}; FirstMinute.remember()
+		s.did = {"gears": {"move": 1}}; DirAccess.remove_absolute(FirstMinute.SEEN); await home(); ok("nor for somebody who has done lessons", hero() != "first", hero()); s.did = {}; FirstMinute.remember(); await home()
 	ok("then the next lesson: gears first, the test is in a manual", hero().begins_with("go:gears-"), hero())
 	s.did = {"gears": {}}; for id in NextStep.all("gears"): s.did.gears[id] = 1
 	await home(); ok("then parking", hero() == "go:park-reverse-bay", hero())
@@ -281,6 +284,10 @@ func settings() -> void:
 
 
 func ending(n: String, extra: Array = []) -> void:
+	if title() == "Not finished":
+		ok("%s: Again, Carry on, Menu" % n, hero() == "retry" and ids()[2] == "menu" and ids().slice(3) == extra, ids())
+		await page(n)
+		return
 	ok("%s: Carry on, Again, Menu" % n, ids().slice(1, 3) == ["retry", "menu"] and ("Carry on" in texts(pn.cards[0].back) or "Try that bit" in texts(pn.cards[0].back)) and ids().slice(3) == extra, ids())
 	await page(n)
 
@@ -298,13 +305,17 @@ func results() -> void:
 		main._report_open()
 		ok("the verdict is the title: " + q[2], title() == q[2], title())
 		var all := " ".join(texts(pn))
-		for w in ["Manual car, with help", "The clutch was made easier.", "Could not tell which lane", "not an official result"]: ok("  it says: " + w, w in all, "" if w in all else all)
+		for w in ["Work on: no mirror check", "Practice marking, not official"] + (["7 driving faults. Clutch made easier"] if q[1] else []): ok("  it says: " + w, w in all, "" if w in all else all)
+		ok("  no more than the title, two lines and the small one", texts(pn).size() == 4, texts(pn))
 		ok("  the worst fault is next", hero() == "fix", hero())
 		await ending("result-" + q[0], ["page:0"])
 	main._chosen("page:0"); await page("result-faults"); ok("four faults, more, back", ids().slice(-2) == ["page:1", "report"], ids())
+	ok("  and what the marking leaves out", "Not every fault is checked. The clutch was made easier.\nCould not tell which lane." in texts(pn), texts(pn))
 	main._chosen("page:1"); await page("result-faults-2")
 	main._chosen("fault:f6"); await page("result-fault"); ok("a fault has the button to try it", ids() == ["bit", "page:1", "menu"], ids())
-	main.report = r.merged({"verdict": "pass", "passed": true, "why": "", "faults": [], "worst_first": []}, true); main._report_open(); ok("no faults: no page of faults", not "page:0" in ids(), ids())
+	main.report = r.merged({"verdict": "pass", "passed": true, "why": "", "driving": 0, "faults": [], "worst_first": []}, true); main._report_open(); ok("no faults: the same page, and what is not checked still one press away", "No faults. Clutch made easier" in texts(pn) and "page:0" in ids(), texts(pn)); await snap("result-clean")
+	main._chosen("page:0"); ok("  there", title() == "No faults seen" and texts(pn).any(func(t): return t.begins_with("Not every fault is checked.")) and ids() == ["report"], texts(pn)); await snap("result-faults-none")
+	main.report = r.merged({"verdict": "unfinished", "passed": false, "km": [0.62, 12.1], "driving": 1, "serious": 1}, true); main._report_open(); ok("ended early: Again is the suggested one", hero() == "retry" and pn.cards[0].rect.size.x > 0.8 and texts(pn).slice(0, 3) == ["Not finished", "0.6 of 12.1 km", "2 faults so far, 1 serious"], texts(pn)); await snap("result-unfinished")
 	main.level = {"id": "rio-10", "from_s": 100.0}; main.report = r; main._bit_done({"driving": 1}); await ending("end-bit", ["page:0"])
 	main.report = {}; main.level = {}
 

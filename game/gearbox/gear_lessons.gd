@@ -246,7 +246,7 @@ func _drill_end() -> void:
 	gb.lever.reset(0); gb.drive.set_gear(0)
 	gb.save()
 	finished.emit({"mode": mode, "lesson": id, "clean": hits, "turns": n, "stalls": 0, "good": "%d of %d right. 1st: %d of %d" % [hits, n, firsts.filter(func(c): return c[1] == 1).size(), firsts.size()],
-		"fix": most if most != "" else "In your own car, look at the knob: reverse may be somewhere else."})
+		"fix": most if most != "" else "Your own reverse may be elsewhere. Look at your gear knob."})
 
 
 # --- running ---------------------------------------------------------------------------------------
@@ -395,7 +395,7 @@ func _end_turn() -> void:
 	var level: String = gb.settings.help
 	var r := {"mode": mode, "lesson": id, "clean": clean_turns, "turns": turn, "stalls": stalls,
 		"good": "All %d clean" % turn if clean_turns == turn and turn > 1 else "Clean" if clean_turns == turn else "%d of %d clean" % [clean_turns, turn] if clean_turns > 0 else "Finished it",
-		"fix": tips[0] if not tips.is_empty() else "Triggers cannot teach your foot the bite. Your real car does that." if own_clutch() else "In your real car, clutch down for every change."}
+		"fix": tips[0] if not tips.is_empty() else "Triggers cannot teach your foot the bite. Your real car does that." if own_clutch() else "Real car: clutch down for every change."}
 	# Ready for more: this level's moving off, hill start and stopping all done clean.
 	var stats: Dictionary = gb.settings.get("clean", {})
 	if clean_turns == turn: stats[level + ":" + id] = true

@@ -106,12 +106,12 @@ func go() -> void:
 	var kept: Dictionary = main.report
 	for q in [["new", led.result()], ["old", {"passed": true, "why": "Pass: no serious faults, 3 driving faults.", "driving": 3, "faults": []}]]:
 		main.report = q[1]
-		var car_words: Array = [str(q[1].drove), str(q[1].car_note)] if q[0] == "new" else ["not recorded (older report)", "Do not count this as a manual test."]
+		var car_words: Array = [Rewards.verdict(q[1]), "Work on: "] if q[0] == "new" else ["Not a full result", "Car not recorded"]
 		for shown in ["first page"]:
 			main._report_open()
 			await process_frame
 			var words: String = " ".join(board.call().split(" ", false))
-			ok("%s report, %s: shows the car and what was not judged" % [q[0], shown], car_words.all(func(w): return w != "" and words.contains(w)) and words.contains("Not a full manual test."), words)
+			ok("%s report, %s: the result, short and true" % [q[0], shown], car_words.all(func(w): return w != "" and words.contains(w)) and words.contains("not official"), words)
 			await snap("report-%s-%s" % [q[0], shown.replace(" ", "-")])
 	var unclear = led.get_script().new()
 	unclear.report("judge_meeting", "conflict", "serious", "a", "with:meeting", {"t": 5.0, "s": 50.0, "x": 0.0, "y": 0.0, "place": "Bushbury Lane"}, "They had to wait for you.", "You had waited, so it is not clear who should have gone.")
@@ -120,7 +120,7 @@ func go() -> void:
 	main._report_open()
 	await process_frame
 	var told_so: String = " ".join(board.call().split(" ", false))
-	ok("a doubtful serious says Not sure, never Fail", told_so.begins_with("Not sure ") and not told_so.contains("Fail") and told_so.contains("You had waited, so it is not clear"), told_so)
+	ok("a doubtful serious says Not sure, never Fail", told_so.begins_with("Not sure ") and not told_so.contains("Fail") and told_so.contains("One fault we are not sure of"), told_so)
 	await snap("report-not-sure")
 	main.report = kept
 	main.rig.menu_open = false

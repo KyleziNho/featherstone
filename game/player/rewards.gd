@@ -191,7 +191,7 @@ static func good_things(r: Dictionary) -> Array:
 		for h in r.get("headings", []):
 			if h.get("detect") != "yes" or h.missed > 0 or h.get("unsure", 0) > 0 or h.id in ["speed", "junction_speed", "progress_speed"]: continue
 			if best.is_empty() or h.chances > best.chances: best = h
-		out.append("No faults: " + str(best.name).to_lower() if not best.is_empty() else "You got some practice in")
+		if not best.is_empty(): out.append("No faults: " + str(best.name).to_lower())
 	return out
 
 ## A pass is only a pass if the report says which car it was and what was not judged.
@@ -205,24 +205,55 @@ static func verdict(r: Dictionary) -> String:
 	return "Not sure" if r.get("verdict", "") == "unsure" else "Fail"
 
 
-## Pass or fail never stands alone: which car it was, and what this drive did not judge.
-## Reports saved before the examiner recorded the car say so.
-static func result_rows(r: Dictionary, tone: Color) -> Array:
-	var why := str(r.get("why", ""))
-	var known: bool = str(r.get("drove", "")) != "" and r.has("car_note")
-	if r.get("passed", false) and not known: why = "Few enough faults, but the car was not recorded, so this is not a pass."
-	if not known and not why.contains("Not a full manual test"): why += " Not a full manual test."
-	var rows := []
-	for q in [["Guidance was on for some of this one." if r.get("with_help", false) else "", CardPanel.INK], [why, tone], ["Car: %s. %s" % [str(r.drove).trim_suffix("."), r.car_note] if known else "Car: not recorded (older report)", CardPanel.INK],
-			[("Not sure: " + str(r.doubt)) if str(r.get("doubt", "")) != "" else "", CardPanel.INK], ["" if known else "Not judged: not recorded. Do not count this as a manual test.", CardPanel.INK]]:
-		rows.append_array(_wrapped(str(q[0]), q[1]))
-	return rows
+## The two lines under the result: the count, then the one thing to work on. worst: the first of the faults, or {}.
+## What was not judged is said here only when it changes the result: a pass without the clutch is not a manual pass.
+static func lines(r: Dictionary, worst: Dictionary) -> Array:
+	if r.get("verdict", "") == "unfinished":
+		var far: Array = r.get("km", [])
+		return (["%.1f of %.1f km" % far] if far.size() == 2 else []) + [_so_far(r)]
+	var out := [_count(r) if verdict(r) != "Not sure" else "One fault we are not sure of"]
+	var but := changes(r)
+	if but != "": out[0] += ". " + but
+	var show := str(worst.get("show", worst.get("name", "")))
+	if show != "": out.append("Work on: " + show.left(1).to_lower() + show.substr(1))
+	elif passed(r) and good_things(r) != []: out.append(good_things(r)[0])
+	return out
 
 
-const ASKED := "Show me, tell me"
-## This game asks no such questions, and says so once: neither a fault nor passed. Older reports that did mark them stay as they are.
-static func asked_rows(r: Dictionary) -> Array:
-	return [[ASKED + ": not included", "", CardPanel.DIM]] if r.get("couldnt_tell", []).any(func(h): return h.name == ASKED) else []
+static func _so_far(r: Dictionary) -> String:
+	var bad := [int(r.get("serious", 0)), int(r.get("dangerous", 0))]
+	var n: int = int(r.get("driving", 0)) + bad[0] + bad[1]
+	if n == 0: return "No faults so far"
+	return ("1 fault so far" if n == 1 else "%d faults so far" % n) + (", %d serious" % bad[0] if bad[0] else "") + (", %d dangerous" % bad[1] if bad[1] else "")
+
+
+static func _count(r: Dictionary) -> String:
+	var out := []
+	for k in ["dangerous", "serious"]: if int(r.get(k, 0)) > 0: out.append("%d %s" % [int(r[k]), k])
+	var n := int(r.get("driving", 0))
+	if n > 0: out.append("%d driving" % n)
+	if out.is_empty(): return "No faults"
+	return ", ".join(out) + (" fault" if out.size() == 1 and out[0].begins_with("1 ") else " faults")
+
+
+## Why this pass is less than a pass in a real manual test, in three words. "" when it is not, or when it is no pass anyway.
+static func changes(r: Dictionary) -> String:
+	if not r.get("passed", false): return ""
+	if str(r.get("drove", "")) == "" or not r.has("car_note"): return "Car not recorded"
+	if r.get("with_help", false): return "Guidance was on"
+	if str(r.drove).begins_with("Automatic"): return "Automatic car"
+	var note := str(r.car_note).to_lower()
+	return "" if note == "" else "Clutch not marked" if "clutch" in note and note.begins_with("not judged") else "Clutch made easier" if "clutch" in note else "Not all marked"
+
+
+## Small, under the list of faults: everything this marking leaves out, and one thing it could not check on this drive.
+static func left_out(r: Dictionary) -> String:
+	var out := "Not every fault is checked."
+	var note := str(r.get("car_note", ""))
+	if note.begins_with("Not judged: "): note = "Not marked: " + note.trim_prefix("Not judged: ")
+	if note != "": out += " " + note
+	var notes: Array = r.get("notes", [])
+	return out if notes.is_empty() else "%s\n%s" % [out, str(notes[0].text).get_slice(". ", 0).trim_suffix(".") + "."]
 
 
 static func _wrapped(text: String, tone: Color) -> Array:
@@ -234,31 +265,4 @@ static func _wrapped(text: String, tone: Color) -> Array:
 			line = "   "
 		line += ("" if line.strip_edges() == "" else " ") + word
 	if line.strip_edges() != "": rows.append([line, "", tone])
-	return rows
-
-
-## What the examiner could not check, and where. Never a fault, so never in a fault colour, and no severity.
-static func note_rows(r: Dictionary) -> Array:
-	var rows := []
-	for n in r.get("notes", []):
-		var at: Array = n.get("places", [])
-		var where := ", ".join(at.slice(0, 2)) + (" and %d more" % (at.size() - 2) if at.size() > 2 else "")
-		rows.append_array(_wrapped(str(n.text) + (" (%s)" % where if where != "" else ""), CardPanel.DIM))
-	return rows
-
-
-## The page after a test: why, which car, what was not judged, what went well. The result itself is the title.
-static func report_rows(r: Dictionary, tone: Color) -> Array:
-	var rows := result_rows(r, tone)
-	# A short page: two of the things that could not be judged, and how many more there were. One thing that went well.
-	var short := r.duplicate()
-	short.notes = r.get("notes", []).slice(0, 2)
-	rows.append_array(note_rows(short))
-	var more: int = r.get("notes", []).size() - 2
-	if more > 0: rows.append(["and %d more things we could not judge" % more, "", CardPanel.DIM])
-	rows.append_array(asked_rows(r))
-	var well := WentWell.rows(r).slice(0, 1)
-	for w in well: rows.append([w[0], w[1], GREEN])
-	if well.is_empty(): rows.append([good_things(r)[0], "", GREEN])
-	rows.append(["Practice marking, not an official result. Not every fault is checked.", "", CardPanel.DIM])
 	return rows

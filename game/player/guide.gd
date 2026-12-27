@@ -822,14 +822,12 @@ func page() -> void:
 	for k in stars: total += stars[k]
 	var w := worst()
 	var c: Dictionary = _coach.ledger.counters()
-	var rows := [["Best streak", str(best)], ["Faults", "%d driving, %d serious" % [int(c.driving), int(c.serious) + int(c.dangerous)]]]
+	var lines := [Rewards._count({"driving": c.driving, "serious": int(c.serious) + int(c.dangerous)})]
 	var go := {}
 	if not w.is_empty():
-		rows.append(["Next time: " + advice(w.id), "", Rewards.GREEN])
+		lines.append(advice(w.id))
 		go = {"id": "guide_again", "sub": w.name, "icon": "again"}
-	for p in plan.places: if plan.ask.has(p.id) and stars.has(p.id): rows.append([p.name + ": " + str(plan.ask[p.id]).to_lower(), "", CardPanel.DIM])
-	rows.append(["Gears, speeds and most lanes are about right, not checked.", "", CardPanel.DIM])
-	main.menus.end("%d of %d stars" % [total, stars.size() * 3], "", go, [], rows, Rewards.GREEN)
+	main.menus.end("%d of %d stars" % [total, stars.size() * 3], lines, go, [], Rewards.GREEN, "Lanes and speeds here are not checked")
 
 
 ## Cards of these pages. True when it was one of them.

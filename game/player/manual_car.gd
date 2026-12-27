@@ -5,7 +5,7 @@ extends Node
 
 const Lessons := preload("res://gearbox/gear_lessons.gd")
 ## Said once each. From gearbox/CONNECT.md.
-const HONEST := {"reverse": "Reverse may be somewhere else in your own car. Look at its gear knob.",
+const HONEST := {"reverse": "Your own reverse may be elsewhere. Look at your gear knob.",
 	"record": "Your gear moves are saved on this PC only, to improve the stick."}
 const NEXT_CLUTCH := {"helped": "Ready for the easy clutch: Settings, Clutch.", "real": "Ready for the real clutch: Settings, Clutch."}
 

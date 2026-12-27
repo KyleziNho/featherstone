@@ -50,7 +50,6 @@ func go() -> void:
 	await wait(0.5)
 	ok("resumes at the same place", main.car.global_position.distance_to(p) < 0.3, main.car.global_position.distance_to(p))
 	ok("the old question is gone, and so is its fault", main.coach.examiner._show_state == "skip" and main.coach.examiner._wrong == 0)
-	ok("the result says it once: not included", Rewards.asked_rows(main.coach.result()).size() == 1)
 	ok("resumes, nothing asked", not main.panel.visible and main.coach.examiner.phase == "drive")
 	# a made-up set of faults, only to look at the report
 	var L = main.coach.ledger

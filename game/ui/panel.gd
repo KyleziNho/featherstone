@@ -13,6 +13,8 @@ const BASE := Color(0.075, 0.105, 0.14, 0.97)
 const CARD := Color(0.13, 0.185, 0.24)
 const LIVE := Color(0.13, 0.46, 0.72)
 const BOTTOM := 0.235
+const LINE := 0.044                ## the letters of a line on an ending, and the least they may shrink to
+const LINE_MIN := 0.034
 const SHADER := "shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled, depth_draw_opaque;
 uniform vec4 col : source_color;
@@ -84,11 +86,15 @@ static func text(s: String, h: float, c := INK, width := 0.0, left := false) -> 
 	return l
 
 
+static func wide_of(s: String, h: float) -> float: return ThemeDB.fallback_font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 72).x * h / 72.0
+
+
 ## list: [{id, title, sub, off, tone}]. Also icon (card_icon.gd), hero (the suggested one, right across), small (bottom strip),
 ## and for settings value, on (bool), step [this one, how many], quick. See card_face.gd.
 ## rows: [[left, right, colour or null]] of plain text above the cards.
+## lines_big: an ending: a very big title and at most two lines under it. foot: small, at the very bottom.
 ## marks: [left, right] headings: the rows are then big, with a green tick on the left and a red cross on the right.
-func open(title: String, sub: String, list: Array, p_cols: int, start := 0, rows_text: Array = [], tone := INK, marks: Array = []) -> void:
+func open(title: String, sub: String, list: Array, p_cols: int, start := 0, rows_text: Array = [], tone := INK, marks: Array = [], lines_big: Array = [], foot := "") -> void:
 	clear()
 	cols = p_cols
 	var cw := 0.27 if cols >= 4 else 0.27 if cols == 3 and list.any(func(q): return q.has("icon")) else 0.33 if cols == 3 else 0.42 if cols == 2 else 0.90
@@ -100,14 +106,36 @@ func open(title: String, sub: String, list: Array, p_cols: int, start := 0, rows
 	var w := maxf(cols * cw + (cols - 1) * gap + 0.08, 0.86)
 	var lines := ceili(sub.length() * 0.0145 / (w - 0.10)) if sub != "" else 0
 	var head := 0.105 + lines * 0.042 + rows_text.size() * rh + (0.02 if not rows_text.is_empty() else 0.0) + 0.012
-	var h := head + 0.04
+	var ending := not lines_big.is_empty()
+	var tall := 0.0
+	if ending:
+		tall = LINE
+		while tall > LINE_MIN and lines_big.any(func(s): return wide_of(s, tall) > w - 0.10): tall -= 0.001
+		var many := 0
+		for s in lines_big: many += ceili(wide_of(s, tall) / (w - 0.10))
+		head = 0.150 + many * tall * 1.45 + 0.020
+	var foot_lines := ceili(wide_of(foot, 0.027) / (w - 0.12)) if foot != "" else 0
+	var h := head + 0.04 + foot_lines * 0.040
 	for r in pack: h += r[1] + gap
 	var back := plate(Vector2(w, h), BASE, 0.035, 0)
 	add_child(back)
 	top = h * 0.5
-	var tl := text(title, minf(0.052, (w - 0.08) / maxf(title.length() * 0.52, 1.0)), tone)
-	tl.position = Vector3(0, top - 0.055, 0.004)
+	var tl := text(title, minf(0.088 if ending else 0.052, (w - 0.08) / maxf(title.length() * 0.52, 1.0)), tone)
+	tl.position = Vector3(0, top - (0.078 if ending else 0.055), 0.004)
 	add_child(tl)
+	if ending:
+		var at := top - 0.150
+		for i in lines_big.size():
+			var l := text(lines_big[i], tall, INK, w - 0.08)
+			l.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+			l.position = Vector3(0, at, 0.004)
+			add_child(l)
+			at -= ceili(wide_of(lines_big[i], tall) / (w - 0.10)) * tall * 1.45
+	if foot != "":
+		var f := text(foot, 0.027, DIM, w - 0.10)
+		f.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		f.position = Vector3(0, -h * 0.5 + 0.020, 0.004)
+		add_child(f)
 	var y := top - 0.10
 	if sub != "":
 		var sl := text(sub, 0.030, DIM, w - 0.10)

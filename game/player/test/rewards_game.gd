@@ -165,9 +165,9 @@ func go() -> void:
 	r.merge({"driving": 2, "serious": 1, "passed": false, "why": "Fail: a serious fault."}, true)
 	r.faults[0].merge({"fix": ["Read signs and arrows early", "Right-hand lane, if the markings agree", "Wait for a safe gap"], "spot": "Vine Island, right from Wobaston Road"}, true)
 	r.goods = {"clean_roundabout": 3, "clean_junction": 5, "gave_way": 1, "blind_spot": 2, "junction": 7, "mirror": 9}
-	main.level.erase("from_s"); main.coach.finished.emit(r)
+	main.level.erase("from_s"); main.rewards.progress.fraction = 1.0; main.coach.finished.emit(r)
 	await wait(3.0)
-	ok("report opens with what went well", main.panel.visible and main.panel.cards[0].id == "fix" and Rewards.good_things(main.report)[0] == "3 clean roundabouts", Rewards.good_things(main.report))
+	ok("report opens, with what went well known", main.panel.visible and main.panel.cards[0].id == "fix" and Rewards.good_things(main.report)[0] == "3 clean roundabouts", Rewards.good_things(main.report))
 	await snap("report")
 	main._chosen("fault:f0")
 	var shown: Array = main.panel.get_children().filter(func(x): return x is Label3D).map(func(x): return x.text)
@@ -177,7 +177,7 @@ func go() -> void:
 	await snap("report-faults")
 	main.report.merge({"faults": [], "worst_first": [], "passed": true, "why": "Pass: no serious faults, 0 driving faults.", "goods": {}, "headings": []}, true)
 	main._report_open()
-	ok("an empty report claims nothing", Rewards.good_things(main.report) == ["You got some practice in"])
+	ok("an empty report claims nothing", Rewards.good_things(main.report).is_empty() and Rewards.lines(main.report, {}).size() == 1)
 	await snap("report-empty")
 	# Who is on the road, by kind of drive
 	for q in [["whole test", {}, true, "normal"], ["a bit again", {"from_s": 3000.0}, false, "normal"], ["guided", {"mode": "guide"}, false, "light"], ["whole test after that", {}, true, "normal"]]:

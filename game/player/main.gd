@@ -749,7 +749,8 @@ func _not_finished(r: Dictionary) -> void:
 	var s: float = rewards.progress.fraction * length
 	r.passed = false
 	r.verdict = "unfinished"
-	r.why = "You ended it after %.1f of %.1f km. So far: %d driving, %d serious, %d dangerous." % [s / 1000.0, length / 1000.0, r.get("driving", 0), r.get("serious", 0), r.get("dangerous", 0)]
+	r.km = [s / 1000.0, length / 1000.0]
+	r.why = "Ended early."
 
 
 ## Started by a test script (-s). Loaded only then: test/ does not go with the game.
@@ -792,7 +793,7 @@ func _fault_card(id: String) -> void:
 func _bit_done(r: Dictionary) -> void:
 	rig.menu_open = true
 	var n := int(r.get("driving", 0)) + int(r.get("serious", 0)) + int(r.get("dangerous", 0))
-	menus.end("No faults this time" if n == 0 else "1 fault" if n == 1 else "%d faults" % n, "", {}, [Menus.small("page:0", Names.FAULTS, "report")])
+	menus.end("No faults this time" if n == 0 else "1 fault" if n == 1 else "%d faults" % n, [], {}, [Menus.small("page:0", Names.FAULTS, "report")])
 
 
 # --- Cards ----------------------------------------------------------------

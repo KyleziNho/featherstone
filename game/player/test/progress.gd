@@ -395,15 +395,17 @@ func summary() -> void:
 		ok("  not with %s" % [q], WentWell.keep(r, other).is_empty())
 	# The pass card
 	var pass_ := {"passed": true, "verdict": "pass", "why": "Pass: no serious faults, 3 driving faults.", "drove": "Manual car, with help", "car_note": "Not judged: clutch and stalling."}
-	var text := func(x: Dictionary) -> String: return " ".join(" ".join(Rewards.result_rows(x, Rewards.GREEN).map(func(q): return q[0])).split(" ", false))
-	ok("a pass says which car it was and what was not judged", Rewards.passed(pass_) and text.call(pass_).contains("Manual car, with help") and text.call(pass_).contains("clutch and stalling"))
+	pass_.driving = 3
+	var text := func(x: Dictionary) -> String: return " ".join(Rewards.lines(x, {}))
+	ok("a pass without the clutch says so, right beside the count", Rewards.passed(pass_) and text.call(pass_).begins_with("3 driving faults. Clutch not marked") and Rewards.left_out(pass_).contains("Not marked: clutch and stalling."), text.call(pass_))
+	ok("  a fail does not", Rewards.lines(pass_.merged({"passed": false, "verdict": "fail", "serious": 1}, true), {"show": "No look right"}) == ["1 serious, 3 driving faults", "Work on: no look right"])
 	for gone in ["drove", "car_note"]:
 		var x := pass_.duplicate()
 		x.erase(gone)
 		ok("  without %s it is not shown as a pass" % gone, not Rewards.passed(x) and Rewards.verdict(x) == "Not a full result" and not text.call(x).contains("Pass"), text.call(x))
 	var full := pass_.duplicate()
 	full.merge({"drove": "Manual car, no help", "car_note": ""}, true)
-	ok("  a full manual pass has nothing left out", Rewards.passed(full) and Rewards.verdict(full) == "Pass")
+	ok("  a full manual pass has nothing left out", Rewards.passed(full) and Rewards.verdict(full) == "Pass" and Rewards.changes(full) == "")
 	ok("  a fail stays a fail", Rewards.verdict({"passed": false, "verdict": "fail"}) == "Fail" and Rewards.verdict({"passed": false, "verdict": "unsure"}) == "Not sure")
 	# Not checked is not a fault
 	var led = preload("res://coach/ledger.gd").new()
@@ -411,9 +413,9 @@ func summary() -> void:
 	led.note("Lane not checked here: we cannot read the arrows. Ask your instructor.", "Cannock Road", "b")
 	led.note("Lane not checked here: we cannot read the arrows. Ask your instructor.", "Stafford Road", "c")
 	var res: Dictionary = led.result()
-	var said: Array = Rewards.note_rows(res)
-	ok("a lane that could not be checked is told, once, with where", str(said).count("not checked") == 1 and str(said).contains("Cannock Road, Stafford Road"), said)
-	ok("  and is no fault", res.faults.is_empty() and res.driving + res.serious + res.dangerous == 0 and said.all(func(q): return q[2] == CardPanel.DIM))
-	ok("  nothing to tell: nothing said", Rewards.note_rows({}).is_empty() and Rewards.note_rows({"notes": []}).is_empty())
+	var said: String = Rewards.left_out(res)
+	ok("a lane that could not be checked is told, once, on the page of faults", said.count("not checked") == 1, said)
+	ok("  and is no fault", res.faults.is_empty() and res.driving + res.serious + res.dangerous == 0)
+	ok("  nothing to tell: nothing said", Rewards.left_out({}) == "Not every fault is checked.")
 	r.erase("last")
 	ok("  first time: just the numbers", WentWell.rows(r).all(func(x): return x[1] == ""))

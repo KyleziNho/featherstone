@@ -10,15 +10,15 @@ const GRACE := 3.0               ## seconds after a controller is back that are 
 ## The marking says what went wrong. For these its words are no advice, so this says what to do. Kind, or heading/kind.
 const NEXT := {
 	"wrong": "Learn that answer.", "vehicle_checks/control": "Eyes on the road. Find it by feel.", "stall": "Clutch down, start again, take your time.",
-	"shunts": "Go slower, so you have time to steer.", "line": "Go slower and check both mirrors.", "outside": "Check both mirrors. Correct it before you stop.",
+	"shunts": "Go slower, so you have time to steer.", "line": "Go slower and check both mirrors.", "outside": "Check both mirrors, correct it, then stop.",
 	"kerb": "Slow down, and watch the kerb in the mirror.", "mount": "Slow down, and watch the kerb in the mirror.", "far": "Finish closer to the kerb.",
 	"long": "Start turning sooner.", "contact": "Go slower. Stop if you are not sure.", "none": "Look all round before you move.",
 	"reverse_right_obs/conflict": "Stop and wait for them.", "reverse_park_obs/conflict": "Stop and wait for them.", "forward_park_obs/conflict": "Stop and wait for them.",
 	"mirrors_signal/none": "Check your mirrors before you signal.", "mirrors_direction/none": "Check the mirror before you move across.", "mirrors_speed/none": "Check your mirror before you brake.",
 	"move_off_safely/conflict": "Check the blind spot. Wait for a safe gap.", "missing": "Mirrors, then signal in good time.", "signals_correctly/wrong": "Signal the way you are going.",
 	"junction_obs/conflict": "Not sure of the gap? Wait.", "cut": "Go further forward before you turn right.", "judge_overtaking/conflict": "Not sure it is clear? Stay behind.",
-	"judge_meeting/conflict": "Slow early. Hold back if it is too narrow for two.", "judge_crossing/conflict": "Wait for a gap where nobody has to slow.",
-	"position_lane/choice": "Read the signs early. In the wrong lane? Follow it.", "position_lane/conflict": "Mirror and blind spot before you move over.",
+	"judge_meeting/conflict": "Slow early. Too narrow for two? Hold back.", "judge_crossing/conflict": "Wait for a gap where nobody has to slow.",
+	"position_lane/choice": "Read signs early. Wrong lane? Follow it.", "position_lane/conflict": "Mirror and blind spot before you move over.",
 	"crossing": "Slow down early. Stop if someone is on it.", "waiting": "Slow down early. Be ready to stop.", "illegal": "Never stop on the zigzags.",
 	"sudden": "Look further ahead and ease off sooner.", "hit": "Leave more room, and slow down.", "position_normal/kerb": "Keep a little further from the kerb.",
 	"wait": "Clear? Then go.", "breach": "Read every sign before you turn.", "red": "Red means stop behind the line.", "amber": "Amber means stop, if you can stop safely.",
@@ -125,15 +125,9 @@ func show_page() -> void:
 	var f := worst()
 	main.picked = f
 	var many: bool = over.severity == "driving"
-	var what := "%d driving faults. 15 is the most you can have." % int(main.report.driving) if many else str(f.get("show", f.get("name", "")))
-	var rows := []
-	if many: rows.append(["Most often: " + str(f.get("show", f.get("name", ""))), ""])
-	var where := str(f.get("spot", f.get("place", "")))
-	if where != "": rows.append([where, ""])
-	var next: String = advice(f)
-	if next != "": rows.append(["Next time: " + next, "", Rewards.GREEN])
-	main.menus.end("Test over", what, {"id": "bit", "title": Names.TRY_BIT, "sub": "", "icon": "again"},
-		[{"id": "anyway", "title": "Carry on anyway", "sub": "As in a real test", "icon": "go"}], rows, main.menus.TONE.driving if many else main.menus.TONE.serious)
+	var show := str(f.get("show", f.get("name", "")))
+	main.menus.end("Test over", ["%d driving faults, 15 is the limit" % int(main.report.driving), "Most often: " + show.left(1).to_lower() + show.substr(1)] if many else [show, advice(f)], {"id": "bit", "title": Names.TRY_BIT, "sub": "", "icon": "again"},
+		[{"id": "anyway", "title": "Carry on anyway", "sub": "As in a real test", "icon": "go"}], main.menus.TONE.driving if many else main.menus.TONE.serious, Menus.FOOT)
 
 
 ## From the very spot, standing still. What was marked stays marked.

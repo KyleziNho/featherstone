@@ -134,7 +134,7 @@ func the_town() -> void:
 	ok("End the test: the result at once", main.panel.visible and main.state == main.State.RESULT and not main.panel.cards.any(func(c): return c.id == "resume"))
 	ok("  it is the result", main.panel.cards.any(func(c): return c.id == "retry"), main.panel.cards.map(func(c): return c.id))
 	var said := " ".join(main.panel.find_children("*", "Label3D", true, false).map(func(l): return l.text))
-	ok("ended early: Not finished, never Pass or Fail", main.report.verdict == "unfinished" and not main.report.passed and said.contains("Not finished") and not said.contains("Pass") and not said.contains("Fail") and said.contains("So far: 0 driving"), said)
+	ok("ended early: Not finished, never Pass or Fail", main.report.verdict == "unfinished" and not main.report.passed and said.contains("Not finished") and not said.contains("Pass") and not said.contains("Fail") and said.contains("No faults so far") and main.panel.cards[0].id == "retry", said)
 	await wait(3.0)
 	ok("  and Menu goes on from there", await menu("result page") and main.state == main.State.MENU)
 

@@ -75,12 +75,28 @@ func options(at := 0) -> void:
 		small("back", "Back", "back")], 2, at)
 
 
-## Everything ends like this. words: how it went. fix: one thing to do better, or "".
-## go: the next step, when this ending knows a better one. more: small cards only this ending has.
-func end(words: String, fix := "", go := {}, more: Array = [], rows: Array = [], tone := CardPanel.INK) -> void:
+const FOOT := "Practice marking, not official"
+
+## Everything ends like this: one big heading, at most two short lines, the same three cards.
+## words: how it went. lines: what to know, or a text of one or two sentences. go: the next step, when this ending knows a better one.
+## more: small cards only this ending has. again: "Again" is the suggested one.
+func end(words: String, lines: Variant = [], go := {}, more: Array = [], tone := CardPanel.INK, foot := "", again := false) -> void:
 	if go.is_empty(): go = step.next(true)
-	panel.open(words, fix, [go.merged({"title": Names.CARRY_ON, "hero": true}),
-		{"id": "retry", "title": Names.AGAIN, "icon": "again"}, {"id": "menu", "title": Names.MENU, "icon": "menu"}] + more, 2, 0, rows, tone)
+	var next := go.merged({"title": Names.CARRY_ON})
+	var same := {"id": "retry", "title": Names.AGAIN, "icon": "again"}
+	var first := same if again else next
+	first.hero = true
+	if again:
+		next.erase("sub")
+		next.icon = "go"
+	panel.open(words, "", [first, next if again else same, {"id": "menu", "title": Names.MENU, "icon": "menu"}] + more, 2, 0, [], tone, [], short(lines), foot)
+
+
+## One or two lines. "Next time: " says nothing that the page does not.
+static func short(lines: Variant) -> Array:
+	var out: Array = lines if lines is Array else str(lines).replace(". ", ".\n").split("\n", false)
+	out = Array(out).map(func(s): return str(s).strip_edges().trim_prefix("Next time: ")).filter(func(s): return s != "")
+	return out.slice(0, 2).map(func(s): return s.left(1).to_upper() + s.substr(1))
 
 
 func pause(kept: bool, why := "") -> void:
@@ -102,13 +118,13 @@ func report() -> void:
 	var r: Dictionary = main.report
 	var word := Rewards.verdict(r)
 	var tone: Color = {"Pass": Rewards.GREEN, "Fail": TONE.serious}.get(word, TONE.driving)
+	var list: Array = main._ranked()
 	var go := {}
-	var f := step.to_fix()
-	if not f.is_empty(): go = {"id": "fix", "sub": "Fix: " + str(f.get("show", f.get("name", ""))), "icon": "again"}
-	end(word, "", go, [small("page:0", Names.FAULTS, "report")] if not r.get("faults", []).is_empty() else [], Rewards.report_rows(r, tone), tone)
+	if not step.to_fix().is_empty(): go = {"id": "fix", "sub": Names.TRY_BIT, "icon": "again"}
+	end(word, Rewards.lines(r, list[0] if not list.is_empty() else {}), go, [small("page:0", Names.FAULTS, "report")], tone, FOOT, word == "Not finished")
 
 
-## All faults, worst first. One press on a fault says why, and has the button to try it again.
+## All faults, worst first. One press on a fault says why, and has the button to try it again. Here too: what the marking leaves out.
 func faults(n := 0) -> void:
 	var list: Array = main._ranked()
 	var pages := maxi(1, ceili(list.size() / 4.0))
@@ -117,7 +133,7 @@ func faults(n := 0) -> void:
 	var cards := []
 	for f in list.slice(n * 4, n * 4 + 4): cards.append({"id": "fault:" + str(f.id), "title": str(f.get("show", f.get("name"))), "tone": TONE.get(f.severity, CardPanel.INK), "sub": "%s, %s" % [SEVERITY.get(f.severity, ""), main._when(f)]})
 	if pages > 1: cards.append(small("page:%d" % (n + 1), "More", "more"))
-	panel.open(Names.FAULTS, "", cards + [small("report", "Back", "back")], 2)
+	panel.open(Names.FAULTS if not list.is_empty() else "No faults seen", "", cards + [small("report", "Back", "back")], 2, 0, [], CardPanel.INK, [], [], Rewards.left_out(main.report))
 
 
 func fault(f: Dictionary) -> void:
