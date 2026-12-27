@@ -25,9 +25,6 @@ func _initialize() -> void: go()
 func expect(what: String, after: String) -> void:
 	var t := title()
 	if t == what: return
-	if not main.card_open.is_empty() and main.is_test():        # taken out by the buttons branch (9d66f92): said, not counted
-		print("NOTE the examiner's tell-me question is still on in this branch, after " + after)
-		main._chosen("answer:0"); return
 	extra.append([after, t if t != "" else "nothing"])
 	if main.state == main.State.MENU: main._menu()
 

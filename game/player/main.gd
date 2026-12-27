@@ -275,7 +275,7 @@ func start_level(id: String, extra := {}) -> void:
 	_starting = true
 	panel.clear()
 	menus.starting(id, extra)
-	level = {"id": id, "seed": Time.get_ticks_usec() % 100000, "controls": DashScreen.CONTROLS.map(func(c): return c[0])}
+	level = {"id": id, "seed": Time.get_ticks_usec() % 100000, "controls": []}      # no controls: the examiner asks for none on the way
 	level.merge(extra, true)
 	_note("level %s %s" % [id, extra.keys()])
 	if id.begins_with("gears-"): _set_manual(true)
@@ -359,6 +359,9 @@ func retry() -> void:
 		cockpit.screen.counts = {"driving": 0, "serious": 0, "dangerous": 0, "last": ""}
 		cockpit.redraw()
 	if coach: coach.start(level, car, world)
+	if is_test() and "examiner" in coach:       # a test saved by an older version may still have a question waiting
+		coach.examiner._show_state = "skip"
+		coach.examiner._wrong = 0
 	rewards.begin(coach, level.get("resume", {}).get("rewards", {}))
 	guide.begin(coach)
 	if level.has("resume"):
@@ -478,7 +481,7 @@ func _make_coach() -> void:
 	add_child(coach)
 	coach.connect("say", func(t: String): say(t, "turn"))
 	coach.connect("finished", _finished)
-	if coach.has_signal("ask") and not Guide.is_guide(level): coach.connect("ask", _ask)
+	if coach.has_signal("ask") and is_lesson(): coach.connect("ask", _ask)      # with nobody to ask, a mock test starts without the safety question
 	if coach.has_signal("counters"): coach.connect("counters", _counters)
 	if coach.has_signal("fault"): coach.connect("fault", _fault)
 
@@ -628,7 +631,7 @@ func _report_page(n: int) -> void:
 	cards_.append_array([Menus.small("report", "Report", "back"), Menus.small("menu", "Menu", "menu")])
 	var sub := "%d driving, %d serious, %d dangerous" % [report.get("driving", 0), report.get("serious", 0), report.get("dangerous", 0)]
 	var tone: Color = {"Pass": Rewards.GREEN, "Fail": TONE.serious}.get(word, TONE.driving)
-	panel.open(word, sub + (". Pick a fault to try it again." if not list.is_empty() else ""), cards_, 2, 0, Rewards.result_rows(report, tone) + Rewards.note_rows(report) + [["Practice marking, not an official result.", "", CardPanel.DIM]], tone)
+	panel.open(word, sub + (". Pick a fault to try it again." if not list.is_empty() else ""), cards_, 2, 0, Rewards.result_rows(report, tone) + Rewards.note_rows(report) + Rewards.asked_rows(report) + [["Practice marking, not an official result.", "", CardPanel.DIM]], tone)
 
 
 func _fault_card(id: String) -> void:
@@ -661,7 +664,7 @@ func _untested() -> void:
 	if str(report.get("car_note", "")) != "": rows.append([str(report.car_note), "", TONE.driving])
 	for h in report.get("not_tested", []): rows.append([h.name, "ask your instructor"])
 	for h in report.get("couldnt_tell", []):
-		if rows.size() < 12: rows.append([h.name, "didn't come up" if str(h.why).begins_with("It did not") else "couldn't tell"])
+		if rows.size() < 12 and h.name != Rewards.ASKED: rows.append([h.name, "didn't come up" if str(h.why).begins_with("It did not") else "couldn't tell"])
 	panel.open("Not tested here", "", [{"id": "page:%d" % page, "title": "Back"}], 1, 0, rows)
 
 

@@ -2,7 +2,7 @@ extends SceneTree
 ## Drives the mock test in the REAL game: real menu, real car and pedals, real traffic, real marking.
 ## The driver is careful: it looks all round, signals as the route says, waits for traffic.gap(), and never speeds.
 ##   godot --headless --xr-mode off --fixed-fps 90 --path game -s res://tests/full_mock.gd -- --mute --flat [--from=3150 --to=4130]
-## Without --from it starts at the menu, answers the tell-me card, and drives to the report (12 km: many minutes).
+## Without --from it starts at the menu, and drives to the report (12 km: many minutes).
 ##   --pause_at=<s>    pause there, go to the menu, resume from disk, carry on (not with --from: the game does not save those)
 ##   --after=<style>   drive in this style after the resume
 ##   --style=<x>       good, nolook, nosignal, nogap (does not wait for gaps), late (looks only once a second)
@@ -121,12 +121,7 @@ func _go() -> void:
 	_hook()
 	if not a.has("from"):
 		await wait(0.5)
-		ok("tell-me card shown", main.panel.visible and not main.card_open.is_empty(), main.card_open.get("q", ""))
-		var right: int = main.coach.examiner._tell_right
-		for i in right: await press(KEY_DOWN)
-		await press(KEY_ENTER)
-		await wait(0.8)
-		ok("tell-me answered right", main.coach.examiner._wrong == 0 and main.coach.examiner.phase == "drive", "wrong=%d" % main.coach.examiner._wrong)
+		ok("no question on the way in", not main.panel.visible and main.card_open.is_empty() and main.coach.examiner.phase == "drive")
 	else: s = float(a.from)
 	going = true
 	while not over:
@@ -327,10 +322,6 @@ func _tick() -> void:
 	var kw := 2.0 * sin(e) / maxf(1.0, sqrt(dx * dx + dy * dy))
 	var st := clampf(atan(kw * Feel.WHEELBASE * (1.0 + Feel.UNDERSTEER * v * v)) / Feel.MAX_ROAD_WHEEL, -1.0, 1.0)
 	if absf(st) > 0.97 and (tight.is_empty() or s - tight[-1] > 8.0): tight.append(int(s))
-	# show me
-	if ex._show_state == "asked":
-		shown += dt
-		if shown > 3.0: main._control(ex._show); shown = -99.0
 	# signals
 	var ind := 0
 	if det.parked: ind = 1

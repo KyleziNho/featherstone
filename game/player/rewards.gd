@@ -230,6 +230,12 @@ static func result_rows(r: Dictionary, tone: Color) -> Array:
 	return rows
 
 
+const ASKED := "Show me, tell me"
+## This game asks no such questions, and says so once: neither a fault nor passed. Older reports that did mark them stay as they are.
+static func asked_rows(r: Dictionary) -> Array:
+	return [[ASKED + ": not included", "", CardPanel.DIM]] if r.get("couldnt_tell", []).any(func(h): return h.name == ASKED) else []
+
+
 static func _wrapped(text: String, tone: Color) -> Array:
 	var rows := []
 	var line := ""
@@ -264,6 +270,7 @@ static func open_report(panel: CardPanel, r: Dictionary, worst: Array, tones: Di
 		list.append({"id": "fault:" + str(f.id), "title": "Fix next: " + str(f.get("show", f.get("name"))), "sub": str(f.get("spot", "See it, then try again"))})
 		list.append({"id": "page:0", "title": "All faults"})
 	rows.append_array(note_rows(r))
+	rows.append_array(asked_rows(r))
 	if r.get("goods", {}).size() > 1: list.append({"id": "well", "title": "What went well"})
 	list.append({"id": "headings:0", "title": "By heading"})
 	list.append({"id": "untested", "title": "Not tested here"})
