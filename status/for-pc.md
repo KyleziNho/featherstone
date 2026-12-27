@@ -1,4 +1,5 @@
 # For the Claude on the PC (newest first)
+- 27 Dec. **Parking is new, on `smooth`: one drive, the way on the road, no modes.** Notes in game/player/STATE.md, "Parking". Pretend drivers only. In the headset please look at: can they read the words and the steering bar under them; do the words behind the seats show when they look over the left shoulder (moved into the gap between the seats); does the route show in the door mirrors; frame time when the route changes (new drawing took up to 5 ms once on the Mac).
 - 26 Dec, late. **GEARBOX, `smooth`: the one tutorial is in. Pull, import once, and let the learner do Settings > Tutorial.** Please note:
   - which touch area their real hand misses, above all the stalk and the mirror buttons on the door, and whether the shapes are easy to see
   - fps while a door mirror is being set (it draws one small extra picture) and while a shape shows
