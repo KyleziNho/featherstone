@@ -14,9 +14,20 @@ const CAUSED := ["progress_", "control_", "signals_", "move_off_control", "norma
 var game: Node
 var excused := {}                ## "heading event" that began while a controller was off
 var _left := 0.0
+var _why := ""
+var _all := 0.0                  ## seconds for which looking and lanes are not judged either: nobody was driving (headset_off.gd)
 
 
 func _init(p_game: Node) -> void: game = p_game
+
+
+## Whatever is about to be written down, danger too: nobody is driving.
+func nobody(why: String) -> void:
+	_why = why
+	_all = 1.5
+	_left = GRACE
+	var coach: Node = game.coach
+	if coach and "ledger" in coach and coach.ledger and "_wait" in coach.ledger: look(coach.ledger, true)
 
 
 func _physics_process(dt: float) -> void:
@@ -24,6 +35,7 @@ func _physics_process(dt: float) -> void:
 	if game.rig.presence == null or coach == null or not "ledger" in coach or coach.ledger == null or not "_wait" in coach.ledger: return
 	if game.state != game.State.DRIVE: return
 	_left = maxf(_left - dt, 0.0)
+	_all = maxf(_all - dt, 0.0)
 	for i in 2:
 		var gone: float = game.rig.presence.lost_for[i]
 		if gone > FROM and gone < TO: _left = GRACE
@@ -34,9 +46,9 @@ func _physics_process(dt: float) -> void:
 func look(ledger: RefCounted, now: bool) -> void:
 	for w: Dictionary in ledger._wait.duplicate():
 		var id := "%s %s" % [w.heading, w.event]
-		if w.severity == "dangerous" or not CAUSED.any(func(h): return str(w.heading).begins_with(h)): continue
+		if _all <= 0.0 and (w.severity == "dangerous" or not CAUSED.any(func(h): return str(w.heading).begins_with(h))): continue
 		if not now and not excused.has(id): continue
-		if not excused.has(id): game._note("not marked, a controller was off: " + id)
+		if not excused.has(id): game._note("not marked, %s: " % (_why if _all > 0.0 else "a controller was off") + id)
 		excused[id] = true
 		ledger._wait.erase(w)
-		ledger.couldnt_tell(w.heading, w.event, WHY)
+		ledger.couldnt_tell(w.heading, w.event, _why[0].to_upper() + _why.substr(1) + "." if _all > 0.0 else WHY)

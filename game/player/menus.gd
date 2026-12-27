@@ -83,13 +83,13 @@ func end(words: String, fix := "", go := {}, more: Array = [], rows: Array = [],
 		{"id": "retry", "title": Names.AGAIN, "icon": "again"}, {"id": "menu", "title": Names.MENU, "icon": "menu"}] + more, 2, 0, rows, tone)
 
 
-func pause(kept: bool) -> void:
+func pause(kept: bool, why := "") -> void:
 	var list := [{"id": "resume", "title": Names.CARRY_ON, "icon": "go", "hero": true},
 		{"id": "retry", "title": Names.START_AGAIN, "icon": "again"},
 		{"id": "options", "title": Names.SETTINGS, "icon": "settings"},
 		{"id": "menu", "title": Names.MENU, "icon": "menu"}]
 	if main.is_mock(): list.append(small("finish", Names.END_TEST, "flag"))
-	panel.open(Names.PAUSED, "Your test is saved." if kept else "", list, 3)
+	panel.open(Names.PAUSED, why if why != "" else "Your test is saved." if kept else "", list, 3)
 
 
 # --- The result of a test --------------------------------------------------------------
