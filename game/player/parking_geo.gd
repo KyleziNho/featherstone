@@ -121,7 +121,7 @@ static func lesson(id: String) -> Dictionary:
 	# The cars that art/yard.gd puts in the far bays: in the way of nothing, but there.
 	out.around = [-4.0, -6.0, -7.0, 5.0, 7.0].map(func(b): return parked(b * BAY_W, -2.5, up)) if id.ends_with("bay") else []
 	# Someone who comes by every other go: [leg, on the reversing part, y, going east, metres away, m/s]
-	out.passer = {"reverse-bay": [0, true, 7.5, true, 24.0, 4.0], "forward-bay": [1, true, 4.6, true, 26.0, 4.0], "parallel": [0, true, 5.55, true, 34.0, 6.5], "pull-up-right": [0, false, 5.5, true, 48.0, 8.0]}[id]
+	out.passer = {"reverse-bay": [0, true, 7.5, true, 24.0, 4.0], "forward-bay": [1, true, 4.6, true, 26.0, 4.0], "parallel": [0, true, 6.25, true, 34.0, 6.5], "pull-up-right": [0, false, 5.5, true, 48.0, 8.0]}[id]
 	_all[id] = out
 	return out
 

@@ -235,7 +235,7 @@ func _shelve(leg: Dictionary) -> void:
 	# The tightest circle, and a gentle one with room to be late: that is for starting again.
 	for r in [radii[-1], radii[-1] * GENTLE]:
 		for g in goals:
-			if g[1] > (1.0 if r == radii[-1] else 3.0): continue
+			if g[1] > (3.0 if r > radii[-1] and leg.has("beside") else 1.0): continue
 			for run in runs:
 				var a := ParkingGeo.step(g[0], out * run, 0.0)
 				if run > 0.0 and clear(g[0], [Vector2(run, 0.0)], out) < 0.0: continue

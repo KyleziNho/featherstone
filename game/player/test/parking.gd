@@ -39,7 +39,7 @@ func go() -> void:
 			sum(id, who, all)
 	if not times.is_empty():
 		times.sort()
-		print("lesson code a tick: middle %d us, 99 of 100 under %d us, worst %d us, over 1 ms: %d of %d" % [times[times.size() / 2], times[times.size() * 99 / 100], times[-1], times.filter(func(x): return x > 1000).size(), times.size()])
+		print("lesson and its drawing a tick: middle %d us, 99 of 100 under %d us, worst %d us, over 1 ms: %d of %d" % [times[times.size() / 2], times[times.size() * 99 / 100], times[-1], times.filter(func(x): return x > 1000).size(), times.size()])
 	print("BAD ", bad)
 	quit(1 if bad else 0)
 
@@ -82,8 +82,10 @@ func run(id: String, who: String, seed_: int) -> Dictionary:
 		r.t += dt
 		if a.has("time"):          # what the lesson costs a frame. Leave out --onethread, as in the game
 			c.set_physics_process(false)
+			c.marks.set_process(false)
 			var us := Time.get_ticks_usec()
 			c._physics_process(dt)
+			c.marks._process(dt)
 			times.append(Time.get_ticks_usec() - us)
 		if car.speed > -9 and was.distance_to(car.global_position) > absf(car.speed) * dt * 1.6 + 0.03: r.teleport = maxf(r.teleport, was.distance_to(car.global_position))
 		was = car.global_position
@@ -115,6 +117,7 @@ func run(id: String, who: String, seed_: int) -> Dictionary:
 		if wrong.has(key) and r.t - float(wrong[key]) < 2.6: dir = -dir
 		var held: bool = c.phase == "rest" or c.parts.is_empty() or stopping[2] in ["Stop", "Look all round", "Look both ways", "Right blind spot", "Left blind spot", "Wait: car coming", ""] and (c._look_cue <= 0.0)
 		if absf(car.speed) < 0.1 and absf(steer - to) > 0.3 and who == "good": held = true      # wheel first, then go
+		if who == "good" and c.cue.get("icon", "") == "gear": held = true
 		var d := {"steer": steer, "reverse": dir < 0}
 		if car.gearbox: d.merge({"gear": dir, "handbrake": false})
 		var v := car.speed * dir

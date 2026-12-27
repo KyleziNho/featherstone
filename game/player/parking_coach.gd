@@ -310,11 +310,10 @@ func _follow(dt: float) -> void:
 	var dir := -1 if a.back else 1
 	if parts.size() > 1:
 		# Stopped by the line, or already going the other way: the next part, from right here.
-		var here := _still > 0.12 and togo < 0.45
+		var here := _still > 0.12 and togo < 0.9
 		if here or (rolling == -dir and togo < 2.5 and _begun):
 			if _next_part(p): return
 			if togo < 0.15 and _search_wait <= 0.0: _look_again()
-			elif here and togo < 0.45 and togo > 0.15: pass       # a little further, as the line shows
 	elif _still > 0.6 and togo < 0.3 and not verdict()[0] and _search_wait <= 0.0: _look_again()
 	var loose := (1.0 + 1.5 * smoothstep(0.9, 0.3, togo) if parts.size() > 1 else 1.0) * (1.0 + 0.7 * maxf(absf(car.speed) - 0.7, 0.0))
 	if parts.size() == 1 and togo < 0.25: return            # as good as there: judged when it stands
@@ -489,7 +488,7 @@ func _cue_now() -> Dictionary:
 	elif _still > 0.5 or togo > 2.0: _stopping = false
 	if _stopping:
 		return {"main": "Stop", "next": ("Reverse slowly" if parts[1].back else "Forward slowly") if parts.size() > 1 else "", "icon": "stop"}
-	if passer and passer.matters() and (not _begun or passer.room() < 20.0): return {"main": "Wait: car coming", "next": go[0], "icon": "meet"}
+	if passer and passer.matters() and (not _begun or at < 1.5 or passer.room() < 20.0): return {"main": "Wait: car coming", "next": go[0], "icon": "meet"}
 	if _touch_cue > 0.0: return {"main": "Kerb touched" if _touch == "kerb" else "Car touched", "next": turn_words(want)[0], "icon": "warn"}
 	if _again > 0.0: return {"main": "Out, then start again", "next": go[0], "icon": go[1]}
 	var g := _gear_cue()
@@ -670,7 +669,7 @@ func _finish_now() -> void:
 	var secured: bool = _still > 1.0 and (car.gearbox.handbrake if car.gearbox else car.gear == "P")
 	var ok: bool = verdict()[0]
 	if helping():
-		if ok and _still > 0.7 and (parts.is_empty() or parts.size() == 1 and (left() < 0.5 or _still > 2.5)): _leg_done()
+		if ok and _still > 0.7 and (parts.is_empty() or parts.size() == 1 and (left() < 0.9 or _still > 2.5)): _leg_done()
 	elif ok and _still > 2.0 or secured and _reversed + _moved > 4.0: _leg_done()
 
 

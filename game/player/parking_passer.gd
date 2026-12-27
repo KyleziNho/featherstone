@@ -19,6 +19,8 @@ var car: PlayerCar
 var _end := 0.0
 var _waited := 0.0
 var _leaving := false
+var yielded := false               ## it has stopped for the learner: now it waits until they are out of the way
+var _clear := 0.0
 
 
 ## side: the y it drives along, east: which way, from: metres before the learner's middle.
@@ -47,11 +49,11 @@ func _place() -> void:
 
 
 ## Metres from its nose to the learner's car if that is in its way, or a lot.
-func room() -> float:
+func room(more := 0.45) -> float:
 	var dir := cos(heading)
 	var near := 1e9
 	for q in ParkingGeo.corners(ParkingGeo.pose_of(car.global_transform)):
-		if absf(q.y - at.y) > WIDE + 0.45: continue
+		if absf(q.y - at.y) > WIDE + more: continue
 		var ahead := (q.x - at.x) * dir - LONG
 		if ahead > -LONG * 2.0: near = minf(near, ahead)
 	return near
@@ -62,7 +64,7 @@ func to_go() -> float: return (car.global_position.x - at.x) * cos(heading) + LO
 
 
 ## Coming, moving and close enough to wait for.
-func matters() -> bool: return not gone and not _leaving and v > 0.4 and to_go() > 0.0 and to_go() < 7.0 + v * 6.0
+func matters() -> bool: return not gone and not _leaving and not yielded and v > 0.4 and to_go() > 0.0 and to_go() < 7.0 + v * 6.0
 
 
 func _physics_process(dt: float) -> void:
@@ -70,7 +72,10 @@ func _physics_process(dt: float) -> void:
 	var stop := room() - GAP
 	var safe := sqrt(maxf(2.0 * BRAKE * stop, 0.0))
 	_waited = _waited + dt if v < 0.2 else 0.0
-	if _waited > PATIENCE and to_go() > LONG + 2.6: _leaving = true       # nose to nose, not already going by
+	if _waited > 0.4 and room() < 30.0: yielded = true
+	_clear = _clear + dt if room(1.0) > 60.0 else 0.0
+	if yielded and _clear < 1.5: safe = 0.0
+	if _waited > PATIENCE and room() < GAP - 1.0 and to_go() > LONG + 2.6: _leaving = true       # nose to nose, not already going by
 	if _leaving:
 		v = move_toward(v, -3.0, 1.5 * dt)
 		if absf(car.global_position.x - at.x) > 45.0: queue_free()
