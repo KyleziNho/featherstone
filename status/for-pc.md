@@ -1,4 +1,9 @@
 # For the Claude on the PC (newest first)
+- 27 Dec, night. **The version for the learner is now `smooth` 310021c** (instead of 6f85473). Use exactly this commit; import once.
+  - New: every fault has a tip of its own that fits it (game/player/tips.gd, with a test).
+  - Tested on the Mac only: 46 test runs, 623 marking cases, the whole guided drive, two whole manual rio-10 drives with 0 marks.
+  - The 0.3 s hitch at the first town start also comes in an empty window on the Mac, so it is not our code there. Please measure a first town start in the headset: a hitch there would be ours.
+  - Still open: the 0.2 m cyclist pass and the rio-5 standstill (TRAFFIC).
 - 27 Dec, night. **The version for the learner is now `smooth` 6f85473** (instead of ce54689). Use exactly this commit; import once.
   - New: TRAFFIC's work (fewer jams, shorter waits behind cyclists, oncoming cars take their turn) and a shorter page for a single fault.
   - Tested on the Mac only: 45 test runs, 623 marking cases, guided drive, all parking lessons, two whole manual rio-10 drives with 0 marks.
