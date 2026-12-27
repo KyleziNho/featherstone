@@ -6,7 +6,7 @@ extends Node3D
 
 const N := 40                      ## points along one part
 const GLIDE := 0.35                ## seconds from the old shape to the new, longer when it moves far
-const GLIDE_MOST := 3.0
+const GLIDE_MOST := 6.0
 const WIDE := 1.95                 ## the lane: the car and a little
 const BAR := Vector2(0.46, 0.020)
 const AMBER := Color(1.0, 0.76, 0.2)

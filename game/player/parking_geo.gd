@@ -97,7 +97,7 @@ static func lesson(id: String) -> Dictionary:
 			for i in 8: goals.append([pose(2.04 + 0.95 + BASE + TAIL + i * 0.4, y1, PI), absf(i - 1) * 0.35])
 			for i in 4: goals.append([pose(2.04 + 1.1 + BASE + TAIL + i * 0.8, y1 + 0.1, PI), 0.9 + i * 0.4])
 			out = {"start": pose(BASE * 0.5 + 6.5, 1.13 + 0.88 + 1.0 + HALF, PI), "cars": [parked(0, 1.13, PI)], "legs": [
-				{"name": id, "kind": "kerb", "back": true, "goals": goals, "runs": [0.9, 0.5, 0.0], "both": true, "beside": 1.13 + 0.88 + 1.0 + HALF, "say": "Park behind the car on the left, please.", "tip": "Pull up beside it, about a metre away."}]}
+				{"name": id, "kind": "kerb", "back": true, "goals": goals, "runs": [1.2, 0.9, 0.5, 0.0], "long": 1.2, "both": true, "beside": 1.13 + 0.88 + 1.0 + HALF, "say": "Park behind the car on the left, please.", "tip": "Pull up beside it, about a metre away."}]}
 		"forward-bay":     # bays either side empty
 			var y := -(BAY_L - BASE - TAIL - 0.48)
 			var goals := []
@@ -105,19 +105,23 @@ static func lesson(id: String) -> Dictionary:
 			var away := []
 			for x in [6.0, 7.5]: for q in [[4.0, 0.0], [4.8, 0.2], [5.8, 0.8], [3.2, 0.8]]: away.append([pose(x, q[0], PI), q[1] + (x - 6.0) * 0.1])
 			out = {"start": pose(r + 3.4, 4.7, PI), "cars": [parked(-BAY_W * 2.0, -2.6, up), parked(BAY_W * 2.0, -2.6, up)], "legs": [
-				{"name": id, "kind": "bay", "back": false, "goals": goals, "runs": [0.4, 1.0, 1.7, 2.5], "say": "Drive into the bay on your left, please.", "tip": "Stay wide. Your back wheels cut the corner."},
+				{"name": id, "kind": "bay", "back": false, "goals": goals, "runs": [1.7, 1.3, 1.0, 2.5, 0.4], "long": 1.7, "say": "Drive into the bay on your left, please.", "tip": "Stay wide. Your back wheels cut the corner."},
 				{"name": id + " out", "kind": "aisle", "back": true, "goals": away, "runs": [1.0, 0.0], "leads": [0.0, 1.0, 1.6, 2.2, 2.8, 3.4, 4.2], "say": "Now reverse out, to the left.", "tip": "Go straight back first. Your front swings out when you steer.", "go": "Reverse out left"}]}
 		"pull-up-right":   # right kerb is y = ROAD
-			var y1 := ROAD - 0.35 - HALF
+			var y1 := ROAD - 0.42 - HALF
 			var there := []
-			for i in 7: there.append_array([[pose(-5.0 - i * 3.0, y1, PI), i * 0.4], [pose(-5.0 - i * 3.0, y1 - 0.2, PI), 3.0 + i * 0.4]])
+			for i in 7: there.append_array([[pose(-5.0 - i * 3.0, y1, PI), i * 0.4], [pose(-5.0 - i * 3.0, y1 - 0.06, PI), 3.0 + i * 0.4]])
 			var home := []
 			for i in 5: home.append([pose(-17.0 - i * 3.0, 1.85, PI), i * 0.3])
 			out = {"start": pose(13.0, 1.6, PI), "cars": [], "legs": [
-				{"name": id, "kind": "right", "back": false, "goals": there, "runs": [2.0, 0.5], "radii": [14.0, 8.0, r], "say": "Pull up on the right when it is safe, please.", "tip": "Look well ahead for oncoming cars.", "look": "right"},
+				{"name": id, "kind": "right", "back": false, "goals": there, "runs": [4.0, 2.5, 1.0], "long": 4.0, "radii": [24.0, 15.0, 9.0, r], "say": "Pull up on the right when it is safe, please.", "tip": "Look well ahead for oncoming cars.", "look": "right"},
 				{"name": id + " back", "kind": "right-back", "back": true, "goals": [[pose(8.4, y1, PI), 0.0], [pose(8.0, y1 - 0.1, PI), 0.5], [pose(8.8, y1 - 0.1, PI), 0.8], [pose(10.5, y1, PI), 2.0], [pose(13.0, y1 - 0.1, PI), 3.0]], "runs": [2.0, 0.5], "radii": [10.0, r], "shift": true, "say": "Now reverse about two car lengths.", "tip": "Look mainly out of the back window.", "both": true},
 				{"name": id + " on", "kind": "rejoin", "back": false, "goals": home, "runs": [2.0, 0.5], "radii": [14.0, 8.0, r], "shift": true, "say": "Now move back to the left, when it is safe.", "tip": "Check both ways and your left shoulder.", "go": "Back to the left", "look": "left"}]}
 	out.merge({"low": -5.55, "high": 9.0, "wide": 30.0} if id.ends_with("bay") else {"low": 0.0, "high": ROAD, "wide": 80.0})
+	# The cars that art/yard.gd puts in the far bays: in the way of nothing, but there.
+	out.around = [-4.0, -6.0, -7.0, 5.0, 7.0].map(func(b): return parked(b * BAY_W, -2.5, up)) if id.ends_with("bay") else []
+	# Someone who comes by every other go: [leg, on the reversing part, y, going east, metres away, m/s]
+	out.passer = {"reverse-bay": [0, true, 7.5, true, 24.0, 4.0], "forward-bay": [1, true, 4.6, true, 26.0, 4.0], "parallel": [0, true, 5.55, true, 34.0, 6.5], "pull-up-right": [0, false, 5.5, true, 48.0, 8.0]}[id]
 	_all[id] = out
 	return out
 

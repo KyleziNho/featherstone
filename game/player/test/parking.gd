@@ -3,7 +3,7 @@ extends SceneTree
 ## way) and one who grabs the wheel and turns it the wrong way for a moment. Checks: always parked, the car is never
 ## moved, the route never jumps, there is always a clear cue.
 ## godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/parking.gd -- --mute --nosave --flat --onethread
-##   (--manual, --seeds=5, --only=parallel, --who=bad, --from=0, --v each run, --nohelp: guidance off, only that it is quiet)
+##   (--manual, --seeds=5, --only=parallel, --who=bad, --from=0, --v each run, --nohelp: guidance off, only that it is quiet, --time: what it costs)
 const WHO := {
 	"good": {"react": 0.15, "stop": 0.15, "noise": 0.03, "v": 0.7, "slip": 0.0, "wrong": 0.0},
 	"sloppy": {"react": 0.6, "stop": 0.45, "noise": 0.12, "v": 0.9, "slip": 0.0, "wrong": 0.0},
@@ -12,6 +12,7 @@ const WHO := {
 var main: Node
 var a := {}
 var bad := 0
+var times: Array[int] = []
 
 
 func _initialize() -> void:
@@ -36,6 +37,9 @@ func go() -> void:
 			var all := []
 			for s in int(a.get("seeds", "4")): all.append(await run(id, who, int(a.get("from", "0")) + s))
 			sum(id, who, all)
+	if not times.is_empty():
+		times.sort()
+		print("lesson code a tick: middle %d us, 99 of 100 under %d us, worst %d us, over 1 ms: %d of %d" % [times[times.size() / 2], times[times.size() * 99 / 100], times[-1], times.filter(func(x): return x > 1000).size(), times.size()])
 	print("BAD ", bad)
 	quit(1 if bad else 0)
 
@@ -44,8 +48,8 @@ func sum(id: String, who: String, all: Array) -> void:
 	var most := func(k: String) -> float: return all.map(func(r): return float(r[k])).max()
 	var ok: bool = all.all(func(r): return r.done and r.ok_pose) and most.call("jump") < 0.06 and most.call("teleport") < 0.02
 	if not ok: bad += 1
-	print("%s %-13s %-7s parked %d of %d  end off: side %.2f m, %.1f deg  time %.0f-%.0f s  route jump %.3f m  no cue %.1f s  touches %d  bends %d  plans %d  none %d  moved %.3f" % ["ok  " if ok else "FAIL", id, who, all.filter(func(r): return r.done and r.ok_pose).size(), all.size(),
-		most.call("side"), most.call("deg"), all.map(func(r): return r.t).min(), most.call("t"), most.call("jump"), most.call("nocue"), all.map(func(r): return r.touches).reduce(func(x, y): return x + y), most.call("bends"), most.call("plans"), most.call("stuck"), most.call("teleport")])
+	print("%s %-13s %-7s parked %d of %d  end off: side %.2f m, %.1f deg  time %.0f-%.0f s  route jump %.3f m  no cue %.1f s  touches %d  bends %d  plans %d  none %d  corrections %d  starts again %d  moved %.3f" % ["ok  " if ok else "FAIL", id, who, all.filter(func(r): return r.done and r.ok_pose).size(), all.size(),
+		most.call("side"), most.call("deg"), all.map(func(r): return r.t).min(), most.call("t"), most.call("jump"), most.call("nocue"), all.map(func(r): return r.touches).reduce(func(x, y): return x + y), most.call("bends"), most.call("plans"), most.call("stuck"), most.call("tries"), most.call("starts"), most.call("teleport")])
 
 
 func run(id: String, who: String, seed_: int) -> Dictionary:
@@ -76,6 +80,11 @@ func run(id: String, who: String, seed_: int) -> Dictionary:
 	while c.phase != "done" and r.t < 240.0:
 		await physics_frame
 		r.t += dt
+		if a.has("time"):          # what the lesson costs a frame. Leave out --onethread, as in the game
+			c.set_physics_process(false)
+			var us := Time.get_ticks_usec()
+			c._physics_process(dt)
+			times.append(Time.get_ticks_usec() - us)
 		if car.speed > -9 and was.distance_to(car.global_position) > absf(car.speed) * dt * 1.6 + 0.03: r.teleport = maxf(r.teleport, was.distance_to(car.global_position))
 		was = car.global_position
 		# How far a drawn point moves in one tick, in the same part. A new part is a new picture.
@@ -90,6 +99,8 @@ func run(id: String, who: String, seed_: int) -> Dictionary:
 			cue_was = str(c.cue.get("main", ""))
 			var p := c.pose()
 			log.append("%5.1f %-20s next %-18s  (%.2f, %.2f, %.0f) left %.2f parts %d" % [r.t, cue_was, c.cue.get("next", ""), p.x, p.y, rad_to_deg(p.z), c.left() if c.parts else -1.0, c.parts.size()])
+		if c.touches > int(r.get("_t", 0)): r._t = c.touches; log.append("%5.1f TOUCH leg %d part back %s pose %s" % [r.t, c.n, c.parts[0].back if c.parts else "-", c.pose()])
+		if c._blind and not r.has("_blind"): r._blind = true; log.append("%5.1f BLIND leg %d cue %s seen %s asked %.1f" % [r.t, c.n, c.cue, c._seen, c._asked])
 		if c.phase == "rest" and ends.size() <= c.n: ends.append(c.pose())
 		buf.append([c.want, c.way(), cue_was])
 		var seen: Array = buf[maxi(0, buf.size() - 1 - int(w.react / dt))]
@@ -102,7 +113,7 @@ func run(id: String, who: String, seed_: int) -> Dictionary:
 		var key := "%d %d" % [c.n, c.parts.size()]
 		if w.wrong > 0.0 and not wrong.has(key) and c.parts.size() > 0: wrong[key] = r.t if rng.randf() < w.wrong else -99.0
 		if wrong.has(key) and r.t - float(wrong[key]) < 2.6: dir = -dir
-		var held: bool = c.phase == "rest" or c.parts.is_empty() or stopping[2] in ["Stop", "Look all round", "Look both ways", "Check behind, right", "Check behind, left", ""] and (c._look_cue <= 0.0)
+		var held: bool = c.phase == "rest" or c.parts.is_empty() or stopping[2] in ["Stop", "Look all round", "Look both ways", "Right blind spot", "Left blind spot", "Wait: car coming", ""] and (c._look_cue <= 0.0)
 		if absf(car.speed) < 0.1 and absf(steer - to) > 0.3 and who == "good": held = true      # wheel first, then go
 		var d := {"steer": steer, "reverse": dir < 0}
 		if car.gearbox: d.merge({"gear": dir, "handbrake": false})
@@ -116,10 +127,10 @@ func run(id: String, who: String, seed_: int) -> Dictionary:
 		car.set_robot(d)
 	car.set_robot(null)
 	r.done = c.phase == "done"
-	r.touches = c.touches; r.bends = c.bends; r.plans = c.plans; r.stuck = c.stuck
+	r.tries = c.most_tries; r.starts = c._starts; r.touches = c.touches; r.bends = c.bends; r.plans = c.plans; r.stuck = c.stuck
 	var e: Vector3 = ends[0] if not ends.is_empty() else c.pose()
 	r.ok_pose = c._end.get("ok", false)
-	r.side = absf(e.x) if id.ends_with("bay") else absf((e.y if id == "parallel" else ParkingGeo.ROAD - e.y) - ParkingGeo.HALF - 0.28)
+	r.side = absf(e.x) if id.ends_with("bay") else absf((e.y if id == "parallel" else ParkingGeo.ROAD - e.y) - ParkingGeo.HALF - (0.28 if id == "parallel" else 0.42))
 	r.deg = absf(rad_to_deg(angle_difference(e.z, PI if not id.ends_with("bay") else PI / 2 if id == "reverse-bay" else -PI / 2)))
 	if a.has("v") or not r.done or not r.ok_pose:
 		print("  %s %s seed %d: done %s %s" % [id, who, seed_, r.done, c.result()])
