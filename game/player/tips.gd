@@ -88,7 +88,7 @@ const NEXT := {
 	"judge_overtaking/rider": "Not enough room to pass? Wait behind.",
 	"judge_overtaking/cutoff": "Turning left soon? Stay behind the cyclist.",
 	"judge_meeting/conflict": "Slow early. Too narrow for two? Hold back.",
-	"judge_meeting/late": "Someone coming? Slow down sooner.",
+	"judge_meeting/late": "Slow down sooner when someone is coming.",
 	"judge_crossing/conflict": "Wait for a gap where nobody has to slow.",
 	"position_normal/off": "Keep to the middle of your lane.",
 	"position_normal/kerb": "Keep a little further from the kerb.",
