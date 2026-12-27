@@ -204,7 +204,7 @@ func _make(i: int) -> Dictionary:
 func _make_kind(kind: String, i: int) -> Dictionary:
 	var n := _body(kind, COLOURS[i % COLOURS.size()])
 	add_child(n)
-	n.global_position = Vector3(0, -60, 0)
+	n.position = Vector3(0, -60, 0)          # not global: the world is built before it is in the scene
 	n.visible = false
 	return {"node": n, "kind": kind}
 
@@ -241,7 +241,7 @@ func _parked(d: Dictionary) -> void:
 		n.remove_from_group("traffic")
 		n.add_to_group("parked")
 		add_child(n)
-		n.global_transform = DriveWorld.pose(q.x, q.y, q.h, q.dir)
+		n.transform = DriveWorld.pose(q.x, q.y, q.h, q.dir)
 
 
 static func size_of(kind: String) -> Vector2:   ## half length, half width: the same numbers for looks, following, gaps and crashes
@@ -377,6 +377,18 @@ func _pose(c: Car) -> void:
 	c.node.global_transform = Transform3D(Basis(Vector3.UP, -c.dir) * Basis(Vector3.RIGHT, atan(slope)), Vector3(c.x, c.h, -c.y))
 
 
+## Looks up every crossing and joining line along the learner's route: a second of work, so world.gd asks for it while the town is built.
+## Runs off the main thread: no global_*, no get_tree(), no player in anything called from here or from setup().
+func know_route(l: DriveLine) -> void:
+	route = l
+	_pinned = l
+	_open_crossings(l)
+	_joins_on(l)
+	_pins_on(l)
+	_wait_places(l)
+	_link_once()
+
+
 func _physics_process(dt: float) -> void:
 	if player == null: player = get_tree().get_first_node_in_group("player_car")
 	clock += dt
@@ -388,7 +400,7 @@ func _physics_process(dt: float) -> void:
 		pdir = atan2(f.x, -f.z)
 		pv = player.speed if "speed" in player else 0.0
 		still = still + dt if absf(pv) < 0.2 else 0.0
-	if route and route != _pinned: _pinned = route; _open_crossings(route); _joins_on(route); _pins_on(route); _wait_places(route); _link_once()
+	if route and route != _pinned: know_route(route)
 	if lines.is_empty(): return
 	if cars.size() < want and (_tick < 60 or _tick % 20 == 0): _spawn(_tick < 60)
 	if _tick % 3 == 0: _learner_meeting(3.0 / Engine.physics_ticks_per_second)
