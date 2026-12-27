@@ -44,6 +44,7 @@ var _ribbon: ShaderMaterial
 var _pip_mph := -1.0
 var _placed := ""              ## what was lit when the frames were last put on the real mirrors
 var _place_t := 0.0
+var _here := -1                  ## the piece of ribbon the car is on
 var _gate_g := 0
 var _tick: MeshInstance3D
 var _tick_t := 0.0
@@ -220,13 +221,16 @@ func hush() -> void:
 	for k in looks: looks[k].visible = false
 	for k in stalk: stalk[k].visible = false
 	for p in pieces: p.visible = false
+	_here = -1
 	if is_instance_valid(gate): gate.visible = false
 
 
 ## Every frame while help is on. line = the line to wait at if need be, slow = [from, to] or 0, 0.
 func road(nose: float, line: float, slow_a: float, slow_b: float, k: float) -> void:
 	var here := int(nose) / PIECE
-	for i in range(maxi(here - 2, 0), mini(here + 4, pieces.size())): pieces[i].visible = i >= here and i <= here + 1
+	if here != _here:
+		_here = here
+		for i in pieces.size(): pieces[i].visible = i >= here and i <= here + 1
 	_ribbon.set_shader_parameter("nose", nose)
 	_ribbon.set_shader_parameter("line", line)
 	_ribbon.set_shader_parameter("slow_a", slow_a)
