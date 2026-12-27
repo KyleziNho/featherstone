@@ -439,11 +439,12 @@ func _lane_choice(j: Dictionary, round: bool) -> void:
 	if way not in arrows[k]: _mark("position_lane", "choice", "driving", e.id, "lane")
 
 
-## At a big junction the people cross well past the stop line: how far past. You give way there, not at the line.
+## The people cross past the line, often by several metres: how far past. You give way there, not at the line.
+## A driver who stops for them inside the turn has done it right (rio-10, 2704 m and 5320 m).
 func _walk_beyond(e: Dictionary) -> float:
 	if not e.get("side"): return 0.0
 	var far: float = float(e.side.get("s", 0.0)) - 2.5 - float(e.get("sLine", e.s))
-	return far if far > 8.0 else 0.0
+	return far if far > 1.0 else 0.0
 
 
 ## People crossing, or waiting to cross, the road you turn into or out of.
@@ -586,27 +587,39 @@ func _meeting() -> void:
 		_meets.erase(str(q.id))
 	if m.is_empty(): return
 	var k := str(m.id)
-	if not _meets.has(k): _meets[k] = {"v0": -1.0, "low": 99.0, "peak": 0.0, "decel": 0.0, "swerve": false, "hit": false, "in": false, "waited": 0.0, "at": _at()}
+	if not _meets.has(k): _meets[k] = {"v0": -1.0, "low": 99.0, "hard": false, "decel": 0.0, "swerve": false, "hit": false, "in": false, "waited": 0.0, "free": 0.0, "late": false, "from": -1.0, "at": _at()}
 	var w: Dictionary = _meets[k]
 	if not m.entered:
 		if v < 0.5 and m.priority == "other" and not m.oncoming.is_empty(): w.waited += f.dt
 		w.at = _at()
 		# Someone we can see comes first: did we ease off and leave them room?
+		if m.clear: w.free += f.dt
 		if m.priority == "other" and not m.clear and m.seen:
+			# The way was clear and somebody new closes it: judged from now, not from the car before.
+			if w.v0 >= 0.0 and w.free > 0.3:
+				w.late = w.late or _late_meet(w)
+				w.v0 = -1.0
+				w.hard = false
+			w.free = 0.0
 			if w.v0 < 0.0:
+				if w.from < 0.0: w.from = v
 				w.v0 = v
 				w.fair = float(m.dist) > v * 1.0 + v * v / 5.0      # seen early enough to ease off gently
 		if w.v0 >= 0.0:
 			w.low = minf(w.low, v)
-			w.peak = maxf(w.peak, -float(f.get("accel", 0.0)))
+			# Late is braking hard for a moment or more because there is little room left. A jolt while stopping far away is not.
+			if _held("meet_hard", not m.clear and float(f.get("accel", 0.0)) < -th.meet_late and _need(v, maxf(float(m.dist), 0.5)) > th.meet_late * 0.5) > 0.15: w.hard = true
 	elif not w.in:
 		w.in = true
 		w.at = _at()
 		if m.priority == "other": led.chance("judge_meeting", k)
 		if w.v0 >= 0.0 and m.clear_in and m.by != "player":
-			if w.peak > th.meet_late and w.v0 > 4.0 and w.get("fair", true): _mark("judge_meeting", "late", "driving", k, "with:meeting")
-			elif w.low < w.v0 * 0.7 or w.low < 1.5: good.emit("gave_way", "wait:" + k)
+			if w.late or _late_meet(w): _mark("judge_meeting", "late", "driving", k, "with:meeting")
+			elif w.low < w.from * 0.7 or w.low < 1.5: good.emit("gave_way", "wait:" + k)
 	_judge_meeting(m)
+
+
+func _late_meet(w: Dictionary) -> bool: return w.hard and w.v0 > 4.0 and w.get("fair", true)
 
 
 func _judge_meeting(m: Dictionary) -> void:

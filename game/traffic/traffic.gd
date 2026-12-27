@@ -1124,12 +1124,15 @@ func pass_rider(l: DriveLine, s: float, v: float, hl: float, hw: float, goal: fl
 			if a > -4.0 and a < see and (z.y > 0.8 or same > -0.5): return 0.0
 		elif z.y > 0.9 and a > -30.0 and a < far: return 0.0
 		elif absf(z.y) <= 0.9 and a > along and a < along + 12.0 + 2.0 * hl + q[5] + maxf(0.0, top - q[4]) * t: return 0.0
-	if goal <= 0.0:                                               # tarmac there?
-		for k in 3:
-			var p := l.at(s + along * (0.5 + k * 0.5))
-			var e := l.dir(s + along * (0.5 + k * 0.5))
-			var road: Dictionary = world.road_at(p.x + cos(e) * (need + hw), p.y - sin(e) * (need + hw), p.z)
-			if road.is_empty() or road.over > -0.1: return 0.0
+	# Road under our right-hand wheels all the way until we are back in: a central reservation may start further on.
+	var u := maxf(0.0, along - 8.0) if goal <= 0.0 else 0.0
+	while u < far:
+		var p := l.at(s + u)
+		var e := l.dir(s + u)
+		var out: float = need * clampf((far - u) / 12.0, 0.0, 1.0) + hw + 0.25
+		var road: Dictionary = world.road_at(p.x + cos(e) * out, p.y - sin(e) * out, p.z)
+		if road.is_empty() or road.over > -0.1: return 0.0
+		u += 4.0
 	return need
 
 
