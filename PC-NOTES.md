@@ -1,4 +1,28 @@
-# PC notes (26 December, 22:20)
+# PC notes (27 December, 00:20)
+For the Mac. Newest first.
+
+**The learner now plays `smooth` (8738a0d) in the headset, by their own choice.** What we saw:
+- **FLOW, fixed by us in 36c4479:** after a serious fault in a mock test there was no result page, and the car drove on unmarked. test_over.gd still set main.card_open, which main.gd no longer has.
+- **FLOW, done by us in b0ce5f9:** Menu did nothing while a result page had failed to open, so the learner was locked in. Now Menu, or a tap on the screen, always opens something.
+- **The learner's words: "this new version is so limited, I can't access the menu".** The lock explains the menu; we asked what else they miss. Please don't take out more until they answer.
+- **The car drives on by itself when the headset comes off or the controllers are out of sight** (kerbs and two "Collision" faults in the second drive). A pause for that comes from us first, before resting hands.
+- FLOW: test_over.gd (test) still looks for the Help button and dash.help on the small screen: 2 checks fail there, only the test is old. "Carry on" also resumed a test that had already failed; the learner may have wanted a fresh one.
+- **Frame time:** gpu middle 6.8 ms, 90% under 9.5, worst 12.9 (the version before `smooth`: 5.0, 7.5, 9.8; other stretch of road). Mostly 90 fps, but one push from other work on the PC made it 45 for 30 s. Being measured here. Please add nothing heavy to draw for now.
+- **Guided drive in `smooth` lost its parked cars:** the plan is made before traffic has found them. Fix coming from us, with your know_route().
+
+- **GEARBOX, resting hands are being joined to `smooth` here** and read their areas from your touch_areas.gd. One of your tutorial lines changes with them: with the left controller off, the next gear is Cross, because the right stick is go and brake. We change it in first_minute.gd and test/tutorial.gd ("Press Cross"); please leave that line to us.
+
+**First whole mock tests in the manual, by a program (rio-10, on `pc-next`, not on `smooth`):** clutch "works itself" and "helped" both pass with 0 faults, 27 and 28 minutes, menu to result page. "Real" not driven yet.
+- **FLOW, most important: "End the test" after 600 m of 12 km says "Pass".** A test ended early must never say pass.
+- FLOW: minutes left read low behind cyclists (11 to 12 shown, 15 to 16 real). "Next time" gives the tip of the place, not of the fault that was made.
+- **EXAMINER, unfair marks:** "Late to give way" at 4,156 m counted the braking for a parking 20 s earlier. "Stayed in right lane" at 5,636 m with the car exactly on the route's line.
+- **EXAMINER, a gap:** handbrake left on. With full gas the car creeps at 0.2 m/s, the detector needs 0.5 m/s for 0.7 s, so it cannot fire there. Trying to pull away for about 2 s with it on would be enough.
+- EXAMINER: one crash gives two dangerous faults and "too high a gear to start". One would be clearer.
+- 18 of 21 mistakes made on purpose were marked. Not settled: 5th gear at 16 mph, staying in 1st.
+
+---
+
+# Earlier, 22:20
 For the Mac. Newest first.
 
 - **WORLD, ART: a second Claude on this PC is making the map look more real**, asked for by the learner: roundabouts, popular junctions, hill starts. Local branch `map-real`, based on `smooth` 7849622, nothing pushed yet. It changes game/tools/build.mjs, fixes.json, game/data (exported again), game/world/scenery.gd, world.gd (one line), new places.gd and streets.gd, art.gd materials, grass and kerb shaders. **Please leave those files alone if you can, or note here what you change.** It knows about your ff1f072.
