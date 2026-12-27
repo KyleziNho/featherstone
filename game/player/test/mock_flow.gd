@@ -22,6 +22,7 @@ func go() -> void:
 	main._chosen("mock")
 	while main._starting or main.state != 1: await process_frame
 	print("load ", Time.get_ticks_msec() - t0, " ms")
+	main.test_over.over = {"severity": "", "carried": true}      # this driver moves off without looking, which would end the test
 	await wait(3.0)
 	ok("no card, no question: the examiner talks", not main.panel.visible)
 	await wait(6.0)
@@ -40,12 +41,16 @@ func go() -> void:
 	main._write(main.RESUME_FILE + ".test", {"route": main.level.id, "seed": 1, "pose": main.car.global_transform, "minutes": 1.0, "coach": f0})
 	await wait(1.0)
 	ok("nothing moves while paused", main.car.global_position.distance_to(p) < 0.001 and is_equal_approx(main.coach.save_state().t, f0.t))
+	f0.examiner.show_state = "todo"; f0.examiner.show = "horn"; f0.examiner.wrong = 1       # as an older version left it
+	main._write(main.RESUME_FILE + ".test", {"route": main.level.id, "seed": 1, "pose": main.car.global_transform, "minutes": 1.0, "coach": f0})
 	var d: Dictionary = main._read(main.RESUME_FILE + ".test"); DirAccess.remove_absolute(main.RESUME_FILE + ".test")
 	main.start_level("learn"); await wait(2.0); ok("switch to the tutorial", main.world is TestPad)
 	main.start_level(d.route, {"resume": d.coach, "pose": d.pose, "seed": 1})
 	while main._starting or main.state != 1: await process_frame
 	await wait(0.5)
 	ok("resumes at the same place", main.car.global_position.distance_to(p) < 0.3, main.car.global_position.distance_to(p))
+	ok("the old question is gone, and so is its fault", main.coach.examiner._show_state == "skip" and main.coach.examiner._wrong == 0)
+	ok("the result says it once: not included", Rewards.asked_rows(main.coach.result()).size() == 1)
 	ok("resumes, nothing asked", not main.panel.visible and main.coach.examiner.phase == "drive")
 	# a made-up set of faults, only to look at the report
 	var L = main.coach.ledger

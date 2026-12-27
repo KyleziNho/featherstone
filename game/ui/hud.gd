@@ -63,7 +63,7 @@ var marks: Array = []             ## [[kind, 0 to 1, todo / now / done / gone]]
 var _calm := 0.0
 var _due := false                 ## how long is left, to be said at the next quiet moment
 var _left := {}                   ## the newest progress
-var _shift := 0.0                 ## metres to the left, off a marker on the road
+var _rise := 0.0                  ## metres up, over a marker on the road
 var keep: Array = []              ## what the words must not cover, as lists of world points: the stop arrow, its spot (park_marks.gd)
 var _seat := Vector3.INF
 var _rim: Array = []              ## the top of the wheel, which may be moved
@@ -238,11 +238,11 @@ func place() -> void:
 	if eye == _seat and rim == _rim: return
 	_seat = eye
 	_rim = rim
-	position = spot(eye, main.cockpit.kind, rim) - Vector3(_shift, 0, 0)
+	position = spot(eye, main.cockpit.kind, rim) + Vector3(0, _rise, 0)
 	basis = Basis.looking_at(position - eye, Vector3.UP)
 
 
-## Beside a marker on the road, never over it. It goes back when the marker has gone.
+## Above a marker on the road, never over it and never off to the side: the eyes stay ahead. It goes back when the marker has gone.
 func _dodge(dt: float) -> void:
 	var want := 0.0
 	if not keep.is_empty() and kind != "":
@@ -250,6 +250,8 @@ func _dodge(dt: float) -> void:
 		var inv: Transform3D = main.car.body.global_transform.affine_inverse()
 		var home := spot(eye, main.cockpit.kind, PanelPlace.wheel(main.cockpit))
 		var half := (_plate.mesh as QuadMesh).size.x * 0.5
+		var need := -1e9
+		var here := false
 		for thing in keep:
 			var box := Rect2()
 			var some := false
@@ -259,11 +261,17 @@ func _dodge(dt: float) -> void:
 				var q := eye + (p - eye) * (eye.z - AT) / (eye.z - p.z)
 				box = box.expand(Vector2(q.x, q.y)) if some else Rect2(q.x, q.y, 0, 0)
 				some = true
-			if some and box.grow(0.03).intersects(Rect2(home.x - half, home.y - TALL * 0.5, half * 2.0, TALL)): want = maxf(want, home.x + half + 0.03 - box.position.x)
-		want = maxf(want, _shift)          # until the marker has gone: no jumping about
-	var was := _shift
-	_shift = move_toward(_shift, minf(want, 0.85), dt * 2.5) if visible else want
-	if _shift != was: _seat = Vector3.INF
+			if some: here = true
+			if some and box.grow(0.03).intersects(Rect2(home.x - half, home.y - TALL * 0.5, half * 2.0, TALL + _rise)): need = maxf(need, box.end.y)
+		if need > -1e8:                  # over all of it, the arrow too
+			for thing in keep: for w in thing:
+				var p: Vector3 = inv * w
+				if p.z < AT - 0.1: need = maxf(need, (eye + (p - eye) * (eye.z - AT) / (eye.z - p.z)).y)
+			want = maxf(need + 0.03, eye.y + 0.015) + TALL * 0.5 - home.y
+		if here: want = maxf(want, _rise)          # until the marker has gone: no jumping about
+	var was := _rise
+	_rise = move_toward(_rise, want, dt * 1.2) if visible else want
+	if _rise != was: _seat = Vector3.INF
 
 
 ## As low as the dash and the bonnet let it be seen, never touching them, and never up on the road ahead.

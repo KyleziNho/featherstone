@@ -115,6 +115,7 @@ func _ready() -> void:
 	add_child(audio)
 	audio.setup(car)
 	voice = Voice.new()
+	voice.keep = not args.has("nosave")
 	add_child(voice)
 	voice.on = settings.voice and not args.has("mute")
 	car.body_scale = Feel.BODY_VR if rig.active else 1.0
@@ -270,7 +271,7 @@ func start_level(id: String, extra := {}) -> void:
 	await _go_dark()
 	_sign_up(menus.starting(id, extra))          # only in the dark, when the page is long gone
 	_note("level %s %s" % [id, extra.keys()])
-	level = {"id": id, "seed": Time.get_ticks_usec() % 100000, "controls": DashScreen.CONTROLS}
+	level = {"id": id, "seed": Time.get_ticks_usec() % 100000, "controls": []}      # no controls: the examiner asks for none on the way
 	level.merge(extra, true)
 	if id.begins_with("gears-"): manual.set_on(true)
 	var began := clock
@@ -417,6 +418,9 @@ func retry() -> void:
 		cockpit.redraw()
 	_step({})
 	if coach: coach.start(level, car, world)
+	if is_test() and "examiner" in coach:       # a test saved by an older version may still have a question waiting
+		coach.examiner._show_state = "skip"
+		coach.examiner._wrong = 0
 	if coach and "hotspots" in coach and not help_on():       # the examiner's tips are guidance too
 		for h in coach.hotspots.spots: coach.hotspots._said[h.id] = true
 	rewards.begin(coach, level.get("resume", {}).get("rewards", {}))

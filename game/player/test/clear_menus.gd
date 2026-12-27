@@ -274,6 +274,9 @@ func settings() -> void:
 		await wait(0.7)
 		ok("  its value changes in front of you, on the same page", value(id) != was and title() == "Settings" and pn.index == ids().find(id), [was, value(id)])
 		for i in 4: if value(id) != was: main._chosen(id)
+	main.menus.practise(); ok("the guided drive is there in the manual", "guide" in ids(), ids())
+	main.manual.set_on(false); main.menus.practise(); ok("  and not in the automatic, until the robot passes it", not "guide" in ids(), ids())
+	main.manual.set_on(true)
 	ok("all back as they were", main.settings.guidance and main.settings.voice and main.manual.on() and main.settings.vignette == 1)
 
 

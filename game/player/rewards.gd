@@ -218,6 +218,12 @@ static func result_rows(r: Dictionary, tone: Color) -> Array:
 	return rows
 
 
+const ASKED := "Show me, tell me"
+## This game asks no such questions, and says so once: neither a fault nor passed. Older reports that did mark them stay as they are.
+static func asked_rows(r: Dictionary) -> Array:
+	return [[ASKED + ": not included", "", CardPanel.DIM]] if r.get("couldnt_tell", []).any(func(h): return h.name == ASKED) else []
+
+
 static func _wrapped(text: String, tone: Color) -> Array:
 	var rows := []
 	var line := ""
@@ -249,6 +255,7 @@ static func report_rows(r: Dictionary, tone: Color) -> Array:
 	rows.append_array(note_rows(short))
 	var more: int = r.get("notes", []).size() - 2
 	if more > 0: rows.append(["and %d more things we could not judge" % more, "", CardPanel.DIM])
+	rows.append_array(asked_rows(r))
 	var well := WentWell.rows(r).slice(0, 1)
 	for w in well: rows.append([w[0], w[1], GREEN])
 	if well.is_empty(): rows.append([good_things(r)[0], "", GREEN])

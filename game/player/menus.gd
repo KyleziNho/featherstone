@@ -40,12 +40,15 @@ func home(sub: String) -> void:
 
 
 func practise() -> void:
-	panel.open(Names.PRACTISE, "", [
+	var list := [
 		{"id": "park", "title": Names.PARKING, "icon": "park"},
 		{"id": "gears", "title": Names.GEARS, "icon": "lever", "off": not main.manual.on(), "sub": "" if main.manual.on() else "Manual car only"},
 		{"id": "cars", "title": Names.CARS, "icon": "meet"},
 		{"id": "guide", "title": Names.GUIDED, "icon": "road"},
-		small("menu", "Back", "back")], 2)
+		small("menu", "Back", "back")]
+	# The robot driver does not pass it in the automatic yet: only in the manual until it does.
+	if not main.manual.on(): list = list.filter(func(c): return c.id != "guide")
+	panel.open(Names.PRACTISE, "", list, 2)
 
 
 func parking() -> void:

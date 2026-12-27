@@ -2,7 +2,7 @@ extends SceneTree
 ## Drives the mock test in the REAL game: real menu, real car and pedals, real traffic, real marking.
 ## The driver is careful: it looks all round, signals as the route says, waits for traffic.gap(), and never speeds.
 ##   godot --headless --xr-mode off --fixed-fps 90 --path game -s res://tests/full_mock.gd -- --mute --flat [--from=3150 --to=4130]
-## Without --from it starts at the menu, answers the tell-me card, and drives to the report (12 km: many minutes).
+## Without --from it starts at the menu, and drives to the report (12 km: many minutes).
 ##   --pause_at=<s>    pause there, go to the menu, resume from disk, carry on (not with --from: the game does not save those)
 ##   --after=<style>   drive in this style after the resume
 ##   --style=<x>       good, nolook, nosignal, nogap (does not wait for gaps), late (looks only once a second)
@@ -322,10 +322,6 @@ func _tick() -> void:
 	var kw := 2.0 * sin(e) / maxf(1.0, sqrt(dx * dx + dy * dy))
 	var st := clampf(atan(kw * Feel.WHEELBASE * (1.0 + Feel.UNDERSTEER * v * v)) / Feel.MAX_ROAD_WHEEL, -1.0, 1.0)
 	if absf(st) > 0.97 and (tight.is_empty() or s - tight[-1] > 8.0): tight.append(int(s))
-	# show me
-	if ex._show_state == "asked":
-		shown += dt
-		if shown > 3.0: main._control(ex._show); shown = -99.0
 	# signals
 	var ind := 0
 	if det.parked: ind = 1
