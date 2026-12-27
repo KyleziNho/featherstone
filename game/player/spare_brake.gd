@@ -50,7 +50,7 @@ func update(rig: VRRig, dt: float) -> void:
 	var input := rig.input
 	input.vr_brake = maxf(input.vr_brake, pull)
 	if not no_brake(): return
-	if pull > 0.0 or _flat_pedal(): known = true
+	if pull > 0.0 or rig.drive.thumb.braked or _flat_pedal(): known = true
 	if known or _life[0] < DEAD or not rig.car.enabled or rig.car.speed_mph > 0.5: return
 	waiting = true
 	input.vr_go = 0.0

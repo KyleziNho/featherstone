@@ -2,13 +2,19 @@ class_name HandHints
 extends Node3D
 ## Small labels by each hand saying what its buttons do. Each goes for good once it has been used.
 
-const WORDS := {"hold0": "L1  Hold", "brake": "L2  Brake", "hold1": "R1  Hold", "go": "R2  Go", "lever": "L1  Gear stick", "handbrake": "Circle  Handbrake", "pick0": "L2  Choose", "pick1": "R2  Choose"}
-const DRIVE := [["hold0", "brake"], ["hold1", "go"]]
+const WORDS := {"hold0": "L1  Hold", "hold1": "R1  Hold", "thumb": "Stick up  Go\nStick back  Brake", "lever": "L1  Gear stick", "handbrake": "Circle  Handbrake", "pick0": "L2  Choose", "pick1": "R2  Choose"}
+
+
+## What each hand is told. With hands that rest there is nothing to say about the wheel.
+static func wanted(rest: bool, manual: bool) -> Array:
+	var left: Array = [] if rest else ["lever"] if manual else ["hold0"]
+	return [left, ([] if rest else ["hold1"]) + ["thumb"] + (["handbrake"] if manual else [])]
+
 
 const DOOR := 0.655              ## the driver's door trim, nearest point, in either car
 
 var used := {}
-var drive: Array = DRIVE        ## which of them, for the left and right hand
+var drive: Array = wanted(true, false)        ## which of them, for the left and right hand
 var always: Array = ["", ""]    ## shown instead of them until it is cleared
 var only: Array = []            ## a lesson's own words for the left and right hand; [] = the usual ones
 var _tags: Array[Node3D] = []
@@ -49,8 +55,9 @@ func text(i: int) -> String: return _words[i].text if _tags[i].visible else ""
 
 func update(rig: VRRig, in_menu: bool) -> void:
 	if not in_menu:
-		if rig.trigger(0) > 0.3 and rig.input.vr_brake > 0.0: use("brake")
-		if rig.trigger(1) > 0.3 and rig.input.vr_go > 0.0: use("go")
+		if rig.input.vr_brake > 0.2: use("braked")
+		if rig.input.vr_go > 0.2: use("went")
+		if used.has("braked") and used.has("went"): use("thumb")
 	for i in 2:
 		var s := ""
 		for id in ([("pick%d" % i)] if in_menu else drive[i]):

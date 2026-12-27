@@ -5,6 +5,8 @@ extends RefCounted
 
 var grab := WheelGrab.new()
 var recorder: DriveRecorder           ## null = do not record
+var thumb := ThumbPedals.new()        ## the right thumbstick is go and brake
+var foot := BrakeFoot.new()
 var stick_only := false
 var on_stick := false                 ## the thumbstick (or keys) steered last, no hand on the wheel since
 var _stick_rest := 9.0                ## seconds since the thumbstick was used
@@ -12,7 +14,7 @@ var _stick_rest := 9.0                ## seconds since the thumbstick was used
 
 ## The thumbstick is being used, or was a moment ago.
 func thumb_busy(sticks: Array[Vector2]) -> bool:
-	return _stick_rest < 1.5 or StickSteer.pick(sticks[0], sticks[1]) != 0.0
+	return _stick_rest < 1.5 or StickSteer.sideways(sticks[0]) != 0.0
 
 
 ## pos: hands in the wheel's space. grips: what is left for the wheel (0 when a hand is busy elsewhere).
@@ -25,7 +27,9 @@ func thumb_busy(sticks: Array[Vector2]) -> bool:
 func update(pos: Array[Vector3], grips: Array[float], raw_grips: Array[float], triggers: Array[float], sticks: Array[Vector2], seen: Array[bool], dt: float, car: PlayerCar, menu_open: bool, pulse: Callable, other := false, auto := false) -> void:
 	var input := car.input
 	var v := absf(car.speed)
-	var x := 0.0 if menu_open else StickSteer.pick(sticks[0], sticks[1])
+	# The left thumb steers. The right one has the pedals, so it steers only when the left controller is gone.
+	var x := 0.0 if menu_open else StickSteer.sideways(sticks[0])
+	if x == 0.0 and not menu_open and not seen[0] and not grab.any_held(): x = StickSteer.sideways(sticks[1])
 	_stick_rest = 0.0 if x != 0.0 else _stick_rest + dt
 	var squeezes: Array[float] = [0.0, 0.0]
 	if stick_only or menu_open: grab.let_go()
@@ -45,8 +49,10 @@ func update(pos: Array[Vector3], grips: Array[float], raw_grips: Array[float], t
 		input.vr_wheel_live = grab.any_held() or absf(grab.angle) > 0.5 or absf(before) > 0.5
 	input.vr_wheel = Feel.wheel_to_steer(grab.angle, v)
 	input.vr_stick = x
-	input.vr_go = 0.0 if menu_open else pedal(triggers[1])
-	input.vr_brake = 0.0 if menu_open else pedal(triggers[0])
+	if menu_open: thumb.reset()
+	else: thumb.update(sticks[1], dt)
+	input.vr_go = 0.0 if menu_open else maxf(pedal(triggers[1]), thumb.go)
+	input.vr_brake = 0.0 if menu_open else maxf(pedal(triggers[0]), thumb.brake)
 	for i in 2:
 		if grab.buzz[i] != null and not menu_open: pulse.call(i, grab.buzz[i][0], grab.buzz[i][1], grab.buzz[i][2])
 	if recorder and not menu_open: recorder.update(dt, car, grab, raw_grips, triggers, sticks, pos, seen, auto)
