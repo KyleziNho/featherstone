@@ -469,7 +469,7 @@ func _gear_cue() -> Dictionary:
 ## Which look is still to come before this part, or "". Looks that cannot be told are asked for, then left.
 func _look_due() -> Array:
 	if _begun:          # drove off without it: still worth asking for, until they are on their way across
-		if leg.kind == "right" and way() > 0 and car.indicator != 1 and not _signalled and not _skip_signal and pose().y < 2.6: return ["Signal right", "Then the blind spot", "turn-right"]
+		if leg.kind == "right" and way() > 0 and car.indicator != 1 and not _signalled and not _skip_signal and pose().y < 2.6: return ["Signal right", "Blind spot", "turn-right"]
 		return []
 	var go: String = _go_words()[0]
 	if car.indicator != 0 and not _skip_signal and leg.kind == "right-back": return ["Cancel the signal", "Look all round", "tick"]
@@ -484,7 +484,7 @@ func _look_due() -> Array:
 			if _across(): return []
 			if car.indicator != 1 and not _cannot:
 				for q in [["left", "Left mirror"], ["rear", "Middle mirror"], ["right", "Right mirror"]]: if not _seen.has(q[0]): return ["Check mirrors", q[1], "mirror"]
-			if car.indicator != 1 and not _skip_signal: return ["Signal right", "Then the blind spot", "turn-right"]
+			if car.indicator != 1 and not _skip_signal: return ["Signal right", "Blind spot", "turn-right"]
 			if not _cannot and not _seen.has("shoulder_r"): return ["Right blind spot", go, "shoulder-right"]
 		"away":           # moving off again, from the right: Highway Code 159
 			if _cannot or not _across(): return []
