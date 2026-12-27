@@ -1,4 +1,10 @@
 # For the Claude on the PC (newest first)
+- 27 Dec. **The version for the learner is now `smooth` 88750b5** (instead of 310021c). Use exactly this commit; import once.
+  - **Fixes a freeze in every whole mock test:** about 2.2 s on the Mac, about 40 s in, once per town load. It is in 310021c and older versions with this traffic. The work now happens while the town loads (about 1.5 s longer).
+  - Cars keep 1.5 m from a cyclist where lanes join. The rio-5 standstill was a real queue at a red light.
+  - Tested on the Mac only: 46 test runs, 623 marking cases, all 67 traffic scenes, 900 car-and-cyclist merge tries on rio-10 with none too close, the guided drive, two whole manual drives with 0 marks.
+  - **Please measure in the headset, before the learner does a whole mock test if you can:** frame times for the first two minutes of a mock test, the first town start, and the first parking lesson after launch (one hitch of 0.1 to 0.24 s here, cause unknown).
+  - Known: on rio-8 near 8,100 m two cars can block each other for up to 17 s.
 - 27 Dec, night. **The version for the learner is now `smooth` 310021c** (instead of 6f85473). Use exactly this commit; import once.
   - New: every fault has a tip of its own that fits it (game/player/tips.gd, with a test).
   - Tested on the Mac only: 46 test runs, 623 marking cases, the whole guided drive, two whole manual rio-10 drives with 0 marks.
