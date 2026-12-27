@@ -65,7 +65,7 @@ The bicycles, motorbikes and their riders (`models/riders.glb`, `game/art/src/ri
 The Celica cockpit (`models/celica_cockpit.glb`, `tex/celica*.webp`, `game/art/src/celica_cockpit.py`, `src/web/celica.html`) was made for this project, by eye from photos used as reference only; no photo or outside model is in it. The Toyota emblem is our own drawing of Toyota's trademark, for private use only.
 
 The Celica from outside, and the bonnet, mirror housings and wing the driver sees, and the car's side in the mirrors (`models/celica_out.glb`, `models/celica_shell.glb`, cut down by `game/art/src/st205.py`): This work is based on "Toyota Celica ST205 GT4" (https://sketchfab.com/3d-models/toyota-celica-st205-gt4-af4fec1626f047339857d98b4f0f7273) by Rtag63 (https://sketchfab.com/Rtag63) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
-Origin unconfirmed: we could not confirm that the uploader made this model. It is here for private practice only and must be removed, from the git history too, before the project is ever shared or made public.
+Changes: cut down, simplified into three detail levels and recoloured. We could not confirm who first made the model; if it is yours, open an issue.
 
 ## Official road signs (`game/tools/signs/`, `game/tools/faces.js`, `game/art/src/bus970.json`)
 Traffic signs are Crown copyright. Contains public sector information licensed under the Open Government Licence v3.0 (https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). Checked on 26 December 2026.
