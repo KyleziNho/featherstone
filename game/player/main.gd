@@ -863,6 +863,7 @@ func _act(what: String) -> void:
 		"menu":
 			if state == State.DRIVE: _pause()
 			elif state == State.PAUSE: _resume()
+			elif state == State.RESULT and not panel.visible: _back()      # a page that did not come up must never lock anyone in
 		"retry": _ask_restart()
 		"repeat" when manual.clicked(): pass
 		"repeat": if state == State.DRIVE and coach and coach.has_method("repeat_last"): coach.repeat_last()
@@ -884,6 +885,9 @@ func set_guidance(on: bool) -> void:
 
 ## Car controls: touched on the centre screen, or keys 4 to 9 and H.
 func _control(id: String) -> void:
+	if id == "menu" and state == State.RESULT:
+		_act("menu")
+		return
 	if id == "" or state != State.DRIVE: return
 	_note("control " + id)
 	if id == "menu":              # a tap on the screen itself
