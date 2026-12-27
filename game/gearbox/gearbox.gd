@@ -49,7 +49,6 @@ var rec := ShiftLog.new()
 ## For the drill and the set-up lesson.
 var asked := 99: set = _set_asked  ## the gear just asked for, 99 = nothing asked
 var drill := false               ## standing still, no clutch needed
-var placing := false             ## the hand is being measured: the lever takes nothing
 var _land_for := Vector3.INF
 var clutch := 0.0                ## pedal 0..1, 1 = down
 var handbrake := true: set = set_handbrake
@@ -243,7 +242,7 @@ func before(dt: float) -> void:
 func step(dt: float, v: float, brake: float, pitch: float) -> float:
 	if not car.enabled: return move_toward(v, 0.0, 8.0 * dt)
 	if _check_on: return move_toward(v, 0.0, 3.5 * dt)
-	if drill or placing: return move_toward(v, 0.0, 8.0 * dt)
+	if drill: return move_toward(v, 0.0, 8.0 * dt)
 	_slope = -9.81 * sin(pitch)
 	drive.gear = lever.gear
 	drive.clutch = clutch
@@ -261,6 +260,10 @@ func wanted_map() -> String:
 ## True while the car is held for the controls check. The lessons wait for it.
 func checking() -> bool: return _check_on or (_needs_check() and car.enabled)
 func check_text() -> String: return "Stopping: the controls are changing" if _check.is_empty() else str(_check[0][1])
+## The same in at most four words, for the screens.
+func check_main() -> String:
+	if _check.is_empty(): return "Stopping"
+	return {"brake": "Right stick back: brake" if _map == "left_foot" else "L2 brakes: squeeze", "clutch": "Left stick back: clutch" if _map == "keep_brake" else "L2 clutch: squeeze", "go": "R2 goes: squeeze"}[_check[0][0]]
 func _needs_check() -> bool: return car.input.vr_on and not car.input.has_robot() and wanted_map() != _map
 
 
@@ -395,7 +398,7 @@ func vr_hands(p_rig: Node3D, grips: Array[float], dt: float) -> void:
 	if free and not lever.held and rig.wheel_pivot and rig.grab.has_method("rim_distance"):
 		var rim: float = rig.grab.rim_distance(rig.wheel_pivot.global_transform.affine_inverse() * (rig.hands[0] as Node3D).global_position)
 		if rim < 0.07 or rim < lever.far(hand) * 0.8: free = false
-	var use: bool = free and not _hb_hold and not placing and settings.stick == "hand"
+	var use: bool = free and not _hb_hold and settings.stick == "hand"
 	if not lever.held and free: _hand_on_brake(grips[0], rig.tracked(0), hand)
 	lever.revs = _revs()
 	lever.update(dt, hand, grips[0] if use or lever.held else 0.0, rig.tracked(0))
@@ -411,13 +414,19 @@ func vr_hands(p_rig: Node3D, grips: Array[float], dt: float) -> void:
 		rig.pulse(0, 45.0, clampf(0.08 + drive.grip * 0.5, 0.0, 0.4), 0.04)
 
 
+## The sizes are those of player/touch_areas.gd, when there is one.
+func _brake_is_nearer(d: float, knob: float) -> bool:
+	var a: Node = rig.get("areas")
+	return d < a.reach("brake") and a.margin("brake", d) < a.margin("lever", knob) if a else d < 0.12 and d - 0.045 < knob - 0.055
+
+
 func _hand_on_brake(grip: float, seen: bool, from_knob: Vector3) -> void:
 	var g: Node3D = _brake_node.get_node_or_null("GripHandbrake") if _brake_node else null
 	if g == null: return
 	var p: Vector3 = _root.global_transform.affine_inverse() * rig.hands[0].global_position
 	var d := p.distance_to(_root.global_transform.affine_inverse() * g.global_position)
 	var squeeze := grip > (0.35 if _hb_press else 0.55)
-	if squeeze and not _hb_press and seen and d < 0.12 and d - 0.045 < lever.far(from_knob) - 0.055:
+	if squeeze and not _hb_press and seen and _brake_is_nearer(d, lever.far(from_knob)):
 		_hb_hold = true
 		_hb_y = p.y
 	_hb_press = squeeze

@@ -264,7 +264,6 @@ func _title(id: String) -> String:
 func start_level(id: String, extra := {}) -> void:
 	if _starting: return
 	if rig.active and (not _seated or rig.seat_watch.away): _sit_quietly()
-	if setup.offer(id, extra, start_level.bind(id, extra)): return
 	_starting = true
 	panel.clear()
 	await _go_dark()
@@ -533,16 +532,11 @@ func _make_coach() -> void:
 		coach = load("res://gearbox/gear_lessons.gd").new()
 		coach.in_vr = rig.active or args.has("simvr")
 		coach.moved.connect(func(): _fade = 1.0; rig.grab.reset())
-	elif world is TestPad and level.get("mode") == "comfort": coach = setup.new_session()
-	elif world is TestPad and level.get("mode") == "first":
-		coach = FirstMinuteManual.new() if manual.on() else FirstMinute.new()
-		coach.game = self
-		coach.noted.connect(_note)
-	elif world is TestPad:
-		coach = LearnCoach.new()
-		coach.in_vr = rig.active or args.has("simvr")
-		coach.look = look
-		coach.noted.connect(_note)
+	elif world is TestPad:            # the tutorial, or with mode "comfort" only its first part. No mode: an empty pad, for tests
+		if str(level.get("mode", "")) != "":
+			coach = FirstMinute.new()
+			coach.game = self
+			coach.noted.connect(_note)
 	else:
 		for path in ["res://coach/coach.tscn", "res://coach/coach.gd"]:
 			if coach == null and ResourceLoader.exists(path):

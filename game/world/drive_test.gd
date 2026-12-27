@@ -68,6 +68,8 @@ func _physics_process(dt: float) -> void:
 	if n == 0 or line == null or not w.track: return
 	n += 1
 	stat.t += dt
+	if s > stat.get("mark_at", s): stat.get_or_add("mark", []).append([int(s), int(stat.t)])
+	if s > stat.get("mark_at", 0.0): stat.mark_at = s + 500.0
 	if a.has("time"):                     # what the traffic itself costs
 		w.traffic.set_physics_process(false)
 		var t9 := Time.get_ticks_usec()
@@ -81,6 +83,8 @@ func _physics_process(dt: float) -> void:
 	stat.frame_us = maxf(stat.frame_us, Time.get_ticks_usec() - t1) if n > 90 else 0.0
 	if n > 90: cost.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0); cost2.append((Time.get_ticks_usec() - t1) / 1000.0)
 	if n > 90: stat.worst_ms = maxf(stat.worst_ms, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
+	if a.has("watch") and n % 6 == 0:                # everything about these cars: --watch=12,30
+		for c in t.cars: if str(c.id) in a.watch.split(","): print("WATCH %.1f me %.0f %s%d s%.1f v%.1f a%.1f off%.1f goal%.1f room%.1f %s%s%s x%.1f y%.1f dir%.0f line%d/%d F%d stuck%.0f meet%s rule%s gives%s stops%s joins%s" % [t.clock, s, c.kind, c.id, c.s, c.v, c.a, c.off, c.goal, minf(c.room, 999), "fixed " if c.fixed else "", "passed " if c.passed else "", "back " if c.back else "", c.x, c.y, rad_to_deg(c.dir), t.lines.find(c.line), c.line.L, c.facing, c.stuck, c.meet.get("hold", 0) if c.meet else "", c.breaking, c.line.gives.filter(func(g): return absf(g.s - c.s) < 40.0).map(func(g): return [snappedf(g.s - c.s - c.hl, 0.1), g.kind]), c.line.stops.filter(func(g): return absf(g.s - c.s) < 60.0).map(func(g): return [snappedf(g.s - c.s - c.hl, 0.1), w.signal_state(g.id)]), c.line.joins.filter(func(g): return absf(g - c.s) < 25.0).map(func(g): return int(g - c.s))])
 	var mode: String = a.get("mode", "good")
 	var way: DriveLine = line
 	if mode == "wrong" and w.track.off_route and w.track.way_back:
@@ -139,10 +143,11 @@ func _physics_process(dt: float) -> void:
 			var p := way.at(s + 1.5 + k * 1.6)
 			var side := minf(out, out_to) if c.kind == "cycle" else maxf(out, out_to)
 			if side > 0.0: p.x += cos(way.dir(s + 1.5 + k * 1.6)) * side; p.y -= sin(way.dir(s + 1.5 + k * 1.6)) * side
-			var wide: float = 1.45 if c.kind == "cycle" and mode == "good" and cos(angle_difference(c.dir, t.pdir)) > 0.6 else 0.0
+			var wide: float = 0.6 if c.kind == "cycle" and t._on_pavement(c) else 1.45 if c.kind == "cycle" and mode == "good" and cos(angle_difference(c.dir, t.pdir)) > 0.6 else 0.0
+			if mode == "good" and c.kind != "cycle" and c.v > 0.3 and c.breaking == "pulls_out" and cos(angle_difference(c.dir, t.pdir)) > -0.5: wide = 1.5        # sees it coming out, not only when it is in the lane
 			if absf(c.x - p.x) > c.hl + 2.0 + wide or absf(c.y - p.y) > c.hl + 2.0 + wide: continue
 			for m in [-1.0, -0.5, 0.0, 0.5, 1.0].map(func(z): return z * (c.hl - 0.7)):
-				if Vector2(c.x + sin(c.dir) * m - p.x, c.y + cos(c.dir) * m - p.y).length() < c.hw + 0.92 + wide and (mode != "rude" or cos(angle_difference(c.dir, t.pdir)) > 0.8): room = minf(room, k * 1.6 - 3.0 + (c.v * c.v / 5.0 if cos(angle_difference(c.dir, t.pdir)) > 0.5 else 0.0))
+				if Vector2(c.x + sin(c.dir) * m - p.x, c.y + cos(c.dir) * m - p.y).length() < c.hw + 0.92 + wide and (mode != "rude" or cos(angle_difference(c.dir, t.pdir)) > 0.8): room = minf(room, k * 1.6 - 3.0 + (c.v * c.v / 7.0 if cos(angle_difference(c.dir, t.pdir)) > 0.5 else 0.0))
 	room = minf(room, _hook())
 	var vt := minf(top, sqrt(maxf(0.0, 2.0 * 1.8 * (room - 0.5)))) if room < 1e8 else top
 	var v_was := v
@@ -171,7 +176,7 @@ func _physics_process(dt: float) -> void:
 			v = 0.0
 			stat.said.append("put on another road at %d" % int(s))
 	for c in t.cars: # room between cyclists and everybody passing them
-		if c.kind != "cycle": continue
+		if c.kind != "cycle" or t._on_pavement(c): continue
 		for o in t.cars + [null]:
 			if o == c or o and o.kind == "cycle": continue
 			var q := Vector2(o.x, o.y) if o else Vector2(t.px, t.py)
@@ -186,6 +191,16 @@ func _physics_process(dt: float) -> void:
 			if not stat.has("passes"): stat.passes = {}
 			if not stat.passes.has(who) or stat.passes[who][0] > room2: stat.passes[who] = [snappedf(room2, 0.01), snappedf(ov, 0.1), int(s)]
 	for q in f.get("met", []): stat.meets.append(q)
+	# Stuck behind a cyclist: how long, the longest time behind one, and in all.
+	for c in t.cars:
+		if c.kind != "cycle" or c.v < 1.0 or v > maxf(c.v + 2.0, top * 0.6) or cos(angle_difference(c.dir, t.pdir)) < 0.6: continue
+		var r := Vector2(c.x - t.px, c.y - t.py)
+		var al := r.dot(Vector2(sin(t.pdir), cos(t.pdir)))
+		if al < 0.0 or al > 60.0 or way.project(c.x, c.y, s, 80).z > 4.5: continue
+		var h: Dictionary = stat.get_or_add("behind", {})
+		h[str(c.id)] = h.get(str(c.id), 0.0) + dt
+		stat.behind_s = stat.get("behind_s", 0.0) + dt
+		break
 	for c in f.conflicts: stat.conflicts.append([int(s), c.kind, c.by, c.decel, c.hit, c.v, c.room, c.turn, c.mine])
 	for c in t.cars:
 		if absf(c.x - t.px) > 14.0 or absf(c.y - t.py) > 14.0 or absf(c.h - me.global_position.y) > 2.5: continue

@@ -12,6 +12,10 @@ var gives: Array = []      ## [{s, kind: ring|giveway|oncoming, node}]
 var stops: Array = []      ## [{s, id}] traffic lights
 var zebras: Array = []     ## [{s, node}]
 var winks: Array = []      ## [[from, to, side]]
+var leave := 1e9           ## traffic changes to another line here, because this one stops further on. -1 = it leads nowhere, not used
+var next: Array = []       ## [that line, metres along it, how far to the right of it we are]
+var end_at := Vector3.ZERO  ## where it ends, seen from the learner's route: metres along, to the right, away
+var unused := false        ## turns right round in the road: no car drives it
 var joins: Array = []     ## metres where another road joins or crosses
 var pins: Array = []       ## narrow places on it: [{pin, a, b, own}], a to b along the line, own = the parked car is on our side
 

@@ -333,23 +333,22 @@ func doing() -> String: return str(main.step.get("main", ""))
 func lesson() -> void:
 	rest(); said.clear()
 	await level("gears-move"); gb = car.gearbox; await wait(0.3)
-	ok("lesson: on the dash and as a caption", doing() == "Lever into 1st" and main.caption.text == "Lever into 1st", [doing(), main.caption.text])
+	ok("lesson: four words at most, one place", doing() == "First gear" and DashScreen.wrong(main.step) == "", main.step)
 	await change(1); ok("then look round", doing().begins_with("Look all round"), doing())
 	await until(func(): return doing().begins_with("Handbrake off"), 4.0); ok("then the handbrake", doing().begins_with("Handbrake off"), doing())
 	await move(1, rim(60)); st.grip[1] = 1.0
 	st.trigger[1] = 0.4; await wait(0.2); rig._pressed("by_button", 1)
-	await until(func(): return doing().begins_with("Mirrors"), 5.0); st.trigger = [0.4, 0.0]
+	await until(func(): return doing().begins_with("Check mirrors"), 5.0); st.trigger = [0.4, 0.0]
 	await until(func(): return doing().begins_with("Handbrake on"), 6.0); ok("stopped", car.speed_mph < 0.2 and doing().begins_with("Handbrake on"), doing())
 	rig._pressed("by_button", 1); st.trigger[0] = 0.0; await change(0); await wait(0.2)
 	ok("first of three done, clean", main.coach.turn == 1 and main.coach.clean_turns == 1, [main.coach.turn, main.coach.tips])
 
 
-## The first start in the manual: the drill, moving off. Each message once. No page over four cards.
 func first_time() -> void:
+	var was: Vector3 = gb._stick.position; gb.settings.place = [0.02, 0.03, 0.01]; gb.apply(); await wait(0.1); ok("the stick stays where it is built, whatever was saved", gb._stick.position == was and not gb.options().any(func(o): return o.id == "place"))
 	main._menu(); main.settings.told = []; gb.settings.erase("clean")
 	var ids := func() -> Array: return main.panel.cards.map(func(c): return c.id)
 	main._menu(); ok("the drill first, lit, and moves are saved on this PC only", ids.call()[0] == "go:gears-drill" and main.panel.index == 0 and "record" in main.settings.told and main.panel.find_children("*", "Label3D", true, false).any(func(l): return "this PC only" in l.text))
-	gb.settings.place = [0.02, 0.03, 0.01]; gb.apply(); ok("the stick stays where it is built, whatever was saved", gb.settings.place == [0.0, 0.0, 0.0])
 	main.level = {"id": "gears-drill"}; main._finished({"lesson": "drill", "good": "x", "fix": "y"}); await wait(3.0)
 	ok("then Moving off, and once where reverse may be", ids.call() == ["go:gears-move", "retry", "menu"] and "reverse" in main.settings.told, ids.call())
 	main._menu()

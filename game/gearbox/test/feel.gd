@@ -1,6 +1,6 @@
 extends SceneTree
 ## The set-up lesson, the one-minute drill, recording, press-once grip and thumbstick flicks, with a pretend hand.
-## godot --headless --fixed-fps 90 -s res://gearbox/test/feel.gd -- --level=gears-place --simvr --mute --nosave
+## godot --headless --fixed-fps 90 -s res://gearbox/test/feel.gd -- --level=gears-drill --simvr --mute --nosave
 var main; var bad := 0; var gb; var st; var home: Transform3D
 const LOG := "user://gear-shifts-test.jsonl"
 func check(ok: bool, what: String) -> void:
@@ -34,31 +34,11 @@ func run() -> void:
 	gb.rec.file = LOG
 	main.retry(); await secs(0.3)
 	var over := []
-	main.coach.finished.connect(func(r): over.append(r))
-	aim()
-	check(main.coach.steps[0].do.begins_with("Rest your hand"), "set-up asks for the hand first")
 	var k0: Vector3 = gb._stick.position
-	var stick0: Transform3D = gb._stick.global_transform; var boot0: Vector3 = gb._art_node("Gaiter").position; var seat0: Vector3 = main.rig.seat
-	await hand(Vector3(-0.03, 0.27 + 0.06, 0.10), 0.3)
-	st.grip[0] = 1.0; await secs(0.6); st.grip[0] = 0.0; await secs(0.2)
-	check(main.coach.steps[main.coach.k].do.contains("seat") and main.rig.seat == seat0, "hand far off: offers a seat move, moves nothing yet: %s | %s" % [main.coach.steps[main.coach.k].do, main.coach.steps[main.coach.k].note])
-	st.grip[0] = 1.0; await secs(0.5); var part: Vector3 = main.rig.seat - seat0; st.grip[0] = 0.0; await secs(0.3)
-	check(part.length() > 0.01 and part.length() < 0.03 and (main.rig.seat - seat0).distance_to(part) < 0.003, "seat moves slowly, only while they hold: %s" % part)
-	st.grip[0] = 1.0; await secs(3.0); st.grip[0] = 0.0; await secs(0.3)
-	check((main.rig.seat - seat0).z < -0.07 and (main.rig.seat - seat0).y < -0.03, "seat came closer and lower: %s" % (main.rig.seat - seat0))
-	check(gb._stick.global_transform.is_equal_approx(stick0) and gb._art_node("Gaiter").position == boot0, "the stick and its boot have not moved")
-	check(not gb.settings.has("place"), "no place for the stick is kept")
 	aim(); await hand(Vector3(0.02, 0.28, 0.02))
 	check(gb.lever.glow and gb.shown.halo.visible, "near: glows")
 	st.grip[0] = 1.0; await secs(0.1)
 	check(gb.lever.held and gb.shown.hand.visible and gb.shown.picture.visible, "held: hand on the knob, small gear picture shown")
-	for n in 8:
-		var want: int = gb.asked
-		await gear(want, 0.35)
-		if gb.gear != want and over.is_empty(): check(false, "wanted %d, got %d" % [want, gb.gear])
-	await secs(0.2)
-	check(not over.is_empty(), "set-up finished: %s" % (over[0].good if over else ""))
-	check(gb.lever.lean > 0.15, "learnt this arm: lean %.2f" % gb.lever.lean)
 	st.grip[0] = 0.0; await secs(0.1)
 	# The drill
 	main.start_level("gears-drill"); await secs(1.0)
