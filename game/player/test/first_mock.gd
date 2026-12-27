@@ -161,4 +161,4 @@ func _done(how: String) -> void:
 			main._chosen(id)
 			await wait(0.3)
 			page(id)
-	super(how)
+	super(how if main.report.get("reached_end", false) or how != "finished" else "ended by hand")      # full_mock.gd counts quarters of a whole route

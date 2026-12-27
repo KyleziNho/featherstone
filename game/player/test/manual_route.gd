@@ -90,11 +90,18 @@ func _pedals(r: Dictionary, dt: float) -> void:
 			if back: want_gear = -1
 			elif step_t > 1.2 and _gear(v * 2.237, gb.gear) != gb.gear and v > 1.5: _to("change"); want_gear = _gear(v * 2.237, gb.gear)
 			if not easy and (brake > 0.0 and v < 2.6 or v < (1.2 if gb.gear == 1 else 2.0)): clutch = 1.0
+			if not easy and need_go and v < 0.3 and step_t > 1.0: _to("ready")      # nearly stopped, then clear again: find the bite again
 		"change":
 			gas = 0.0
 			if not easy: clutch = move_toward(clutch, 1.0 if gb.gear != want_gear else 0.0, dt / (0.12 if gb.gear != want_gear else 0.7))
 			if gb.gear == want_gear and clutch <= 0.0 and step_t > 0.4: _to("go")
 			elif step_t > 3.0: _to("go")
+	if not gb.running:                 # stalled: handbrake, clutch right down, start it, then move off again
+		r.handbrake = true
+		gas = 0.0
+		clutch = 1.0
+		if gb.settings.help == "real" and gb.clutch > 0.9 and step_t > 0.0: gb.start()
+		_to("ready")
 	r.gear = want_gear if easy or clutch > 0.9 or step == "stand" else gb.gear
 	r.clutch = clutch
 	r.throttle = gas
