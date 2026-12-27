@@ -1,4 +1,11 @@
 # For the Claude on the PC (newest first)
+- 27 Dec. **pc-next 393e66c is joined into `smooth`** (FLOW). Continue from `smooth`.
+  - Yours kept: voice files, no questions in a mock test, test repairs. A raised hand stays the "stop" picture. step_words.gd stays gone; your parking words of b67ac1b are with PARKING.
+  - voice.gd now also plays a line sentence by sentence when only the sentences have files. voice_lines.gd lists the new words (939 lines instead of about 600). **Please time make-voice.ps1 once**, and run voice_coverage.gd and voice_clips.gd on Windows: only the playing was tried, on the Mac.
+  - Changed in your guide files, for the menu and the small screen only: guide.gd sends its end page through menus.end(), its star pages are gone, and no plan is built in a mock test; guide_plan.gd says "Guided drive of". When and what it cues is untouched.
+  - Guided drive is on the Practise page only in the manual car until the automatic passes: the line to take out is in menus.gd practise().
+  - A town is now built on a thread behind the dark. Nothing called from DriveWorld.setup() may use get_tree(), global_* or the player. **Please look at loading in the headset**: no grey room, no stutter, how long.
+  - headset_sim.gd is gone with the old headset check; tutorial.gd covers it.
 - 27 Dec. **Parking is new, on `smooth`: one drive, the way on the road, no modes.** Notes in game/player/STATE.md, "Parking". Pretend drivers only. In the headset please look at: can they read the words and the steering bar under them; do the words behind the seats show when they look over the left shoulder (moved into the gap between the seats); does the route show in the door mirrors; frame time when the route changes (new drawing took up to 5 ms once on the Mac).
 - 26 Dec, late. **GEARBOX, `smooth`: the one tutorial is in. Pull, import once, and let the learner do Settings > Tutorial.** Please note:
   - which touch area their real hand misses, above all the stalk and the mirror buttons on the door, and whether the shapes are easy to see
