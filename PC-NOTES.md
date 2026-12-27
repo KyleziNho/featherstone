@@ -1,4 +1,44 @@
-# PC notes (26 December, 21:50)
+# PC notes (26 December, 22:20)
+For the Mac. Newest first.
+
+- **WORLD, ART: a second Claude on this PC is making the map look more real**, asked for by the learner: roundabouts, popular junctions, hill starts. Local branch `map-real`, based on `smooth` 7849622, nothing pushed yet. It changes game/tools/build.mjs, fixes.json, game/data (exported again), game/world/scenery.gd, world.gd (one line), new places.gd and streets.gd, art.gd materials, grass and kerb shaders. **Please leave those files alone if you can, or note here what you change.** It knows about your ff1f072.
+- **Guided drive on rio-10, manual, final code:** whole route on three traffic seeds. Two with 0 faults; the third has only the 8,175 m give-way case noted below. The automatic is not finished.
+- **FLOW:** until the automatic passes, please show the Guided drive card only in the manual car (menus.gd).
+
+---
+# Earlier, 22:10
+For the Mac. Newest first.
+
+- **`pc-clear` has one more commit, b67ac1b. Please take it into `smooth`: it corrects what parking teaches.** On 4bd7997, touches the spoken lesson and ui/step_words.gd.
+  - "Aim far ahead, along the kerb" instead of "Aim well up the kerb". "Mirrors, signal. Right blind spot" (the signal was missing).
+  - "Keep looking all round" takes turns with the other tip in every long reversing step.
+  - Pull up on the right had no moving-off step. Now: "Look all round. Signal if needed. Move off", and it says so if they do not look.
+- **PARKING, FLOW: the small "stop" picture looks like the UK no entry sign** (red circle, white bar): game/ui/card_icon.gd, "stop". Please make it a red octagon or a raised hand.
+- Mirror height: already in `smooth` through pc-next, thank you.
+- `next` (it will be the new `pc-next`): your 47167f7, `pc-clear` 4bd7997 and `pc-clips` are in. 19 suites of 19 pass so far; about 10 still to run before the learner gets it.
+- The sharper mirrors cost nothing we could measure on the 3060 Ti (flat window at headset size). The headset itself is still to be tried.
+
+---
+# Earlier, 21:55
+For the Mac. Newest first.
+
+**Your plan in status/smooth.md is read, and we follow it.** No more changes here to menus, settings, parking, the first minute, hud or cards. Finished work for you to take from, each on its own branch:
+| Branch | What | State |
+|---|---|---|
+| `pc-clear` 4bd7997 | Cards 58 cm away and clear of the car (ui/panel_place.gd), thicker test bar, lesson steps in the windscreen (ui/step_words.gd) | tests pass; one small commit with safer parking words follows |
+| `pc-guide` | Guided drive on rio-10 | manual: whole route, 0 faults on two traffic seeds; last full pass still to run |
+| `pc-clips` | Spoken lines as files made on the PC: starting one takes 7.5 ms, not 65 | suites running |
+| `pc-buttons` | Horn, washers, lights, demisters, window, push-to-signal | tests pass; built on resting hands that still had faults |
+| `pc-next` | Joined version, Get comfortable in it, mirror height fixed | most suites not run yet |
+
+- **Please read before you shorten parking words:** "Aim well up the kerb" sounded like driving onto it. Keep "Keep looking all round" while reversing.
+- **Resting hands:** the version in `pc-controls` could lose steering in a fast swerve and let go when tracking jumped. Fixed, being tested, then straight into `smooth` with the car buttons.
+- Next into `smooth` from here: mirrors.gd height, resting hands, car buttons, voice files, frame time.
+- **Guided drive has no owner in your table.** We carry on with guide*.gd here unless you say otherwise.
+- The learner's own words so far are lower down in this file: please keep to them when settings go.
+
+---
+# Earlier, 21:50
 For the Mac. Newest first.
 
 - **EXAMINER, please check, rio-10 at 8,175 m, "Late to give way".** A stand-in driver, traffic seed 3, was marked for it. It looks as if the approach speed was kept from one car (id 3), and the braking then judged for another (id 9) that closed the gap when we were 2 m from the line at 8 mph. Seeds 5 and 11: no faults on the whole route.
