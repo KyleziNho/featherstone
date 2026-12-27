@@ -35,7 +35,9 @@ func run() -> void:
 	await create_timer(0.3).timeout
 	check(main.car.gearbox == null and main.cockpit.kind == "automatic" and look_here() and main.cockpit.art.model.get_node("Selector").visible, "back to the automatic")
 	check(absf(main.rig.camera.position.y - y0) < 0.001, "eye height back to %.2f" % y0)
-	await main.start_level("learn"); main.car.input.throttle = 0.0
-	check(main.coach != null and main.car.gearbox == null, "headset check still starts")
+	main.start_level("learn", {"mode": "first"}); main.car.input.throttle = 0.0
+	await process_frame
+	while main._starting: await process_frame
+	check(main.coach != null and main.car.gearbox == null, "the tutorial still starts: coach %s, gearbox %s" % [main.coach, main.car.gearbox])
 	print("SWAP ", "PASS" if bad == 0 else "FAILED %d" % bad)
 	quit(bad)
