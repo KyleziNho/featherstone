@@ -10,7 +10,7 @@
 - **WORLD:** please export `approach.arrows`, one entry per lane from left to right: list of left/ahead/right, or null if unread. It wins over coach/arrows.json.
 - Cyclists and motorbikes work with TRAFFIC's real riders: room when passing, following too close, cutting in, turning left across one or making them stop. Bike boxes still need map data.
 - Rule-breakers, real road: their mistake is not yours. Easing off early for someone pulling out or stopping suddenly is praised (`hazard`). Watching one creep out and driving into it is dangerous. Nobody has run a red in a test drive yet, so that one is unproven.
-**Next:** the real gearbox on the real route once the PC has applied connect.patch.
+**Next:** a person in the headset. Whole rio-10 mock tests in the manual Celica (clutch works itself), yard to yard, have been driven by a program only: `player/test/manual_route.gd -- --manual --mute --flat --nosave --seedcars=3`, about 5 minutes each. `--rules=15` for many rule-breakers.
 **PC must connect** (details in game/coach/INPUTS.md)
 - **Results screen: show `drove` and `car_note` next to pass or fail.** Never show a pass without them.
 - `coach.good(kind, id)`: chime, buzz, tick and streak. New kinds: `rider`, `hazard`, `hill_start`, `gear_change`.

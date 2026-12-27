@@ -47,6 +47,7 @@ Vine Island lane choice is still not marked: the lane count is known, the arrows
 - Stopping place only knows roads, entrances and crossings on the map, not house driveways or bus stops.
 - View ahead counts walls, buildings and hills, not hedges.
 - Thresholds: 4 from a source, 90 game estimates. The repeat rule is an estimate: DVSA gives no number.
+- False marks found by whole robot drives on rio-10 and fixed: a jolt while stopping in a queue counted as late for a parked car further on (8,175 m); stopping for someone crossing inside a turn (2,704 m); staying out just past a cyclist with no room to pull in (3,035 m).
 - Crashes: no blame for being hit while properly stopped, or cut up after braking at once and hard. Still dangerous: wrong side, sideways into someone, red light, rolling back, stopped across a junction mouth, late braking. Who caused it not seen: written down as "not sure".
 - NOT seen by this: stopping in a silly place on an open road and being hit from behind gives "couldn't tell".
 - Staying in the wrong lane safely is one driving fault at most. A wrong turn is not a fault.

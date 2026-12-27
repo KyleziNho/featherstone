@@ -109,8 +109,8 @@ func _go() -> void:
 		if a.has("simvr"): main._chosen("mock")  # in a headset the menu starts on Headset check
 		else:                                      # Mock test is straight below Carry on
 			await wait(0.3)
-			await press(KEY_DOWN); await press(KEY_RIGHT)
-			ok("down and right from Carry on is Mock test", main.panel.cards[main.panel.index].id == "mock")
+			await press(KEY_DOWN)
+			ok("down from Carry on is Mock test", main.panel.cards[main.panel.index].id == "mock")
 			main.settings.routes = {}
 			for q in main.routes: if q.id != route: main.settings.routes[q.id] = 1.0      # the one driven least lately
 			await press(KEY_ENTER)
@@ -259,7 +259,9 @@ func _tick() -> void:
 	for c in w.traffic.cars:
 		if absf(c.x - x) > 75.0 or absf(c.y - y) > 75.0: continue
 		# Someone about to cross or join in front: a careful driver eases off before it is a problem.
-		if style != "nogap" and c.v > 0.5 and (c.passed or not c.fixed) and v > 2.0:
+		# Not a cyclist going our way: pass_rider() above decides about them, and we may be right out beside one.
+		var bike: bool = c.kind == "cycle" and cos(angle_difference(c.dir, yaw)) > 0.7
+		if style != "nogap" and c.v > 0.5 and (c.passed or not c.fixed) and v > 2.0 and not bike:
 			for k in range(1, 8):
 				var tau := k * 0.4
 				var mine: Vector3 = line.at(s + v * tau)
@@ -273,7 +275,7 @@ func _tick() -> void:
 			var aside: float = minf(out, out_to) if c.kind == "cycle" else maxf(out, out_to)
 			var qd: float = line.dir(s + 2.0 + k * 1.6)
 			q.x += cos(qd) * aside; q.y -= sin(qd) * aside
-			var wide: float = 0.45 if c.kind == "cycle" and same > 0.6 else 0.0      # 1.5 m of room, or stay behind
+			var wide: float = 1.3 if c.kind == "cycle" and same > 0.6 else 0.0      # 1.5 m of room, or stay behind
 			var hit := false
 			for m in [-1.0, -0.5, 0.0, 0.5, 1.0]:
 				if Vector2(c.x + sin(c.dir) * m * (c.hl - 0.7) - q.x, c.y + cos(c.dir) * m * (c.hl - 0.7) - q.y).length() < c.hw + 1.0 + wide: hit = true

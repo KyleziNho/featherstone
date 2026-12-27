@@ -170,6 +170,10 @@ func junctions() -> void:
 	j("ped waiting at side road", SIDE_L, {}, ["awareness/ped/driving"], {"peds": {"j": "waiting"}})
 	# The crossing is 22 m past the stop line, as at 5320 m.
 	var FAR := with(SIDE_L, {"sExit": 330.0, "side": {"s": 324.5}})
+	# 6.6 m past the line, as at 2704 m: stopping for them inside the turn is right.
+	var NEAR := with(SIDE_L, {"sExit": 330.0, "side": {"s": 309.1}})
+	j("someone waiting 6.6 m past the line, you stop for them there", NEAR, {"each": func(a, d, _k): a.x.peds = {"j": "waiting" if d > -4.0 else "none"}}, [])
+	j("someone waiting 6.6 m past the line, you drive on", NEAR, {}, ["awareness/ped/driving"], {"peds": {"j": "waiting"}})
 	j("someone crossing far past the line, gone when you get there", FAR, {"each": func(a, d, _k): a.x.peds = {"j": "crossing" if d > -12.0 else "none"}}, [])
 	j("someone crossing far past the line, you drive on", FAR, {}, ["awareness/ped/serious"], {"peds": {"j": "crossing"}})
 	j("someone waiting far past the line, you drive on", FAR, {}, ["awareness/ped/driving"], {"peds": {"j": "waiting"}})
@@ -568,6 +572,39 @@ func meeting() -> void:
 	cs.call("waits behind the parked car", [], "wait", {}, true)
 	cs.call("waits, while asked to pull up", [], "wait", {"stop": 1}, true)
 	cs.call("brakes late, then waits", ["judge_meeting/late/driving"], "late")
+	# Two cars, one after the other (rio-10, 8175 m): each is judged from when it closed the way.
+	# shut: [from, to] metres before the gap where somebody comes; brakes [at metres, how hard, down to mph].
+	var two := func(shut: Array, brakes: Array) -> Callable: return func(a):
+		a.s = 200.0
+		var q := {"id": "meet1:5", "pin": 1, "priority": "other", "dist": 0.0, "in": false, "entered": false, "clear": true, "clear_in": true, "seen": true, "could_wait": true,
+			"held": false, "held_s": 0.0, "held_id": 0, "by": "", "why": "", "stopped_s": 0.0, "oncoming": {}}
+		var goal := 20.0
+		var stood := 0.0
+		for i in 1500:
+			q.dist = 284.0 - a.s
+			if a.s > 330.0: break
+			if absf(a.v) < 0.1: stood += Sim.DT
+			q.clear = stood > 3.0 or not shut.any(func(z): return q.dist < z[0] and q.dist > z[1])
+			for b in brakes: if q.dist < b[0]: a.brake = b[1]; goal = b[2]
+			if stood > 3.0: goal = 20.0
+			if q.dist < 0.0: q.entered = true
+			a.one(goal, {"meet": q, "blocked": stood > 0.0 and stood < 3.0, "look": "rear" if int(a.t * 2.0) % 3 == 0 else "", "kerb_gap": 2.0})
+		a.go(4, 20)
+	c("meeting: eases to 8 mph for one car, another closes the gap 2.5 m before it", [], two.call([[70.0, 14.0], [2.5, -1.0]], [[38.0, 1.5, 8.0], [2.5, 5.5, 0.0]]), [], 20.0)
+	c("meeting: a jolt while stopping in a queue 43 m before the gap (rio-10, 8129 m)", [], func(a):
+		a.s = 200.0
+		var q := {"id": "meet1:5", "pin": 1, "priority": "other", "dist": 0.0, "in": false, "entered": false, "clear": false, "clear_in": true, "seen": true, "could_wait": true,
+			"held": false, "held_s": 0.0, "held_id": 0, "by": "", "why": "", "stopped_s": 0.0, "oncoming": {}}
+		for i in 1500:
+			q.dist = 284.0 - a.s
+			if a.s > 330.0: break
+			q.clear = a.t > 22.0
+			q.entered = q.dist < 0.0
+			a.brake = 6.0 if a.v < 1.6 else 2.0
+			a.one(0.0 if a.s > 222.0 and a.t < 22.0 else 20.0, {"meet": q, "blocked": a.t < 22.0, "look": "rear" if int(a.t * 2.0) % 3 == 0 else "", "kerb_gap": 2.0})
+		a.go(4, 20), [], 20.0)
+	c("meeting: a second car closes it in good time, brakes late", ["judge_meeting/late/driving"], two.call([[80.0, 60.0], [35.0, -1.0]], [[8.5, 5.5, 0.0]]), [], 20.0)
+	c("meeting: brakes late for the first, the second is no excuse", ["judge_meeting/late/driving"], two.call([[80.0, 7.0], [5.0, -1.0]], [[12.0, 5.5, 8.0], [6.0, 1.5, 0.0]]), [], 20.0)
 	cs.call("their parked car, they held us up", [], "poke", {"by": "other", "priority": "player"})
 	cs.call("could not be seen in time", [], "on", {"by": "other", "seen": false})
 	cs.call("same, and traffic saw braking", [], "on", {"by": "other", "seen": false, "conf": 4.5})
@@ -660,6 +697,13 @@ func riders() -> void:
 		a.x.look = ""
 		ride(a, 14, 20, {}, func(_a, _r, k): k.sideways = 1.2))
 	cs.call("moves out with a mirror", [], func(a): ride(a, 14, 20, {}, func(_a, _r, k): k.sideways = 1.2), true)
+	# Held a few metres in front of them for a while: no room to pull in yet. Or we are long past and stay out.
+	var stay := func(held: bool) -> Callable: return func(a):
+		ride(a, 9.3, 20, {}, func(_a, r, k): if r.ahead < 20.0: k.lat = 1.6)
+		ride(a, 12, 12 if held else 20, {"ahead": -4.0}, func(_a, _r, k): k.lat = 1.6)
+		a.go(8, 20)
+	cs.call("just past them, no room to pull back in yet", [], stay.call(true))
+	cs.call("long past them and still out", ["position_normal/off/driving"], stay.call(false))
 	cs.call("over the centre line to give room", [], func(a): ride(a, 14, 20, {}, func(_a, r, k): if absf(r.ahead) < 20.0:
 		k.wrong_side = 1.0
 		k.lat = 1.6))
