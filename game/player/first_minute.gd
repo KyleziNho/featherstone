@@ -385,7 +385,7 @@ func _gear(g: int) -> Dictionary:
 	if gb == null: return _selector(g, key)
 	if own_clutch() and gb.clutch < 0.8: return _pedal("clutch", "Clutch down", "clutch", 0, "L2  Clutch")
 	if not hands_on(): return {"id": key, "main": key, "icon": "lever", "key": key}
-	if _off(0): return {"id": "spare", "main": "Right stick up" if g > 0 else "Click right stick", "icon": "lever", "right": "Stick"}
+	if _off(0): return {"id": "spare", "main": "Press Cross" if g > 0 else "Click right stick", "icon": "lever", "right": "Cross" if g > 0 else "Click stick"}
 	if not gb.lever.held: return {"id": "take", "main": "Hold the stick", "icon": "lever", "ask": [["lever", HOLD]], "left": _foot() + _grip(0, "Hold")}
 	if _shown.get("id") != key: _way_words = _way_to(g)             # said once, not again half way there
 	return {"id": key, "main": _way_words, "icon": "lever", "ask": [["lever", NOW]], "way": _stick_way(g), "left": _foot().strip_edges(), "why": "" if g != -1 else "In your own car it may be elsewhere."}

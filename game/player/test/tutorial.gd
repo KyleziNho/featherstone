@@ -202,7 +202,7 @@ func act() -> void:
 				await hand(i, at[i] + main.cockpit.stalk_up() * 0.03 * (1 if now == "up" else -1), 0.15); await wait(0.05)
 			await home(i)
 		"spare" when "Click" in cue.main: rig.action.emit("repeat"); await wait(0.3)
-		"spare": st.stick[1] = Vector2(0, 1); await wait(0.3); st.stick[1] = Vector2.ZERO; await wait(0.2)
+		"spare": await press("ax_button", 1); await wait(0.4)
 		"start": rig.action.emit("repeat"); await wait(0.3)
 		_: await wait(0.1)
 	if id() != "" and not "L2" in str(c._shown.get("left", "")) and not now in ["go", "gas"]: st.trigger[0] = 0.0      # L2 stays down while the label says so
