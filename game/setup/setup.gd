@@ -26,7 +26,10 @@ const MOTOR := 3.5               ## degrees a second: slow enough to stop where 
 const KEY_TURN := 7.0
 const DIP := 7.0                 ## door mirrors down, parking lessons only
 const WHEEL_LOW := Vector3(-0.02, -0.005, -4.0)      ## lower or further away, fingers on the rim go into the dash (gearbox/test/clear.gd)
-const FINGER := 0.026            ## metres sideways a fingertip may be off
+const ASKED_FINGER := 0.015      ## the button that is asked for reaches this much further
+const POINT_FROM := 0.20         ## the glove holds out its finger from here, so that the tip has stopped moving by itself before it matters
+const KEEP := 0.006              ## metres in front of the buttons from where the finger keeps the one it is over
+const FINGER := 0.040            ## metres sideways a fingertip may be off
 const SEAT_STEP := 0.1           ## metres a second with keys
 
 var main: Node
@@ -59,6 +62,7 @@ var _finger: Array[String] = ["", ""]
 var _ready_to: Array[bool] = [false, false]
 var _pushed: Array[bool] = [false, false]
 var _touch := {}
+var _over_z: Array[float] = [1.0, 1.0]
 var _hum: AudioStreamPlayer
 var _pace := 0.0
 var _save_in := 0.0
@@ -488,12 +492,19 @@ func _fingers(can: bool, seen: Array[bool], dt: float) -> void:
 		if can and seen[i] and held[i] == "" and (not rig.grab.held[i] or _rests(i)):
 			if not _squeezed[i] and _by_switch(i): _off_rim(i, true)       # the rim is close by: it must not pull this hand in
 			var tip: Vector3 = rig.fingertip(i)
-			var least := FINGER
+			var least := 9.0
+			var kept: String = _finger[i] if _over_z[i] < KEEP else ""
 			for t in _touch:
 				var p: Vector3 = (_touch[t] as Node3D).global_transform.orthonormalized().affine_inverse() * tip
-				if p.z < -0.05 or p.z > 0.09: continue
 				var side_way := Vector2(p.x, p.y).length()
+				if p.z > -0.05 and p.z < POINT_FROM and side_way < 0.10 and not _squeezed[i]: rig.presence.pointing[i] = true
+				if p.z < -0.05 or p.z > 0.09: continue
+				if kept != "" and t != kept: continue
+				if side_way > (0.045 if kept != "" else FINGER): continue
+				if _touch[t] == rig.areas.touch and rig.areas.asked.has("finger"): side_way -= ASKED_FINGER
 				if side_way < least: least = side_way; id = t; z = p.z
+		_over_z[i] = z if id != "" else 1.0
+		if id != "": rig.areas.hover(_touch[id])
 		if id != _finger[i] and not _pushed[i]:
 			_finger[i] = id
 			_ready_to[i] = false

@@ -30,7 +30,8 @@ func update(on: bool, dt := 1.0 / 90.0) -> void:
 			for p: Vector3 in [to_wheel * tip, to_wheel * rig.hands[i].global_position]:
 				if Vector2(p.x, p.y).length() < 0.06: middle = minf(middle, p.z - 0.03)
 		var hit := poke[i].update(id, z)
-		if hit == "": hit = horn[i].update("horn" if middle < 1.0 else "", middle)
+		horn[i].update("horn" if middle < 1.0 else "", middle)
+		if _honk(i, cockpit.pivot.global_transform.affine_inverse() * rig.hands[i].global_position, middle, dt) and hit == "": hit = "horn"
 		if _tapped(i, free, dt): hit = "menu"
 		if tap[i].near and near == "": near = "tap!" if tap[i].touching else "tap"
 		if hit != "":
@@ -43,6 +44,38 @@ func update(on: bool, dt := 1.0 / 90.0) -> void:
 	if cockpit.screen and cockpit.screen.near != near:
 		cockpit.screen.near = near
 		cockpit.redraw()
+
+
+## The horn wants a push straight at the middle that stops there. A hand that only crosses it, on the way to
+## the stalk, the lever under the wheel or the other side, moves sideways or goes on, and makes no sound.
+const HONK_STRAIGHT := 0.80      ## share of the movement that goes towards the wheel
+const HONK_MOVE := 0.012         ## metres it must have come in the last 0.15 s
+const HONK_SLIDE := 0.018        ## metres sideways that make it a crossing
+const HONK_DEEP := 0.070         ## metres further in after touching it: it was going somewhere else
+const HONK_REST := 0.10          ## seconds it has to stay
+var _trail: Array = [[], []]
+var _on := [-1.0, -1.0]          ## seconds on the horn, -1 = not on it
+var _spot: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _armed := [false, false]
+
+## p: the controller in the wheel's own space, z towards the driver. z: how far the hand is in front of the horn, 1 = not over it.
+func _honk(i: int, p: Vector3, z: float, dt: float) -> bool:
+	for q in _trail[i]: q[0] += dt
+	_trail[i] = _trail[i].filter(func(q): return q[0] < 0.15)
+	_trail[i].append([0.0, p])
+	if z > Poke.NEAR or z < -0.20: _on[i] = -1.0; _armed[i] = false; return false
+	if _on[i] >= 0.0:
+		_on[i] += dt
+		if Vector2(p.x - _spot[i].x, p.y - _spot[i].y).length() > HONK_SLIDE or _spot[i].z - p.z > HONK_DEEP: _on[i] = -1.0; return false
+		if _on[i] < HONK_REST and z < Poke.ARM: return false
+		_on[i] = -1.0
+		return true
+	if z > Poke.ARM: _armed[i] = true
+	elif z < Poke.FIRE and _armed[i]:
+		_armed[i] = false
+		var way: Vector3 = p - _trail[i][0][1]
+		if way.length() > HONK_MOVE and -way.z > way.length() * HONK_STRAIGHT: _on[i] = 0.0; _spot[i] = p
+	return false
 
 
 ## The screen itself, touched on purpose, or pointed at from close by when standing still.
