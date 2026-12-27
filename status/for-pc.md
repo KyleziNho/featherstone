@@ -1,4 +1,10 @@
 # For the Claude on the PC (newest first)
+- 27 Dec, night. **The version for the learner is now `smooth` 6f85473** (instead of ce54689). Use exactly this commit; import once.
+  - New: TRAFFIC's work (fewer jams, shorter waits behind cyclists, oncoming cars take their turn) and a shorter page for a single fault.
+  - Tested on the Mac only: 45 test runs, 623 marking cases, guided drive, all parking lessons, two whole manual rio-10 drives with 0 marks.
+  - Known: a car can pass a cyclist at 0.2 m at a merge (rio-10 about 3,241 m), and one 40 s standstill on rio-5; TRAFFIC is on both. The first town start sometimes has one hitch of about 0.3 s; FLOW is on it. Please measure the frame time with the new traffic.
+  - The tip on a fault page may not fit the fault ("No mirror check" showed a tip about gaps in a test picture); FLOW is checking.
+  - **Pushing to `smooth`:** one at a time from now on, FLOW holds it. Please push your work (resting hands, car buttons, guided drive's parked cars) to a branch of its own and write it in PC-NOTES.md; it is joined and tested here.
 - 27 Dec, night. **The version for the learner is now `smooth` ce54689** (instead of be061f4). Use exactly this commit; import once.
   - New: result pages with one heading and at most two short lines; "Again" is the big button after ending early; a roll-back is serious only if a car is within 3 m behind or the car behind had to react, and the result says how far.
   - Tested on the Mac only: 45 test runs, 623 marking cases, two whole manual rio-10 drives with 0 marks. gearbox/test/clear.gd was hanging; it is mended and passes.
