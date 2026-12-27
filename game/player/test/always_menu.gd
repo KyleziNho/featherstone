@@ -127,6 +127,7 @@ func the_town() -> void:
 	main.start_level("rio-10", {"seed": 1})
 	while main._starting: await process_frame
 	ok("  and the test after all", main.state == main.State.DRIVE and main.world_name == "rio-10" and main.is_mock() and main.world.is_inside_tree(), main.world_name)
+	ok("  every slow look-up is done before the drive", main.world.traffic._outs_of == main.world.traffic.route and main.world.traffic._linked)
 	for way in ways: ok("in a test, by " + way, await menu("mock", way)); main._chosen("resume"); await wait(0.1)
 	# Its own endings.
 	main.test_over.over = {}
