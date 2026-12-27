@@ -105,7 +105,7 @@ func _tree(kind: String, p: Vector2, size: float, apart := 1.5, traced := false)
 
 
 func _bush(kind: String, p: Vector2, along: Vector2, size: float, traced := false) -> void:
-	size = minf(size, 1.4)                                  # never above 1.6 m
+	size = minf(size, 0.75 if traced and _mound(p) > 0.0 else 1.4)   # never above 1.6 m; under 0.9 m on an island, so the signs across it stay in view
 	var isle := _mound(p) > 0.0
 	if not _free(p, size if isle else DriveScenery.FOOTWAY + size): _bad("tarmac"); return
 	if _s._built(p) or _blocks(p, traced and isle): _bad("sign or house"); return
