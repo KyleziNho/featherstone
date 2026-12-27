@@ -4,7 +4,7 @@ extends SceneTree
 ## while playing are not here: Voice notes them in heard.txt the first time, and they are added.
 ##   godot --headless --xr-mode off -s res://ui/voice_lines.gd
 ## Scripts that speak are found by themselves. These only hold the words for one that does.
-const WORDS := ["ledger.gd", "first_minute_manual.gd", "meeting_rules.gd", "manual_car.gd"]
+const WORDS := ["ledger.gd", "first_minute_manual.gd", "meeting_rules.gd", "manual_car.gd", "parking_geo.gd"]
 const OUT := "user://voice/lines.txt"
 
 
@@ -22,7 +22,7 @@ static func _routes() -> Array: return Array(DirAccess.get_files_at("res://data"
 
 
 static func _speakers() -> Array:
-	var says := RegEx.create_from_string("\\b(say|say_caption|line|speak)(\\.emit)?\\(")
+	var says := RegEx.create_from_string("\\b(say|say_caption|line|speak|tell)(\\.emit)?\\(")
 	var out := []
 	for d in ["coach", "gearbox", "player", "setup"]:
 		for q in DirAccess.get_files_at("res://" + d):
@@ -91,3 +91,19 @@ static func _put_together(got: Dictionary) -> void:
 		for v in ["forward", "back"]:
 			got["Push %s, then %s: R" % [w, v]] = true
 			got["Lift, push %s, then %s: R" % [w, v]] = true
+	# Parked cars: [on show, next, why] is said as one line (meeting_coach.gd, _show).
+	if ResourceLoader.exists("res://player/meeting_coach.gd"):
+		var all: Dictionary = load("res://player/meeting_coach.gd").get_script_constant_map()
+		var sets := []
+		for q in all.values(): sets += q.values() if q is Dictionary else [q]
+		for w in sets:
+			if w is Array and w.size() == 3 and w.all(func(x): return x is String) and w[2] != "": got[w[0] + (" " if w[0].ends_with("?") else ". ") + w[2]] = true
+	# Parking: how to do it is added the first time (parking_coach.gd, _speak_cue, with manual_gearbox.gd, missing).
+	for q in ["Click right stick until R", "Press B: reverse", "Push left, then forward: R", "Push left, then back: R", "Push right, then forward: R", "Push right, then back: R",
+			"Lift, push left, then forward: R", "Lift, push left, then back: R", "Lift, push right, then forward: R", "Lift, push right, then back: R"]: got["Reverse gear. " + q] = true
+	for q in ["Push right stick up: 1st", "Push left, then forward: 1st", "Press full stop: 1st"]: got["First gear. " + q] = true
+	for q in ["Press Circle: handbrake off", "Press J: handbrake off"]: got["Handbrake off. " + q] = true
+	for q in ["Stop", "Parked", "Good", "Nearly"]: got[q] = true
+	for w in ["left", "right"]: for q in ["Full lock ", "A little "]: got[q + w] = true
+	for q in ["Circle", "R"]: for w in ["reverse", "forward"]: got["Press %s: %s" % [q, w]] = true
+	for w in ["kerb", "other car"]: got["That was the %s. Never mind, steer away from it and carry on." % w] = true
