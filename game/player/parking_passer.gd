@@ -23,17 +23,13 @@ var yielded := false               ## it has stopped for the learner: now it wai
 var _clear := 0.0
 
 
-## side: the y it drives along, east: which way, from: metres before the learner's middle.
-func _init(p_car: PlayerCar, y: float, east: bool, from: float, speed: float) -> void:
+## Built when the lesson loads, because making a car takes longer than a frame. Out of sight until go().
+func _init(p_car: PlayerCar) -> void:
 	car = p_car
-	want = speed
-	v = speed
-	heading = 0.0 if east else PI
-	at = Vector2(car.global_position.x - (from if east else -from), y)
-	_end = 60.0
-	collision_layer = 4
 	collision_mask = 0
+	collision_layer = 0
 	sync_to_physics = false
+	visible = false
 	var c := CollisionShape3D.new()
 	var s := BoxShape3D.new()
 	s.size = Vector3(1.76, 1.3, 4.08)
@@ -41,6 +37,21 @@ func _init(p_car: PlayerCar, y: float, east: bool, from: float, speed: float) ->
 	c.position.y = 0.85
 	add_child(c)
 	add_child(Art.vehicle("hatchback", Color(0.75, 0.76, 0.78)))
+
+
+func _ready() -> void: set_physics_process(false)
+
+
+## y: what it drives along, east: which way, from: metres before the learner's middle.
+func go(y: float, east: bool, from: float, speed: float) -> void:
+	want = speed
+	v = speed
+	heading = 0.0 if east else PI
+	at = Vector2(car.global_position.x - (from if east else -from), y)
+	_end = 60.0
+	collision_layer = 4
+	visible = true
+	set_physics_process(true)
 	_place()
 
 

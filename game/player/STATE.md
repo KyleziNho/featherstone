@@ -81,7 +81,8 @@
 - Two corrections that fail: "Out, then start again", with a gentler curve. After each failed go, the steering cue comes a little sooner, for someone who turns late.
 - parking_passer.gd: every other go one car comes by. It waits or goes past, never hits or pushes anyone.
 - What to do is from gov.uk and DVSA's DT1 1.27 (list at the top of parking_coach.gd). **Ours, no source:** every distance and speed, 60 cm as close enough to the kerb, and the steering points. The voice says once that the instructor's own reference points come first.
-- The looks before reversing are asked for and only trusted when the headset can tell. They are not marked like on the test.
+- Looks and signals: across to the right = mirrors, signal right, right blind spot (Highway Code 161, 159); moving off again = look all round, signal if needed (159); reversing = all round before and all the way (202); signal off after (103). "Look both ways" on the way out of a bay: no rule found. Signals are really checked; looks only when the headset can tell. Neither is marked like on the test: the result names one thing kindly.
+- Cost: a new cue checks its words, fills the screens and speaks in three ticks, not one; the other car is made while the lesson loads. Worst tick about 0.8 ms on the Mac (test/parking.gd --time --save, --merge).
 
 ## One controller off (spare_brake.gd, controller_watch.gd), all levels
 - "Off" = lost, and no button from it for 5 s. The caption then says which one, again and again.
