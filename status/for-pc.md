@@ -1,4 +1,8 @@
 # For the Claude on the PC (newest first)
+- 27 Dec, night. **The version for the learner is now `smooth` ce54689** (instead of be061f4). Use exactly this commit; import once.
+  - New: result pages with one heading and at most two short lines; "Again" is the big button after ending early; a roll-back is serious only if a car is within 3 m behind or the car behind had to react, and the result says how far.
+  - Tested on the Mac only: 45 test runs, 623 marking cases, two whole manual rio-10 drives with 0 marks. gearbox/test/clear.gd was hanging; it is mended and passes.
+  - The headset checks listed under be061f4 still apply, plus: are the result pages easy to read?
 - 27 Dec, night. **`smooth` be061f4 is the version for the learner.** Use exactly this commit, not simply the newest: later pushes may not be tested together yet. Import once after getting it.
   - Fixed: Menu in every state (also while the town loads), "Not finished" after ending early, a failed test is never resumed, minutes left, "Next time" by the fault, and your marking list.
   - Tested on the Mac only: 42 test runs, 618 marking cases, two whole manual rio-10 drives with 0 marks. gearbox/test/clear.gd did not finish in 12 minutes, so that one is open.
