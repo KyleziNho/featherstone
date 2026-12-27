@@ -123,6 +123,7 @@ func _ready() -> void:
 	guide.setup(self)
 	add_child(ControllerWatch.new(self))
 	add_child(LostController.new(self))
+	add_child(HeadsetOff.new(self))
 	add_child(test_over)
 	add_child(manual)
 	manual.set_on(settings.manual)
@@ -143,6 +144,7 @@ func _ready() -> void:
 		audio.play("bump", clampf(v / 6.0, 0.2, 1.0))
 		rig.pulse_both(50.0, 1.0, 0.2)
 		_pad_rumble(1.0, 0.25))
+	car.indicator_cancelled.connect(func(): audio.play("pick"))
 	car.gear_refused.connect(func():
 		say("Stop first, then change gear.")
 		if rig.controls and not rig.controls.holding("selector"): rig.pulse_both(45.0, 1.0, 0.18))
@@ -163,7 +165,7 @@ func _ready() -> void:
 		dash_hands.rig = rig
 		dash_hands.cockpit = cockpit
 		dash_hands.pressed.connect(_control)
-		rig.presence.fell_asleep.connect(func(words: String): if state == State.DRIVE: say(words + "."))
+		rig.presence.fell_asleep.connect(func(words: String): if state == State.DRIVE and not coach is FirstMinute: say(words + "."))      # that lesson says how to go on
 	if args.has("scale"): get_viewport().scaling_3d_scale = float(args.scale)      # load tests
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	if args.has("robot"): _script = _read_script(args.robot)
@@ -695,7 +697,7 @@ func _menu() -> void:
 func _how(words: String) -> String: return "" if "menu" in settings.told else words
 
 
-func _pause() -> void:
+func _pause(why := "") -> void:
 	_autosave()
 	if state == State.DRIVE and car.gear != "P" and car.speed_mph < 0.5: rig.lever_wanted = false      # carrying on needs no lever
 	state = State.PAUSE
@@ -707,7 +709,7 @@ func _pause() -> void:
 	_hide_caption()
 	var kept := is_mock() and FileAccess.file_exists(RESUME_FILE)
 	hud.clear()
-	menus.pause(kept)
+	menus.pause(kept, why)
 
 
 
@@ -824,13 +826,14 @@ func _chosen(id: String) -> void:
 		"back": _back()
 
 
-func _resume() -> void:
+## count: always count them in, standing still too.
+func _resume(count := false) -> void:
 	state = State.DRIVE
 	_freeze(false)
 	panel.clear()
 	rig.menu_open = false
 	car.hold = car.hold or car.speed_mph < 0.5
-	if car.speed_mph < 0.5: car.enabled = true
+	if car.speed_mph < 0.5 and not count: car.enabled = true
 	else:                          # on the move: time to take the wheel again before anything moves
 		_count = COUNT
 		_freeze(true)
@@ -853,6 +856,7 @@ func _act(what: String) -> void:
 	_note("button " + what)
 	match what:
 		"ind_left": if state == State.DRIVE: car.input.signal_toggle(-1)
+		"ind_right" when manual.crossed(): pass
 		"ind_right": if state == State.DRIVE: car.input.signal_toggle(1)
 		"reverse": if state == State.DRIVE: car.toggle_reverse(); audio.play("pick")
 		"recentre", "recentre_now":
@@ -1096,7 +1100,7 @@ func _hands_told(dt: float) -> int:
 	var was := _loose
 	_loose += dt
 	if was <= HANDS_SAY and _loose > HANDS_SAY:
-		say("Hold the wheel")
+		say("Hands on the wheel")
 		rig.pulse_both(160.0, 0.6, 0.25)
 	return 0 if _loose > HANDS_SAY + HANDS_TIME else -1
 
