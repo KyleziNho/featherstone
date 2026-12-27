@@ -11,6 +11,7 @@ extends RefCounted
 const MARGIN := 0.28               ## metres kept to cars. Kerbs: KERB less
 const KERB := 0.13
 const TIGHT := 1.10                ## planned circle against true full lock: something is left for putting it right
+const GENTLE := 1.3
 const SAMPLE := 0.30
 const HL := Feel.HALF_LENGTH
 const HW := Feel.HALF_WIDTH
@@ -27,6 +28,8 @@ var goals: Array = []              ## [pose, cost]
 var runs: Array = [0.0]            ## metres driven straight before a goal
 var library: Array = []            ## [pose, segs from there to the goal, cost, goal pose]
 var radii: Array = []              ## widest first
+var long_run := 0.0                ## metres: a shorter straight finish than this costs
+var again := false                 ## start again: go out to a good place first, however near the end is
 var slides: Array = []             ## along a kerb the finish may move on by this much
 var leads: Array = [0.0]           ## metres driven straight before the first turn
 
@@ -57,6 +60,7 @@ func setup(leg: Dictionary, parked: Array, y0: float, y1: float) -> void:
 	goals = leg.goals
 	runs = leg.runs
 	leads = leg.get("leads", [0.0])
+	long_run = leg.get("long", 0.0)
 	slides = [2.0, 4.0, 7.0] if leg.kind in ["right", "rejoin"] else []
 	radii = leg.get("radii", [tightest()])
 	_shelve(leg)
@@ -69,7 +73,7 @@ func count_from(x: float) -> void:
 	var by := Vector3(x - _from, 0, 0)
 	_from = x
 	goals = goals.map(func(g): return [g[0] + by, g[1]])
-	library = library.map(func(c): return [c[0] + by, c[1], c[2], c[3] + by])
+	library = library.map(func(c): return [c[0] + by, c[1], c[2], c[3] + by, c[4], c[5]])
 
 
 # --- One car, one place -------------------------------------------------------------------
@@ -228,34 +232,39 @@ func _shelve(leg: Dictionary) -> void:
 		return
 	library = []
 	var out := 1.0 if back else -1.0
-	var r: float = radii[-1]
-	for g in goals:
-		if g[1] > 1.0: continue
-		for run in runs:
-			var a := ParkingGeo.step(g[0], out * run, 0.0)
-			if run > 0.0 and clear(g[0], [Vector2(run, 0.0)], out) < 0.0: continue
-			for side in [-1.0, 1.0]:
-				for deg in range(20, 100, 8 if not leg.get("both", false) else 5):
-					var arc := Vector2(deg_to_rad(deg) * r, side / r)
-					if clear(a, [arc], out) < 0.0: break
-					var b := ParkingGeo.step(a, out * arc.x, arc.y)
-					for on in [0.0, 0.5, 1.0, 1.6, 2.3, 3.2, 4.2]:
-						if on > 0.0 and clear(b, [Vector2(on, 0.0)], out) < 0.0: break
-						var c := ParkingGeo.step(b, out * on, 0.0)
-						var segs := [Vector2(on, 0.0), arc, Vector2(run, 0.0)]
-						for share in ([1.0, 0.6, 0.0] if leg.get("both", false) else [0.0]):      # and turned straight again
-							var e := c
-							var way := segs
-							if share > 0.0:
-								var arc2 := Vector2(arc.x * share, -arc.y)
-								if clear(c, [arc2], out) < 0.0: continue
-								e = ParkingGeo.step(c, out * arc2.x, arc2.y)
-								way = [arc2] + segs
-							var least := clear(e, way, -out)
-							if least < 0.0: continue
-							var odd: float = absf(deg - 45.0) / 45.0 * 2.0
-							if leg.has("beside"): odd += absf(e.y - float(leg.beside)) * 3.0 + (1.0 - share) * 4.0
-							library.append([e, way, _price(way, least) + float(g[1]) + odd, g[0]])
+	# The tightest circle, and a gentle one with room to be late: that is for starting again.
+	for r in [radii[-1], radii[-1] * GENTLE]:
+		for g in goals:
+			if g[1] > (1.0 if r == radii[-1] else 3.0): continue
+			for run in runs:
+				var a := ParkingGeo.step(g[0], out * run, 0.0)
+				if run > 0.0 and clear(g[0], [Vector2(run, 0.0)], out) < 0.0: continue
+				for side in [-1.0, 1.0]:
+					for deg in range(20, 100, 8 if not leg.get("both", false) else 5):
+						var arc := Vector2(deg_to_rad(deg) * r, side / r)
+						if clear(a, [arc], out) < 0.0: break
+						var b := ParkingGeo.step(a, out * arc.x, arc.y)
+						for on in [0.0, 0.5, 1.0, 1.6, 2.3, 3.2, 4.2]:
+							if on > 0.0 and clear(b, [Vector2(on, 0.0)], out) < 0.0: break
+							var c := ParkingGeo.step(b, out * on, 0.0)
+							var segs := [Vector2(on, 0.0), arc, Vector2(run, 0.0)]
+							for share in ([1.0, 0.6, 0.0] if leg.get("both", false) else [0.0]):      # and turned straight again
+								var e := c
+								var way := segs
+								if share > 0.0:
+									var arc2 := Vector2(arc.x * share, -arc.y)
+									if clear(c, [arc2], out) < 0.0: continue
+									e = ParkingGeo.step(c, out * arc2.x, arc2.y)
+									way = [arc2] + segs
+								var least := clear(e, way, -out)
+								if least < 0.0: continue
+								var odd: float = absf(deg - 45.0) / 45.0 * 2.0 + 2.0 * maxf(0.0, long_run - run)
+								if leg.has("beside"): odd += absf(e.y - float(leg.beside)) * 3.0 + (1.0 - share) * 4.0
+								library.append([e, way, _price(way, least) + float(g[1]) + odd, g[0], odd, r > radii[-1]])
+								if r == radii[-1] or share == 0.0: continue
+								for lead in [2.0, 4.0, 6.0, 8.0]:          # further on, so there is road to get straight on first
+									if clear(e, [Vector2(lead, 0.0)], out) < 0.0: break
+									library.append([ParkingGeo.step(e, out * lead, 0.0), [Vector2(lead, 0.0)] + way, _price(way, least) + lead + float(g[1]) + odd, g[0], odd, true])
 	library.sort_custom(func(x, y): return x[2] < y[2])
 	_kept[key] = library
 
@@ -277,7 +286,7 @@ func home(p: Vector3, most := 1e9) -> Dictionary:
 					spent += 1
 					var d := drive(from, ParkingGeo.step(g[0], -dir * run, 0.0), back, r, minf(best, 45.0))
 					if d.is_empty(): continue
-					var cost: float = lead + d[0] + run + 0.8 * turning(d[1]) + g[1]
+					var cost: float = lead + d[0] + run + 0.8 * turning(d[1]) + g[1] + 2.0 * maxf(0.0, long_run - run)
 					if cost >= best: continue
 					var segs: Array = [Vector2(lead, 0.0)] + d[1] + [Vector2(run, 0.0)]
 					var least := clear(p, segs, dir)
@@ -304,10 +313,11 @@ func bend(p: Vector3, a: Dictionary, left: float) -> Dictionary:
 # --- A new plan -----------------------------------------------------------------------------------
 
 ## way: -1 the car is rolling back, 1 forward, 0 standing. Going on the same way is a little cheaper.
-func begin(p: Vector3, way := 0) -> void:
+func begin(p: Vector3, way := 0, p_again := false) -> void:
+	again = p_again
 	_p = p; _way = way; _best = 1e9; found = {}; spent = 0; busy = true; _stage = 0
 	_jobs = [[p, [], 0.0, 100000]]; _j = 0; _i = 0
-	var straight := home(p)
+	var straight := home(p) if not again else {}
 	if not straight.is_empty(): _keep([straight], straight.cost + (0.0 if way == 0 or (way < 0) == back else 2.5))
 
 
@@ -331,13 +341,14 @@ func work(n: int) -> bool:
 		var job: Array = _jobs[_j]
 		var end := mini(library.size(), int(job[3]))
 		var p: Vector3 = job[0]
-		if _i == 0 and _stage > 0:                 # straight in from here?
+		if _i == 0 and _stage > 0 and not again:                 # straight in from here?
 			var h := home(p, _best - float(job[2]) - 2.5)
 			n -= 4
 			if not h.is_empty() and _join(job[1], h).size() > job[1].size(): _keep(_join(job[1], h), float(job[2]) + h.cost + 2.5)
 		while _i < end and n > 0:
 			var c: Array = library[_i]
 			_i += 1
+			if again and (float(c[4]) > 2.0 or not c[5]): continue
 			var q: Vector3 = c[0]
 			var least := float(job[2]) + float(c[2]) + 2.5
 			if least >= _best:
