@@ -84,7 +84,6 @@ func _end() -> void:
 	if over.is_empty() or main.state != main.State.DRIVE: return
 	main.state = main.State.RESULT
 	main._fade = 1.0
-	main.card_open = {}
 	main.car.enabled = false
 	main._freeze(true)
 	main.car.speed = 0.0
