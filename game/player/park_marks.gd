@@ -6,7 +6,7 @@ extends Node3D
 
 const N := 40                      ## points along one part
 const GLIDE := 0.35                ## seconds from the old shape to the new, longer when it moves far
-const GLIDE_MOST := 3.0
+const GLIDE_MOST := 6.0
 const WIDE := 1.95                 ## the lane: the car and a little
 const BAR := Vector2(0.46, 0.020)
 const AMBER := Color(1.0, 0.76, 0.2)
@@ -202,7 +202,7 @@ func _wheel() -> void:
 		_back_text.render_priority = 40
 		_back_text.outline_render_priority = 39
 		_back_bar.add_child(_back_text)
-		_back_bar.scale = Vector3.ONE * 1.25
+		_back_bar.scale = Vector3.ONE * 0.8
 	var on: bool = coach.cue.get("icon", "") != "gear"
 	var near := absf(coach.car.steer - coach.want) < ParkingCoach.WHEEL_IN
 	bar.visible = on and hud._plate.visible
@@ -213,8 +213,8 @@ func _wheel() -> void:
 	# Behind the seats, where an eye over the shoulder finds it. Only while the car is to go back.
 	var eye: Vector3 = hud.main.rig.eye()
 	_back_bar.visible = coach.way() < 0 and not coach.cue.is_empty()
-	_back_bar.position = Vector3(0.0, eye.y - 0.20, eye.z + 1.35)
-	_back_bar.basis = Basis.looking_at(_back_bar.position - eye, Vector3.UP).scaled(Vector3.ONE * 1.25)
+	_back_bar.position = Vector3(-0.43, eye.y - 0.06, eye.z + 1.35)      # in the gap between the front seats
+	_back_bar.basis = Basis.looking_at(_back_bar.position - eye, Vector3.UP).scaled(Vector3.ONE * 0.8)
 	_back_text.text = coach.cue.get("main", "")
 
 

@@ -2,11 +2,10 @@
 
 ## Done (tested on a Mac only, flat screen or simulated controllers)
 - Car, flat controls, three mirrors, cockpit, captions, sounds. All feel numbers are in feel.gd.
-- Headset check (learn_coach.gd), with measured glances.
+- The tutorial (first_minute.gd), which also measures the glances (look_meter.gd).
 - Mock test: tell-me card, dash fault counter, exam conditions option, sat-nav strip, pause, resume after quitting, report, "Retry this bit".
 - The centre screen always has Menu and Help ON/OFF on tests and lessons.
 - Show-me controls: horn, wash_front, wash_rear, lights, demist_front, demist_rear, window. Touch the centre screen, or keys H and 4 to 9. They light a button and make a sound only.
-- Parking lessons: parking_geo.gd (paths), parking_lot.gd (place), parking_coach.gd (steps, arrows). Show me, Test me, On my own.
 
 ## Perfect drive (26 December, robot and flat screen only, not yet in the headset)
 - Practise > Perfect drive: rio-10 with every step shown when it is due, stars for what was really done. Starts at once; carries on where they left off.
@@ -67,7 +66,6 @@
 - Lessons start at once in the first way not finished yet ("learned" in the settings). Other ways are offered after a run.
 - A pick (CardPanel.press): card sinks, turns green, gets a tick, others fade, 0.5 s, then `chosen` once. Settings change on the page. start_banner.gd then says what is starting.
 - ui/card_icon.gd draws the pictures, ui/card_face.gd lays out a card.
-- park_marks.gd, "Show me" only: wheel, then look, then stop, one at a time. The stop is ParkingCoach.stop_pose(). No stop arrow while crossing the road in "Pull up on the right".
 - stop_marks.gd, routes: arrow at a red light or a zebra with someone at it, hollow triangle at a give way or roundabout, box for "Pull up on the left". From the examiner's own events. Never in exam mode.
 - stop_places.json: the places where the painted line agrees with the examiner's line; anywhere else gets no marker. **After the Mac changes a route or its paint, run** test/make_stop_places.gd (`-- --check` only compares).
 - Settings > Arrows: On, Fade away (gone after about 11 good stops), Off.
@@ -76,6 +74,14 @@
 - screen_tap.gd: a tap on the dash screen itself = Options. An open hand, straight at it, and back or resting; not a sweep, a closed hand or an arm going through. Pointing only standing still, within 32 cm, away from the lever.
 - test_over.gd: a sure serious or dangerous fault, or the 16th driving fault, ends a whole mock test. Not for doubtful faults, a lost controller, the gear controls check, a bit tried again or lessons. More settings > Stop at a fail. TestOver.NEXT holds the "next time" words.
 - Door mirrors: the glass no longer turns inside its housing for parking (that made a third of it black). Only the reflection tilts.
+
+## Parking (27 December, pretend drivers only, not yet in the headset)
+- Four lessons, one way to do each: one drive from start to finish. **The car is never moved** except at the start and on Again. No modes. Guidance off = the same drive, only what is asked for is shown, and a calm result.
+- parking_geo.gd: the places and what counts as an end. parking_plan.gd: finds a way in from wherever the car is, with its real turning circle, on another thread. parking_coach.gd: follows, bends the route when the car strays, one cue at a time, judges the end. park_marks.gd: draws it (look: art/park_look.gd) and the small steering bar: white is the wheel, amber where it should be, green when they meet.
+- Two corrections that fail: "Out, then start again", with a gentler curve. After each failed go, the steering cue comes a little sooner, for someone who turns late.
+- parking_passer.gd: every other go one car comes by. It waits or goes past, never hits or pushes anyone.
+- What to do is from gov.uk and DVSA's DT1 1.27 (list at the top of parking_coach.gd). **Ours, no source:** every distance and speed, 60 cm as close enough to the kerb, and the steering points. The voice says once that the instructor's own reference points come first.
+- The looks before reversing are asked for and only trusted when the headset can tell. They are not marked like on the test.
 
 ## One controller off (spare_brake.gd, controller_watch.gd), all levels
 - "Off" = lost, and no button from it for 5 s. The caption then says which one, again and again.
@@ -89,7 +95,6 @@
 - Ours, not from a source: every number in meeting_rules.gd (seconds in hand, 6 and 9 s of waiting, how far back the band is) and tucking into a gap. Rule 155 is for single-track roads only.
 
 ## Half done
-- "On my own" parking has only been checked for its verdict maths, not driven from start to finish.
 - Full 12 km tests have only been driven by a test robot (tests/full_mock.gd), never by a person.
 - The window and washers do not move anything you can see.
 
@@ -98,7 +103,6 @@
 
 ## Known faults
 - Door mirrors at the normal setting show no ground nearer than about 6 to 8 m. Parking lessons tilt them down 7 degrees (Mirrors.DIP). Mock tests do not, so bay lines are harder to see there.
-- In parking, some points are not in the mirror by design. The dash then says where to look instead.
 - Mirror arrows are small on a flat screen.
 - Raising or lowering the seat a lot shifts the door mirror view to sky or road: the mirrors are not re-aimed for the seat.
 - 70 of 128 stop places have no marker, because the paint and the examiner's line do not clearly agree there (mostly zebras where no line was found, and give ways where the paint is split, curved or missing).
@@ -113,7 +117,8 @@
 - Set APPDATA to a spare folder first, so tests never touch the player's own files.
 - godot --headless --fixed-fps 90 -s res://player/test/headset_sim.gd -- --level=learn --simvr --mute --nosave
 - godot --headless --fixed-fps 90 -s res://player/test/hands_sim.gd -- --simvr --mute --nosave   (--mock: real route, heavy. --pics: pictures, not headless)
-- godot --headless --fixed-fps 90 -s res://player/test/parking.gd -- --mute --nosave --flat
+- godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/parking.gd -- --mute --nosave --flat --onethread   (four pretend drivers; --manual --seeds= --only= --who= --v; --nohelp: guidance off; --time without --onethread: what it costs)
+- godot --xr-mode off --resolution 1280x800 --fixed-fps 90 -s res://player/test/parking_pics.gd -- --mute --nosave --flat --onethread --out=<folder>   (--only= --manual)
 - godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/meeting.gd -- --seeds=30   (add --only=<situation> --who=<driver> --trace --v)
 - godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/meeting_flow.gd -- --mute --nosave --flat   (--pics=<folder>: pictures, not headless)
 - godot --resolution 1600x900 -s res://player/test/mock_flow.gd -- --mute --nosave --flat
@@ -122,7 +127,7 @@
 - godot --headless --xr-mode off -s res://player/test/fair_play.gd -- --simvr --mute --nosave   (pause, restart, retry, hands, captions; pictures without --headless)
 - godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/first_minute.gd -- --simvr --mute --nosave   (--flat: keys and pad. --pics=<folder>: pictures, not headless)
 - godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/clear_menus.gd -- --flat --mute --nosave   (pages, picks; --pics=<folder>, not headless)
-- godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/clear_marks.gd -- --flat --mute --nosave   (arrows; add parking or routes for one half; --pics=<folder>)
+- godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/clear_marks.gd -- --flat --mute --nosave   (arrows on the routes; --pics=<folder>)
 - godot --headless --xr-mode off -s res://player/test/mirror_black.gd   (no black in the mirrors)
 - godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/test_over.gd -- --simvr --mute --nosave   (test over, screen tap, Help; --taps: only the screen; --pics=<folder>)
 - godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/clear_quiet.gd -- --flat --mute   (clears the saves: spare APPDATA only)
