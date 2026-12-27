@@ -241,7 +241,7 @@ func taps() -> void:
 			var note := func(id): hits.append(id)
 			main.dash_hands.pressed.connect(note)
 			ok(hand + "no controls on the screen while driving", not main.cockpit.screen.strip)
-			main.coach.examiner._show_state = "asked"; await wait(0.1)
+			main.coach.examiner._show = "horn"; main.coach.examiner._show_state = "asked"; await wait(0.1)
 			var c: Vector2 = DashScreen._tile(DashScreen.CONTROLS.find("lights")).get_center() / Vector2(768, 432)
 			await ready_at(i, c.x, c.y); await tip_to(i, on(c.x, c.y, -0.01), 0.1); await tip_to(i, on(c.x, c.y, 0.05), 0.1); await wait(0.3)
 			ok(hand + "asked for: the lights button is there, and is not the menu", main.cockpit.screen.strip and hits == ["lights"] and main.state == 1, hits)

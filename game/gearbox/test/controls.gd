@@ -15,11 +15,11 @@ func run() -> void:
 	var gb = main.car.gearbox; var c = main.coach
 	gb.settings.help = "gears"; gb.apply(); main.retry()
 	await secs(0.5)
-	check(gb.checking() and c.k == 0 and c.t == 0.0, "lesson waits: %s" % main.cockpit.screen.lesson.get("do", ""))
+	check(gb.checking() and c.k == 0 and c.t == 0.0, "lesson waits: %s" % str(main.cockpit.screen.now.get("main", "")))
 	for p in [["trigger", 0, 1.0, 0.0], ["stick", 1, Vector2(0, -1), Vector2.ZERO], ["trigger", 1, 1.0, 0.0]]:
 		print("     ", gb.check_text())
 		st[p[0]][p[1]] = p[2]; await secs(0.2)
 		st[p[0]][p[1]] = p[3]; await secs(0.2)
 	await secs(0.2)
-	check(not gb.checking() and main.cockpit.screen.lesson.get("do", "").begins_with("Clutch right down"), "then goes on: %s" % main.cockpit.screen.lesson.get("do", ""))
+	check(not gb.checking() and str(main.cockpit.screen.now.get("main", "")).begins_with("Clutch down"), "then goes on: %s" % str(main.cockpit.screen.now.get("main", "")))
 	print("CONTROLS ", "PASS" if bad == 0 else "FAILED %d" % bad); quit(bad)

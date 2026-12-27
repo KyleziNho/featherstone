@@ -263,7 +263,7 @@ func check_text() -> String: return "Stopping: the controls are changing" if _ch
 ## The same in at most four words, for the screens.
 func check_main() -> String:
 	if _check.is_empty(): return "Stopping"
-	return {"brake": "Right stick back: brake" if _map == "left_foot" else "L2 brakes: squeeze", "clutch": "Left stick back: clutch" if _map == "keep_brake" else "L2 clutch: squeeze", "go": "R2 goes: squeeze"}[_check[0][0]]
+	return {"brake": "Right stick: brake" if _map == "left_foot" else "L2 brakes: squeeze", "clutch": "Left stick: clutch" if _map == "keep_brake" else "L2 clutch: squeeze", "go": "R2 goes: squeeze"}[_check[0][0]]
 func _needs_check() -> bool: return car.input.vr_on and not car.input.has_robot() and wanted_map() != _map
 
 
