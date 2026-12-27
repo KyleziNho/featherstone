@@ -28,8 +28,13 @@ var _pace: Array[float] = [0.0, 0.0]  ## smoothed deg/s of each hand
 var _lost: Array[float] = [0.0, 0.0]
 var _raw_lost: Array[float] = [0.0, 0.0]      ## where the wheel was when the hand vanished
 var _catch: Array[float] = [0.0, 0.0] ## degrees still to catch up after a short loss
-var settle: Array[float] = [0.0, 0.0] ## seconds this hand does not turn the wheel yet: it may have meant the stalk (hand_controls.gd)
-var shy: Array[bool] = [false, false]  ## this hand is nearer to another control than to the rim: it does not take the wheel
+const SLACK := 0.045                  ## metres. A doubtful hand holds at once, but turns nothing until it has moved this far...
+const SLACK_STILL := 0.070            ## the same while the car stands
+const SLACK_FOR := 1.2                ## ...or this many seconds have gone. Then it turns from where the wheel is, no jump
+var slack: Array[float] = [0.0, 0.0]  ## seconds left of that: hand_controls.gd says which hand is doubtful
+var calm := 0.0                       ## seconds since the wheel last turned
+var _rolling := false
+var _from: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var _notch := 0
 var _stop_quiet := 0.0
 
@@ -50,6 +55,15 @@ func reset() -> void:
 func let_go() -> void:
 	for i in 2: if held[i]: _drop(i)
 	_since = [9.0, 9.0]
+
+
+## Only this hand.
+func let_go_of(i: int) -> void:
+	if held[i]: _drop(i)
+
+
+## This hand is still closed and may take the rim again, as if it had just squeezed.
+func again(i: int) -> void: _since[i] = 0.0
 
 
 ## Seconds since this hand could last be seen.
@@ -86,6 +100,8 @@ func rim_point(i: int, z := 0.0) -> Vector3:
 
 
 func update(hands: Array[Vector3], grips: Array[float], tracked: Array[bool], dt: float, car_speed: float) -> float:
+	_rolling = absf(car_speed) > 0.3
+	calm = calm + dt if absf(speed) < 12.0 else 0.0
 	for i in 2:
 		just_grabbed[i] = false
 		just_dropped[i] = false
@@ -120,12 +136,13 @@ func _hold(i: int, p: Vector3, grip: float, seen: bool, dt: float) -> void:
 		return
 	_lost[i] = 0.0
 	# A squeeze counts a little before the hand arrives, and a hand that slides on to the rim holds too.
-	if squeeze and not shy[i] and near < (Feel.GRAB_REACH if _since[i] < Feel.GRAB_LATE else Feel.GRAB_SLIDE):
+	if squeeze and near < (Feel.GRAB_REACH if _since[i] < Feel.GRAB_LATE else Feel.GRAB_SLIDE):
 		_take(i, p)
 
 
 func _take(i: int, p: Vector3) -> void:
-	settle[i] = 0.0
+	slack[i] = 0.0
+	_from[i] = p
 	held[i] = true
 	just_grabbed[i] = true
 	_clock[i] = clock(p)
@@ -145,8 +162,8 @@ func _drop(i: int) -> void:
 func _follow(i: int, p: Vector3, dt: float) -> void:
 	var d := wrapf(clock(p) - _clock[i], -180.0, 180.0)
 	_clock[i] += d
-	if settle[i] > 0.0:
-		settle[i] -= dt
+	if slack[i] > 0.0:
+		slack[i] = slack[i] - dt if p.distance_to(_from[i]) < (SLACK if _rolling else SLACK_STILL) else 0.0
 		_off[i] -= d
 		_pace[i] = 0.0
 		return

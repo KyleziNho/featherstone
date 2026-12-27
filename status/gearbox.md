@@ -4,7 +4,10 @@
 - **Touch areas** (`player/touch_areas.gd`): one list of sizes, used for the glow and for the grab. Whatever is asked for wins near misses. The wheel shows only a quarter to three, though the whole rim still works. An arrow points at the stalk and the tilt lever, which the rim hides.
 - **Looks** (Highway Code 159 and 202): moving off = three mirrors, then right shoulder. Reversing = "Look all round" (both shoulders, PARKING's words), then "Look behind" and keep looking while it moves. The button is named in front of the eyes and spoken when the head is turned.
 - **Buttons:** the tutorial's label sits over the hand, or beside the wheel when the hand is out of view, with an arrow to the hand. Amber = press now. The handbrake has its own picture.
-- **A near miss of the stalk or tilt lever** (hand nearer to it than to the rim) does not turn the wheel: `WheelGrab.shy` and `settle`, set in hand_controls.gd. A hand nearer to the rim holds the wheel and steers as before. **PC: your resting hands also stop steering on the way to the stalk; join the two with care.**
+- **The wheel wins** (hand_controls.gd, wheel_grab.gd): unless something else is asked for, a squeeze up to 20 cm from the rim is the wheel. A doubtful hand holds at once and turns nothing until it has moved 4.5 cm (7 cm standing) or 1.2 s have gone. It becomes the stalk if it began nearer to the stalk and then pushes clearly up or down; pushed on past 5.5 cm it was steering, so the wheel comes back and the signal is undone.
+- **Horn** (dash_hands.gd): only a straight push at the middle that stops there.
+- **Door buttons** (setup.gd): the nearest wins, it glows before it is pressed, and the glove points from 20 cm so its tip does not move at the last moment.
+- **PC: your resting hands also stop steering on the way to the stalk. Join that with `slack` and `_maybe` with care.** Table: `areas.gd -- --only=grabs|misses|swerve|horn|buttons [--mph=30]`.
 - The glow leaves the small screen clear (touch.gdshader, `screen_at/x/y`).
 - **Gear lessons:** one action per step, why and how by voice once. The gear-stick set-up lesson is gone: the stick never moves. "1, 2, 3 and back" no longer asks for 1st at 19 mph the second time round.
 - The brake is asked for before the clutch when stopping. Clutch first is coasting.
