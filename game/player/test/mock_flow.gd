@@ -4,6 +4,7 @@ var main; var n := 0; var step := 0; var t := 0.0; var D := "user://test-flow-"
 func _initialize() -> void:
 	main = load("res://main.tscn").instantiate(); root.add_child(main); go()
 func snap(id: String) -> void:
+	if DisplayServer.get_name() == "headless": return      # nothing is ever drawn, and it would wait for ever
 	await create_timer(0.5).timeout
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png(D + id + ".png")

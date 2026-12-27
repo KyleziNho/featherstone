@@ -1,4 +1,4 @@
-Perfect drive of rio-10. Made by player/guide_plan.gd from the route data and the marking rules: do not edit.
+Guided drive of rio-10. Made by player/guide_plan.gd from the route data and the marking rules: do not edit.
 Speeds and gears are about right, not rules. Lanes are the general rule unless marked as seen. Unofficial route.
 Metres along the route: opens > due, at the usual speed.
 
