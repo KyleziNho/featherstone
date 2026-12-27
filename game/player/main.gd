@@ -125,6 +125,7 @@ func _ready() -> void:
 	guide.setup(self)
 	add_child(ControllerWatch.new(self))
 	add_child(LostController.new(self))
+	add_child(HeadsetOff.new(self))
 	add_child(test_over)
 	add_child(manual)
 	manual.set_on(settings.manual)
@@ -726,7 +727,7 @@ func _menu() -> void:
 func _how(words: String) -> String: return "" if "menu" in settings.told else words
 
 
-func _pause() -> void:
+func _pause(why := "") -> void:
 	_autosave()
 	if state == State.DRIVE and car.gear != "P" and car.speed_mph < 0.5: rig.lever_wanted = false      # carrying on needs no lever
 	state = State.PAUSE
@@ -738,7 +739,7 @@ func _pause() -> void:
 	_hide_caption()
 	var kept := is_mock() and FileAccess.file_exists(RESUME_FILE)
 	hud.clear()
-	menus.pause(kept)
+	menus.pause(kept, why)
 
 
 
@@ -855,13 +856,14 @@ func _chosen(id: String) -> void:
 		"back": _back()
 
 
-func _resume() -> void:
+## count: always count them in, standing still too.
+func _resume(count := false) -> void:
 	state = State.DRIVE
 	_freeze(false)
 	panel.clear()
 	rig.menu_open = false
 	car.hold = car.hold or car.speed_mph < 0.5
-	if car.speed_mph < 0.5: car.enabled = true
+	if car.speed_mph < 0.5 and not count: car.enabled = true
 	else:                          # on the move: time to take the wheel again before anything moves
 		_count = COUNT
 		_freeze(true)
