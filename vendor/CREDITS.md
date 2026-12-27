@@ -1,5 +1,7 @@
 # Free assets used by the simulator
 
+The MIT licence in `LICENSE` covers this project's own code. Everything listed here keeps its own licence. Map data is © OpenStreetMap contributors (ODbL). The aerial photos in `img/` are from Esri, Maxar and Earthstar Geographics and are not open source.
+
 All models and textures are CC0 1.0 (public domain dedication: https://creativecommons.org/publicdomain/zero/1.0/). Credit is not required; it is given anyway. Licences were checked on the source pages on 26 December 2026. None of the items has a version number, so the published or file date is given.
 
 ## Models
@@ -62,7 +64,7 @@ The bicycles, motorbikes and their riders (`models/riders.glb`, `game/art/src/ri
 ## Ground heights
 - Environment Agency LIDAR Composite DTM (1 m, read at 5 m), Open Government Licence v3.0. Contains public sector information licensed under the Open Government Licence v3.0. File: `game/tools/heights.bin.gz`, fetched by `game/tools/get-heights.mjs`.
 
-The Celica cockpit (`models/celica_cockpit.glb`, `tex/celica*.webp`, `game/art/src/celica_cockpit.py`, `src/web/celica.html`) was made for this project, by eye from photos used as reference only; no photo or outside model is in it. The Toyota emblem is our own drawing of Toyota's trademark, for private use only.
+The Celica cockpit (`models/celica_cockpit.glb`, `tex/celica*.webp`, `game/art/src/celica_cockpit.py`, `src/web/celica.html`) was made for this project, by eye from photos used as reference only; no photo or outside model is in it. The Toyota emblem is our own drawing of Toyota's trademark. The MIT licence does not cover it, and this project is not connected with Toyota.
 
 The Celica from outside, and the bonnet, mirror housings and wing the driver sees, and the car's side in the mirrors (`models/celica_out.glb`, `models/celica_shell.glb`, cut down by `game/art/src/st205.py`): This work is based on "Toyota Celica ST205 GT4" (https://sketchfab.com/3d-models/toyota-celica-st205-gt4-af4fec1626f047339857d98b4f0f7273) by Rtag63 (https://sketchfab.com/Rtag63) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 Changes: cut down, simplified into three detail levels and recoloured. We could not confirm who first made the model; if it is yours, open an issue.

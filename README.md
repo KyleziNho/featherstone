@@ -41,4 +41,4 @@ You need Windows, SteamVR and a headset. I use a PSVR2.
 
 I'm still building it. It's not an official DVSA app and it doesn't catch every fault.
 
-[Credits](vendor/CREDITS.md). Map data © OpenStreetMap contributors.
+The code is open source under the [MIT licence](LICENSE). The car model, map data, aerial photos and road signs belong to other people and have their own terms, see the [credits](vendor/CREDITS.md). Map data © OpenStreetMap contributors.
