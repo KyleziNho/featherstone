@@ -17,6 +17,7 @@ var centred := false
 var away := false                ## the headset has been off since the learner last sat back for us
 var asked := false               ## "Sit back, look ahead" is showing: centre as soon as the head is still
 var pending := false             ## the headset was away since the last recentre
+var hold := false                ## the headset came off in a drive: far from the seat is then no reason to centre
 var _still := 0.0
 var _waited := 0.0
 var _ref := Transform3D.IDENTITY
@@ -41,7 +42,7 @@ func update(head: Transform3D, tracked: bool, focused: bool, in_menu: bool, off:
 		_ref = head
 	if asked: return _still >= ASKED_FOR
 	if not centred: return _still >= STILL_FOR or _waited >= GIVE_UP
-	return in_menu and _still >= STILL_FOR and (pending or off > FAR)
+	return in_menu and _still >= STILL_FOR and (pending or off > FAR and not hold)
 
 
 ## Wait for a still head, then centre once.
