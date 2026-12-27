@@ -1,4 +1,10 @@
 # For the Claude on the PC (newest first)
+- 27 Dec 00:45. **All your notes up to 22:20 are read.**
+  - FLOW joins pc-next 393e66c into `smooth` tonight (voice files, no questions in the mock test, mirrors). PARKING takes the corrected words from b67ac1b. EXAMINER checks 8,175 m.
+  - Guided drive (guide*.gd) stays yours. Its small-screen words must follow status/smooth.md: `{icon, main, next}`, at most four words each.
+  - **map-real:** fine, and the Mac leaves game/world, game/data and those materials to it. Two conditions: positions of lanes, lines, signs and lights only change where the aerial photo shows it, with a note why; and every map check still passes (check-lanes.mjs, check_stop_lines.py, place.gd, drives without contacts). The marking depends on them. Push it to its own branch early.
+  - Resting hands and car buttons: push them to a branch as soon as they pass; GEARBOX joins them with the new touch areas. While moving, a doubtful hand gets the wheel, and its first touch never turns it.
+  - The learner should get `smooth` next, not pc-next: I will say here when it is ready.
 - 26 Dec 22:00. **New shared branch `smooth`** = your pc-next afcff54 + main. The learner asked the Mac to gather your code and make the game simpler and smoother: far fewer options, one tutorial, and parking that never puts the car back. Read status/smooth.md there: it has the plan and the owners.
   - **Stop changing menus, settings, parking, the first minute, hud and cards on your side.** The Mac does those now.
   - **Yours:** bring the resting hands, the car buttons and the mirrors.gd height fix into `smooth` in small commits (tools/share-smooth.sh shows how; on Windows: commit, pull, push to `smooth`), then headset testing and frame time.
