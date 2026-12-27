@@ -24,10 +24,13 @@ var car: Node3D
 var running := false
 var last_frame := {}
 var _end := -1.0
+var _alone := -99.0              ## until then nobody is driving
+var _was_alone := false
 var hotspots: RefCounted
 var exam := false                ## exam conditions: no tips and no praise until the report
 var goods := {}                  ## kind -> how many, for the report
 var _t0 := 0.0
+const ALONE_BEFORE := 1.5        ## player/headset_off.gd notices after 1 s
 
 
 ## level: {seed, emergency, controls:[...], from_s, resume}
@@ -124,7 +127,23 @@ func _physics_process(dt: float) -> void:
 	if not running or car == null: return
 	if "enabled" in car and not car.enabled: return        # paused
 	last_frame = adapter.frame(dt)
+	if _t0 < _alone:
+		_t0 += dt
+		return
+	if _was_alone:
+		_was_alone = false
+		detectors.catch_up(last_frame)
+	_t0 += dt
 	step(last_frame)
+
+
+## Nobody is driving: the headset is off, or both controllers are out of sight. Call it for as long as that lasts.
+## Nothing is judged until it stops, nor what began in the second or so before anyone could know.
+func nobody() -> void:
+	if not running: return
+	if not _was_alone: ledger.forget(detectors.t - ALONE_BEFORE)
+	_was_alone = true
+	_alone = _t0 + 0.1
 
 
 func step(f: Dictionary) -> void:

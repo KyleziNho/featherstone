@@ -23,6 +23,7 @@ var repeated := {}
 var car := {"kind": "automatic", "help": "", "mine": {}, "changed": false}
 var _wait: Array = []             ## reported, not yet judged
 var _serial := 0
+var dangers := 0                 ## times something dangerous was reported, written down or not
 var _open := {}                   ## event id -> true while it is still going on
 
 
@@ -82,6 +83,7 @@ func couldnt_tell(heading: String, event: String, why: String) -> void:
 ## at: {t, s, x, y, place}. root says what caused it: the same root near the same time is one fault.
 func report(heading: String, kind: String, severity: String, event: String, root: String, at: Dictionary, why := "", doubt := "") -> void:
 	assert(heads.has(heading) and heads[heading].detect != "no" and heads[heading].kinds.has(kind), "unknown fault %s/%s" % [heading, kind])
+	if severity == "dangerous": dangers += 1
 	chance(heading, event)
 	for w in _wait:
 		if w.root == root and (w.event == event or absf(at.t - w.t) < th.merge or absf(at.t - w.last) < th.merge):
@@ -116,6 +118,14 @@ func tick(t: float) -> void:
 		if _open.has(w.event) or t - w.last < th.settle: continue
 		_wait.erase(w)
 		_write(w)
+
+
+## Nobody was driving since then: what began there is taken back. Older ones stay, they were the learner's.
+func forget(since: float) -> void:
+	for w in _wait.duplicate():
+		if w.t < since: continue
+		_wait.erase(w)
+		couldnt_tell(w.heading, w.event, "Nobody was driving.")
 
 
 func finish() -> void:

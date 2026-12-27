@@ -243,7 +243,23 @@ func run() -> void:
 		clutch(0.0, 1.2)
 		hold(2.0)
 		# It crept against the handbrake, then stalled or drove on. Either way that is one mistake.
-		done("%s: drives off with the handbrake on (moved %.1f m, stalled: %s)" % [h, s, not gb.running], ["move_off_control/handbrake/driving"] if s > 1.0 else [])
+		done("%s: drives off with the handbrake on (moved %.1f m, stalled: %s)" % [h, s, not gb.running], ["move_off_control/handbrake/driving"])
+		begin(h)
+		set_({"clutch": 1.0, "gear": 1})
+		hold(0.6)
+		set_({"throttle": 1.0})
+		clutch(0.0, 2.0)
+		hold(3.0)
+		done("%s: full gas against the handbrake (moved %.1f m, stalled: %s)" % [h, s, not gb.running], ["move_off_control/handbrake/driving"])
+		for q in [[5, 16.0, "high"], [4, 16.0, "high" if h != "gears" else ""], [1, 16.0, "stayed"], [1, 9.0, ""], [2, 16.0, ""]]:
+			begin(h)
+			pull_away()
+			for k in range(2, q[0] + 1): gear(k)
+			while car.speed_mph < q[1] and s < 400.0: tick()
+			for i in int(11.0 / DT):
+				car.throttle = 0.25 if car.speed_mph < q[1] else 0.05
+				tick()
+			done("%s: 11 s in gear %d at %.0f mph" % [h, q[0], car.speed_mph], ["control_gears/%s/driving" % q[2]] if q[2] != "" else [])
 	for wrong in [true, false]:
 		begin("real")
 		set_({"clutch": 1.0, "gear": 1})

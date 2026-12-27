@@ -1,5 +1,5 @@
 # EXAMINER
-**Now:** the PC's marking changes are in main, with a test each. Mirror drives repeated on GEARBOX's real setup.
+**Now:** the PC's list of 27 December 00:20 is answered on `smooth`: braking to pull up is not "late to give way"; the right lane is fine when the roundabout after the lights needs it; handbrake with full gas; one crash, one fault; 5th at 16 and staying in 1st; nothing marked while nobody drives.
 **Done**
 - Manual car: stalls, clutch, gears, coasting, rolling back, hill starts, handbrake, starting in gear. DVSA's own lists decide where each goes. Only what the learner does at the chosen help level is marked. Tested on the real gearbox (straight road, hills). Not yet by a person.
 - Results say which car was used and what was not judged. A pass with help or in the automatic ends with "Not a full manual test."
