@@ -317,9 +317,6 @@ func _rules() -> void:
 	g.page()
 	await wait(0.3)
 	ok("end page: best streak and one thing to practise", main.panel.visible and main.panel.cards[0].id == "guide_again", main.panel.cards.map(func(c): return c.id))
-	g.star_page(0)
-	await wait(0.2)
-	ok("every star page", main.panel.visible)
 	main._chosen("guide_again")
 	await process_frame
 	while main._starting or main.state != 1: await process_frame

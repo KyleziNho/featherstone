@@ -23,6 +23,7 @@ var main: Node
 var show: GuideShow
 var plan: GuidePlan
 var route := ""
+var _later := false
 var on := false                   ## there is a plan for this drive
 var guided := false               ## this is the guided drive, not a mock test
 var cue := {}                     ## the one thing being asked for now
@@ -124,6 +125,7 @@ func start() -> void:
 func begin(coach: Node) -> void:
 	_coach = coach
 	on = false
+	_later = false
 	guided = is_guide(main.level)
 	_ended = false
 	cue = {}
@@ -133,6 +135,9 @@ func begin(coach: Node) -> void:
 	var test: bool = main.is_test() and coach != null and "detectors" in coach
 	_shown = main.help_on()
 	if not test or not route_ok(str(main.level.id)): return
+	# Traffic finds the parked cars on the route in its first moment. No plan before that.
+	_later = "_pinned" in main.world.traffic and main.world.traffic._pinned != main.world.route_line
+	if _later: return
 	if plan == null or route != str(main.level.id) or plan.line != main.world.route_line:
 		route = str(main.level.id)
 		plan = GuidePlan.build(main.world, coach.detectors.events)
@@ -202,6 +207,7 @@ func _hide() -> void:
 # --- Every tick --------------------------------------------------------------------
 
 func _physics_process(dt: float) -> void:
+	if _later and is_instance_valid(_coach): begin(_coach)
 	if not on or _ended: return
 	if main.state != main.State.DRIVE or not is_instance_valid(_coach) or not _coach.running or not main.car.enabled or _coach.examiner.phase != "drive":
 		if drawn: _hide()
