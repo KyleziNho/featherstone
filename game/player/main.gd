@@ -65,6 +65,7 @@ var clock := 0.0
 var _cap_left := 0.0
 var _voice_kind := ""
 var _fade := 0.0
+var _bar: MeshInstance3D
 var _dark := false                ## the view stays black until this is false again
 var _sign: Node3D                 ## what is starting, seen in the dark
 var _script: Array = []
@@ -83,6 +84,7 @@ var _beat := 0.0
 
 
 func _ready() -> void:
+	if get_tree().get_script(): _watch_test()
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
@@ -288,6 +290,7 @@ func start_level(id: String, extra := {}) -> void:
 
 
 const READ := 0.5
+const BAR := 0.40
 const FADE := 0.22                ## seconds to black, and back
 
 
@@ -328,6 +331,21 @@ func _sign_up(words: Array) -> void:
 	car.body.add_child(_sign)
 	var eye: Vector3 = rig.eye()
 	_sign.position = eye + Vector3(0, -0.10, -1.2)
+	# A town takes a while: a thin bar under its name shows that it is coming.
+	_bar = MeshInstance3D.new()
+	_bar.mesh = QuadMesh.new()
+	_bar.mesh.size = Vector2(BAR, 0.006)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA        # drawn after the black, as the words are
+	m.albedo_color = Color(0.35, 0.70, 1.0)
+	m.no_depth_test = true
+	m.disable_fog = true
+	m.render_priority = 121
+	_bar.material_override = m
+	_bar.position = Vector3(0, -0.11, 0)
+	_bar.visible = false
+	_sign.add_child(_bar)
 
 
 func _sign_down() -> void:
@@ -342,7 +360,7 @@ func is_test() -> bool:
 
 
 ## A marked test: a whole one, not a bit of it tried again and not the guided drive. Nobody helps here.
-func is_mock() -> bool: return is_test() and not level.has("from_s") and not Guide.is_guide(level)
+func is_mock() -> bool: return not level.is_empty() and is_test() and not level.has("from_s") and not Guide.is_guide(level)
 
 
 func is_gears() -> bool:
@@ -455,7 +473,9 @@ func _load_world(want: String) -> void:
 	if world is DriveWorld:            # a whole town: built beside the game, so that the headset keeps its pictures meanwhile
 		var work := Thread.new()
 		work.start(world.load_scene.bind(want))
-		while work.is_alive(): await get_tree().process_frame
+		while work.is_alive():
+			_show_bar()
+			await get_tree().process_frame
 		work.wait_to_finish()
 		await _add_slowly()
 		car.world = world
@@ -474,13 +494,21 @@ func _load_world(want: String) -> void:
 	await _world_in()
 
 
+func _show_bar() -> void:
+	if _sign == null: return
+	var k: float = maxf(world.built, 0.01)
+	_bar.visible = true
+	_bar.scale.x = k
+	_bar.position.x = BAR * (k - 1.0) * 0.5
+
+
 ## The finished town goes into the scene a few pieces at a time, never more than a moment in one picture. It stands still until all is there.
 func _add_slowly() -> void:
 	var town: Node = world
 	var parts := []
 	for part in town.get_children():
 		var inner: Array[Node] = []
-		if part is StaticBody3D and part.get_child_count() > 50: inner = part.get_children()
+		if part.get_child_count() > 30 and not part is CollisionObject3D: inner = part.get_children()
 		for q in inner: part.remove_child(q)
 		town.remove_child(part)
 		parts.append([town, part])
@@ -488,9 +516,13 @@ func _add_slowly() -> void:
 	town.process_mode = Node.PROCESS_MODE_DISABLED
 	add_child(town)
 	var t0 := Time.get_ticks_usec()
-	for p in parts:
+	for i in parts.size():
+		var p: Array = parts[i]
+		town.built = 0.85 + 0.15 * i / parts.size()
+		if p[1] is CollisionObject3D: p[1].disable_mode = CollisionObject3D.DISABLE_MODE_KEEP_ACTIVE      # into the physics now, not all of them at the end
 		p[0].add_child(p[1])
-		if Time.get_ticks_usec() - t0 > 6000:
+		if Time.get_ticks_usec() - t0 > 9000:
+			_show_bar()
 			await get_tree().process_frame
 			t0 = Time.get_ticks_usec()
 	town.process_mode = Node.PROCESS_MODE_INHERIT
@@ -575,20 +607,12 @@ func say(text: String, line := "") -> void:
 ## What the lesson wants now. The same words go to the small screen and the windscreen (ui/hud.gd reads `step`).
 func _step(d: Dictionary) -> void:
 	if state != State.DRIVE: d = {}      # a lesson that has ended, or stands still behind a page, has no step: the clock
-	if not d.is_empty() and not d.has("main"): d = _old_step(d)
 	if not help_on() and d.has("next"): d = d.merged({"next": ""}, true)
 	if step.hash() == d.hash(): return
 	step = d
 	var bad := DashScreen.wrong(d)
 	if bad != "": _note("SMALL SCREEN " + bad)
 	if cockpit.screen and cockpit.screen.put(d): cockpit.redraw()
-
-
-## Until every lesson sends {icon, main, next} itself.
-func _lesson(d: Dictionary) -> void: _step(d)
-static func _old_step(d: Dictionary) -> Dictionary:
-	var w: Array = Array(str(d.get("do", "")).split(". ")[0].split(",")[0].trim_suffix(".").split(" ", false)).slice(0, 4)
-	return {"icon": "", "main": " ".join(w), "next": ""} if not w.is_empty() else {}
 
 
 ## One soft sound, the words in the windscreen and on the dash.
@@ -636,6 +660,13 @@ func _finished(r: Dictionary) -> void:
 	_hide_caption()
 	if whole: _report_open()
 	else: _bit_done(r)
+
+
+## Started by a test script (-s). Loaded only then: test/ does not go with the game.
+func _watch_test() -> void:
+	var minutes := 20.0
+	for a in OS.get_cmdline_user_args(): if a.begins_with("--limit="): minutes = float(a.trim_prefix("--limit="))
+	load("res://player/test/test_end.gd").watch(get_tree(), minutes)
 
 
 func _testing() -> bool:
@@ -867,6 +898,7 @@ func _act(what: String) -> void:
 		"menu":
 			if state == State.DRIVE: _pause()
 			elif state == State.PAUSE: _resume()
+			elif state == State.RESULT and not panel.visible: _back()      # a page that did not come up must never lock anyone in
 		"retry": _ask_restart()
 		"repeat" when manual.clicked(): pass
 		"repeat": if state == State.DRIVE and coach and coach.has_method("repeat_last"): coach.repeat_last()
@@ -888,6 +920,9 @@ func set_guidance(on: bool) -> void:
 
 ## Car controls: touched on the centre screen, or keys 4 to 9 and H.
 func _control(id: String) -> void:
+	if id == "menu" and state == State.RESULT:
+		_act("menu")
+		return
 	if id == "" or state != State.DRIVE: return
 	_note("control " + id)
 	if id == "menu":              # a tap on the screen itself

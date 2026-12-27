@@ -360,6 +360,7 @@ func _hands(dt: float) -> void:
 	input.vr_brake = drive.foot.update(input.vr_brake, dt)
 	if drive.foot.buzz and car.speed_mph > 5.0: pulse(1 if drive.thumb.brake > 0.5 else 0, 70.0, 0.35, 0.08)
 	input.vr_go = ThumbPedals.one_foot(input.vr_go, input.vr_brake)
+	_nobody(seen, dt)
 	controls.finish()
 	# A hand on the lever decides; otherwise only a mock test asks for it, and only if a hand can reach it.
 	car.lever_first = controls.holding("selector") or (lever_wanted and not stick_only and cockpit != null and cockpit.selector != null and (seen[0] or seen[1]))
@@ -367,6 +368,20 @@ func _hands(dt: float) -> void:
 		if menu_open: presence.pointing[i] = grip(i) < 0.5
 		_place_hand(i, to_car * hands[i].global_transform, wheel, seen[i], dt)
 	hints.update(self, menu_open)
+
+
+var stopping := 0.0               ## both controllers are lost: headset_off.gd brings the car to a stand with this much brake
+var _wheel_was := 0.0
+func _nobody(seen: Array[bool], dt: float) -> void:
+	if seen[0] or seen[1]: _wheel_was = grab.angle
+	if stopping <= 0.0 or menu_open: return
+	input.vr_go = 0.0                 # a trigger that nobody can see stays where it was: 33 mph into a wall on 27 December
+	input.vr_brake = stopping
+	# In a corner the steering stays as they had it. On a straight a few degrees would lead off the road.
+	var to := _wheel_was * smoothstep(10.0, 30.0, absf(_wheel_was))
+	grab.follow(move_toward(grab.angle, to, 200.0 * dt))
+	input.vr_wheel = Feel.wheel_to_steer(grab.angle, absf(car.speed))
+	input.vr_wheel_live = true
 
 
 ## On the controller, or snapped on to whatever the hand is holding.

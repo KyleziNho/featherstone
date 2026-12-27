@@ -7,7 +7,8 @@ extends Node
 ##
 ## Sources: gov.uk "Understanding your driving test result" (what is marked), DVSA examiner guidance DT1 1.27 (what is
 ## asked: two car lengths, inside the bay, out to the left or right), Highway Code 202 (look all round, mainly through
-## the rear window). Ours, not from a source: every number here, and 60 cm as close enough to the kerb.
+## the rear window, all round while going back), 159 and 161 (mirrors, signal, blind spot, moving off), 103 (cancel the
+## signal). "Look both ways" on the way out of a bay is plain good sense, no rule found. Ours, not from a source: every number here, and 60 cm as close enough to the kerb.
 
 signal say(text: String)               ## not used here: what is asked is told, and shown in a few words
 signal tell(text: String)              ## spoken only: the display shows the cue
@@ -114,9 +115,15 @@ func start(level: Dictionary, p_car: PlayerCar, _world: Node) -> void:
 	_out.clear(); _said.clear(); _say_wait = 0.0; _touch = ""; _touch_cue = 0.0; cue = {}; _new = {}
 	if is_instance_valid(passer): passer.queue_free()
 	passer = null
+	if is_instance_valid(_spare): _spare.queue_free()
+	_spare = null
 	meet = int(level.get("seed", 0)) % 2 == 0 if _goes == 0 else not meet
 	_goes += 1
 	_cut_in = false; _met = false; _there = 0.0
+	if meet:
+		_spare = ParkingPasser.new(car)
+		get_parent().add_child(_spare)
+	_no_signal = false; _signalled = false; _blind_off = false; _blind_out = false; _emerge = 0.0; _aimed = false; _was_ind = car.indicator; _tell = ""; _tell_wait = false
 	car.hold = true          # it stands until a pedal is used. The only time it is held
 	if _plans.is_empty() or _plans[0].get_meta("id") != id:
 		_plans.clear()
@@ -129,7 +136,7 @@ func start(level: Dictionary, p_car: PlayerCar, _world: Node) -> void:
 
 func _exit_tree() -> void:
 	_join_thread()
-	if is_instance_valid(passer): passer.queue_free()
+	for q in [passer, _spare]: if is_instance_valid(q): q.queue_free()
 
 
 func _on_kerb(_s: float) -> void: _touched("kerb")
@@ -161,7 +168,7 @@ func _leg(k: int) -> void:
 	at = 0.0
 	phase = "drive"
 	_whole = -1.0; slid = 0.0; _tries = 0; _again = 0.0
-	_still = 0.0; _rest = 0.0; _moved = 0.0; _reversed = 0.0
+	_still = 0.0; _rest = 0.0; _moved = 0.0; _reversed = 0.0; _emerge = 0.0
 	_none = 0
 	_plan.margin = ParkingPlan.MARGIN
 	_part_begins()
@@ -182,7 +189,7 @@ func pose() -> Vector3: return ParkingGeo.pose_of(car.global_transform)
 
 func _part_begins() -> void:
 	_stopping = false
-	_begun = false; _asked = 0.0; _no_look = 0.0; _look_cue = 0.0; _seen = {}; _wheel_ok = false
+	_begun = false; _asked = 0.0; _cannot = false; _skip_signal = false; _told_keep = false; _rolled = 0.0; _no_look = 0.0; _look_cue = 0.0; _seen = {}; _wheel_ok = false
 
 
 ## The way the car should go now: -1 back, 1 forward.
@@ -272,7 +279,10 @@ func _take(p_parts: Array) -> void:
 	if not same: marks.fresh()
 	if _whole < 0.0: _whole = _togo()
 	at = clampf(_where(parts[0], pose(), 0.0), 0.0, parts[0].len) if not parts.is_empty() else 0.0
-	if not same: _part_begins()
+	if not same:
+		var had := _seen
+		_part_begins()
+		if _moved < 0.3: _seen = had          # looked while the route was still being worked out: that counts
 	bent.emit()
 
 
@@ -310,11 +320,10 @@ func _follow(dt: float) -> void:
 	var dir := -1 if a.back else 1
 	if parts.size() > 1:
 		# Stopped by the line, or already going the other way: the next part, from right here.
-		var here := _still > 0.12 and togo < 0.45
+		var here := _still > 0.12 and togo < 0.9
 		if here or (rolling == -dir and togo < 2.5 and _begun):
 			if _next_part(p): return
 			if togo < 0.15 and _search_wait <= 0.0: _look_again()
-			elif here and togo < 0.45 and togo > 0.15: pass       # a little further, as the line shows
 	elif _still > 0.6 and togo < 0.3 and not verdict()[0] and _search_wait <= 0.0: _look_again()
 	var loose := (1.0 + 1.5 * smoothstep(0.9, 0.3, togo) if parts.size() > 1 else 1.0) * (1.0 + 0.7 * maxf(absf(car.speed) - 0.7, 0.0))
 	if parts.size() == 1 and togo < 0.25: return            # as good as there: judged when it stands
@@ -459,25 +468,53 @@ func _gear_cue() -> Dictionary:
 
 ## Which look is still to come before this part, or "". Looks that cannot be told are asked for, then left.
 func _look_due() -> Array:
-	if _begun or _asked > LOOK_GIVE_UP: return []
+	if _begun:          # drove off without it: still worth asking for, until they are on their way across
+		if leg.kind == "right" and way() > 0 and car.indicator != 1 and not _signalled and not _skip_signal and pose().y < 2.6: return ["Signal right", "Blind spot", "turn-right"]
+		return []
+	var go: String = _go_words()[0]
+	if car.indicator != 0 and not _skip_signal and leg.kind == "right-back": return ["Cancel the signal", "Look all round", "tick"]
 	if way() < 0:
+		if _cannot: return []
 		if not _seen.has("shoulder_l"): return ["Look all round", "Left shoulder", "shoulder-left"]
 		if not _seen.has("shoulder_r"): return ["Look all round", "Right shoulder", "shoulder-right"]
 		return []
-	if at > 0.5: return []
+	if at > 0.7: return []
 	match str(leg.get("look", "")):
-		"right": if not _seen.has("shoulder_r"): return ["Right blind spot", _go_words()[0], "shoulder-right"]
-		"left": if not _seen.has("shoulder_l"): return ["Left blind spot", _go_words()[0], "shoulder-left"]
+		"right":          # mirrors, signal, blind spot: Highway Code 159 and 161
+			if _across(): return []
+			if car.indicator != 1 and not _cannot:
+				for q in [["left", "Left mirror"], ["rear", "Middle mirror"], ["right", "Right mirror"]]: if not _seen.has(q[0]): return ["Check mirrors", q[1], "mirror"]
+			if car.indicator != 1 and not _skip_signal: return ["Signal right", "Blind spot", "turn-right"]
+			if not _cannot and not _seen.has("shoulder_r"): return ["Right blind spot", go, "shoulder-right"]
+		"away":           # moving off again, from the right: Highway Code 159
+			if _cannot or not _across(): return []
+			if not _seen.has("shoulder_r"): return ["Look all round", "Right shoulder", "shoulder-right"]
+			if not _seen.has("shoulder_l"): return ["Look all round", "Left shoulder", "shoulder-left"]
 		"both":
+			if _cannot: return []
 			if not (_seen.has("shoulder_r") or _seen.has("right")): return ["Look both ways", "Look right", "look"]
 			if not (_seen.has("shoulder_l") or _seen.has("left")): return ["Look both ways", "Look left", "look"]
 	return []
 
 
+## On the right-hand half of the road.
+func _across() -> bool: return pose().y > ParkingGeo.ROAD * 0.5
+
+
+## The end of the car that leads comes out of the bay.
+func _emerging() -> bool:
+	var c := ParkingGeo.corners(pose())
+	var front := maxf(c[1].y, c[2].y); var back := maxf(c[0].y, c[3].y)
+	return maxf(front, back) > 1.0          # their eyes are nearly level with the next car's end by now
+
+
+func _both_seen() -> bool: return (_seen.has("shoulder_r") or _seen.has("right")) and (_seen.has("shoulder_l") or _seen.has("left"))
+
+
 func _cue_now() -> Dictionary:
 	if phase == "rest": return {"main": "Parked" if n == 0 else "Good", "next": str(geo.legs[n + 1].get("go", "Reverse slowly")) if n + 1 < geo.legs.size() else "", "icon": "tick"}
 	if parts.is_empty() and _none > 0: return {"main": "Forward a little" if _out_way > 0 else "Back a little", "next": "", "icon": "ahead" if _out_way > 0 else "reverse"}
-	if parts.is_empty() and n > 0 and leg.back: return {"main": "Look all round", "next": _go_words()[0], "icon": "look"}
+	if parts.is_empty() and n > 0 and (leg.back or leg.get("look", "") == "away"): return {"main": "Look all round", "next": _go_words()[0], "icon": "look"}
 	if parts.is_empty(): return {"main": TITLES[id] if n == 0 else leg.get("go", "Reverse slowly"), "next": "", "icon": id if n == 0 else _go_words()[1]}
 	var dir := way()
 	var v := car.speed * dir
@@ -489,7 +526,7 @@ func _cue_now() -> Dictionary:
 	elif _still > 0.5 or togo > 2.0: _stopping = false
 	if _stopping:
 		return {"main": "Stop", "next": ("Reverse slowly" if parts[1].back else "Forward slowly") if parts.size() > 1 else "", "icon": "stop"}
-	if passer and passer.matters() and (not _begun or passer.room() < 20.0): return {"main": "Wait: car coming", "next": go[0], "icon": "meet"}
+	if passer and passer.matters() and (not _begun or at < 1.5 or passer.room() < 20.0): return {"main": "Wait: car coming", "next": go[0], "icon": "meet"}
 	if _touch_cue > 0.0: return {"main": "Kerb touched" if _touch == "kerb" else "Car touched", "next": turn_words(want)[0], "icon": "warn"}
 	if _again > 0.0: return {"main": "Out, then start again", "next": go[0], "icon": go[1]}
 	var g := _gear_cue()
@@ -502,10 +539,17 @@ func _cue_now() -> Dictionary:
 	var turn := turn_words(_turn(at + (0.15 if v < 0.12 else 0.30 + v * 0.3)))
 	var brisk := (1.7 if togo < 18.0 else 9.0) if leg.kind in ["right", "rejoin"] else BRISK if _shunts < 4 else 0.75
 	if v > brisk: return {"main": "Slow down", "next": turn[0], "icon": "slow"}
+	if _emerge > 0.0: return {"main": "Look both ways", "next": turn[0], "icon": "look"}
+	if car.indicator != 0 and _over(togo): return {"main": "Cancel the signal", "next": "Stop" if leg.kind == "right" else "", "icon": "tick"}
 	if _look_cue > 0.0: return {"main": "Look all round", "next": turn[0], "icon": "look"}
 	# Standing: first the wheel, then go. Rolling: the turn that is due stays up until the wheel is there.
 	if not _wheel_ok: return {"main": turn_words(want)[0] if v < 0.12 else turn[0], "next": go[0], "icon": turn_words(want)[1] if v < 0.12 else turn[1]}
 	return {"main": go[0], "next": _then(), "icon": go[1]}
+
+
+## The change of side is done and the car runs straight: the signal has no more use (Highway Code 103).
+func _over(togo: float) -> bool:
+	return leg.kind in ["right", "rejoin"] and parts.size() == 1 and togo < 4.0 and _across() == (leg.kind == "right") and absf(sin(pose().z)) < 0.07
 
 
 func _togo() -> float:
@@ -523,8 +567,9 @@ func _others() -> void:
 		else: due = _still > 0.3 and (_moved > 3.0 or not w[1] or n > 0)
 		if due:
 			_met = true
-			passer = ParkingPasser.new(car, w[2], w[3], w[4], w[5])
-			get_parent().add_child(passer)
+			passer = _spare
+			_spare = null
+			passer.go(w[2], w[3], w[4], w[5])
 	if passer and not is_instance_valid(passer): passer = null
 	if passer and passer.matters():
 		_there += get_physics_process_delta_time()          # time to see them, and to stop
@@ -536,8 +581,14 @@ func _set_cue(dt: float) -> void:
 	var was := cue
 	_pick_cue(dt)
 	if cue.hash() != was.hash():
-		if not cue.is_empty() and DashScreen.wrong(cue) != "": cue = cue.merged({"next": ""}, true)       # the same words twice
-		if cue.hash() != was.hash(): lesson.emit(cue.duplicate())
+		# One thing a tick: check the words, then the screens, then the voice. All in one took a tenth of a headset frame.
+		if not cue.is_empty():
+			if not _fits.has(cue): _fits[cue.duplicate()] = DashScreen.wrong(cue) == ""
+			if not _fits[cue]: cue = cue.merged({"next": ""}, true)       # the same words twice
+		_tell_wait = cue.hash() != was.hash()
+	elif _tell_wait:
+		_tell_wait = false
+		lesson.emit(cue.duplicate())
 
 
 func _pick_cue(dt: float) -> void:
@@ -574,7 +625,7 @@ func _speak_cue(c: Dictionary) -> void:
 	if c.icon == "gear" and car.gearbox and not _said.has("how " + c.main):          # how, once
 		_said["how " + c.main] = _clock
 		how = ". " + car.gearbox.missing(way() < 0)
-	tell.emit(c.main + how)
+	_tell = c.main + how               # next tick: words on the screen and a voice in one tick cost too much
 	_say_wait = 0.9 + (c.main + how).length() * 0.05
 
 
@@ -594,6 +645,9 @@ func _physics_process(dt: float) -> void:
 	_touch_cue -= dt
 	_again -= dt
 	_say_wait -= dt
+	if _tell != "" and not _tell_wait:
+		tell.emit(_tell)
+		_tell = ""
 	if _say_wait <= 0.0 and not _out.is_empty():
 		var t: String = _out.pop_front()
 		if helping(): tell.emit(t)
@@ -633,18 +687,70 @@ func _looks(dt: float, v: float) -> void:
 	if l.begins_with("shoulder"): _no_look = 0.0; _look_cue = 0.0
 	var back := car.speed < -0.15
 	if not parts.is_empty() and not _begun:
-		if v < 0.1 and _gear_cue().is_empty(): _asked += dt
+		var due := _look_due()
+		if due.is_empty() or due[0] + due[1] != _asked_what:
+			_asked_what = "" if due.is_empty() else due[0] + due[1]
+			_asked = 0.0
+		elif v < 0.1 and cue.get("main", "") == due[0]:
+			_asked += dt
+			if _asked > LOOK_GIVE_UP:
+				if "signal" in due[0].to_lower(): _skip_signal = true
+				else: _cannot = true
 	if back:
 		if not _begun and not _was_back and not (_seen.has("shoulder_l") or _seen.has("shoulder_r")): _blind = true
 		_no_look += dt
 		if _no_look > LOOK_EVERY and _look_cue <= 0.0 and left() > 1.0: _look_cue = 1.8; _no_look = LOOK_EVERY - 4.0
-		if _no_look > LOOK_EVERY - 0.1: _long_blind = true
+	if _look_cue > 0.0 and _look_cue <= dt and back: _long_blind = true          # reminded, and still no look
 	_look_cue -= dt
-	if v > 0.15 and (car.speed < 0.0) == (way() < 0): _begun = true
+	_sides(dt, v)
+	if v > 0.15 and (car.speed < 0.0) == (way() < 0):
+		_rolled += v * dt
+		if back or _rolled > 0.5: _begun = true          # a small roll forward does not skip the looks
+	if back and _begun and not _told_keep and helping() and not parts.is_empty() and left() > 2.0:
+		_told_keep = true
+		_line("Keep looking all round as you go back.")
 	if v > 0.15: _was_back = back
 	if _still > 0.5 and _was_back: _was_back = false; _seen = {}
 
 
+## Going across the road, moving off again and coming out of a bay: did they signal and look?
+func _sides(dt: float, v: float) -> void:
+	if car.indicator != _was_ind:
+		_was_ind = car.indicator
+		if car.indicator == 1: _seen.erase("shoulder_r")          # the blind spot comes after the signal
+	if phase != "drive": return
+	if leg.kind == "right" and not _across():
+		if car.indicator == 1: _signalled = true
+		if not _signalled and car.speed > 0.3 and pose().y > 2.6: _no_signal = true
+		if helping() and not _aimed and _begun and at > 3.0:
+			_aimed = true
+			_line("Aim far ahead, along the kerb.")
+	if leg.kind == "rejoin" and _moved < 0.4 and v > 0.15 and not (_seen.has("shoulder_l") and _seen.has("shoulder_r")): _blind_off = true
+	if leg.kind == "aisle" and _emerge == 0.0 and v > 0.15 and _emerging():
+		_emerge = 2.4
+		for k in ["left", "right", "shoulder_l", "shoulder_r"]: _seen.erase(k)
+	elif _emerge > 0.0 and v > 0.1:
+		_emerge -= dt
+		if _both_seen(): _emerge = -1.0
+		elif _emerge <= 0.0: _emerge = -1.0; _blind_out = true
+
+
+var _spare: ParkingPasser              ## the other car, made and waiting out of sight
+var _tell := ""
+var _tell_wait := false                ## the cue has changed, the screens come next tick
+static var _fits := {}
+var _asked_what := ""
+var _cannot := false                   ## asked long enough: perhaps the headset cannot tell. Until the next part
+var _skip_signal := false
+var _told_keep := false
+var _was_ind := 0
+var _signalled := false
+var _no_signal := false
+var _aimed := false
+var _blind_off := false
+var _blind_out := false
+var _rolled := 0.0
+var _emerge := 0.0                     ## seconds left of "Look both ways" on the way out of a bay, below 0: done
 var _was_back := false
 var slid := 0.0                        ## metres the finish has moved on along the kerb
 var _goes := 0
@@ -670,7 +776,7 @@ func _finish_now() -> void:
 	var secured: bool = _still > 1.0 and (car.gearbox.handbrake if car.gearbox else car.gear == "P")
 	var ok: bool = verdict()[0]
 	if helping():
-		if ok and _still > 0.7 and (parts.is_empty() or parts.size() == 1 and (left() < 0.5 or _still > 2.5)): _leg_done()
+		if ok and _still > 0.7 and (parts.is_empty() or parts.size() == 1 and (left() < 0.9 or _still > 2.5)): _leg_done()
 	elif ok and _still > 2.0 or secured and _reversed + _moved > 4.0: _leg_done()
 
 
@@ -704,7 +810,10 @@ func result() -> Dictionary:
 	elif not _end.get("ok", true): fix = "Next time: correct it before you finish."
 	elif _cut_in: fix = "Next time: stop and let the other car pass."
 	elif _looks_known and _blind: fix = "Next time: look all round before you reverse."
+	elif _no_signal: fix = "Next time: signal right before you cross."
+	elif _looks_known and _blind_off: fix = "Next time: look all round before you move off."
 	elif _looks_known and _long_blind: fix = "Next time: keep looking round as you reverse."
+	elif _looks_known and _blind_out: fix = "Next time: look both ways as you come out."
 	elif _shunts > {"reverse-bay": 2, "parallel": 1, "forward-bay": 1, "pull-up-right": 2}[id]: fix = "Next time: slower, so it needs fewer goes."
 	return {"good": "Parked" if good else "Nearly", "ok": good, "fix": (str(_end.get("words", "")) + " " + fix).strip_edges(), "touches": touches}
 

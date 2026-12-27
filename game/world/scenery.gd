@@ -496,7 +496,7 @@ func _read_walls() -> void:
 	for c in _w.get_children():
 		if not (c is MeshInstance3D) or not str(c.name).begins_with("wall_"): continue
 		var mat := str(c.name).substr(0, str(c.name).find("_", 5))
-		var v: PackedVector3Array = c.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var v: PackedVector3Array = (_w.kept[str(c.name)] if _w.kept.has(str(c.name)) else c.mesh.surface_get_arrays(0))[Mesh.ARRAY_VERTEX]
 		for i in range(0, v.size(), 4): _eaves[Vector2i(roundi(v[i].x), roundi(v[i].z))] = mat
 
 
@@ -690,7 +690,7 @@ func _park(kind: String, c: Vector2, facing: Vector2, paint: Color) -> void:
 func _hedges() -> void:
 	for c in _w.find_children("*", "MeshInstance3D", true, false):
 		if is_ancestor_of(c) or c.mesh == null or c.mesh.get_surface_count() == 0 or not str(c.name).begins_with("hedge_"): continue
-		var a: Array = c.mesh.surface_get_arrays(0)
+		var a: Array = _w.kept[str(c.name)] if _w.kept.has(str(c.name)) else c.mesh.surface_get_arrays(0)
 		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 		var nn: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
 		var done := {}

@@ -167,7 +167,7 @@ func chosen(id: String) -> bool:
 			main._save()
 			options(2)
 		"clutch":
-			main.manual.box().set_help(CLUTCH[(CLUTCH.find(main.manual.box().settings.help) + 1) % 3])
+			if main.manual.on(): main.manual.box().set_help(CLUTCH[(CLUTCH.find(main.manual.box().settings.help) + 1) % 3])
 			options(3)
 		"car":
 			main.manual.set_on(not main.manual.on())

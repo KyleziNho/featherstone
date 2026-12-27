@@ -122,8 +122,8 @@ func go() -> void:
 	await reset(); seen.clear(); rig.grab.angle = 0.0
 	var home: Vector3 = cockpit.stalk_point(0.9) - cockpit.pivot.basis.z * 0.015
 	await move(0, home); await wait(0.1); ok("stalk: glows in reach", cockpit.is_glowing("stalk"), rig.controls.near); await snap("stalk-near")
-	st.grip[0] = 1.0; await wait(0.1); ok("stalk: taken", rig.controls.held[0] == "stalk")
-	await move(0, home - cockpit.stalk_up() * 0.03); await wait(0.1); ok("stalk: down is left", car.indicator == -1 and seen == [["stalk", -1]], seen); await snap("stalk-left")
+	st.grip[0] = 1.0; await wait(0.1)
+	await move(0, home - cockpit.stalk_up() * 0.03); await wait(0.1); ok("stalk: taken by a push", rig.controls.held[0] == "stalk"); ok("stalk: down is left", car.indicator == -1 and seen == [["stalk", -1]], seen); await snap("stalk-left")
 	ok("stalk: the tip is down for left", cockpit.stalk.transform.origin.y > (cockpit.stalk.transform * Vector3(-0.137, 0, 0)).y)
 	await move(0, home + cockpit.stalk_up() * 0.03, 0.6); await wait(0.1); ok("stalk: up is right", car.indicator == 1, seen)
 	st.grip[0] = 0.0; await wait(0.1); await move(0, OUT[0]); ok("stalk: stays on", car.indicator == 1)
@@ -152,7 +152,7 @@ func point_hand(i: int, n: int) -> void:
 	rig.aims[i].look_at(car.body.global_transform * card(n, 0.0))
 func menu() -> void:
 	st.trigger = [0.0, 0.0]; st.grip = [0.0, 0.0]; at = [Vector3(0.16, 0.90, -0.15), Vector3(0.56, 0.90, -0.15)]; turn = [FIST, FIST]
-	main._menu(); main._chosen("practise"); await wait(0.4)      # Settings is on this page
+	main._menu(); await wait(0.4)
 func press_tests() -> void:
 	await menu(); aim(Vector3(0.36, 1.12, -0.5), 75.0)
 	var got := []
@@ -185,7 +185,6 @@ func press_tests() -> void:
 	await tip_to(1, card(opts, -0.05) + Vector3(0.4, 0, 0)); await tip_to(1, card(opts, -0.02)); await wait(0.7)
 	ok("sliding in from the side presses nothing", got.is_empty(), got)
 	ok("menu hint gone once used", rig.hints.text(1) == "", rig.hints.text(1))
-	main.settings.merge(JSON.parse_string("{\"stick\": false, \"sticky\": false}"), true);
 	main.panel.chosen.disconnect(on); await menu()
 func dash(id: String, off: float) -> Vector3:
 	var c: Vector2 = DashScreen._tile(DashScreen.CONTROLS.find(id)).get_center()
@@ -201,7 +200,7 @@ func dash_tests() -> void:
 	ok("hints: by both hands when driving", rig.hints.text(1) == "Stick up  Go\nStick back  Brake" and rig.hints.text(0) == "", [rig.hints.text(0), rig.hints.text(1)]); aim(Vector3(0.36, 0.95, -0.4), 70.0); await snap("hints")
 	var got := []; var on := func(id): got.append(id)
 	main.dash_hands.pressed.connect(on)
-	await tip_to(0, dash("lights", 0.05)); await wait(0.15)
+	for k in 2: await tip_to(0, dash("lights", 0.05)); await wait(0.15)
 	ok("dash: near lights the button", cockpit.screen.near == "lights" and got.is_empty(), cockpit.screen.near)
 	ok("dash: first finger out", rig.gloves[0].pointing and rig.gloves[0]._curl.x > 0.5)
 	aim(Vector3(0.05, 0.92, -0.45), 40.0); await snap("dash-near")

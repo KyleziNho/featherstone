@@ -212,8 +212,8 @@ static func result_rows(r: Dictionary, tone: Color) -> Array:
 	if r.get("passed", false) and not known: why = "Few enough faults, but the car was not recorded, so this is not a pass."
 	if not known and not why.contains("Not a full manual test"): why += " Not a full manual test."
 	var rows := []
-	for q in [["Guidance was on for some of this one." if r.get("with_help", false) else "", CardPanel.INK], [why, tone], ["Car: " + str(r.drove) if known else "Car: not recorded (older report)", CardPanel.INK],
-			[("Not sure: " + str(r.doubt)) if str(r.get("doubt", "")) != "" else "", CardPanel.INK], [str(r.get("car_note", "")) if known else "Not judged: not recorded. Do not count this as a manual test.", CardPanel.INK]]:
+	for q in [["Guidance was on for some of this one." if r.get("with_help", false) else "", CardPanel.INK], [why, tone], ["Car: %s. %s" % [str(r.drove).trim_suffix("."), r.car_note] if known else "Car: not recorded (older report)", CardPanel.INK],
+			[("Not sure: " + str(r.doubt)) if str(r.get("doubt", "")) != "" else "", CardPanel.INK], ["" if known else "Not judged: not recorded. Do not count this as a manual test.", CardPanel.INK]]:
 		rows.append_array(_wrapped(str(q[0]), q[1]))
 	return rows
 
@@ -242,8 +242,14 @@ static func note_rows(r: Dictionary) -> Array:
 
 ## The page after a test: why, which car, what was not judged, what went well. The result itself is the title.
 static func report_rows(r: Dictionary, tone: Color) -> Array:
-	var rows := result_rows(r, tone) + note_rows(r)
-	var well := WentWell.rows(r).slice(0, 2)
+	var rows := result_rows(r, tone)
+	# A short page: two of the things that could not be judged, and how many more there were. One thing that went well.
+	var short := r.duplicate()
+	short.notes = r.get("notes", []).slice(0, 2)
+	rows.append_array(note_rows(short))
+	var more: int = r.get("notes", []).size() - 2
+	if more > 0: rows.append(["and %d more things we could not judge" % more, "", CardPanel.DIM])
+	var well := WentWell.rows(r).slice(0, 1)
 	for w in well: rows.append([w[0], w[1], GREEN])
 	if well.is_empty(): rows.append([good_things(r)[0], "", GREEN])
 	rows.append(["Practice marking, not an official result. Not every fault is checked.", "", CardPanel.DIM])

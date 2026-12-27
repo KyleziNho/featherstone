@@ -68,7 +68,8 @@ func go() -> void:
 		while c.phase != "done" and t < 200.0:
 			await physics_frame
 			t += 1.0 / 90
-			for l in ["shoulder_l", "shoulder_r"]: if c._asked > 0.8: c._seen[l] = true; c._no_look = 0.0
+			if c._asked > 0.8 and c.cue.get("main", "") == "Signal right": car.input.indicator = 1
+			elif c._asked > 0.8: for l in ["left", "rear", "right", "shoulder_l", "shoulder_r"]: c._seen[l] = true
 			c._no_look = 0.0
 			var to: float = c.want
 			if a.has("stray") and c.n == 0 and c.parts.size() == 1 and c.at > 1.0 and not done.has("strayed"): to = 1.0; if c._reversed + c._moved > 0 and c.bends > 1: done.strayed = true
@@ -77,7 +78,7 @@ func go() -> void:
 			var d := {"steer": steer, "reverse": dir < 0}
 			if car.gearbox: d.merge({"gear": dir, "handbrake": false})
 			var m: String = c.cue.get("main", "")
-			if m.begins_with("Look") or m.begins_with("Check") or m == "Stop" or c.phase == "rest" or c.parts.is_empty(): d.brake = 0.35
+			if m.begins_with("Look") or m.begins_with("Check") or m.ends_with("signal") or m.begins_with("Signal") or m.begins_with("Wait") or m == "Right blind spot" or m == "Stop" or c.phase == "rest" or c.parts.is_empty(): d.brake = 0.35
 			elif car.speed * dir > 0.7: d.brake = 0.10
 			elif car.speed * dir < 0.6: d.throttle = 0.14
 			car.set_robot(d)
@@ -85,7 +86,7 @@ func go() -> void:
 			var key := "%s-%d%s" % [id, c.n + 1, "r" if dir < 0 else "f"]
 			var share: float = c.at / c.parts[0].len
 			for q in [[0.0, "a"], [0.45, "b"], [0.85, "c"]]:
-				if share < q[0] or done.has(key + q[1]) or t < 1.5 or q[1] == "a" and c._look_due().size() > 0 and c._asked < 0.5: continue
+				if share < q[0] or done.has(key + q[1]) or t < 1.5 or q[1] == "a" and c._look_due().size() > 0 and (c._asked < 0.5 or c._look_due()[0] == "Check mirrors"): continue
 				done[key + q[1]] = true
 				car.set_robot(d.merged({"brake": 0.6, "throttle": 0.0}, true))
 				await views(key + "-" + q[1], dir < 0)

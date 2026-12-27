@@ -196,8 +196,8 @@ func wheel_or_lever() -> void:
 	await move(0, gate(Vector3.ZERO)); ok("squeezed on the wheel, it never jumps to the lever", rig.grab.held[0] and not gb.holds(0))
 	st.grip[0] = 0.0; await wait(0.1); st.grip[0] = 1.0; await wait(0.1); ok("open and squeeze there: now the lever", gb.holds(0) and not rig.grab.held[0])
 	st.grip[0] = 0.0; await wait(0.05)
-	at[0] = cockpit.stalk_point(0.9) - cockpit.pivot.basis.z * 0.015; await wait(0.1); st.grip[0] = 1.0; await wait(0.1)
-	ok("the stalk is still the stalk", rig.controls.held[0] == "stalk" and not gb.holds(0), rig.controls.held)
+	at[0] = cockpit.stalk_point(0.9) - cockpit.pivot.basis.z * 0.015; await wait(0.1); st.grip[0] = 1.0; await wait(0.1); await move(0, at[0] + cockpit.stalk_up() * 0.03)
+	ok("the stalk is still the stalk, once it is pushed", rig.controls.held[0] == "stalk" and not gb.holds(0), rig.controls.held)
 
 
 func handbrake() -> void:
@@ -347,6 +347,7 @@ func lesson() -> void:
 
 func first_time() -> void:
 	var was: Vector3 = gb._stick.position; gb.settings.place = [0.02, 0.03, 0.01]; gb.apply(); await wait(0.1); ok("the stick stays where it is built, whatever was saved", gb._stick.position == was and not gb.options().any(func(o): return o.id == "place"))
+	FirstMinute.remember()                 # else Carry on offers the tutorial first
 	main._menu(); main.settings.told = []; gb.settings.erase("clean")
 	var ids := func() -> Array: return main.panel.cards.map(func(c): return c.id)
 	main._menu(); ok("the drill first, lit, and moves are saved on this PC only", ids.call()[0] == "go:gears-drill" and main.panel.index == 0 and "record" in main.settings.told and main.panel.find_children("*", "Label3D", true, false).any(func(l): return "this PC only" in l.text))

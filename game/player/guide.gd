@@ -130,7 +130,7 @@ func begin(coach: Node) -> void:
 		_say("", "")
 	var test: bool = main.is_test() and coach != null and "detectors" in coach
 	_shown = main.help_on()
-	if not test or not route_ok(str(main.level.id)): return
+	if not test or main.is_mock() or not route_ok(str(main.level.id)): return
 	if plan == null or route != str(main.level.id) or plan.line != main.world.route_line:
 		route = str(main.level.id)
 		plan = GuidePlan.build(main.world, coach.detectors.events)

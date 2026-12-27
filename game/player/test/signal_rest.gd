@@ -51,9 +51,9 @@ func signals() -> void:
 	ok("the right hand holds all the time", right == n, right)
 	print("   jerks ", jerks.slice(-14).map(func(x): return snappedf(x, 0.1)))
 	# Today's numbers, not the target (5 typically, 10 at worst). A left hand sliding down to the stalk starts just like a left turn:
-	# now and then it is taken for one, and what it turned is given back when it stops there. It used to be 16 at most, with steering lost instead.
+	# now and then it is taken for one, and what it turned is given back when it stops there. More than 16 is a real swerve: on 27 December it reached 17 to 20, so this failed.
 	var over := jerks.filter(func(x): return x > 10.0).size()
-	ok("the wheel moved %.1f degrees in the middle case, %.1f in one of ten, %.1f at most, over 10 in %d of %d" % [jerks[n / 2], jerks[n * 9 / 10], jerk, over, n], jerks[n / 2] < 2.0 and jerks[n * 9 / 10] < 5.0 and over <= n * 0.05 and jerk < 26.0)
+	ok("the wheel moved %.1f degrees in the middle case, %.1f in one of ten, %.1f at most, over 10 in %d of %d" % [jerks[n / 2], jerks[n * 9 / 10], jerk, over, n], jerks[n / 2] < 2.0 and jerks[n * 9 / 10] < 5.0 and over <= n * 0.05 and jerk < 16.0)
 
 ## Lying on the rim with the fingers by the stalk: still, fidgeting, and steering with either hand.
 func beside() -> void:

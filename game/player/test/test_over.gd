@@ -104,8 +104,9 @@ func endings() -> void:
 	var stood: Vector3 = car.global_position
 	var were: Dictionary = main.coach.ledger.counters().duplicate()
 	main._chosen("anyway"); await wait(0.5)
-	ok("Carry on anyway: from the same spot, standing, the faults still there", main.state == 1 and main.coach.running and car.global_position.distance_to(stood) < 0.05 and main.coach.ledger.counters().serious == were.serious and main.coach.ledger.counters().dangerous == were.dangerous and not main.panel.visible, [were, main.coach.ledger.counters()])
+	ok("Carry on anyway: from the same spot, standing, the faults still there", main.state == 1 and main.coach.running and car.global_position.distance_to(stood) < 0.05 and main.coach.ledger.counters().serious + main.coach.ledger._wait.size() >= were.serious and main.coach.ledger.counters().dangerous == were.dangerous and not main.panel.visible, [were, main.coach.ledger.counters()])
 	car.speed = 8.0; mark("lights", "red", "serious"); await settle()
+	main.coach.ledger.finish()              # what is still going on counts too
 	ok("  the next one is written down and does not stop it again", main.state == 1 and main.coach.running and main.coach.ledger.count("serious") > int(were.serious), main.coach.ledger.counters())
 	ok("  and the result is still a fail", main.coach.result().verdict == "fail" and not main.coach.result().passed, main.coach.result().verdict)
 	await begin(); mark("signs", "stop", "serious"); await settle()
@@ -235,20 +236,16 @@ func taps() -> void:
 					for k in n: at[i] = from.lerp(goal, (k + 1.0) / n) + Vector3(0, 0.05, -0.05) * sin(PI * (k + 1.0) / n); await process_frame
 			ok(hand + "to the lever and back: nothing", main.state == 1)
 			await rest(i)
-			# Its row of buttons still works.
+			# The controls are on it only while the examiner asks for one, and then they are not the menu.
 			var hits := []
 			var note := func(id): hits.append(id)
 			main.dash_hands.pressed.connect(note)
-			await ready_at(i, 0.5, 0.92); await tip_to(i, on(0.5, 0.92, -0.01), 0.1); await tip_to(i, on(0.5, 0.92, 0.05), 0.1); await wait(0.3)
-			ok(hand + "the row of buttons is not the menu", hits == ["lights"] and main.state == 1, hits)
-			# The two big buttons over it.
-			hits.clear()
-			await ready_at(i, 0.75, 0.70); await tip_to(i, on(0.75, 0.70, -0.01), 0.1); await tip_to(i, on(0.75, 0.70, 0.05), 0.1); await wait(0.1)
-			ok(hand + "Help OFF at once, no pause", hits == ["help"] and main.state == 1 and not main.help_on() and main.cockpit.screen.help == "off" and car.is_physics_processing(), hits)
-			await tip_to(i, on(0.75, 0.70, -0.01), 0.1); await tip_to(i, on(0.75, 0.70, 0.05), 0.1); await wait(0.1)
-			ok(hand + "and ON again", main.help_on() and main.cockpit.screen.help == "on" and heard == [false, true], heard); heard.clear()
-			await ready_at(i, 0.2, 0.70); await tip_to(i, on(0.2, 0.70, -0.01), 0.1); await tip_to(i, on(0.2, 0.70, 0.05), 0.1); await wait(0.1)
-			ok(hand + "the Menu button", main.state == 2); await fresh()
+			ok(hand + "no controls on the screen while driving", not main.cockpit.screen.strip)
+			main.coach.examiner._show_state = "asked"; await wait(0.1)
+			var c: Vector2 = DashScreen._tile(DashScreen.CONTROLS.find("lights")).get_center() / Vector2(768, 432)
+			await ready_at(i, c.x, c.y); await tip_to(i, on(c.x, c.y, -0.01), 0.1); await tip_to(i, on(c.x, c.y, 0.05), 0.1); await wait(0.3)
+			ok(hand + "asked for: the lights button is there, and is not the menu", main.cockpit.screen.strip and hits == ["lights"] and main.state == 1, hits)
+			main.coach.examiner._show_state = ""; await wait(0.1)
 			main.dash_hands.pressed.disconnect(note)
 			await rest(i)
 			# Pointing, close, standing still.

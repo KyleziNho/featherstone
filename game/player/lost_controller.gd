@@ -14,14 +14,16 @@ const CAUSED := ["progress_", "control_", "signals_", "move_off_control", "norma
 var game: Node
 var excused := {}                ## "heading event" that began while a controller was off
 var _left := 0.0
-var _all := 0.0                  ## seconds for which looking and lanes are not judged either: the headset was off
+var _why := ""
+var _all := 0.0                  ## seconds for which looking and lanes are not judged either: nobody was driving (headset_off.gd)
 
 
 func _init(p_game: Node) -> void: game = p_game
 
 
-## Whatever was about to be written down as the headset came off, danger too: nobody was driving.
-func headset_off() -> void:
+## Whatever is about to be written down, danger too: nobody is driving.
+func nobody(why: String) -> void:
+	_why = why
 	_all = 1.5
 	_left = GRACE
 	var coach: Node = game.coach
@@ -46,7 +48,7 @@ func look(ledger: RefCounted, now: bool) -> void:
 		var id := "%s %s" % [w.heading, w.event]
 		if _all <= 0.0 and (w.severity == "dangerous" or not CAUSED.any(func(h): return str(w.heading).begins_with(h))): continue
 		if not now and not excused.has(id): continue
-		if not excused.has(id): game._note("not marked, %s: " % ("the headset was off" if _all > 0.0 else "a controller was off") + id)
+		if not excused.has(id): game._note("not marked, %s: " % (_why if _all > 0.0 else "a controller was off") + id)
 		excused[id] = true
 		ledger._wait.erase(w)
-		ledger.couldnt_tell(w.heading, w.event, "The headset was off." if _all > 0.0 else WHY)
+		ledger.couldnt_tell(w.heading, w.event, _why[0].to_upper() + _why.substr(1) + "." if _all > 0.0 else WHY)

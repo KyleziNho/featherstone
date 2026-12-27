@@ -3,7 +3,8 @@ extends SceneTree
 ## way) and one who grabs the wheel and turns it the wrong way for a moment. Checks: always parked, the car is never
 ## moved, the route never jumps, there is always a clear cue.
 ## godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/parking.gd -- --mute --nosave --flat --onethread
-##   (--manual, --seeds=5, --only=parallel, --who=bad, --from=0, --v each run, --nohelp: guidance off, only that it is quiet, --time: what it costs)
+##   (--manual, --seeds=5, --only=parallel, --who=bad, --from=0, --v each run, --nohelp: guidance off, only that it is quiet, --time: what it costs, --save= --merge=a,b,c: see merge(),
+##   --nosignal --nolook --keepsignal: a learner who forgets that)
 const WHO := {
 	"good": {"react": 0.15, "stop": 0.15, "noise": 0.03, "v": 0.7, "slip": 0.0, "wrong": 0.0},
 	"sloppy": {"react": 0.6, "stop": 0.45, "noise": 0.12, "v": 0.9, "slip": 0.0, "wrong": 0.0},
@@ -13,6 +14,7 @@ var main: Node
 var a := {}
 var bad := 0
 var times: Array[int] = []
+var what: Array[String] = []         ## what happened in that tick
 
 
 func _initialize() -> void:
@@ -30,18 +32,40 @@ func go() -> void:
 		await quiet()
 		print("BAD ", bad); quit(1 if bad else 0)
 		return
-	for id in ParkingGeo.IDS:
+	for id in ([] if a.has("merge") else ParkingGeo.IDS):
 		if a.has("only") and a.only != id: continue
 		for who in WHO:
 			if a.has("who") and a.who != who: continue
 			var all := []
 			for s in int(a.get("seeds", "4")): all.append(await run(id, who, int(a.get("from", "0")) + s))
 			sum(id, who, all)
+	if a.has("save"): FileAccess.open(a.save, FileAccess.WRITE).store_var([times, what])
+	if a.has("merge"): merge()
 	if not times.is_empty():
 		times.sort()
-		print("lesson code a tick: middle %d us, 99 of 100 under %d us, worst %d us, over 1 ms: %d of %d" % [times[times.size() / 2], times[times.size() * 99 / 100], times[-1], times.filter(func(x): return x > 1000).size(), times.size()])
+		print("lesson and its drawing a tick: middle %d us, 99 of 100 under %d us, worst %d us, over 1 ms: %d of %d" % [times[times.size() / 2], times[times.size() * 99 / 100], times[-1], times.filter(func(x): return x > 1000).size(), times.size()])
 	print("BAD ", bad)
 	quit(1 if bad else 0)
+
+
+## Other programs pause a run now and then. The same run three times (--time --onethread --save=file), and the quickest of
+## each tick is our own work. Ticks in which a route was worked out are left out: in the game that is on another thread.
+func merge() -> void:
+	var all := []
+	for f in str(a.merge).split(","): all.append(FileAccess.open(f, FileAccess.READ).get_var())
+	var best := {}              # the runs drift a tick or so apart, so the same kind of tick, counted, is compared
+	for q in all:
+		var seen := {}
+		for i in q[1].size():
+			seen[q[1][i]] = seen.get(q[1][i], 0) + 1
+			var key := "%s  no. %d" % [q[1][i], seen[q[1][i]]]
+			if not best.has(key): best[key] = []
+			best[key].append(q[0][i])
+	var t := []
+	for k in best: if best[k].size() == all.size() and not k.begins_with("PLAN"): t.append([best[k].min(), k])
+	t.sort_custom(func(x, y): return x[0] > y[0])
+	print("%d ticks, middle %d us, 99 of 100 under %d us, over 1 ms: %d" % [t.size(), t[t.size() / 2][0], t[t.size() / 100][0], t.filter(func(x): return x[0] > 1000).size()])
+	for q in t.slice(0, 12): print("  %d us %s" % q)
 
 
 func sum(id: String, who: String, all: Array) -> void:
@@ -82,9 +106,13 @@ func run(id: String, who: String, seed_: int) -> Dictionary:
 		r.t += dt
 		if a.has("time"):          # what the lesson costs a frame. Leave out --onethread, as in the game
 			c.set_physics_process(false)
+			c.marks.set_process(false)
 			var us := Time.get_ticks_usec()
+			var had := [c.plans, c.cue.get("main", ""), c.parts.size()]
 			c._physics_process(dt)
+			c.marks._process(dt)
 			times.append(Time.get_ticks_usec() - us)
+			what.append("%s %s: %s -> %s, parts %d -> %d" % ["PLAN" if c.plans != had[0] else "", id, had[1], c.cue.get("main", ""), had[2], c.parts.size()])
 		if car.speed > -9 and was.distance_to(car.global_position) > absf(car.speed) * dt * 1.6 + 0.03: r.teleport = maxf(r.teleport, was.distance_to(car.global_position))
 		was = car.global_position
 		# How far a drawn point moves in one tick, in the same part. A new part is a new picture.
@@ -92,11 +120,23 @@ func run(id: String, who: String, seed_: int) -> Dictionary:
 		if now.size() == pts.size() and not now.is_empty() and pts != now and c.marks._back == bool(r.get("_b", false)):
 			for q in [now.size() - 1, now.size() / 2]: r.jump = maxf(r.jump, now[q].distance_to(pts[q]) - (absf(car.speed) * dt))
 		pts = now.duplicate(); r._b = c.marks._back
-		for l in ["shoulder_l", "shoulder_r"]: if c._asked > 0.8 or c._look_cue > 0.0 and c._look_cue < 1.0: c._seen[l] = true; c._no_look = 0.0
+		if c._asked > 0.8 and not c._look_due().is_empty():          # does what it says, 0.8 s later
+			var due: Array = c._look_due()
+			if due[0] == "Signal right": car.input.indicator = 0 if a.has("nosignal") else 1
+			elif due[0] == "Cancel the signal": car.input.indicator = 0
+			else: c._seen[{"Left mirror": "left", "Middle mirror": "rear", "Right mirror": "right", "Left shoulder": "shoulder_l", "Right shoulder": "shoulder_r", "Look left": "left", "Look right": "right"}.get(due[1], "shoulder_r")] = true
+		if cue_was == "Cancel the signal" and c._begun and car.indicator != 0 and rng.randf() < 0.05: car.input.indicator = 0
+		if cue_was == "Signal right" and c._begun and c._cue_age > 0.8 and not a.has("nosignal"): car.input.indicator = 1
+		if a.has("keepsignal") and c.leg.kind == "right" and c._signalled and not r.has("_off"):          # it never cancels itself: the cue must come
+			if cue_was == "Cancel the signal": r._off = true; print("ok   asked to cancel the signal, leg ", c.n)
+			else: car.input.indicator = 1
+		if c._look_cue > 0.0 and c._look_cue < 1.0 and not a.has("nolook"): c._seen.shoulder_l = true; c._seen.shoulder_r = true; c._no_look = 0.0; c._look_cue = 0.0
+		if c._emerge > 0.0 and c._emerge < 1.6: c._seen.left = true; c._seen.right = true
 		no = no + dt if c.phase == "drive" and c.cue.is_empty() else 0.0
 		r.nocue = maxf(r.nocue, no)
 		if str(c.cue.get("main", "")) != cue_was:
 			cue_was = str(c.cue.get("main", ""))
+			if DashScreen.wrong(c.cue) != "": bad += 1; print("FAIL screen: ", DashScreen.wrong(c.cue))
 			var p := c.pose()
 			log.append("%5.1f %-20s next %-18s  (%.2f, %.2f, %.0f) left %.2f parts %d" % [r.t, cue_was, c.cue.get("next", ""), p.x, p.y, rad_to_deg(p.z), c.left() if c.parts else -1.0, c.parts.size()])
 		if c.touches > int(r.get("_t", 0)): r._t = c.touches; log.append("%5.1f TOUCH leg %d part back %s pose %s" % [r.t, c.n, c.parts[0].back if c.parts else "-", c.pose()])
@@ -113,8 +153,9 @@ func run(id: String, who: String, seed_: int) -> Dictionary:
 		var key := "%d %d" % [c.n, c.parts.size()]
 		if w.wrong > 0.0 and not wrong.has(key) and c.parts.size() > 0: wrong[key] = r.t if rng.randf() < w.wrong else -99.0
 		if wrong.has(key) and r.t - float(wrong[key]) < 2.6: dir = -dir
-		var held: bool = c.phase == "rest" or c.parts.is_empty() or stopping[2] in ["Stop", "Look all round", "Look both ways", "Right blind spot", "Left blind spot", "Wait: car coming", ""] and (c._look_cue <= 0.0)
+		var held: bool = c.phase == "rest" or c.parts.is_empty() or stopping[2] in ["Stop", "Wait: car coming", ""] or not c._begun and c._look_cue <= 0.0 and stopping[2] in ["Look all round", "Look both ways", "Right blind spot", "Check mirrors", "Signal right", "Cancel the signal"]
 		if absf(car.speed) < 0.1 and absf(steer - to) > 0.3 and who == "good": held = true      # wheel first, then go
+		if who == "good" and c.cue.get("icon", "") == "gear": held = true
 		var d := {"steer": steer, "reverse": dir < 0}
 		if car.gearbox: d.merge({"gear": dir, "handbrake": false})
 		var v := car.speed * dir
@@ -127,6 +168,8 @@ func run(id: String, who: String, seed_: int) -> Dictionary:
 		car.set_robot(d)
 	car.set_robot(null)
 	r.done = c.phase == "done"
+	if id == "pull-up-right" and (c._no_signal != a.has("nosignal") or car.indicator != 0):
+		bad += 1; print("FAIL signal: missing %s, still on %d" % [c._no_signal, car.indicator])
 	r.tries = c.most_tries; r.starts = c._starts; r.touches = c.touches; r.bends = c.bends; r.plans = c.plans; r.stuck = c.stuck
 	var e: Vector3 = ends[0] if not ends.is_empty() else c.pose()
 	r.ok_pose = c._end.get("ok", false)
