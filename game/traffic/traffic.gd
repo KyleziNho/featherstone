@@ -388,6 +388,7 @@ func know_route(l: DriveLine) -> void:
 	_pins_on(l)
 	_wait_places(l)
 	_link_once()
+	_side_roads()                 # two seconds of looking: in the dark, not 40 s into the test
 
 
 func _physics_process(dt: float) -> void:

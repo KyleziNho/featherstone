@@ -22,6 +22,6 @@
 **Checked (stand-in driver, not a person):** rio-10 whole, normal traffic, seeds 1 to 4 (closest pass 1.6 m), and busy traffic on rio-10 (2 seeds) and rio-5, 6, 8, 9 (1 seed each, in stretches): no hits, touches, wrong blame or cars vanishing in view.
 **Long standstills, busy traffic:** two are real queues: rio-5 about 2,800 m: some 10 vehicles at a red light with a short green (40 s on an earlier version, 25 s now), and rio-6 about 7,560 m, a line turning right through steady oncoming traffic (29 s). Not a queue: rio-8 about 8,100 m: 17 s, two cars blocking each other until one backs out.
 **Rule-breakers in those 4 whole drives (28):** speeding 11, wrong_signal 5, pulls_out 4, no_signal 3, stops_suddenly 2, tailgates 2, over_line 1, passes_close 0, runs_red 0, cuts_in 0. The last three are shown in scenes; passes_close (0.75 m, no touch) also came up in a busy rio-5 run.
-**Known limits:** on rio-10 cars only cross the learner's road at one set of lights (5,320). Finding the line changes takes 0.6 s once while a route loads (Mac).
+**Known limits:** on rio-10 cars only cross the learner's road at one set of lights (5,320). Finding the line changes and side roads takes about 2 s once while a route loads (Mac); side roads used to freeze the game for 2.2 s about 40 s into a test (FLOW found it).
 **Next:** the other routes in one go, normal traffic; make red-light jumpers and cutting in come up more.
 **Needs from the PC:** menu switches for `set_density` and `rule_breakers`; frame time in the headset at normal and busy.
