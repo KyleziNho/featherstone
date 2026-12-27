@@ -413,7 +413,7 @@ func _physics_process(dt: float) -> void:
 				var z: Vector3 = c.hop[1].project(c.x - cos(c.dir) * c.off, c.y + sin(c.dir) * c.off, c.hop[2] + c.s - c.hop[0], 30)
 				if z.z < 1.5: _join(c, c.hop[1], z)
 				else: c.hop = []
-			if c.s > c.line.leave and not c.stay:
+			if c.s > c.line.leave and not c.stay and (c.passing <= 0.0 or c.s > c.line.L - 10.0):      # not in the middle of going past a cyclist
 				var on := c.line
 				if _end_seen(c.line, c.s): _change_line(c)
 				if c.line == on: c.stay = true               # decided once: a line it did not take lies behind it
@@ -690,7 +690,7 @@ func _think(c: Car) -> void:
 		if o == c or absf(o.x - c.x) > reach or absf(o.y - c.y) > reach or absf(o.h - c.h) > 2.5 + reach * 0.13: continue   # room for hills
 		var r: float
 		# Behind a cyclist until there is 1.5 m of room beside them (rule 163), wherever they ride in the lane.
-		if o.kind == "cycle" and c.kind != "cycle" and cos(angle_difference(o.dir, c.dir)) > 0.6: r = _ahead(c, o.x, o.y, o.h, o.dir, reach, o.hl, o.hw + (0.4 if _on_pavement(o) else 1.45 if c.breaking != "passes_close" else 0.55), 1.0, minf(c.off, c.goal))
+		if o.kind == "cycle" and c.kind != "cycle" and cos(angle_difference(o.dir, c.dir)) > 0.6: r = _ahead(c, o.x, o.y, o.h, o.dir, reach, o.hl, o.hw + (0.4 if _on_pavement(o) else 0.2 if clock < c.agreed and o.v < 0.3 else 1.45 if c.breaking != "passes_close" else 0.55), 1.0, minf(c.off, c.goal))
 		else: r = _ahead(c, o.x, o.y, o.h, o.dir, reach, o.hl, o.hw + (0.35 if c.kind == "cycle" or o.kind != "car" else 0.0), 1.0, to_side, _steer_rate(c) if c.goal <= 0.0 and c.off > 0.0 else 0.0)
 		if r < room:
 			room = r; lead = o.v * cos(angle_difference(o.dir, c.dir)); c.block = o.id
@@ -1163,20 +1163,35 @@ func _clash(c: Car, room: float) -> float:
 	var best := 1e9
 	for o in cars:
 		if o == c or o.back or absf(o.h - c.h) > 2.5: continue
-		var far := (go + o.v) * 3.0 + c.hl + o.hl
+		var far := (go + o.v) * 3.0 + c.hl + o.hl + (18.0 if (c.kind == "cycle") != (o.kind == "cycle") else 0.0)
 		if absf(o.x - c.x) > far or absf(o.y - c.y) > far: continue
 		var same := cos(angle_difference(o.dir, c.dir))
-		if same > 0.9 and (o.line == c.line or c.kind == "cycle" or o.kind == "cycle"): continue       # following and passing have their own rules
-		for k in range(1, 13):
+		var rider := (c.kind == "cycle") != (o.kind == "cycle") and same > 0.0 and not _on_pavement(o if o.kind == "cycle" else c)
+		if same > 0.9 and (o.line == c.line or c.kind == "cycle" and o.kind == "cycle"): continue       # following and passing have their own rules
+		if rider:
+			var by := o if c.kind == "cycle" else c
+			if by.passing > 0.0 or by.off > 0.3: rider = false            # going round them with room: pass_rider() sees to it
+			if by.breaking == "passes_close": rider = false
+			if not rider and same > 0.9: continue
+		var pace := maxf(o.v, 3.5) if rider and o.kind == "cycle" and o.room > 6.0 else o.v      # just setting off: they will be faster
+		for k in range(1, 21 if rider else 13):              # room beside a cyclist needs planning: 5 s ahead
 			var t := 0.25 * k
 			if mine.size() < k:
 				var dc := minf(go * t, maxf(room, 0.0))
 				mine.append([_box_at(c, c.s + dc), dc])
 			var a: Vector3 = mine[k - 1][0]
-			var at := minf(o.v * t, maxf(o.room, 0.0))
+			var at := minf(pace * t, maxf(o.room, 0.0))
 			var b := _box_at(o, o.s + at)
 			var r := Vector2(b.x - a.x, b.y - a.y)
-			if r.length() > c.hl + o.hl + 1.8 or apart(Vector2.ZERO, a.z, c.hl, c.hw, r, b.z, o.hl, o.hw) > 0.2: continue
+			if r.length() > c.hl + o.hl + 3.0: continue
+			var side := apart(Vector2.ZERO, a.z, c.hl, c.hw, r, b.z, o.hl, o.hw)
+			if side > (BESIDE if rider else 0.2): continue
+			if rider and cos(b.z - a.z) > 0.5:
+				if _beside_rider(c, o, a, b, side):
+					var stop := maxf(0.0, float(mine[k - 1][1]) - 0.8)
+					if stop < minf(best, room): best = stop; c.block = o.id
+				break
+			if side > 0.2: continue
 			if k == 1 and c.v < 0.3 and o.v < 0.3: break       # already nose to nose: _unjam() deals with it
 			var ahead := r.x * sin(a.z) + r.y * cos(a.z)        # how far they are in front of us, and we of them
 			var me := -(r.x * sin(b.z) + r.y * cos(b.z))
@@ -1186,6 +1201,28 @@ func _clash(c: Car, room: float) -> float:
 			if yields and till < minf(best, room): best = till; c.block = o.id
 			break
 	return best
+
+
+const BESIDE := 1.55          ## metres a car keeps from a cyclist beside it (rule 163: at least 1.5)
+
+## Their lanes run together, and a car and a cyclist would be side by side there. True if c is the one to hold back: the car, unless
+## it is so far ahead that the cyclist comes in behind it.
+func _beside_rider(c: Car, o: Car, a: Vector3, b: Vector3, side: float) -> bool:
+	var car := c if c.kind != "cycle" else o
+	var at := a if car == c else b
+	var it := b if car == c else a
+	var ahead := (it.x - at.x) * sin(at.z) + (it.y - at.y) * cos(at.z)      # the cyclist, seen from the car
+	# Both standing there: the one in front goes, the other waits.
+	if clock > car.agreed and c.v < 0.2 and o.v < 0.2 and side < BESIDE:
+		var rider := o if car == c else c
+		if (car.x - rider.x) * sin(rider.dir) + (car.y - rider.y) * cos(rider.dir) > 0.5: car.agreed = clock + 6.0
+	var front := (at.x - it.x) * sin(it.z) + (at.y - it.y) * cos(it.z)      # the car, seen from the cyclist: still turning in, but well ahead
+	var car_first := ahead < -(car.hl + 0.9) or front > car.hl + 2.0 or clock < car.agreed
+	# A cyclist who has just come over a line, next to a car that was there already and is in front: the cyclist waits.
+	var late := front > 0.0 and _joining(o if car == c else c) and (not _joining(car) or front > car.hl)
+	if late: car_first = true
+	if car == c: return not car_first
+	return car_first and (side < 0.6 or late or clock < car.agreed) or car.v < 0.3 and side < 0.4      # nor squeeze past one that stands in the way
 
 
 ## Came over a give-way line just now.
@@ -1548,12 +1585,17 @@ func _unjam(c: Car) -> void:
 		var enough: bool = c.facing == 0 and not asked if e.is_empty() else false
 		# The way through opened while it was backing: go, instead of on backwards to the waiting place, maybe over a roundabout.
 		if c.facing == 0 and not asked and c.meet.get("clear", false) and c.meet.get("d", -1.0) >= 0.0: enough = true
-		if enough or not _can_back(c) or c.s < c.hl + 3.0: c.back = false
+		if enough or not _can_back(c) or c.s < c.hl + 3.0:
+			c.back = false
+			while c.give > 0 and c.line.gives[c.give - 1].s > c.s + c.hl: c.give -= 1; c.passed = false      # behind its line again: give way again
 		return
 	if asked: c.back = _can_back(c); return
 	# Turning in where somebody waits at the line, in our way: they make room, or neither ever moves.
 	if c.facing == 0 and c.stuck > 6.0 and c.block > 0 and not c.fixed:
 		for o in cars: if o.id == c.block and o.v < 0.1 and o.fixed and cos(angle_difference(o.dir, c.dir)) < 0.7: o.ask = clock
+	# Turned across somebody, and now each is in the other's way: the one who came over the line goes back a little.
+	if c.facing == 0 and c.stuck > 5.0 and c.block > 0 and c.v < 0.1 and _joining(c):
+		for o in cars: if o.id == c.block and o.block == c.id and o.v < 0.1 and not o.back and not (_joining(o) and o.id > c.id): c.ask = clock + 1.5
 	if c.facing == 0 or c.stuck < 4.0 or c.v > 0.1: return
 	# The learner has less far to go back than we have: give them the time to do it.
 	if c.facing < 0 and c.stuck < 14.0 and not meeting.is_empty() and meeting.get("back_up", false): return
