@@ -1,5 +1,4 @@
-"""The learner's car from outside, cut down from "Toyota Celica ST205 GT4" by Rtag63 (see vendor/CREDITS.md: origin unconfirmed, private use only, take it out before
-sharing the project). Writes celica_out.glb (three detail levels in the format of vehicles.py) and celica_shell.glb (what the driver sees: bonnet, mirror housings, wing).
+"""The learner's car from outside, cut down from "Toyota Celica ST205 GT4" by Rtag63 (see vendor/CREDITS.md: origin unconfirmed). Writes celica_out.glb (three detail levels in the format of vehicles.py) and celica_shell.glb (what the driver sees: bonnet, mirror housings, wing).
 Run: Blender -b --factory-startup -P st205.py -- <out_dir> <folder with scene.gltf>"""
 import sys, os; HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 SRC = open(os.path.join(HERE, 'vehicles.py')).read(); exec(compile(SRC[:SRC.index('for lod in (0, 1, 2):')], 'vehicles.py', 'exec'))
@@ -38,7 +37,7 @@ def part(n, m, me):
     if m in ('bottom', 'undercarriage'): return 'liner'
     return 'trim'
 down = Matrix.Translation(V(0, -DROP, 0))
-REG = 'CE11 ICA'                                           # made up: the letter I is never issued in this place
+REG = 'QWEADS'                                             # the learner's choice
 def plate(b, ax, k, y, lod):
     """A flat plate standing just clear of the bodywork, with the letters on it."""
     from mathutils.bvhtree import BVHTree
@@ -47,7 +46,7 @@ def plate(b, ax, k, y, lod):
     if lod: return
     c = bpy.data.curves.new('t', 'FONT'); c.body = REG; c.size = .105; c.offset = .0022; c.resolution_u = 4; c.align_x = 'CENTER'; c.align_y = 'CENTER'; o = bpy.data.objects.new('t', c); bpy.context.scene.collection.objects.link(o); bpy.context.view_layer.update(); me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get())); bpy.data.objects.remove(o); me.materials.clear()
     w = max(v.co.x for v in me.vertices); h = max(v.co.y for v in me.vertices)
-    for v in me.vertices: v.co = V(v.co.x * .235 / w, v.co.y * .039 / h, 0)
+    for v in me.vertices: v.co = V(v.co.x * (.0305 * len(REG) - .0055) / w, v.co.y * .039 / h, 0)
     me.update(); q = obj('reg', me, 'trim', 'car', (0, y, z + s * .002), (0, turn, 0))
     if sum(G(f.normal).z * f.area for f in q.data.polygons) * s < 0: q.data.flip_normals()
 def outside(lod):
