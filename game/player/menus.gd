@@ -6,6 +6,7 @@ extends RefCounted
 ## test/clear_menus.gd fails if a page gets more, if a thing is in two places, or if a name differs from ui/names.gd.
 
 const TRAFFIC := ["light", "normal", "busy"]
+const PARK_HELP := ["Arrow", "Route too", "Everything"]
 const CLUTCH := ["gears", "helped", "real"]
 const CLUTCH_NAMES := ["Works itself", "Easy", "Real"]
 
@@ -70,6 +71,7 @@ func options(at := 0) -> void:
 		{"id": "clutch", "title": "Clutch", "icon": "gear", "value": "Not in a test" if test else CLUTCH_NAMES[clutch] if clutch >= 0 else "Automatic car", "step": [clutch, 3], "off": test or clutch < 0, "quick": true},
 		{"id": "fit:start", "title": Names.COMFORT, "icon": "seat", "off": not resting},
 		{"id": "first", "title": Names.TUTORIAL, "icon": "hand", "off": not resting},
+		{"id": "parkhelp", "title": "%s: %s" % [Names.PARK_HELP, PARK_HELP[s.parking] if s.guidance and not test else "Off"], "icon": "park", "small": true, "off": test or not s.guidance, "quick": true},
 		{"id": "car", "title": "Car: " + (str(Profile.of("car")) if main.manual.on() else "Automatic"), "icon": "lever", "small": true, "quick": true, "off": not resting},
 		{"id": "shade", "title": "Shade: " + ["Off", "Light", "Strong"][s.vignette], "icon": "shade", "small": true, "quick": true},
 		small("back", "Back", "back")], 2, at)
@@ -191,13 +193,17 @@ func chosen(id: String) -> bool:
 		"clutch":
 			if main.manual.on(): main.manual.box().set_help(CLUTCH[(CLUTCH.find(main.manual.box().settings.help) + 1) % 3])
 			options(3)
+		"parkhelp":
+			s.parking = (s.parking + 1) % 3
+			main._save()
+			options(6)
 		"car":
 			main.manual.set_on(not main.manual.on())
 			main._save()
-			options(6)
+			options(7)
 		"shade":
 			s.vignette = (s.vignette + 1) % 3
 			main._save()
-			options(7)
+			options(8)
 		_: return false
 	return true

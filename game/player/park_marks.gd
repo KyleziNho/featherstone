@@ -8,6 +8,7 @@ const N := 40                      ## points along one part
 const GLIDE := 0.35                ## seconds from the old shape to the new, longer when it moves far
 const GLIDE_MOST := 6.0
 const WIDE := 1.95                 ## the lane: the car and a little
+const TIP := 0.95                  ## metres over the road where the arrow's tip is
 const BAR := Vector2(0.46, 0.020)
 const AMBER := Color(1.0, 0.76, 0.2)
 const GREEN := Color(0.32, 0.9, 0.5)
@@ -15,6 +16,8 @@ const GREEN := Color(0.32, 0.9, 0.5)
 var coach: ParkingCoach
 var hud: Hud
 var look: Node3D                   ## art/park_look.gd
+var arrow: GuideMark               ## the one thing to look at: high enough to see over the dash
+var arrow_back: GuideMark          ## the same place in the mirrors: small and low, or the glass would cut it off
 var pts := PackedVector3Array()    ## the part being driven as it is drawn now
 var bar: Node3D
 var _old := PackedVector3Array()
@@ -38,6 +41,10 @@ func _init(c: ParkingCoach) -> void:
 	top_level = true
 	look = load("res://art/park_look.gd").new()
 	add_child(look)
+	arrow = GuideMark.new(1 << 19)
+	add_child(arrow)
+	arrow_back = GuideMark.new(1 << 17)
+	add_child(arrow_back)
 	c.bent.connect(_shape)
 
 
@@ -127,13 +134,17 @@ static func even(q: PackedVector3Array) -> PackedVector3Array:
 
 func _show(good := false) -> void:
 	if coach.parts.is_empty(): return
+	var level := _much()
+	if level < 1:
+		look.clear()
+		return
 	var a: Dictionary = coach.parts[0]
 	var parts := [{"pts": pts, "back": a.back, "now": true}]
 	if not _next.is_empty(): parts.append({"pts": _next, "back": coach.parts[1].back, "now": false})
 	var last: Dictionary = coach.parts[-1]
 	var tip := pts[-1]
-	var r := {"parts": parts, "width": WIDE, "good": good, "stop": {"at": tip, "way": tip - pts[-2], "width": WIDE + 0.3}, "edges": _edges()}
-	if coach.leg.kind in ["bay", "kerb", "right"]:
+	var r := {"parts": parts, "width": WIDE, "good": good, "stop": {"at": tip, "way": tip - pts[-2], "width": WIDE + 0.3}, "edges": _edges() if level > 1 else []}
+	if level > 1 and coach.leg.kind in ["bay", "kerb", "right"]:
 		r.finish = ParkingGeo.car_at(last.end)
 		r.target = _target(last.end)
 	look.show_route(r, coach.help.call())
@@ -164,6 +175,7 @@ func _process(dt: float) -> void:
 	var s: float = coach.help.call() if coach.phase == "drive" and coach.car.enabled else 0.0
 	if s <= 0.0 or coach.parts.is_empty():
 		look.move(0.0, 0.0)
+		_point(0.0)
 		if bar: bar.visible = false
 		if _back_bar: _back_bar.visible = false
 		return
@@ -177,8 +189,39 @@ func _process(dt: float) -> void:
 			_sent = 0.04
 			_show()
 		_send = false
+	var level := _much()
+	if level != _level:                # changed in Settings, in the middle of a lesson
+		_level = level
+		_show()
 	look.move(gone(), s)
-	_wheel()
+	_point(s)
+	if level > 1: _wheel()
+	elif bar:
+		bar.visible = false
+		_back_bar.visible = false
+
+
+## What Settings says. After two corrections that did not do it the route comes by itself: it shows the way out.
+func _much() -> int: return maxi(coach.more.call(), 1 if coach.stuck_here() else 0)
+
+
+var _level := 0
+var _spot := Vector2.INF
+
+func _point(s: float) -> void:
+	var to := coach.look_here() if s > 0.0 and hud else Vector2.INF
+	if to == Vector2.INF:
+		arrow.visible = false
+		arrow_back.visible = false
+		return
+	if to != _spot:
+		_spot = to
+		arrow.put("stop", ParkingGeo.to_world(to), [], TIP)
+		arrow_back.put("stop", ParkingGeo.to_world(to), [], 0.04)
+	var eye: Vector3 = hud.main.rig.camera.global_position
+	arrow.show_to(eye, s if coach.look_ahead() else 0.0, true, 0.45, 0.6)
+	var small := 0.30 if coach.leg.kind == "kerb" else 0.42
+	arrow_back.show_to(eye, s, true, small, small)
 
 
 # --- The wheel bar -----------------------------------------------------------------------------------

@@ -2,6 +2,8 @@ class_name ParkingCoach
 extends Node
 ## A parking lesson, driven in one go from start to finish. The car is never moved: when it strays, the route on the
 ## road bends to where it is now (parking_plan.gd), with a correction if that is what it takes.
+## How much is shown: more() = 0 (as it starts) one arrow over the place to look at and the words an instructor uses,
+## 1 the route on the road as well, 2 everything: the wheel bar, the bay, where the car will stand, every look.
 ## Guidance off (help() = 0): the same lesson with no route, no cues and no tips.
 ## Drawing: park_marks.gd. Words: `lesson`, for the small screen and the windscreen.
 ##
@@ -23,6 +25,7 @@ const AHEAD := 0.9                     ## the wheel cue aims at the route this f
 const BRISK := 1.1                     ## m/s, 2.5 mph: faster than this is too fast to park
 const FULL := 0.75                     ## share of full lock that is called full lock
 const SOME := 0.20
+const LITTLE := 0.40                   ## what "a little" means, with the simple words
 const WHEEL_IN := 0.14                 ## the wheel is there
 const WHEEL_OUT := 0.30                ## and now it is not
 const LOOK_EVERY := 5.0                ## seconds of reversing before another look is asked for
@@ -39,6 +42,7 @@ var hud: Hud
 var marks: ParkMarks
 var in_vr := false
 var help := func() -> float: return 1.0
+var more := func() -> int: return 0
 var id := ""
 var phase := "idle"                    ## drive, rest (a leg is done), done, idle
 var geo := {}
@@ -155,6 +159,8 @@ func _touched(what: String) -> void:
 
 
 func helping() -> bool: return help.call() > 0.0
+func simple() -> bool: return more.call() < 2
+func stuck_here() -> bool: return _tries >= TRIES
 
 
 # --- Legs --------------------------------------------------------------------------------------
@@ -167,7 +173,7 @@ func _leg(k: int) -> void:
 	parts = []
 	at = 0.0
 	phase = "drive"
-	_whole = -1.0; slid = 0.0; _tries = 0; _again = 0.0
+	_swung = false; _whole = -1.0; slid = 0.0; _tries = 0; _again = 0.0
 	_still = 0.0; _rest = 0.0; _moved = 0.0; _reversed = 0.0; _emerge = 0.0
 	_none = 0
 	_plan.margin = ParkingPlan.MARGIN
@@ -181,7 +187,24 @@ func _leg(k: int) -> void:
 		if not _told_own:
 			_told_own = true
 			_line("Your instructor's own reference points come first.")
-	_search()
+		if simple() and leg.has("taught"): _line("Stop when the arrow shows in your left mirror.")
+	if not _as_taught(): _search()
+
+
+## The way in that is taught, if it can be done from here. Otherwise it is worked out.
+func _as_taught() -> bool:
+	if not helping() or not leg.has("taught") or _tries > 0 or _reversed > 0.3: return false
+	if _plan.library.is_empty(): _plan.setup(leg, geo.cars + geo.around, geo.low, geo.high)
+	_plan.wide = geo.wide
+	var p := pose()
+	var out := []
+	for q in ParkingGeo.taught_bay(p, leg.goals[0][0]):
+		if _plan.clear(p, q[1], -1.0 if q[0] else 1.0) < 0.0: return false
+		out.append(ParkingPlan.part(p, q[1], q[0]))
+		p = out[-1].end
+	if out.is_empty(): return false
+	_take(out)
+	return true
 
 
 func pose() -> Vector3: return ParkingGeo.pose_of(car.global_transform)
@@ -320,7 +343,7 @@ func _follow(dt: float) -> void:
 	var dir := -1 if a.back else 1
 	if parts.size() > 1:
 		# Stopped by the line, or already going the other way: the next part, from right here.
-		var here := _still > 0.12 and togo < 0.9
+		var here: bool = _still > 0.12 and togo < 0.9 or simple() and leg.has("taught") and not a.back and _still > 0.5 and togo < 2.2      # stopped as soon as the corner was in the mirror: fine
 		if here or (rolling == -dir and togo < 2.5 and _begun):
 			if _next_part(p): return
 			if togo < 0.15 and _search_wait <= 0.0: _look_again()
@@ -346,6 +369,9 @@ func _next_part(p: Vector3) -> bool:
 
 
 func _bend(p: Vector3, a: Dictionary, togo: float) -> void:
+	if not a.back and parts.size() == 2 and _as_taught():
+		bends += 1
+		return
 	var b := _bent(p, a, togo) if togo > 0.25 else {}
 	if b.is_empty() and parts.size() == 1: b = _good_enough(p, a, togo)
 	if b.is_empty() and togo > 0.25 and slid < 9.0:          # along a kerb: a little further on
@@ -378,7 +404,7 @@ func _good_enough(p: Vector3, a: Dictionary, togo: float) -> Dictionary:
 				var e := ParkingGeo.step(ParkingGeo.step(p, dir * segs[0].x, segs[0].y), dir * segs[1].x, segs[1].y)
 				var lean := absf(angle_difference(e.z, a.end.z))
 				var off := absf((e.x - a.end.x) * sin(a.end.z) - (e.y - a.end.y) * cos(a.end.z))
-				if lean > 0.10 or off + 2.0 * lean > 0.32: continue
+				if lean > 0.10 or off + 2.0 * lean > (0.36 if simple() else 0.32): continue
 				var cost := off + 2.0 * lean + 0.02 * (absf(i * 0.25) + absf(j))
 				if cost < most:
 					most = cost
@@ -395,7 +421,7 @@ func _bent(p: Vector3, a: Dictionary, togo: float) -> Dictionary:
 	var dir := -1.0 if a.back else 1.0
 	for share in ([1.0, 0.6, 0.25, 0.0] if run > 0.3 else [0.0]):
 		var r: float = run * share
-		var b := _plan.bend(p, {"end": ParkingGeo.step(a.end, -dir * r, 0.0), "back": a.back}, togo - r)
+		var b := _plan.bend(p, {"end": ParkingGeo.step(a.end, -dir * r, 0.0), "back": a.back}, togo - r, simple() and togo < 4.5 and absf(angle_difference(p.z, a.end.z)) < 0.40)
 		if b.is_empty(): continue
 		if r > 0.0 and _plan.clear(b.end, [Vector2(r, 0.0)], dir) < 0.0: continue
 		return ParkingPlan.part(p, b.segs + [Vector2(r, 0.0)], a.back)
@@ -434,6 +460,92 @@ static func turn_words(w: float) -> Array:
 	if absf(w) < SOME: return ["Wheel straight", "wheel"]
 	var side := "left" if w < 0.0 else "right"
 	return ["Full lock " + side, "wheel-%s-2" % side] if absf(w) > FULL else ["A little " + side, "wheel-%s-1" % side]
+
+
+## One arrow at a time, over what an instructor would say to look at. In lesson metres, or INF for none.
+func look_here() -> Vector2:
+	if parts.is_empty() or not simple(): return Vector2.INF
+	var h := ParkingGeo.BAY_W * 0.5
+	var last: bool = parts.size() == 1 and left() < float(parts[0].segs[-1].x) + 0.3 and absf(parts[0].segs[-1].y) < 0.03 if not parts[0].segs.is_empty() else true
+	match str(leg.kind):
+		"bay":
+			if leg.back: return Vector2(-h, -ParkingGeo.BAY_L + 0.1) if last or way() < 0 and absf(cos(pose().z)) < 0.26 else Vector2(-h, 0.0)      # the corner to go round, then the line to run along
+			return Vector2.INF if last else Vector2(h, 0.0)
+		"kerb":
+			var lean := absf(sin(pose().z))
+			if way() < 0 and lean > 0.35 and _turn(at + 0.2) > SOME: _swung = true         # the nose now comes in behind the parked car
+			if way() > 0 or _swung and lean > 0.2: return Vector2(2.02, 2.0)               # its back corner
+			return Vector2(parts[-1].end.x, 0.0) if _swung else Vector2(6.2, 0.0)          # the kerb: comes into the left mirror at about 30 degrees, time to straighten
+		"right": return Vector2(parts[-1].end.x - ParkingGeo.BASE * 0.5, ParkingGeo.ROAD)
+	return Vector2.INF
+
+
+## Going back, the kerb and the corner of the bay are for the mirror only: through the windows they would be in front of the car.
+func look_ahead() -> bool: return way() > 0 or leg.kind == "kerb" and look_here().y > 1.0
+
+
+## The words for what the car is doing, once the wheel is right: [main, next, picture].
+func _taught_words() -> Array:
+	var go := _go_words()
+	var next := _then()
+	var turning := absf(_turn(at + 0.2)) > FULL
+	if _shunts > (1 if leg.back and leg.kind in ["bay", "kerb"] else 0): return [go[0], "Stop" if next == "Stop at the line" else next, go[1]]      # putting it right: plain words
+	match str(leg.kind):
+		"bay":
+			if leg.back and way() > 0: return ["Watch left mirror", "Stop when arrow shows", "mirror"] if turning or absf(cos(pose().z)) < 0.97 else ["Drive past the bay", next, go[1]]
+			if not leg.back and not turning and left() > 4.0: return ["Stay wide", next, go[1]]
+			if next == "Stop at the line": next = "Stop inside the lines"
+		"kerb":
+			if way() > 0: return ["Pull up beside it", "Stop when level", go[1]]
+			if _turn(at + 0.2) < -SOME: return ["Watch left mirror", next, "mirror"]
+			if next == "Stop at the line": next = "Stop by the kerb"
+	return [go[0], "Stop" if next == "Stop at the line" else next, go[1]]
+
+
+## The big turns are done: what is left is to end up straight and in the middle. Which way to turn for that, 0 = hold it
+## straight. It looks as far ahead as it takes to hear a word and turn the wheel, so it says "straight" in time.
+func _straighten(v: float) -> float:
+	var e: Vector3 = parts[0].end
+	var p := pose()
+	var dir := -1.0 if parts[0].back else 1.0
+	var bend_now := -tan(car.steer * Feel.MAX_ROAD_WHEEL) / Feel.WHEELBASE
+	var go := maxf(v, 0.0) * 1.0
+	var lean := angle_difference(e.z, p.z) + dir * bend_now * go
+	var off := (p.y - e.y) * cos(e.z) - (p.x - e.x) * sin(e.z) + dir * go * sin(lean)
+	var aim := clampf(-dir * off * 0.45, -0.16, 0.16) * smoothstep(0.7, 2.2, left() - go)
+	var need := aim - lean
+	var holding := _nudge != 0.0 and signf(need) == _nudge
+	if absf(need) < (0.015 if holding else 0.045): _nudge = 0.0
+	else: _nudge = signf(need)
+	return -_nudge * dir * (LITTLE if absf(need) < 0.17 else 1.0)
+
+
+var _nudge := 0.0
+
+
+## Radians still to turn in the arc that is on now or comes next.
+func _swing_left() -> float:
+	var from := 0.0
+	for q in parts[0].segs:
+		from += q.x
+		if from > at + 0.3 and absf(wheel_for(q.y)) > SOME: return (from - maxf(at, from - q.x)) * absf(q.y)
+	return 0.0
+
+
+## The wheel in three plain steps, as said out loud: straight, a little, full lock. Nobody has to match a mark.
+func _simple_wheel(v: float) -> Dictionary:
+	var t := _turn(at + (0.15 if v < 0.12 else 0.30 + v * 0.6 + _early))
+	if absf(t) < 0.30: t = 0.0
+	if _swing_left() < 0.30 and absf(angle_difference(pose().z, parts[0].end.z)) < 0.45: t = _straighten(v)
+	var is_full := absf(t) > FULL
+	var off := maxf(0.82 - car.steer * signf(t), 0.0) if is_full else absf(car.steer - signf(t) * LITTLE)
+	if off < (0.02 if is_full else 0.14): _wheel_ok = true
+	elif off > (0.12 if is_full else 0.24): _wheel_ok = false
+	if not _wheel_ok:
+		var w := turn_words(t)
+		return {"main": w[0], "next": _go_words()[0], "icon": w[1]}
+	var q := _taught_words()
+	return {"main": q[0], "next": q[1], "icon": q[2]}
 
 
 func _go_words() -> Array:
@@ -475,6 +587,7 @@ func _look_due() -> Array:
 	if car.indicator != 0 and not _skip_signal and leg.kind == "right-back": return ["Cancel the signal", "Look all round", "tick"]
 	if way() < 0:
 		if _cannot: return []
+		if simple(): return [] if _seen.has("shoulder_l") or _seen.has("shoulder_r") else ["Look all round", go, "look"]
 		if not _seen.has("shoulder_l"): return ["Look all round", "Left shoulder", "shoulder-left"]
 		if not _seen.has("shoulder_r"): return ["Look all round", "Right shoulder", "shoulder-right"]
 		return []
@@ -542,6 +655,7 @@ func _cue_now() -> Dictionary:
 	if _emerge > 0.0: return {"main": "Look both ways", "next": turn[0], "icon": "look"}
 	if car.indicator != 0 and _over(togo): return {"main": "Cancel the signal", "next": "Stop" if leg.kind == "right" else "", "icon": "tick"}
 	if _look_cue > 0.0: return {"main": "Look all round", "next": turn[0], "icon": "look"}
+	if simple() and leg.kind in ["bay", "kerb", "aisle"]: return _simple_wheel(v)
 	# Standing: first the wheel, then go. Rolling: the turn that is due stays up until the wheel is there.
 	if not _wheel_ok: return {"main": turn_words(want)[0] if v < 0.12 else turn[0], "next": go[0], "icon": turn_words(want)[1] if v < 0.12 else turn[1]}
 	return {"main": go[0], "next": _then(), "icon": go[1]}
@@ -699,7 +813,9 @@ func _looks(dt: float, v: float) -> void:
 	if back:
 		if not _begun and not _was_back and not (_seen.has("shoulder_l") or _seen.has("shoulder_r")): _blind = true
 		_no_look += dt
-		if _no_look > LOOK_EVERY and _look_cue <= 0.0 and left() > 1.0: _look_cue = 1.8; _no_look = LOOK_EVERY - 4.0
+		if simple():                # said once on the way back, not asked again and again. The end still says so
+			if _no_look > LOOK_EVERY + 3.0: _long_blind = true
+		elif _no_look > LOOK_EVERY and _look_cue <= 0.0 and left() > 1.0: _look_cue = 1.8; _no_look = LOOK_EVERY - 4.0
 	if _look_cue > 0.0 and _look_cue <= dt and back: _long_blind = true          # reminded, and still no look
 	_look_cue -= dt
 	_sides(dt, v)
@@ -735,6 +851,7 @@ func _sides(dt: float, v: float) -> void:
 		elif _emerge <= 0.0: _emerge = -1.0; _blind_out = true
 
 
+var _swung := false
 var _spare: ParkingPasser              ## the other car, made and waiting out of sight
 var _tell := ""
 var _tell_wait := false                ## the cue has changed, the screens come next tick

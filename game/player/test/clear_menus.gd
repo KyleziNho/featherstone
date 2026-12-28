@@ -15,8 +15,8 @@ const PAGES := {
 	"Featherstone Drive": ["*", "practise", "mock", "options"],
 	"Practise": ["park", "gears", "cars", "guide", "menu"],
 	"Parking": ["go:park-reverse-bay", "go:park-parallel", "go:park-forward-bay", "go:park-pull-up-right", "practise"],
-	"Settings": ["guidance", "voice", "traffic", "clutch", "fit:start", "first", "car", "shade", "back"]}
-const IN_PLACE := ["guidance", "voice", "traffic", "clutch", "car", "shade"]
+	"Settings": ["guidance", "voice", "traffic", "clutch", "fit:start", "first", "parkhelp", "car", "shade", "back"]}
+const IN_PLACE := ["guidance", "voice", "traffic", "clutch", "parkhelp", "car", "shade"]
 const STARTS := ["first", "fit:start", "go:park-reverse-bay", "go:park-parallel", "go:park-forward-bay", "go:park-pull-up-right", "gears", "cars", "guide", "mock"]
 
 

@@ -9,6 +9,7 @@ const WHO := {
 	"good": {"react": 0.15, "stop": 0.15, "noise": 0.03, "v": 0.7, "slip": 0.0, "wrong": 0.0},
 	"sloppy": {"react": 0.6, "stop": 0.45, "noise": 0.12, "v": 0.9, "slip": 0.0, "wrong": 0.0},
 	"bad": {"react": 1.0, "stop": 1.1, "noise": 0.22, "v": 1.2, "slip": 0.0, "wrong": 0.5},
+	"words": {"react": 0.7, "stop": 0.5, "noise": 0.05, "v": 0.7, "slip": 0.0, "wrong": 0.0},      # hears the words and nothing else: straight, a little, full lock
 	"swerve": {"react": 0.4, "stop": 0.4, "noise": 0.10, "v": 0.9, "slip": 1.0, "wrong": 0.0}}
 var main: Node
 var a := {}
@@ -81,6 +82,7 @@ func run(id: String, who: String, seed_: int) -> Dictionary:
 	rng.seed = hash([id, who, seed_])
 	var w: Dictionary = WHO[who]
 	main.settings.guidance = true
+	main.settings.parking = int(a.get("show", "0"))
 	main.start_level("park-" + id, {})
 	while main._starting or main.state != 1: await physics_frame
 	var c: ParkingCoach = main.coach
@@ -89,6 +91,7 @@ func run(id: String, who: String, seed_: int) -> Dictionary:
 	var dt := 1.0 / 90
 	var buf := []                 # what the learner has seen, acted on late
 	var steer := 0.0
+	var little := rng.randf_range(0.28, 0.52)         # what this one takes "a little" to be
 	var drift := 0.0
 	var no := 0.0
 	var was := car.global_position
@@ -101,7 +104,7 @@ func run(id: String, who: String, seed_: int) -> Dictionary:
 	var slow_until := -1.0
 	var log := []
 	var cue_was := ""
-	while c.phase != "done" and r.t < 240.0:
+	while c.phase != "done" and r.t < float(a.get("t", "240")):
 		await physics_frame
 		r.t += dt
 		if a.has("time"):          # what the lesson costs a frame. Leave out --onethread, as in the game
@@ -142,7 +145,10 @@ func run(id: String, who: String, seed_: int) -> Dictionary:
 		if c.touches > int(r.get("_t", 0)): r._t = c.touches; log.append("%5.1f TOUCH leg %d part back %s pose %s" % [r.t, c.n, c.parts[0].back if c.parts else "-", c.pose()])
 		if c._blind and not r.has("_blind"): r._blind = true; log.append("%5.1f BLIND leg %d cue %s seen %s asked %.1f" % [r.t, c.n, c.cue, c._seen, c._asked])
 		if c.phase == "rest" and ends.size() <= c.n: ends.append(c.pose())
-		buf.append([c.want, c.way(), cue_was])
+		if who == "words":
+			var said: Dictionary = {"Wheel straight": 0.0, "Full lock left": -1.0, "Full lock right": 1.0, "A little left": -little, "A little right": little}
+			for k in ["main"]: if said.has(cue_was): r._w = said[cue_was]
+		buf.append([c.want if who != "words" else r.get("_w", 0.0), c.way(), cue_was])
 		var seen: Array = buf[maxi(0, buf.size() - 1 - int(w.react / dt))]
 		var stopping: Array = buf[maxi(0, buf.size() - 1 - int(w.stop / dt))]
 		drift = lerpf(drift, rng.randfn(0.0, 1.0) * w.noise * 9.0, 0.012)
@@ -154,7 +160,7 @@ func run(id: String, who: String, seed_: int) -> Dictionary:
 		if w.wrong > 0.0 and not wrong.has(key) and c.parts.size() > 0: wrong[key] = r.t if rng.randf() < w.wrong else -99.0
 		if wrong.has(key) and r.t - float(wrong[key]) < 2.6: dir = -dir
 		var held: bool = c.phase == "rest" or c.parts.is_empty() or stopping[2] in ["Stop", "Wait: car coming", ""] or not c._begun and c._look_cue <= 0.0 and stopping[2] in ["Look all round", "Look both ways", "Right blind spot", "Check mirrors", "Signal right", "Cancel the signal"]
-		if absf(car.speed) < 0.1 and absf(steer - to) > 0.3 and who == "good": held = true      # wheel first, then go
+		if absf(car.speed) < 0.1 and absf(steer - to) > 0.3 and who in ["good", "words"]: held = true      # wheel first, then go
 		if who == "good" and c.cue.get("icon", "") == "gear": held = true
 		var d := {"steer": steer, "reverse": dir < 0}
 		if car.gearbox: d.merge({"gear": dir, "handbrake": false})
@@ -177,7 +183,7 @@ func run(id: String, who: String, seed_: int) -> Dictionary:
 	r.deg = absf(rad_to_deg(angle_difference(e.z, PI if not id.ends_with("bay") else PI / 2 if id == "reverse-bay" else -PI / 2)))
 	if a.has("v") or not r.done or not r.ok_pose:
 		print("  %s %s seed %d: done %s %s" % [id, who, seed_, r.done, c.result()])
-		if a.get("v", "1") == "1": for l in (log if a.has("v") else log.slice(-25)): print("     ", l)
+		if a.get("v", "2") != "1": for l in (log if a.has("v") else log.slice(-70)): print("     ", l)
 	await create_timer(0.8).timeout
 	main._menu()
 	await physics_frame

@@ -119,7 +119,7 @@ func route() -> String:
 
 # --- Settings from before ----------------------------------------------------------------------
 
-const KEEP := ["voice", "vignette", "traffic", "guidance", "manual", "told", "seat", "did", "fixed", "routes", "guide"]
+const KEEP := ["voice", "vignette", "traffic", "guidance", "manual", "told", "seat", "did", "fixed", "routes", "guide", "parking"]
 
 
 ## Takes what is still used from a saved file of any age, each part only if it is of the right kind. Three ways to do a
@@ -132,6 +132,7 @@ static func from_file(now: Dictionary, was: Dictionary, gearbox: Dictionary) -> 
 		if v != null and (typeof(v) == typeof(out[k]) or number): out[k] = int(v) if number else v
 	if not out.traffic in Menus.TRAFFIC: out.traffic = now.traffic
 	out.vignette = clampi(out.vignette, 0, 2)
+	out.parking = clampi(out.get("parking", 0), 0, 2)
 	if was.has("did"): return out
 	# The car was asked about once; without an answer it is the manual, like the test.
 	if not was.get("car_asked", false): out.manual = now.manual

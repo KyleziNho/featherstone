@@ -300,10 +300,11 @@ func home(p: Vector3, most := 1e9) -> Dictionary:
 	return out
 
 
-## This part, from here to the same end. {} when that needs more than a small bend.
-func bend(p: Vector3, a: Dictionary, left: float) -> Dictionary:
+## This part, from here to the same end. {} when that needs more than a small bend. gentle: wide curves if they will do,
+## so that a small correction starts early and is a small one.
+func bend(p: Vector3, a: Dictionary, left: float, gentle := false) -> Dictionary:
 	var dir := -1.0 if a.back else 1.0
-	for r in radii:
+	for r in ([tightest() * 3.0, tightest() * 1.8] + radii if gentle else radii):
 		var d := drive(p, a.end, a.back, r, left + 1.2)
 		if d.is_empty() or clear(p, d[1], dir) < 0.0: continue
 		return part(p, d[1], a.back)

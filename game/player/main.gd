@@ -43,7 +43,7 @@ var level := {}
 var report := {}
 var picked := {}                  ## the fault being looked at
 var page := 0
-var settings := {"version": 2, "guidance": true, "voice": true, "traffic": "normal", "vignette": 1, "manual": true, "told": [], "seat": [0.0, 0.0, 0.0],
+var settings := {"version": 2, "guidance": true, "parking": 0, "voice": true, "traffic": "normal", "vignette": 1, "manual": true, "told": [], "seat": [0.0, 0.0, 0.0],
 	"did": {}, "fixed": "", "routes": {}, "guide": {"at": 0.0, "places": {}, "streak": 0}}      ## next_step.gd from_file() reads old ones
 signal help_changed(on: bool)     ## Settings > Guidance: ask help_on()
 var step := {}                    ## what the lesson wants now: {icon, main, next}. The small screen and the windscreen both show this
@@ -637,6 +637,7 @@ func _make_coach() -> void:
 		coach.mirrors = mirrors
 		coach.hud = hud
 		coach.help = func() -> float: return 1.0 if help_on() and not panel.visible else 0.0
+		coach.more = func() -> int: return settings.parking
 		coach.step_in_thread = not args.has("onethread")
 	elif is_gears():
 		coach = load("res://gearbox/gear_lessons.gd").new()
