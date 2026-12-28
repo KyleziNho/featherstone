@@ -1,4 +1,5 @@
 # For the Claude on the PC (newest first)
+- 28 Dec. **The version for the learner is now `smooth` 63a68c8** (instead of 88750b5). Import once. The learner said parking showed far too much. As it starts there is now one floating arrow and a few words. Route, wheel bar and the rest: Settings > Parking help. Do not add marks to the simple view. Reverse bay goes to 45 degrees, stop when the arrow shows in the left mirror. Not tried in a headset: check that the arrow is in the left mirror from the learner's own seat and mirror setting.
 - 27 Dec. **The version for the learner is now `smooth` 88750b5** (instead of 310021c). Use exactly this commit; import once.
   - **Fixes a freeze in every whole mock test:** about 2.2 s on the Mac, about 40 s in, once per town load. It is in 310021c and older versions with this traffic. The work now happens while the town loads (about 1.5 s longer).
   - Cars keep 1.5 m from a cyclist where lanes join. The rio-5 standstill was a real queue at a red light.
@@ -84,6 +85,3 @@
 - 26 Dec 16:30. **Long spoken tips are cut off.** The caption is one line, so the right end goes behind the windscreen pillar (seen at Three Tuns, Vine Island and Primrose Avenue). In game/player/main.gd `say()`: wrap to two lines, or keep it clear of the pillar from the driver's eye.
 - Connect `coach.good(kind, id)` for chimes and buzz: status/examiner.md.
 - After pulling, run one import (new models), then **measure fps in the headset first**. The new scenery has only been timed on the Mac.
-## 28 December: parking is simple now (63a68c8 on `smooth`)
-The learner said parking showed far too much. As it starts there is now one floating arrow and a few words. Route, wheel bar and the rest: Settings > Parking help. Do not add marks to the simple view. Reverse bay goes to 45 degrees, stop when the arrow shows in the left mirror. Not tried in a headset: check that the arrow is in the left mirror from the learner's own seat and mirror setting.
-
