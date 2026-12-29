@@ -8,6 +8,7 @@
 
 ## Guided drive (26 December, robot and flat screen only, not yet in the headset)
 - Practise > Guided drive: rio-10 with every step shown when it is due, stars for what was really done. Starts at once; carries on where they left off.
+- Practise > Roundabouts > Vine Island: one way in and out after another, about 40 s each, starting on the move; a short result, then the next by itself. ring_practice.gd (order, guidance, result), world/ring_rounds.gd (the ways, from data/lanes.json only). A new place: its scene, its lanes, one line in PLACES. Test: test/ring.gd. Not tried in the headset.
 - guide_plan.gd makes the plan from the route events, the route's own speeds and the marking numbers. To read it: guide_plan_rio-10.txt, written by `test/guide.gd -- --plan`. Write it again after every map export; `--rules` fails if it is out of date. Then run test/make_stop_places.gd.
 - guide.gd decides and counts, from the examiner's own record only (detectors.seen, .act, last_frame). guide_show.gd draws. Words go through `_say` to ui/hud.gd.
 - It never says go. A lane is named only where its arrows were seen in the photo; elsewhere "Follow the signs" and a dashed ribbon.
@@ -60,7 +61,7 @@
 
 ## Menus, flow and the small screen (27 December, not yet in the headset)
 - status/smooth.md is the plan and decides. test/clear_menus.gd is the plan as a test: run it twice, with --flat and with --simvr, always with --manual.
-- menus.gd holds every page. Home: Carry on, Practise, Mock test, Settings. Practise: Parking (four lessons), Gears, Parked cars, Guided drive. Settings is one page. Each activity starts from one place only (Carry on aside).
+- menus.gd holds every page. Home: Carry on, Practise, Mock test, Settings. Practise: Parking (four lessons), Gears, Roundabouts, Parked cars, Guided drive. Settings is one page. Each activity starts from one place only (Carry on aside).
 - next_step.gd: what Carry on offers (unfinished test, tutorial, worst fault, next lesson, mock test) and reading settings saved by older versions. profile.gd + data/profile.json: test centre, routes, car, gear pattern. Read those there, never write a car or centre name in code.
 - ui/names.gd: one name for each thing. test/names.gd fails on a name that is gone.
 - **Menu always works**: every way in ends in `main._press_menu()`, in every state. Each start has a number (`_start_no`): code that waits during a start checks it after every wait and stops when it is no longer its own. A half built town is kept in `_half`. test/always_menu.gd presses it everywhere, test/gone_names.gd finds uses of main.x that is gone.

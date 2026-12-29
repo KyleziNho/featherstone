@@ -144,6 +144,16 @@ func _flow() -> void:
 	for r in real: by[r.id] = r
 	check("real lanes: north to Wobaston Road is the right-hand C'SALL lane, and it moves out", by[ids[0]].lane == 3 and by[ids[0]].painted == ["C'SALL"] and by[ids[0]].moves_out and by[ids[0]].sure)
 	check("real lanes: south to north is the centre lane", R.centre(by[ids[1]]) and by[ids[1]].painted[0] == "A449(N)", by[ids[1]].painted)
+	# Words long before the roundabout: the go starts before them.
+	var known: Dictionary = RingRounds._lanes(PLACE)
+	var arm: Dictionary = known["s-a449"].duplicate(true)
+	arm.early = [{"n": 1, "painted": ["TEST", "A449(N)", "C'SALL"], "at": 150, "to": ["n-a449", "w-wobaston"], "certain": "seen"}]
+	check("early words: the one that is on our lane as well", RingRounds._early(arm, "w-wobaston", ["C'SALL"]) == {"at": 150.0, "word": "C'SALL"} and RingRounds._early(arm, "s-a449", []).is_empty())
+	var w_early: Dictionary = by[ids[1]].duplicate()
+	w_early.early = {"at": 150.0, "word": "A449(N)"}
+	check("  read them, then the arrows", R.words(190.0, false, 0, w_early, "none") == {"icon": "ring", "main": "Read the words", "next": "find A449(N)"} and R.words(140.0, false, 0, w_early, "none").main == "Read the arrows")
+	for r in real:
+		if not r.early.is_empty(): check("  %s starts before its first words" % r.id, r.route.events[0].sLine - r.line.project(r.start.origin.x, -r.start.origin.z).x >= r.early.at + 40.0, r.early)
 	var wrong := []
 	for r in real:
 		for d in range(200, -80, -5):
@@ -151,7 +161,9 @@ func _flow() -> void:
 				var q: String = DashScreen.wrong(R.words(d, d < -30, ind, r, r.route.events[0].signalOn))
 				if q != "" and not q in wrong: wrong.append(q)
 	check("the small screen's words are allowed and fit", wrong.is_empty(), wrong)
-	check("words nobody could read are not made up", R.words(180.0, false, 0, by["w-wobaston>s-a449"], "right").main == "Follow the arrows")
+	var blank: Dictionary = by["w-wobaston>s-a449"].duplicate()
+	blank.painted = []; blank.early = {}
+	check("words nobody could read are not made up", R.words(180.0, false, 0, blank, "right").main == "Follow the arrows")
 
 
 func _rolling() -> void:
@@ -254,8 +266,8 @@ func _mistake() -> void:
 	var to := 0.0
 	match mistake:
 		"change": if d < -14.0 and gone < -6.0: to = 3.0
-		"past waiting": if d < -6.0 and gone < -6.0: to = -3.5
-		"drift": if d < -20.0 and d > -42.0: to = -1.45
+		"past waiting": if d < -6.0 and gone < -6.0: to = -2.5
+		"drift": if d < -3.0 and d > -27.0: to = -1.45
 		"straddle": if d < 16.0 and d > 1.0: to = 1.83
 		"wrong lane": if d < 45.0 and gone < 0.0: to = 3.66
 		"leaving": if gone > -2.0 and gone < 30.0: to = 1.7

@@ -1209,7 +1209,7 @@ func _on_ring(e: Dictionary, d: float, gone: float) -> void:
 		# Standing well before the line with nothing to wait for. DT1: stopping unnecessarily at junctions.
 		if float(f.get("lead", {}).get("gap", 99.0)) < 15.0 or f.get("riders", []).any(func(q): return q.way == "same" and float(q.gap) < 15.0): r.lead = t
 		var why: bool = f.get("blocked", true) or t - float(r.get("lead", -99.0)) < 3.0 or t - maxf(maxf(_haz_t, _meet_t), _off_t) < 5.0 \
-			or f.get("signals", {}).values().any(func(q): return q != "green") or f.get("peds", {}).values().any(func(q): return q != "none") or not gears._stall.is_empty() or f.get("reverse", false) \
+			or events.any(func(q): return s < float(q.get("sLine", q.s)) and float(q.get("sLine", q.s)) < float(e.sLine) + 1.0 and f.get("signals", {}).get(str(q.get("stop_id", "")), "green") != "green") or f.get("peds", {}).values().any(func(q): return q != "none") or not gears._stall.is_empty() or f.get("reverse", false) \
 			or placed and _odo < 80.0 or _off_place or parked or not stopping.is_empty() or not estop.is_empty()
 		if _held("ring_stop", v < th.stop_mph * MS and d > 12.0 and d < 40.0 and not why) > th.ring_stop: _mark("progress_hesitation", "early", "driving", id, "wait")
 	if not e.ring.sure:

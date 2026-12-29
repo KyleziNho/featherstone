@@ -186,12 +186,19 @@ func _guide(e: Dictionary, nose: float, lat: float, dt: float) -> void:
 static func words(d: float, leaving: bool, ind: int, way: Dictionary, sig: String) -> Dictionary:
 	var sure: bool = way.sure
 	var painted := str(way.painted[0]) if not way.painted.is_empty() else ""
+	var early: Dictionary = way.get("early", {})
+	if sure and not early.is_empty() and d > float(early.at) - 5.0: return {"icon": "ring", "main": "Read the words", "next": _find(early.word)}
 	if d > (PICK if sure else HOLD) and painted == "": return {"icon": "ring", "main": "Follow the arrows", "next": "pick your lane"}
-	if d > PICK: return {"icon": "ring", "main": "Read the arrows", "next": "find " + painted}
+	if d > PICK: return {"icon": "ring", "main": "Read the arrows", "next": _find(painted)}
 	if d > HOLD: return {"icon": "ring", "main": "Pick your lane", "next": "stay in it"}
 	if leaving and ind != -1 and sig != "left": return {"icon": "turn-left", "main": "Signal left", "next": "stay in lane"}
 	if way.moves_out and d < 0.0: return {"icon": "ring", "main": "Follow your lane", "next": "it moves out"}
 	return {"icon": "ring", "main": "Centre lane" if centre(way) else "Stay in your lane", "next": "signal left" if not leaving and sig != "left" and d > -60.0 else ""}
+
+
+## A painted word that is too long for the small screen is left to the road.
+static func _find(word: String) -> String:
+	return "find " + word if DashScreen.wrong({"main": "Look", "next": "find " + word}) == "" else "pick your lane"
 
 
 static func centre(way: Dictionary) -> bool: return way.sure and way.lane == 2 and int(way.route.events[0].ring.n) == 3

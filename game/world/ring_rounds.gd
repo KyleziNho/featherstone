@@ -4,7 +4,8 @@ extends RefCounted
 ## the traffic, the examiner and the guide. Which lane is right comes from data/lanes.json and from nowhere else.
 ## Not read there, or only a guess: nobody is told a lane and nobody is marked for one.
 
-const FROM := 200.0              ## metres before the give-way line where a go starts
+const FROM := 200.0              ## metres before the give-way line where a go starts. Further back where words come earlier
+const READ := 60.0               ## and this far before those words
 const WIDE := 3.66               ## a lane
 const PLACES := {"vine-island": "Vine Island"}      ## what can be practised. A scene of that name in data, then a line here
 ## The two that went wrong in the last lesson come first, in this order. The rest follows.
@@ -68,7 +69,16 @@ static func _round(data: Dictionary, p: Dictionary, arm: Dictionary, rb: String)
 	var stops := _lights(data, line)
 	var route := {"id": rb, "name": PLACES.get(rb, rb), "L": line.L, "v": v, "limits": p.limits.map(func(q): return [at.call(q[0]), q[1]]), "events": [e],
 		"gives": [{"s": e.sLine, "kind": "ring", "node": e.sLine}], "stops": stops}
-	return {"id": "%s>%s" % [p.from, p.to], "road": _short(p.toName), "moves_out": sure and _moves_out(data, line, e), "from": p.from, "to": p.to, "lane": lane, "sure": sure, "painted": mine.get("painted", []), "path": P, "line": line, "also": also, "route": route}
+	return {"id": "%s>%s" % [p.from, p.to], "road": _short(p.toName), "moves_out": sure and _moves_out(data, line, e), "from": p.from, "to": p.to, "lane": lane, "sure": sure, "painted": mine.get("painted", []), "early": _early(arm, p.to, mine.get("painted", [])), "path": P, "line": line, "also": also, "route": route}
+
+
+## The first words on this road, long before the lanes for the roundabout begin: {at: metres before the line, word}. {} = none known.
+static func _early(arm: Dictionary, to: String, painted: Array) -> Dictionary:
+	for q in arm.get("early", []):
+		if q.get("certain", "") != "seen" or not to in q.get("to", []) or q.get("painted", []).is_empty(): continue
+		var both: Array = q.painted.filter(func(w): return w in painted)
+		return {"at": float(q.at), "word": str(both[0] if not both.is_empty() else q.painted[0])}
+	return {}
 
 
 ## "A449 Stafford Road north" -> "A449 north"
@@ -138,7 +148,7 @@ static func _lights(data: Dictionary, line: DriveLine) -> Array:
 
 ## Everybody starts in the left lane, as on any road: choosing the lane is part of the go. [metres, sideways of the line]
 static func _start(all: Array, r: Dictionary) -> Transform3D:
-	var s: float = maxf(r.route.events[0].sLine - FROM, 4.0)
+	var s: float = maxf(r.route.events[0].sLine - maxf(FROM, float(r.early.get("at", 0.0)) + READ), 4.0)
 	var p: Vector3 = r.line.at(s)
 	var best: DriveLine = r.line
 	var most := 0.5

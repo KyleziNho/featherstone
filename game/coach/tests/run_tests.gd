@@ -175,13 +175,13 @@ func rings() -> void:
 		a.go(2.0, 12.0), [R])
 	j("ring: another lane that goes there, its line not traced", R, {"each": func(a, d, _k): a.x.lat = 3.66 if d > -20.0 else 5.6}, [], {"lane": "right", "lane_no": 3, "lanes": 3, "lat": 3.66})
 	j("ring: cuts across a lane to its exit, no look", R, {"no_exit_mirror": true, "each": func(a, d, k): if d < -52.0: a.x.lat = move_toward(a.x.lat, -3.5, 0.08)}, ["mirrors_signal/none/driving", "position_lane/ring/driving"], x)
-	for q in [["", {}, ["progress_hesitation/early/driving"]], [", a car in front", {"lead": {"gap": 6.0, "v": 0.0, "id": 4}}, []], [", blocked", {"blocked": true}, []], [", red light", {"signals": {"z": "red"}}, []]]:
+	for q in [["", {}, ["progress_hesitation/early/driving"]], [", a car in front", {"lead": {"gap": 6.0, "v": 0.0, "id": 4}}, []], [", blocked", {"blocked": true}, []], [", red light on the way in", {"signals": {"z": "red"}}, []], [", red light after the roundabout", {"signals": {"y": "red"}}, ["progress_hesitation/early/driving"]]]:
 		c("ring: stops 25 m before the line" + q[0], q[2], func(a):
 			a.x.merge(x, true)
 			a.to(230.0, 28.0)
 			a.to(262.0, 9.0, {"look": "rear"})
 			a.go(9.0, 0.0, q[1])
-			a.junction(R, {"slow_at": 60.0}), [R])
+			a.junction(R, {"slow_at": 60.0}), [R, {"id": "z", "kind": "crossing", "type": "signal", "s": 285.0, "sLine": 285.0, "stop_id": "z"}] if q[0].ends_with("way in") else [R])
 
 
 func junctions() -> void:
