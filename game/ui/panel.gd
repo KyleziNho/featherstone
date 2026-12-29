@@ -208,6 +208,10 @@ func lay(size: Vector2, plates: Array, words: Array, list: Array, start := 0) ->
 		b.position = Vector3(corner.x + o.x, corner.y - o.y, 0.002)
 		add_child(b)
 	for q in words:
+		if q.has("node"):          # a picture of its own
+			q.node.position = Vector3(corner.x + q.at.x, corner.y - q.at.y, 0.004)
+			add_child(q.node)
+			continue
 		var l := text(q.text, q.h, q.get("tone", INK), q.width if q.get("wrap", false) else 0.0)
 		if q.get("bold", false): l.font = bold()
 		l.horizontal_alignment = {"left": HORIZONTAL_ALIGNMENT_LEFT, "right": HORIZONTAL_ALIGNMENT_RIGHT}.get(q.get("align", "left"), HORIZONTAL_ALIGNMENT_CENTER)

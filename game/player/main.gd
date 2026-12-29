@@ -27,7 +27,9 @@ var audio: CarAudio
 var voice: Voice
 var rewards := Rewards.new()
 var guide := Guide.new()          ## Coached drive: what to do and when, shown on the road and in the car
-var ring := RingPractice.new()    ## the Roundabouts tab
+var ring: RingPractice            ## the Roundabouts tab: the game that is on, one of these two
+var ring_drive := RingPractice.new()
+var ring_early := RingEarly.new()
 var manual := ManualCar.new(self)      ## the car with a gear lever: manual_car.gd
 var look := Look.new()
 var setup: Node                   ## mirrors, wheel and seat, set by the learner: game/setup
@@ -125,8 +127,10 @@ func _ready() -> void:
 	rewards.setup(self)
 	add_child(guide)
 	guide.setup(self)
-	add_child(ring)
-	ring.setup(self)
+	for r in [ring_drive, ring_early]:
+		add_child(r)
+		r.setup(self)
+	ring = ring_drive
 	add_child(ControllerWatch.new(self))
 	add_child(LostController.new(self))
 	add_child(HeadsetOff.new(self))
@@ -277,7 +281,8 @@ func start_level(id: String, extra := {}) -> void:
 	level = {"id": id, "seed": Time.get_ticks_usec() % 100000, "controls": []}      # no controls: the examiner asks for none on the way
 	level.merge(extra, true)
 	if id.begins_with("gears-"): manual.set_on(true)
-	ring.forget()
+	for r in [ring_drive, ring_early]: r.forget()
+	ring = ring_early if extra.get("game") == "early" else ring_drive
 	var began := clock
 	if not await _load_world(id, no): return
 	_hide_caption()
@@ -348,8 +353,9 @@ func _sign_up(words: Array) -> void:
 	_sign_down()
 	_sign = Node3D.new()
 	var t := CardPanel.text(words[0], 0.055)
-	var pic := CardIcon.make(words[1], 0.09, Color.WHITE, 121)
-	pic.position.y = 0.10
+	var photo: bool = str(words[1]).begins_with("rb:") and RingPic.has(words[1].trim_prefix("rb:"))
+	var pic := RingPic.make(words[1].trim_prefix("rb:"), 0.34, Color.WHITE, 121, true) if photo else CardIcon.make(words[1], 0.09, Color.WHITE, 121)
+	pic.position.y = 0.225 if photo else 0.10
 	_sign.add_child(t)
 	_sign.add_child(pic)
 	if words[2] != "":
@@ -360,7 +366,7 @@ func _sign_up(words: Array) -> void:
 		if l is Label3D:
 			l.no_depth_test = true
 			l.render_priority = 121
-		else: l.material_override.no_depth_test = true
+		elif not photo: l.material_override.no_depth_test = true
 	car.body.add_child(_sign)
 	var eye: Vector3 = rig.eye()
 	_sign.position = eye + Vector3(0, -0.10, -1.2)

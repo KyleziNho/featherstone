@@ -16,7 +16,11 @@ static func shape(id: String, c := Color.WHITE) -> Pen:
 
 
 static func make(id: String, size: float, c := Color.WHITE, order := 4) -> MeshInstance3D:
-	var b := shape(id, c)
+	if id.begins_with("rb:") and RingPic.has(id.trim_prefix("rb:")): return RingPic.make(id.trim_prefix("rb:"), size, c, order)
+	return flat(shape(id if not id.begins_with("rb:") else "ring", c), size, order)
+
+
+static func flat(b: Pen, size: float, order := 4) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
 	m.name = "Icon"
 	m.mesh = b.done()
@@ -151,6 +155,16 @@ static func _draw(id: String, b: Pen) -> void:
 			for y in [0.12, -0.18]:
 				b.path([Vector2(-0.21, y), Vector2(-0.15, y - 0.07), Vector2(-0.05, y + 0.07)], 0.05)
 				b.line(Vector2(0.05, y), Vector2(0.21, y), 0.05)
+		"dash": b.line(Vector2(-0.28, 0), Vector2(0.28, 0), 0.13)
+		"lanes":                      # over into the next lane, long before the line
+			var ink: Color = b.c
+			b.c = Color(GREY, ink.a)
+			for x in [-0.45, 0.45]: b.line(Vector2(x, -0.46), Vector2(x, 0.34), 0.05)
+			for y in [-0.36, -0.08, 0.20]: b.line(Vector2(0, y - 0.06), Vector2(0, y + 0.06), 0.045)
+			for x in [-0.36, -0.12, 0.12, 0.36]: b.box(Vector2(x, 0.45), Vector2(0.15, 0.07))
+			b.c = ink
+			b.path([Vector2(-0.23, -0.46), Vector2(-0.23, -0.28), Vector2(0.23, 0.0), Vector2(0.23, 0.10)], 0.10)
+			b.head(Vector2(0.23, 0.33), Vector2(0, 1), 0.26)
 		"dice":
 			b.path([Vector2(-0.34, 0.34), Vector2(0.34, 0.34), Vector2(0.34, -0.34), Vector2(-0.34, -0.34), Vector2(-0.34, 0.34)], 0.08)
 			for q in [Vector2(-0.16, 0.16), Vector2(0.16, 0.16), Vector2.ZERO, Vector2(-0.16, -0.16), Vector2(0.16, -0.16)]: b.disc(q, 0.06)

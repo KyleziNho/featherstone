@@ -174,7 +174,9 @@ static func face(p: MeshInstance3D, c: Dictionary, size: Vector2) -> void:
 			if c.has("step"): _dots(p, c, corner, off)
 			elif c.has("on"): _switch(p, c.on and not off, corner)
 			elif c.get("next", false): _pill(p, "Next", corner)
-			elif c.get("done", false): _put(p, CardIcon.make("tick", 0.030, ON), Vector3(corner.x - 0.015, corner.y - 0.015, 0.003))
+			elif c.get("done", false):
+				if str(c.icon).begins_with("rb:"): _put(p, CardPanel.plate(Vector2.ONE * 0.044, CardPanel.BASE, 0.022, 5), Vector3(corner.x - 0.015, corner.y - 0.015, 0.0035))
+				_put(p, CardIcon.make("tick", 0.030, ON, 6), Vector3(corner.x - 0.015, corner.y - 0.015, 0.004))
 			elif c.get("failed", false): _put(p, CardIcon.make("quit", 0.028, Color(1.0, 0.48, 0.40)), Vector3(corner.x - 0.014, corner.y - 0.014, 0.003))
 		"row":
 			_put(p, CardPanel.plate(Vector2.ONE * 0.020, c.get("dot", CardPanel.DIM), 0.010, 3), Vector3(left + 0.034, 0, 0.003))
@@ -184,6 +186,7 @@ static func face(p: MeshInstance3D, c: Dictionary, size: Vector2) -> void:
 		_:                                # "main", "button"
 			var pic := minf(size.y * 0.50, 0.062)
 			var x := left + 0.028 + pic + 0.024
+			if c.has("mark"): _put(p, CardIcon.make(c.mark, 0.030, ink), Vector3(size.x * 0.5 - 0.034, size.y * 0.15, 0.003))
 			if c.has("icon"): _put(p, CardIcon.make(c.icon, pic, ink), Vector3(left + 0.028 + pic * 0.5, 0, 0.003))
 			else: x = left + 0.028
 			var h := 0.040 if c.look == "main" else 0.032
@@ -227,8 +230,10 @@ static func stand(l: Label3D, wide: float) -> void:
 static func _pill(p: Node3D, s: String, corner: Vector2) -> void:
 	var w := CardPanel.wide_of(s, Board.SMALL) + 0.026
 	var at := Vector3(corner.x - w * 0.5, corner.y - 0.018, 0.003)
-	_put(p, CardPanel.plate(Vector2(w, 0.040), CardPanel.LIVE, 0.020, 3), at)
-	_put(p, CardPanel.text(s, Board.SMALL), at + Vector3(0, 0, 0.001))
+	_put(p, CardPanel.plate(Vector2(w, 0.040), CardPanel.LIVE, 0.020, 5), at + Vector3(0, 0, 0.0005))
+	var l := CardPanel.text(s, Board.SMALL)
+	l.render_priority = 6            # over a photo as well
+	_put(p, l, at + Vector3(0, 0, 0.001))
 
 
 static func _switch(p: Node3D, on: bool, corner: Vector2) -> void:

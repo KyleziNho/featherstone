@@ -45,14 +45,23 @@ static func tabs(panel: CardPanel, rail: Array, title: String, line: String, til
 
 
 ## go: the one big button. pair: two smaller ones under it, or one, or three. more: a last thin row.
+## ticks: [[name, true, false or null], ...] in one row under the words.
 ## rows: a list between the words and the buttons. foot: small, at the bottom.
-static func sheet(panel: CardPanel, title: String, tone: Color, lines: Array, go: Dictionary, pair: Array, more: Array = [], rows: Array = [], foot := "", at := "") -> void:
+static func sheet(panel: CardPanel, title: String, tone: Color, lines: Array, go: Dictionary, pair: Array, more: Array = [], rows: Array = [], foot := "", at := "", ticks: Array = []) -> void:
 	var w := WIDE - PAD * 2.0
 	var words := [{"text": title, "h": 0.066, "at": Vector2(PAD + 0.008, 0.062), "tone": tone, "bold": true, "width": w - 0.016}]
 	var y := 0.112
 	for s in lines:
 		words.append({"text": s, "h": LINE, "at": Vector2(PAD + 0.008, y + 0.018), "width": w - 0.016})
 		y += 0.052
+	if not ticks.is_empty():
+		var one := w / ticks.size()
+		for i in ticks.size():
+			var mark := Node3D.new()
+			mark.add_child(CardIcon.make({true: "tick", false: "quit"}.get(ticks[i][1], "dash"), 0.028, {true: CardFace.ON, false: Menus.TONE.serious}.get(ticks[i][1], CardPanel.DIM)))
+			words.append({"node": mark, "at": Vector2(PAD + 0.024 + i * one, y + 0.026)})
+			words.append({"text": ticks[i][0], "h": 0.030, "at": Vector2(PAD + 0.046 + i * one, y + 0.026), "tone": CardPanel.DIM if ticks[i][1] == null else CardPanel.INK, "width": one - 0.05})
+		y += 0.058
 	y += 0.014
 	var list := []
 	for r in rows:

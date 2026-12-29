@@ -28,7 +28,7 @@ func go() -> void:
 	s.did = {"park": {"reverse-bay": 1}, "gears": {"drill": 2, "move": 1}, "cars": {}}
 	s.results = {"rio-10": "Pass", "rio-6": "Fail"}
 	var n := 2
-	for t in ["tests", "park", "gears", "road", "settings"]:
+	for t in ["tests", "park", "gears", "rings", "road", "settings"]:
 		main._chosen("tab:" + t); await snap("%02d-%s" % [n, t]); n += 1
 	main._chosen("tab:park"); main.panel.point_to(main.panel.cards.find_custom(func(c): return c.id == "go:park-forward-bay"), 0.0); await snap("07-under-the-hand")
 	main.panel.press(); await process_frame; await create_timer(0.1).timeout; await RenderingServer.frame_post_draw; root.get_texture().get_image().save_png(to + "/08-chosen.png")

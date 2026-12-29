@@ -307,7 +307,7 @@ func where_it_is(car: String) -> void:
 ## The menu pages and the labels at the hands.
 func other_cards(car: String) -> void:
 	var full := {"route": "rio-10", "verdict": "fail", "passed": false, "driving": 5, "serious": 1, "faults": range(6).map(func(i): return {"id": "f%d" % i, "severity": "driving", "show": "No mirror check", "why": "x", "t": 5.0, "retry_s": 1.0}), "worst_first": range(6).map(func(i): return "f%d" % i)}
-	var pages := {"home": func(): main.menus.tab = "tests"; main._menu(), "parking": func(): main._chosen("tab:park"), "gears": func(): main._chosen("tab:gears"), "road": func(): main._chosen("tab:road"), "settings": func(): main.menus.options(),
+	var pages := {"home": func(): main.menus.tab = "tests"; main._menu(), "parking": func(): main._chosen("tab:park"), "gears": func(): main._chosen("tab:gears"), "rings": func(): main._chosen("tab:rings"), "which lane": func(): main._chosen("lanes"), "which lane, no": func(): main._chosen("rq:%d" % main.menus.quiz.now[1].allow.find(false)), "road": func(): main._chosen("tab:road"), "settings": func(): main.menus.options(),
 		"result": func(): main.level = {"id": "rio-10"}; main.report = full; main.menus.report(), "faults": func(): main.menus.faults(); main.level = {}; main.report = {}, "pause": func(): main.menus.pause(true), "from above": func(): replay_page()}
 	var home: Vector3 = main.cockpit.pivot.position
 	var rim: Node3D = main.cockpit.art.model.get_node("SteeringWheel")

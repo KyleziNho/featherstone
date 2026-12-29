@@ -16,11 +16,12 @@ const PAGES := {
 	"tests": ["go:rio-10", "go:rio-5", "go:rio-6", "go:rio-8", "go:rio-9", "mock"],
 	"park": ["go:park-reverse-bay", "go:park-parallel", "go:park-forward-bay", "go:park-pull-up-right"],
 	"gears": ["go:gears-drill", "go:gears-move", "go:gears-hill", "go:gears-stop", "go:gears-roundabout", "go:gears-bend", "go:gears-gears"],
+	"rings": ["lanes", "early", "go:ring-vine-island"],
 	"road": ["cars", "guide"],
 	"settings": ["guidance", "voice", "traffic", "clutch", "parkhelp", "shade", "car", "fit:start", "first"]}
 const IN_PLACE := ["guidance", "voice", "traffic", "clutch", "parkhelp", "shade", "car"]
 ## [what is pressed, the tab it leads back to]. "" = the tab that was open
-const STARTS := [["first", ""], ["fit:start", ""], ["go:park-reverse-bay", "park"], ["go:park-parallel", "park"], ["go:park-forward-bay", "park"], ["go:park-pull-up-right", "park"], ["go:gears-move", "gears"], ["cars", "road"], ["guide", "road"], ["go:rio-5", "tests"], ["mock", "tests"]]
+const STARTS := [["first", ""], ["fit:start", ""], ["go:park-reverse-bay", "park"], ["go:park-parallel", "park"], ["go:park-forward-bay", "park"], ["go:park-pull-up-right", "park"], ["go:gears-move", "gears"], ["cars", "road"], ["guide", "road"], ["early", "rings"], ["go:ring-vine-island", "rings"], ["go:rio-5", "tests"], ["mock", "tests"]]
 
 
 func ok(n: String, c: bool, x = "") -> void:
@@ -211,8 +212,7 @@ func reach() -> void:
 		ok("  its name is the heading, and its tab is the open one", title() == Menus.name_of(t) and main.menus.tab == t, title())
 		for i in inside(): places[i] = places.get(i, 0) + 1
 	ok("everything is in exactly one place", places.values().all(func(n): return n == 1), places)
-	ok("nothing is deeper than its tab", inside().all(func(i): return i in IN_PLACE or i.begins_with("go:") or i in ["fit:start", "first"]))
-	await open("park"); main._chosen("tab:rings"); ok("Roundabouts: seen, not open yet", main.menus.tab == "park" and pn.cards[RAIL.find("tab:rings")].off and "Soon" in word_of("tab:rings"), main.menus.tab)
+	ok("nothing is deeper than its tab", inside().all(func(i): return i in IN_PLACE or i.begins_with("go:") or i in ["fit:start", "first", "lanes", "early"]))
 	# With real keys and a real pad: down the rail, into the page, back to the first tab.
 	for device in ["keys", "pad"]:
 		await open("tests"); await wait(0.3)

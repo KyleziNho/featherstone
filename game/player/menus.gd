@@ -11,14 +11,14 @@ const TRAFFIC := ["light", "normal", "busy"]
 const PARK_HELP := ["Arrow", "Route too", "Everything"]
 const CLUTCH := ["gears", "helped", "real"]
 const CLUTCH_NAMES := ["Works itself", "Easy", "Real"]
-## [id, name, picture]. An id with "soon" is shown and cannot be opened yet.
+## [id, name, picture]
 const TABS := [["tests", Names.TESTS, "test"], ["park", Names.PARKING, "park"], ["gears", Names.GEARS, "lever"], ["rings", Names.RINGS, "ring"], ["road", Names.ROAD, "meet"], ["settings", Names.SETTINGS, "settings"]]
-const SOON := ["rings"]
-const LINES := {"tests": "The examiner directs you. Marked at the end.", "park": "One manoeuvre at a time, shown as you go.", "gears": "Short drills for the clutch and the stick.", "road": "Real situations, with help as you drive.", "settings": ""}
+const LINES := {"tests": "The examiner directs you. Marked at the end.", "park": "One manoeuvre at a time, shown as you go.", "gears": "Short drills for the clutch and the stick.", "rings": "The real ones, seen from above, then driven.", "road": "Real situations, with help as you drive.", "settings": ""}
 
 var main: Node
 var panel: CardPanel
 var step: NextStep
+var quiz: RingQuiz
 var tab := "tests"               ## the one that is open
 
 
@@ -26,6 +26,7 @@ func _init(game: Node, p_panel: CardPanel) -> void:
 	main = game
 	panel = p_panel
 	step = NextStep.new(game)
+	quiz = RingQuiz.new(game)
 	open_tab(str(main.settings.tab))
 
 
@@ -35,7 +36,7 @@ static func name_of(id: String) -> String:
 
 
 func open_tab(id: String) -> void:
-	if name_of(id) != "" and not id in SOON: tab = id
+	if name_of(id) != "": tab = id
 
 
 ## The tab that the drive on now was started from.
@@ -56,8 +57,8 @@ func route_name(id: String) -> String: return main._title(id).get_slice(", ", 0)
 ## note: one line that has to be seen now, such as how to choose. It takes the place of the tab's own.
 func home(note := "", at := "") -> void:
 	var once: String = main.manual._once(["record"]) if main.manual.on() and tab == "gears" else ""
-	var rail := TABS.map(func(t): return {"id": "tab:" + t[0], "title": t[1], "icon": t[2], "now": t[0] == tab, "off": t[0] in SOON, "tag": "Soon" if t[0] in SOON else ""})
-	var tiles: Array = {"tests": _tests, "park": _parking, "gears": _gears, "road": _road, "settings": _settings}[tab].call()
+	var rail := TABS.map(func(t): return {"id": "tab:" + t[0], "title": t[1], "icon": t[2], "now": t[0] == tab})
+	var tiles: Array = {"tests": _tests, "park": _parking, "gears": _gears, "rings": _rings, "road": _road, "settings": _settings}[tab].call()
 	var top := step.first_thing(tab) if tab != "settings" else {}
 	if not top.is_empty(): for t in tiles: t.erase("next")              # one suggestion at a time
 	Board.tabs(panel, rail, name_of(tab), note if note != "" else once if once != "" else LINES[tab], tiles, 2 if tab in ["park", "road"] else 3, top, at)
@@ -89,6 +90,20 @@ const GEAR_ICONS := {"drill": "gear", "move": "ahead", "hill": "hill", "stop": "
 func _lesson(group: String, id: String, title: String, icon: String) -> Dictionary:
 	var to_do := step.times(group, id) == 0
 	return {"id": "go:%s-%s" % [group, id], "title": title, "icon": icon, "done": not to_do, "next": id == step.lesson(group) and to_do, "pic": 0.16 if group == "park" else 0.085}
+
+
+## Read the lanes, then get into them early, then the whole of it. More roundabouts come after these by themselves: RingRounds.PLACES
+func _rings() -> Array:
+	var all := RingRounds.ids()
+	var out := []
+	var one: Dictionary = RingQuiz.ways()[0][1] if not RingQuiz.ways().is_empty() else {}
+	if not one.is_empty(): out.append({"id": "lanes", "title": Names.LANES, "sub": "One minute", "icon": "rb:%s-%s" % [RingQuiz.ways()[0][0], one.from]})
+	out.append({"id": "early", "title": Names.EARLY, "sub": "The way in", "icon": "lanes"})
+	for id in all: out.append({"id": "go:ring-" + id, "title": RingRounds.PLACES[id], "sub": "Whole drive", "icon": "rb:" + id})
+	for c in out: c.merge({"pic": 0.19, "done": step.times("rings", c.id.trim_prefix("go:ring-")) > 0})
+	var to_do := out.find_custom(func(c): return not c.done)
+	if to_do >= 0: out[to_do].next = true
+	return out
 
 
 func _road() -> Array:
@@ -144,8 +159,10 @@ const FOOT := "Practice marking, not official"
 func end(words: String, lines: Variant = [], go := {}, more: Array = [], tone := CardPanel.INK, foot := "", again := false) -> void:
 	if go.is_empty(): go = step.after()
 	var same := {"id": "retry", "title": Names.AGAIN, "icon": "again"}
+	if not go.has("title"): go = go.merged({"title": str(go.get("sub", "")), "sub": ""}, true)
 	if again: go = go.merged({"sub": ""}, true)          # as a small button: its name only
-	Board.sheet(panel, words, tone, short(lines), same if again else go, [go if again else same, _way_back()], more, [], foot)
+	var ticks: Array = [] if not main.is_ring() or main.coach == null else main.ring.ticks() if main.ring is RingEarly else RingTicks.of(main.coach.ledger)
+	Board.sheet(panel, words, tone, short(lines), same if again else go, [go if again else same, _way_back()], more, [], foot, "", ticks)
 
 
 ## Back to the tab this came from, by its name.
@@ -220,7 +237,9 @@ func starting(id: String, how: Dictionary) -> Array:
 	if id.begins_with("gears-"): return [ManualCar.Lessons.TITLES[id.trim_prefix("gears-")], "lever", ""]
 	if id == "learn": return [Names.COMFORT, "seat", ""] if how.get("mode") == "comfort" else [Names.TUTORIAL, "hand", ""]
 	if Guide.is_guide(how): return [Names.GUIDED, "road", ""]
-	if id.begins_with("ring-"): return [RingRounds.PLACES.get(id.trim_prefix("ring-"), Names.RINGS), "ring", ""]
+	if id.begins_with("ring-"):
+		var place: String = RingRounds.PLACES.get(id.trim_prefix("ring-"), Names.RINGS)
+		return [Names.EARLY if how.get("game") == "early" else place, "rb:" + id.trim_prefix("ring-"), place if how.get("game") == "early" else ""]
 	if id.begins_with("meet-"): return [Names.CARS, "meet", ""]
 	if how.has("from_s"): return [Names.TRY_BIT, "fix", ""]
 	return [Names.MOCK, "test", main._title(id)]
@@ -235,7 +254,12 @@ func chosen(id: String) -> bool:
 		main._save()
 		home("", id)
 		return true
+	if id.begins_with("rq"):
+		quiz.press(id)
+		return true
 	match id:
+		"lanes": quiz.start()
+		"early": main.start_level("ring-" + RingRounds.ids()[0], {"game": "early"})
 		"ring-next": main.ring.next()
 		"options": options()
 		"cars":
