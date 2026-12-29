@@ -77,7 +77,9 @@ var _said_icon := ""
 var _last_stars := 0
 const STARS_ := ["", "1 star", "2 stars", "3 stars"]
 var _out_t := -99.0             ## when the last junction was left behind
-var _look_cue := {"id": "mirror", "act": "mirror", "words": "Mirror", "side": 0, "zones": ["rear"], "icon": "mirror", "t": 0.0}
+var _look_cue := {"id": "mirror", "act": "mirror", "words": "Mirror", "side": 0, "zones": ["rear"], "icon": "mirror-m", "t": 0.0}
+var _over_look := {"id": "shoulder", "act": "look", "words": "", "side": 0, "zones": [], "icon": "", "t": 0.0}      ## before a move to another lane
+var _over_at := ""              ## the place it was asked at: once each
 var _ended := false
 var _over_cue := {"id": "over", "act": "note", "words": "Ease off: limit %d", "side": 0, "zones": [], "icon": "slow"}
 var _gear_cue := {"id": "gear", "act": "gear", "words": "", "side": 0, "zones": [], "icon": "gear"}
@@ -161,6 +163,7 @@ func begin(coach: Node) -> void:
 	_pop = 0.0
 	_dyn = []
 	_dyn_kind = ""
+	_over_at = ""
 	var from := float(main.level.get("from_s", main.level.get("resume", NONE).get("s", 0.0)))
 	_nose = from
 	_to = float(main.level.get("to_s", 0.0))
@@ -197,6 +200,7 @@ func _hide() -> void:
 	show.hush()
 	_say("", "")
 	_stalk(0)
+	if on: main._step(NONE)
 
 
 # --- Every tick --------------------------------------------------------------------
@@ -349,11 +353,11 @@ func _moment(f: Dictionary) -> void:
 		_dyn = []
 		if kind == "off":
 			if main.manual.on(): _dyn.append(_dstep("gear", "1st gear" if main.car.gearbox == null or main.car.gearbox.settings.help == "gears" else "Clutch down, 1st gear", {"icon": "gear"}))
-			_dyn.append(_dstep("mirror", "Mirrors, all round", {"zones": ["left", "rear", "right"], "icon": "mirror"}))
+			_dyn.append(_dstep("mirror", "Mirrors, all round", {"zones": ["left", "rear", "right"], "icon": "mirror-lmr"}))
 			_dyn.append(_dstep("signal", "Signal right", {"side": 1, "icon": "turn-right"}))
 			_dyn.append(_dstep("blind", "Right shoulder", {"zones": ["shoulder_r"], "icon": "shoulder-right", "to": 1}))
 		elif kind == "stop":
-			_dyn.append(_dstep("mirror", "Mirrors: left", {"zones": ["rear", "left"], "icon": "mirror"}))
+			_dyn.append(_dstep("mirror", "Mirrors: left", {"zones": ["rear", "left"], "icon": "mirror-lm"}))
 			_dyn.append(_dstep("signal", "Signal left", {"side": -1, "icon": "turn-left"}))
 			_dyn.append(_dstep("slow", "Stop by the kerb", {"icon": "pull-left"}))
 	for q in _dyn:
@@ -621,6 +625,9 @@ func _choose(f: Dictionary, dt: float) -> Dictionary:
 		var back := fade(st.place)
 		if back < 0.0 or _t - since[i] < back: continue
 		var left: float = (st.due - _nose) / maxf(_v, 1.0)
+		# Never at the same moment as the examiner's direction. The mirror before leaving a roundabout is the one that cannot wait.
+		if st.tag == "mirror_out": main.hud.drop("turn")
+		elif st.act == "mirror" and left > 2.5 and st != cue and main.hud.has("turn"): continue
 		if st.act == "slow": left = 1.6 if _need(st) < 2.2 else 0.0
 		elif st.act == "look" and st.at - _nose < 22.0: left = minf(left, 1.5)      # while there is still time to act on it, and to read it
 		elif st.act == "signal" and left < 2.0: left = -1.0       # soon too late for it, and it takes no time
@@ -638,6 +645,8 @@ func _choose(f: Dictionary, dt: float) -> Dictionary:
 		_gear_cue.words = _gear_words(2, 1)
 		return _gear_cue
 	if not pick.is_empty() and pick.act != "note": return pick
+	var over := _lane_look(f)
+	if not over.is_empty(): return over
 	if want_gear > 0 and _gear_for > 0.5 and main.car.gearbox.gear != want_gear:
 		var g := _last_gear
 		_gear_cue.words = _gear_words(want_gear, g)
@@ -657,6 +666,26 @@ func _choose(f: Dictionary, dt: float) -> Dictionary:
 		_crawl.words = "About %d here" % round_speed_down(speed_to_be)
 		return _crawl
 	return {}
+
+
+## The painted lane for the roundabout ahead, {} = none known or not near one.
+func _sign() -> Dictionary:
+	for q in plan.signs: if _nose > q.from and _nose < q.at: return q
+	return NONE
+
+
+## In another lane than the one to be in: over the shoulder first, once the mirrors are done.
+func _lane_look(f: Dictionary) -> Dictionary:
+	var q := _sign()
+	if q.is_empty(): return NONE
+	var lat := float(f.get("lat", 0.0))
+	var side := -1 if lat > 0.0 else 1
+	var zone := "shoulder_l" if side < 0 else "shoulder_r"
+	if cue.get("id") == "shoulder": return NONE if _saw(zone, _over_look.t) or _t - _over_look.t > 4.0 + GRACE else _over_look
+	if _over_at == q.place or absf(lat) < 1.8 or q.at - _nose < 30.0 or not _saw("left" if side < 0 else "right", _t - 8.0): return NONE
+	_over_at = q.place
+	_over_look.merge({"words": "%s shoulder, move if clear" % ("Left" if side < 0 else "Right"), "zones": [zone], "icon": "shoulder-left" if side < 0 else "shoulder-right", "t": _t}, true)
+	return _over_look
 
 
 static func round_speed_down(v: float) -> int: return int(v / MS / 5.0 + 0.4) * 5
@@ -713,13 +742,16 @@ func _draw_all(f: Dictionary, dt: float) -> void:
 	elif _tell_for > 0.0:
 		_say(_tell, "how")
 		_tell_for -= dt
+	elif not _sign().is_empty(): _say.callv(LaneSign.bar(_sign().sign, _sign().at - _nose))
 	else: _say("", "")
+	# The small screen keeps the painted arrow all the way in, also while the windscreen asks for a mirror.
+	main._step(NONE if _sign().is_empty() else LaneSign.words(_sign().sign, _sign().at - _nose))
 	show.fade_tick(dt)
 	var from: float = cue.get("t", since[cue.i] if cue.has("i") else _t) - GRACE if not cue.is_empty() else 0.0
 	var zones: Array = cue.get("zones", NO)
 	for z in show.rings: show.mirror(z, cue.get("act") == "mirror" and z in zones and not _saw(z, from))
 	show.look_to(1, "R" in zones or "shoulder_r" in zones)
-	show.look_to(-1, "L" in zones)
+	show.look_to(-1, "L" in zones or "shoulder_l" in zones)
 	show.follow(dt)
 	show.gate_ring(want_gear if want_gear > 0 and main.car.gearbox and main.car.gearbox.gear != want_gear else 1 if cue.get("id") == "now/gear" else 0)
 	show.speed_mark(speed_to_be / MS if _dyn_kind != "off" else 0.0)
@@ -757,7 +789,7 @@ func _say(words: String, icon: String) -> void:
 
 static func _icon_of(st: Dictionary) -> String:
 	match st.act:
-		"mirror": return "mirror"
+		"mirror": return LaneSign.mirrors(st.zones)
 		"look": return "look"
 		"signal": return "turn-left" if st.side < 0 else "turn-right"
 		"slow": return "slow"

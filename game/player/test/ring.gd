@@ -21,6 +21,11 @@ var e := {}
 var hold_t := 0.0
 var other_lane := false
 var words_seen := {}
+var icons_seen := {}
+var prompts := ""               ## --part=prompts: "follow" does only what it is shown, "ignore" does all of it but the mirrors
+var told: Array = []           ## [prompt, metres to the line, metres to the exit before ours]
+var broke: Array = []           ## what must never happen: two things at once, an arrow that changes
+var lane_icons: Array = []
 
 
 func check(what: String, c: bool, x: Variant = "") -> void:
@@ -35,6 +40,27 @@ func _go() -> void:
 	var cars: Variant = main.settings.traffic
 	var ways := ["n-a449>w-wobaston", "s-a449>n-a449", "n-a449>s-a449", "s-a449>w-wobaston", "w-wobaston>n-a449", "w-wobaston>s-a449"]
 	if part == "flow": await _flow()
+	elif part == "prompts":
+		for p in ["follow", "ignore"]:
+			prompts = p
+			if a.has("only") and a.only != p: continue
+			for w_ in ways:
+				if a.has("way") and a.way != w_: continue
+				told.clear(); broke.clear(); lane_icons.clear()
+				if p == "ignore": mistake = "no traffic"
+				var got: Array = await _drive(w_)
+				mistake = ""
+				var kinds := got.map(func(f): return "%s/%s" % [f.heading, f.kind])
+				var ticks: Array = coach.ledger.checks("ring")
+				print("TICKS ", ticks.map(func(q): return "%s %s" % [q.id, q.ok]))
+				check("  the ticks say the same", ticks.size() >= 5 and ticks.all(func(q): return q.ok == (p == "follow" or q.id != "mirrors")), ticks)
+				print("ASKED %s %s %s" % [p, w_, told])
+				var ids := told.map(func(q): return q[0]).filter(func(q): return q != "again")
+				if p == "follow": check("%s: only what the prompts say, no faults" % w_, got.is_empty() and _page()[0] == "No faults", [_page(), got.map(func(f): return "%s/%s %s" % [f.heading, f.kind, f.why])])
+				else: check("%s: the mirrors ignored, exactly that fault" % w_, not kinds.is_empty() and kinds.all(func(k): return k.begins_with("mirrors_")), kinds)
+				var order := ["mirrors", "signal", "shoulder", "look", "mirror_out", "signal_out"].filter(func(k): return k in ids)
+				check("  each once and in the order as taught", ids == order and "mirrors" in ids and ("look" in ids or "shoulder" in ids) and ("mirror_out" in ids) == (e.signalOn != "left"), ids)
+				check("  never two things at once, one arrow until the paint changes", broke.is_empty() and lane_icons.size() <= 2, [broke, lane_icons])
 	elif part == "waiting":            # over a lane to the left, past the cars waiting at the Wobaston Road entry, in the real traffic
 		mistake = "past waiting"
 		for i in int(a.get("times", 4)):
@@ -68,8 +94,9 @@ func _go() -> void:
 			got = await _drive(w_)
 			other_lane = false
 			check("%s in the other lane for it: no faults" % w_, got.is_empty() and _page()[0] == "No faults", [_page()[0], w.track.last_s, got.map(func(f): return "%s/%s %s" % [f.heading, f.kind, f.why])])
-		if part == "guess": check("a guess: never told a lane", not words_seen.has("Read the arrows") and words_seen.has("Follow the arrows"), words_seen.keys())
-		elif part == "good" and not a.has("way"): check("told: read, pick, stay, centre lane, signal", ["Read the arrows", "Pick your lane", "Stay in your lane", "Centre lane", "Signal left"].all(func(q): return words_seen.has(q)), words_seen.keys())
+		if part == "guess": check("a guess: never told a lane, and no arrow", words_seen.has("Follow the arrows") and not words_seen.keys().any(func(q): return "lane:" in q or q in ["Left lane", "Middle lane", "Right lane"]) and not icons_seen.keys().any(func(q): return q.begins_with("lane-")), [words_seen.keys(), icons_seen.keys()])
+		elif part == "good" and not a.has("way"): check("told: the lane, stay in it, left mirror, signal", ["Stay in this lane", "Left mirror", "Signal left"].all(func(q): return words_seen.has(q)) and words_seen.keys().any(func(q): return q.ends_with(": middle lane")), words_seen.keys())
+		elif part == "real": _signs()
 	check("a car waiting at an entry never counted as beside us", counted_wrong.is_empty(), "%d waiting cars came level, %d driving ones" % [waited_level.size(), beside_ids.size()])
 	check("the learner's own traffic setting is as it was", main.settings.traffic == cars)
 	print("BAD ", bad)
@@ -149,21 +176,52 @@ func _flow() -> void:
 	var arm: Dictionary = known["s-a449"].duplicate(true)
 	arm.early = [{"n": 1, "painted": ["TEST", "A449(N)", "C'SALL"], "at": 150, "to": ["n-a449", "w-wobaston"], "certain": "seen"}]
 	check("early words: the one that is on our lane as well", RingRounds._early(arm, "w-wobaston", ["C'SALL"]) == {"at": 150.0, "word": "C'SALL"} and RingRounds._early(arm, "s-a449", []).is_empty())
-	var w_early: Dictionary = by[ids[1]].duplicate()
-	w_early.early = {"at": 150.0, "word": "A449(N)"}
-	check("  read them, then the arrows", R.words(190.0, false, 0, w_early, "none") == {"icon": "ring", "main": "Read the words", "next": "find A449(N)"} and R.words(140.0, false, 0, w_early, "none").main == "Read the arrows")
+	_paint(real)
 	for r in real:
 		if not r.early.is_empty(): check("  %s starts before its first words" % r.id, r.route.events[0].sLine - r.line.project(r.start.origin.x, -r.start.origin.z).x >= r.early.at + 40.0, r.early)
 	var wrong := []
 	for r in real:
 		for d in range(200, -80, -5):
-			for ind in [0, -1]:
-				var q: String = DashScreen.wrong(R.words(d, d < -30, ind, r, r.route.events[0].signalOn))
+			for told in [{}, {"id": "mirror_out", "icon": "mirror-l"}, {"id": "signal_out", "icon": "turn-left"}]:
+				var q: String = DashScreen.wrong(R.words(d, true, told, r))
 				if q != "" and not q in wrong: wrong.append(q)
 	check("the small screen's words are allowed and fit", wrong.is_empty(), wrong)
-	var blank: Dictionary = by["w-wobaston>s-a449"].duplicate()
-	blank.painted = []; blank.early = {}
-	check("words nobody could read are not made up", R.words(180.0, false, 0, blank, "right").main == "Follow the arrows")
+	for q in ["Left mirror, then signal left", "Mirrors: middle, right", "Mirrors: middle, left", "Right shoulder, move if clear", "Stay in this lane"]: check("one page on the windscreen: " + q, Hud.split(q).size() == 1, Hud.split(q))
+	var arm2: Dictionary = known["s-a449"].duplicate(true)
+	for q in arm2.lanes: q.painted = []
+	check("words nobody could read are not made up", LaneSign.make(arm2, "n-a449", 2).main == "Middle lane")
+	for q in arm2.lanes: q.arrowCertain = "guess"
+	check("an arrow that is a guess is not shown", LaneSign.make(arm2, "n-a449", 2).icon == LaneSign.NONE)
+	for q in arm2.lanes: q.certain = "guess"
+	check("a lane that is a guess is not shown", LaneSign.make(arm2, "n-a449", 2).is_empty())
+
+
+## The arrow on the screen is the arrow in the paint: read both, from the two files, and compare them lane by lane.
+func _paint(real: Array) -> void:
+	var paint: Array = JSON.parse_string(FileAccess.get_file_as_string("res://tools/traced/vine-island.json")).paint.filter(func(q): return q.kind == "arrow")
+	var arms := {"A449 north": "n-a449", "A449 south": "s-a449", "Wobaston Road": "w-wobaston"}
+	var by := {}
+	for q in paint:
+		for name_ in arms:
+			if not str(q.name).begins_with(name_): continue
+			var early: bool = " early" in q.name
+			var n: int = (1 if "left lane" in q.name else 2) if early else int(str(q.name)[-1])
+			by["%s %s%d" % [arms[name_], "early " if early else "", n]] = LaneSign.arrow({"certain": q.certain, "arrow": q.dirs})
+	print("PAINT ", by)
+	var bad_ := []
+	var shown := 0
+	for r in real:
+		var here: String = by.get("%s %d" % [r.from, r.lane], "?")
+		if r.sign.icon != (here if here != "" else LaneSign.NONE): bad_.append([r.id, r.sign.icon, here])
+		shown += 1
+		if r.sign.early.is_empty(): continue
+		for q in RingRounds._lanes(PLACE)[r.from].early:
+			if r.to in q.to and q.lanes.any(func(k): return int(k) == r.lane):
+				here = by.get("%s early %d" % [r.from, int(q.n)], "?")
+				if r.sign.early.icon != (here if here != "" else LaneSign.NONE): bad_.append([r.id, "early", r.sign.early.icon, here])
+				shown += 1
+		print("SIGN ", r.id, " ", r.sign)
+	check("every arrow on the screen is the one painted in that lane", bad_.is_empty() and shown >= 10, [shown, bad_])
 
 
 func _rolling() -> void:
@@ -190,6 +248,7 @@ func _drive(way: String) -> Array:
 	while not main.car.enabled and t0 < 6.0: await process_frame; t0 += 1.0 / 90.0
 	t = 0.0; s = float(main.level.from_s); give = 0; still = 0.0; worst_still = 0.0; off_t = 0.0; hold_t = 0.0; wait_t = 0.0; a.lift = 0.0; step = "go"; gas_i = 0.3; clutch = 0.0
 	e = main.ring.now.route.events[0]
+	was_cue = ""; cue_t = 0.0; ind_now = 0; moved = absf(w.track.lat) < 1.8; start_lat = w.track.lat
 	if mistake not in ["", "past waiting"]:            # an empty road: the mistake alone, and no crash because of it
 		w.traffic.want = 0; w.traffic.bikes = 0; w.traffic.islands = []
 		w.traffic.clear_all()
@@ -220,12 +279,14 @@ func _tick() -> void:
 	if going and main.state == 1 and not e.is_empty(): _mistake()
 	super()
 	if not going or main.state != 1 or car == null or car.input._robot == null: return
-	if main.step.has("main"): words_seen[main.step.main] = true
+	if main.step.has("main"): words_seen[main.step.main] = true; icons_seen[main.step.icon] = true
+	_watch()
 	var r: Dictionary = car.input._robot
 	var d := float(e.sLine) - nose
 	var dt := 1.0 / 90.0
 	if a.has("trace") and int(t * 90.0) % 45 == 0: print("T %.1f d %.1f v %.1f lat %.2f ind %d gear %d gap %s" % [t, d, car.speed, w.track.lat, car.indicator, car.gearbox.gear if car.gearbox else 0, w.track._gap])
 	_level(d)
+	if prompts != "": _obey(r)
 	match mistake:
 		"early stop":
 			if d < 38.0 and hold_t < 12.0: r.brake = 0.5; r.throttle = 0.0; hold_t += dt if car.speed < 0.2 else 0.0
@@ -238,6 +299,58 @@ func _tick() -> void:
 		"no mirror":
 			car.look_target = ""; car.head_yaw = 0.0
 	car.set_robot(r)
+
+
+## Knows nothing but the prompts: looks, signals and moves over only when it is shown, half a second later.
+const REACT := 0.45
+var was_cue := ""
+var cue_t := 0.0
+var ind_now := 0
+var moved := true
+var start_lat := 0.0
+func _obey(r: Dictionary) -> void:
+	var c: Dictionary = main.ring.cue
+	var id := str(c.get("id", ""))
+	if id != was_cue: was_cue = id; cue_t = t
+	if id == "" and main.ring._done.has("mirrors") and (main.ring._done.has("shoulder") or absf(w.track.lat) < 1.8) and (moved or _free(1.0 if w.track.lat < 0.0 else -1.0)): moved = true
+	var look := ""
+	var yaw := 0.0
+	if id != "" and t - cue_t > REACT:
+		if c.act == "signal": ind_now = c.side
+		for z in c.zones:
+			if main.ring._seen(z) or prompts == "ignore" and c.act == "mirror": continue
+			look = "" if z == "R" else z
+			yaw = {"rear": -20.0, "right": 45.0, "left": -45.0, "shoulder_r": 85.0, "shoulder_l": -85.0, "R": 50.0}[z]
+			break
+	r.indicator = ind_now
+	car.look_target = look
+	car.head_yaw = yaw
+
+
+## Is there room in the next lane? As a careful person sees it over the shoulder.
+func _free(side: float) -> bool:
+	var tf: DriveTraffic = w.traffic
+	var fw := Vector2(sin(tf.pdir), cos(tf.pdir))
+	for c in tf.cars:
+		var q := Vector2(c.x - tf.px, c.y - tf.py)
+		var right := (q.x * fw.y - q.y * fw.x) * side
+		if right > 1.5 and right < 5.5 and q.dot(fw) < 9.0 + c.hl and q.dot(fw) > -9.0 - c.hl - maxf(0.0, c.v - car.speed) * 3.0: return false
+	return true
+
+
+## What is asked for, where, and that it is one thing at a time.
+func _watch() -> void:
+	var c: Dictionary = main.ring.cue
+	var id := str(c.get("id", ""))
+	var d: float = float(e.sLine) - nose
+	if id != "" and (told.is_empty() or told[-1][0] != id): told.append([id, snappedf(d, 1.0), snappedf(nose - float(e.sPrev), 1.0)])
+	if id != "" and main.hud.has("turn") and not "direction and " + id in broke: broke.append("direction and " + id)
+	if d > 0.5 and str(main.step.get("icon", "")).begins_with("lane-") and (lane_icons.is_empty() or lane_icons[-1] != main.step.icon): lane_icons.append(main.step.icon)
+	elif d > 0.5 and main.ring.now.sure and main.ring.now.sign.icon.begins_with("lane-") and main.step.get("icon") != main.ring.now.sign.early.get("icon", main.ring.now.sign.icon) and not str(main.step.get("icon")).begins_with("lane-") and not "no arrow" in broke: broke.append("no arrow")
+
+
+## Every arrow that was on the small screen during the drives.
+func _signs() -> void: print("ICONS ", icons_seen.keys(), " WORDS ", words_seen.keys())
 
 
 ## Cars level with us once we are on the roundabout: the ones that wait at an entry must not count as beside us.
@@ -276,4 +389,5 @@ func _mistake() -> void:
 		"straddle": if d < 16.0 and d > 1.0: to = 1.83
 		"wrong lane": if d < 45.0 and gone < 0.0: to = 3.66
 		"leaving": if gone > -2.0 and gone < 30.0: to = 1.7
+	if prompts != "" and not moved: to = start_lat; a.lift = to
 	a.lift = move_toward(float(a.get("lift", 0.0)), to, maxf(car.speed, 1.0) * 0.18 / 90.0)

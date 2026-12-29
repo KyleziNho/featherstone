@@ -7,8 +7,11 @@ extends Node
 
 const AFTER := 33.0              ## metres past the exit where a go ends: the lane still counts to 25
 const READ := {"good": 4.0, "bad": 7.0}      ## seconds the result stands before the next one starts
-const PICK := 130.0              ## metres before the line: from reading the road to choosing the lane
-const HOLD := 25.0               ## and from choosing it to keeping it
+const HOLD := 25.0               ## metres before the line: from here the lane is kept
+const LOOK := 27.0               ## and from here the look to the right counts (the examiner's window opens at 30)
+const OUT := 13.0                ## metres before the exit before ours: the left mirror. The signal waits until that exit is nearly level
+const GRACE := 1.0               ## a look this long before the prompt is good enough
+const LIFE := {"mirrors": 4.0, "again": 3.0, "shoulder": 4.0, "mirror_out": 2.5}      ## seconds, then it goes away by itself
 const FAR := 150.0               ## metres of lane shown ahead
 const SEVERITY := {"driving": "Driving fault", "serious": "Serious", "dangerous": "Dangerous"}
 const NEXT := "The next one starts by itself"
@@ -21,8 +24,10 @@ var _plan: GuidePlan
 var _left := -1.0                ## seconds until the next one, below 0 = it waits for a press
 var _used := false               ## somebody drove
 var _hit := -1.0
-var _cue_t := 0.0
-var _cue := ""
+var cue := {}                    ## the one thing asked for now: {id, act, words, icon, zones, side, t}
+var _again_t := -99.0
+var _cues := false               ## something of ours is on show
+var _done := {}                  ## what has been asked for in this go
 var _said := false               ## what is said once, where the lane is easy to lose
 var _late := false               ## moved into the lane in the last metres: allowed, but worth a tip
 var _cut := false                ## went over to the left before the exit: allowed with a look, but worth a tip
@@ -89,6 +94,8 @@ func place() -> void:
 	_cut = false
 	_said = false
 	_high = 0.0
+	_done = {}
+	_again_t = -99.0
 	main.world.set_round(now)
 	main.level.pose = now.start
 	main.level.from_s = main.world.route_line.project(now.start.origin.x, -now.start.origin.z).x
@@ -98,7 +105,10 @@ func place() -> void:
 func go() -> void:
 	var car: PlayerCar = main.car
 	var e: Dictionary = now.route.events[0]
-	var v: float = minf(main.world.route_line.speed(float(main.level.from_s)), float(now.route.limits[0][1]) * 0.44704 - 0.9)
+	# Already at the speed of a lower limit just ahead: the go is about the roundabout.
+	var lim := 99.0
+	for q in now.route.limits: if float(q[0]) < float(main.level.from_s) + 90.0: lim = minf(lim, float(q[1]))
+	var v: float = minf(main.world.route_line.speed(float(main.level.from_s)), lim * 0.44704 - 0.9)
 	if car.gearbox: car.gearbox.start_in(4 if v > 13.0 else 3, v)
 	car.speed = v
 	car.hold = false
@@ -108,7 +118,9 @@ func go() -> void:
 	ex.out.clear()
 	ex._said[e.id] = 2
 	ex.line(ex.words(e))
-	if main.help_on(): ex.line("Read the arrows and words on the road." if now.sure and not now.painted.is_empty() else "Follow the signs and arrows.")
+	if main.help_on() and not now.sure: ex.line("Follow the signs and arrows.")
+	# Put down on the move, nobody has had the time for a mirror: the first seconds are not judged for one.
+	main.coach.detectors.blind_t = main.coach.detectors.t + 0.5
 	_road()
 	main.count_in()
 
@@ -123,14 +135,14 @@ func _road() -> void:
 	_plan.line = main.world.route_line
 	show.begin(_plan)
 	show.reach(FAR, 2.0)
-	_cue = ""
+	_unask()
 
 
 # --- On the way ------------------------------------------------------------------------------
 
 func _physics_process(dt: float) -> void:
 	if not on() or main.state != main.State.DRIVE:
-		if show and _cue != "off": show.hush(); _cue = "off"
+		if _cues: show.hush(); _unask(); _cues = false
 		return
 	if not is_instance_valid(main.coach) or not main.coach.running or not main.car.enabled: return
 	var car: PlayerCar = main.car
@@ -153,52 +165,127 @@ func _physics_process(dt: float) -> void:
 func _guide(e: Dictionary, nose: float, lat: float, dt: float) -> void:
 	if not main.help_on():
 		show.hush()
+		_unask()
 		main._step({})
 		return
 	var d: float = float(e.sLine) - nose
-	var ind: int = main.car.indicator
-	var leaving: bool = nose > float(e.sPrev) - 5.0 and d < 0.0
-	var w := words(d, leaving and nose < float(e.sExit), ind, now, str(e.signalOn))
-	main._step(w)
-	if now.sure and not _said and (d < 90.0 if centre(now) else now.moves_out and d < 0.0):
-		_said = true
-		main.coach.examiner.line("Stay in the centre lane." if centre(now) else "Follow your lane as it moves out.")
+	_cues = true
+	_prompt(e, nose, lat)
+	main._step(words(d, nose < float(e.sExit), cue, now))
+	if cue.is_empty() and now.sure and d > 0.0: main.hud.show_cue.callv(["guide"] + LaneSign.bar(now.sign, d) + [0.0])
+	elif cue.is_empty(): main.hud.drop("guide")
+	else: main.hud.show_cue("guide", cue.words, cue.icon, 0.0)
+	# Said once, where the lane is easy to lose, and only while nothing else is asked for.
+	if now.sure and not _said and cue.is_empty() and not _talking():
+		if centre(now) and d > 45.0 and d < 95.0 and _done.has("mirrors"): _said = true; main.coach.examiner.line("Stay in the middle lane.")
+		elif now.moves_out and d < 0.0 and float(e.sPrev) - OUT - nose > main.car.speed * 2.2: _said = true; main.coach.examiner.line("Follow your lane as it moves out.")
 	if now.sure: show.road(nose, float(e.sLine), 0.0, 0.0, 1.0)
-	# One thing at a time: the mirror, then the signal.
-	var want := 0
-	var cue := ""
-	if leaving and str(e.signalOff) == "left" and nose < float(e.sExit): want = -1; cue = "out"
-	elif d < 110.0 and d > 0.0 and e.signalOn != "none": want = -1 if e.signalOn == "left" else 1; cue = "in"
-	elif now.sure and d > HOLD and d < PICK and absf(lat) > 1.8: cue = "over"      # the lane is another one
-	var det: RefCounted = main.coach.detectors
-	if cue != _cue:
-		_cue = cue
-		_cue_t = det.t
-	var side := "left" if want < 0 or want == 0 and lat > 0.0 else "right"
-	var looked: bool = float(det.seen.get(side, -99.0)) > _cue_t - 3.0
-	for k in ["left", "rear", "right"]: show.mirror(k, cue != "" and not looked and k == side and not (want != 0 and ind == want))
-	show.stalk_to(want if cue != "" and looked and ind != want else 0)
+	var zones: Array = cue.get("zones", [])
+	for k in ["left", "rear", "right"]: show.mirror(k, k in zones and not _seen(k))
+	show.look_to(1, "R" in zones or "shoulder_r" in zones)
+	show.look_to(-1, "shoulder_l" in zones)
+	show.stalk_to(cue.side if cue.get("act") == "signal" else 0)
+	show.fade_tick(dt)
 	show.follow(dt)
 
 
-## The small screen: the one thing to do now, and what comes after it.
-## Which lane is said by the painted word, never by the number of the exit: two ways are a "2nd exit" here, in different lanes.
-static func words(d: float, leaving: bool, ind: int, way: Dictionary, sig: String) -> Dictionary:
-	var sure: bool = way.sure
-	var painted := str(way.painted[0]) if not way.painted.is_empty() else ""
-	var early: Dictionary = way.get("early", {})
-	if sure and not early.is_empty() and d > float(early.at) - 5.0: return {"icon": "ring", "main": "Read the words", "next": _find(early.word)}
-	if d > (PICK if sure else HOLD) and painted == "": return {"icon": "ring", "main": "Follow the arrows", "next": "pick your lane"}
-	if d > PICK: return {"icon": "ring", "main": "Read the arrows", "next": _find(painted)}
-	if d > HOLD: return {"icon": "ring", "main": "Pick your lane", "next": "stay in it"}
-	if leaving and ind != -1 and sig != "left": return {"icon": "turn-left", "main": "Signal left", "next": "stay in lane"}
-	if way.moves_out and d < 0.0: return {"icon": "ring", "main": "Follow your lane", "next": "it moves out"}
-	return {"icon": "ring", "main": "Centre lane" if centre(way) else "Stay in your lane", "next": "signal left" if not leaving and sig != "left" and d > -60.0 else ""}
+# --- Mirror, signal, position, look: one prompt at a time, each once ------------------------------------
+
+func _talking() -> bool: return main.hud.has("turn") or main.voice.talking.call()
+## The examiner's own record of the head. The look at the line counts from 30 m before it, as it does for them.
+func _seen(zone: String) -> bool:
+	var from: float = float(cue.t) - GRACE
+	if zone == "R": from = maxf(from, float(main.coach.detectors._junction().get("t30", from)))
+	return float(main.coach.detectors.seen.get(zone, -99.0)) >= from
 
 
-## A painted word that is too long for the small screen is left to the road.
-static func _find(word: String) -> String:
-	return "find " + word if DashScreen.wrong({"main": "Look", "next": "find " + word}) == "" else "pick your lane"
+func _unask() -> void:
+	cue = {}
+	main.hud.drop("guide")
+
+
+## What is due now becomes the prompt; what was really done, or has had its time, goes.
+func _prompt(e: Dictionary, nose: float, lat: float) -> void:
+	var det: RefCounted = main.coach.detectors
+	var q := _due(e, nose, lat)
+	if q.is_empty(): cue = {}; return
+	if q.id != cue.get("id"):
+		cue = q
+		cue.t = det.t
+		if q.act == "mirror": main.hud.drop("turn")      # never two things to read. A mirror that is due wins
+	var did: bool = main.car.indicator == cue.side if cue.act == "signal" else cue.zones.all(func(z): return _seen(z))
+	if did and cue.act == "mirror": show.tick(cue.zones[-1])
+	if did or det.t - cue.t > float(LIFE.get(cue.id, 99.0)):
+		_done[cue.id] = true
+		cue = {}
+
+
+static func _ask(id: String, act: String, words_: String, icon: String, zones: Array, side := 0) -> Dictionary:
+	return {"id": id, "act": act, "words": words_, "icon": icon, "zones": zones, "side": side}
+
+
+## About to brake, for a light, for somebody in front or for the line: the mirror comes before that too.
+func _slow_soon(d: float, nose: float, v: float) -> bool:
+	if v < 6.5: return false
+	var f: Dictionary = main.coach.last_frame
+	var lead: Dictionary = f.get("lead", {})
+	if not lead.is_empty() and lead.v < v / GuidePlan.MS - 1.5 and lead.gap < v * 6.0: return true
+	for q in now.route.stops:
+		var to: float = float(q.s) - nose
+		if to > 0.0 and to < GuidePlan.brake_room(v, 0.0) + v * GuidePlan.MIRROR_LEAD and f.get("signals", {}).get(str(q.id), "green") != "green": return true
+	return d > 0.0 and d < GuidePlan.brake_room(v, GuidePlan.ROLL) + v * GuidePlan.MIRROR_LEAD
+
+
+## No mirror for a while and braking to come. {} when there is no need.
+func _again(d: float, nose: float, v: float) -> Dictionary:
+	var det: RefCounted = main.coach.detectors
+	if cue.get("id") == "again": return cue
+	if det.t - maxf(float(det.seen.get("any", -99.0)), _again_t) < 4.0 or det._junction().get("mirror", false) and d > 0.0 or not _slow_soon(d, nose, v): return {}
+	_again_t = det.t
+	return _ask("again", "mirror", "Middle mirror", "mirror-m", ["rear"])
+
+
+func _due(e: Dictionary, nose: float, lat: float) -> Dictionary:
+	var d: float = float(e.sLine) - nose
+	var v: float = main.car.speed
+	var ind: int = main.car.indicator
+	if d < 0.0:
+		# Level with the exit before ours: mirror, then signal, before moving towards the exit.
+		if str(e.signalOff) != "left" or str(e.signalOn) == "left" or nose < maxf(float(e.sLine) + 1.0, float(e.sPrev) - OUT) or nose > float(e.sExit) - 1.0: return _again(d, nose, v) if nose > float(e.sExit) else {}
+		if not _done.has("mirror_out"): return _ask("mirror_out", "mirror", "Left mirror, then signal left", "mirror-l", ["left"])
+		if not _done.has("signal_out") and ind != -1 and nose > float(e.sPrev) - 6.0: return _ask("signal_out", "signal", "Signal left", "turn-left", [], -1)
+		return {}
+	var sig: int = {"left": -1, "right": 1}.get(str(e.signalOn), 0)
+	var late: bool = sig != 0 and ind != sig and not _done.has("signal")
+	if d < LOOK and late and d > 12.0: return _ask("signal", "signal", "Signal left" if sig < 0 else "Signal right", "turn-left" if sig < 0 else "turn-right", [], sig)
+	if d < LOOK: return {} if _done.has("look") else _ask("look", "look", "Look right", "look", ["R"], 1)
+	var move: int = -int(signf(lat)) if now.sure and absf(lat) > 1.8 else 0      # the lane is another one
+	if not _done.has("mirrors"):
+		var far := GuidePlan.brake_room(v, GuidePlan.ROLL) + v * GuidePlan.MIRROR_LEAD
+		if sig != 0 or move != 0: far = maxf(far, v * 9.0)
+		far = clampf(far, 60.0, 135.0)
+		if cue.get("id") != "mirrors" and d > far: return {} if _talking() else _again(d, nose, v)       # the direction first, while there is time
+		if cue.get("id") == "mirrors": return cue
+		if d > far * 0.6 and _talking() and not _slow_soon(d, nose, v): return {}
+		var zones := ["rear"]
+		if sig < 0 or move < 0: zones.append("left")
+		if sig > 0 or move > 0: zones.append("right")
+		return _ask("mirrors", "mirror", "Middle mirror" if zones.size() == 1 else "Mirrors: middle, %s" % " and ".join(zones.slice(1)), LaneSign.mirrors(zones), zones)
+	if late: return _ask("signal", "signal", "Signal left" if sig < 0 else "Signal right", "turn-left" if sig < 0 else "turn-right", [], sig)
+	if not _done.has("shoulder") and (move != 0 or cue.get("id") == "shoulder"):
+		return cue if move == 0 else _ask("shoulder", "look", "%s shoulder, move if clear" % ("Left" if move < 0 else "Right"), "shoulder-left" if move < 0 else "shoulder-right", ["shoulder_l" if move < 0 else "shoulder_r"], move)
+	return _again(d, nose, v)
+
+
+## The small screen. Up to the line it is the lane: the arrow painted there and its word. On the way round, the one thing to do.
+static func words(d: float, on_it: bool, asked: Dictionary, way: Dictionary) -> Dictionary:
+	if d > 0.0:
+		if way.sure: return LaneSign.words(way.sign, d)
+		return {"icon": LaneSign.NONE, "main": "Follow the arrows", "next": "pick your lane" if d > LaneSign.STAY else "look right"}
+	if asked.get("id") == "mirror_out": return {"icon": asked.icon, "main": "Left mirror", "next": "signal"}
+	if asked.get("id") == "signal_out": return {"icon": asked.icon, "main": "Signal left", "next": "stay in lane"}
+	if way.moves_out and on_it: return {"icon": LaneSign.NONE, "main": "Follow your lane", "next": "it moves out"}
+	return {"icon": LaneSign.NONE, "main": "Stay in your lane", "next": ""}
 
 
 static func centre(way: Dictionary) -> bool: return way.sure and way.lane == 2 and int(way.route.events[0].ring.n) == 3
@@ -263,3 +350,4 @@ func forget() -> void:
 	_same = false
 	_left = -1.0
 	if show: show.hush()
+	_unask()
