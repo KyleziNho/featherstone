@@ -153,6 +153,7 @@ func put_back(g: int, brake_on: bool, back: bool) -> void:
 func start_in(g: int, v: float) -> void:
 	lever.reset(g)
 	_last_gear = g
+	_resting = false
 	handbrake = false
 	drive.roll_in(g, v)
 

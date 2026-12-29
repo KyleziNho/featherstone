@@ -104,7 +104,57 @@ func rings() -> void:
 			a.x.ind = -1 if d > -92.0 else 0
 			a.x.lat = move_toward(a.x.lat, -3.5, 0.08)
 			k.look = "left"}, [], x)
-	j("ring: cuts across a lane to its exit", R, {"each": func(a, d, k): if d < -52.0: a.x.lat = move_toward(a.x.lat, -3.5, 0.08)}, ["position_lane/ring/driving"], x)
+	j("ring: leaves from the middle lane with a left look and a signal", R, {"no_exit_mirror": true, "each": func(a, d, k):
+		if d < -48.0:
+			a.x.ind = -1 if d > -72.0 else 0
+			k.look = "left"
+		if d < -54.0: a.x.lat = move_toward(a.x.lat, -3.5, 0.08)}, [], x)
+	j("ring: a car beyond the new lane, later", R, {"each": func(a, d, k):
+		if d < -8.0: a.x.lat = move_toward(a.x.lat, 3.66, 0.08)
+		if d < -45.0 and d > -60.0: k.beside_r = true}, ["position_lane/ring/driving"], x)
+	j("ring: begins to move, then signals and looks", R, {"each": func(a, d, k):
+		if d < -8.0 and d > -14.0: a.x.lat = move_toward(a.x.lat, 1.3, 0.08)
+		if d < -18.0 and d > -44.0:
+			a.x.ind = 1
+			k.look = "right"
+		if d < -30.0: a.x.lat = move_toward(a.x.lat, 3.66, 0.08)}, [], x)
+	c("ring: moves over with a look and a signal just before the line", [], func(a):
+		a.x.merge(x, true)
+		a.x.lat = 3.66
+		a.x.look = "left"
+		a.to(265.0, 20.0)
+		a.x.ind = -1
+		a.to(286.0, 10.0)
+		while a.s < 298.0:
+			a.x.lat = move_toward(a.x.lat, 0.0, 0.04)
+			a.one(10.0, {"look": "right", "yaw": 45.0} if a.s > 292.0 else {}), [R])
+	c("ring: asked to pull up, stands 25 m before the line", [], func(a):
+		a.x.merge(x, true)
+		a.to(230.0, 28.0)
+		a.det.ask_stop("st")
+		a.to(262.0, 9.0, {"look": "rear", "ind": -1})
+		a.go(12.0, 0.0, {"ind": -1, "kerb_gap": 0.2}), [R])
+	for q in [["and a car brakes", {"conflicts": [{"id": 7, "kind": "lane", "decel": 5.0, "swerve": false, "hit": false, "by": "player"}]}, ["position_lane/ring/serious"]], ["nobody there", {}, []]]:
+		c("ring: changes lane, %s, then leaves by another exit" % q[0], q[2], func(a):
+			a.x.merge(x, true)
+			a.x.sensible = 12.0
+			a.x.look = "right"; a.x.yaw = 45.0
+			a.to(302.0, 14.0)
+			a.x.look = "left"
+			a.x.lat = 3.6
+			a.go(1.0, 12.0, q[1])
+			a.go(0.3 if q[1].is_empty() else 1.2, 12.0)
+			a.go(4.0, 12.0, {"s": -1.0}), [R])
+	c("ring: nobody drove across the line", [], func(a):
+		a.x.merge(x, true)
+		a.x.sensible = 12.0
+		a.to(304.0, 14.0, {"look": "right", "yaw": 45.0})
+		a.det.nobody_drove()
+		a.go(1.5, 12.0)
+		a.x.lat = 3.6
+		a.go(2.0, 12.0), [R])
+	j("ring: another lane that goes there, its line not traced", R, {"each": func(a, d, _k): a.x.lat = 3.66 if d > -20.0 else 5.6}, [], {"lane": "right", "lane_no": 3, "lanes": 3, "lat": 3.66})
+	j("ring: cuts across a lane to its exit, no look", R, {"no_exit_mirror": true, "each": func(a, d, k): if d < -52.0: a.x.lat = move_toward(a.x.lat, -3.5, 0.08)}, ["mirrors_signal/none/driving", "position_lane/ring/driving"], x)
 	for q in [["", {}, ["progress_hesitation/early/driving"]], [", a car in front", {"lead": {"gap": 6.0, "v": 0.0, "id": 4}}, []], [", blocked", {"blocked": true}, []], [", red light", {"signals": {"z": "red"}}, []]]:
 		c("ring: stops 25 m before the line" + q[0], q[2], func(a):
 			a.x.merge(x, true)

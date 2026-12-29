@@ -85,11 +85,12 @@ func _flow() -> void:
 	check("Vine Island begins with north to Wobaston Road", main.ring.now.id == ids[0], main.ring.now.id)
 	check("on the move, in a gear for it, handbrake off", car.speed_mph > 20.0 and (car.gearbox == null or car.gearbox.gear >= 3 and not car.gearbox.handbrake and car.gearbox.running), car.speed_mph)
 	check("the voice gives the direction as on the test", lines_said.any(func(x): return x == "At the roundabout, turn right, 2nd exit."), lines_said)
-	check("the lane is shown on the road", main.ring.show.visible and main.step.get("main", "") != "", main.step)
+	check("the lane is shown on the road", main.ring.show.pieces.any(func(p): return p.visible) and main.step.get("main", "") != "", main.step)
 	# Nobody drives: it goes on, ends, and waits.
 	main._finished(main.coach.end_now())
+	var used := [main.ring._used, main.ring._left]
 	await wait(9.0)
-	check("nobody drove: no next one by itself", main.state == 3 and main.panel.visible, main.state)
+	check("nobody drove: no next one by itself", main.state == 3 and main.panel.visible, [main.state, used, main.ring._used, car.throttle, car.brake, car.steer])
 	check("one press is once more", main.panel.cards[1].id == "retry" and main.panel.cards[0].id == "ring-next", main.panel.cards.map(func(c): return c.id))
 	main._chosen("retry"); await _rolling()
 	check("Again is the same one", main.ring.now.id == ids[0], main.ring.now.id)
@@ -108,7 +109,7 @@ func _flow() -> void:
 	lines_said.clear()
 	main.start_level("ring-" + PLACE); await _rolling()
 	await wait(3.0)
-	check("Guidance off: nothing on the road, nothing on the small screen, only the direction", not main.ring.show.visible and main.step.is_empty() and lines_said.size() == 1 and lines_said[0].begins_with("At the roundabout"), [main.step, lines_said])
+	check("Guidance off: nothing on the road, nothing on the small screen, only the direction", not main.ring.show.pieces.any(func(p): return p.visible) and main.step.is_empty() and lines_said.size() == 1 and lines_said[0].begins_with("At the roundabout"), [main.step, lines_said])
 	main.settings.guidance = true
 	RingRounds.file = "res://data/lanes.json"
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/vine-island.json"))

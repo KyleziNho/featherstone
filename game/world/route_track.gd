@@ -290,8 +290,8 @@ func coach_frame(car: Node3D) -> Dictionary:
 		if r.length() < 60.0: near += 1
 		var al := r.dot(fw)
 		var la := absf(r.x * fw.y - r.y * fw.x)
-		if r.length() < 14.0 and absf(al) < Feel.HALF_LENGTH + c.hl + 2.0 and la > 0.8 and la < 5.0: f["beside_r" if r.x * fw.y - r.y * fw.x > 0.0 else "beside_l"] = true
 		var same := cos(angle_difference(c.dir, t.pdir))
+		if same > 0.6 and absf(al) < Feel.HALF_LENGTH + c.hl and la > 0.8 and la < 5.0: f["beside_r" if r.x * fw.y - r.y * fw.x > 0.0 else "beside_l"] = true      # level with us, not one waiting to come in
 		if same > 0.6 and la < Feel.HALF_WIDTH + c.hw + 0.3:
 			var g := absf(al) - Feel.HALF_LENGTH - c.hl
 			if al > 0.0 and g < 80.0 and g < f.get("lead", {"gap": 1e9}).gap: f.lead = {"id": c.id, "gap": g, "v": c.v * 2.23694}

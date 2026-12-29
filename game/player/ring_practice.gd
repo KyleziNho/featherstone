@@ -25,6 +25,7 @@ var _cue_t := 0.0
 var _cue := ""
 var _said := false               ## what is said once, where the lane is easy to lose
 var _late := false               ## moved into the lane in the last metres: allowed, but worth a tip
+var _cut := false                ## went over to the left before the exit: allowed with a look, but worth a tip
 var _high := 0.0                 ## seconds in a gear above the ones for this speed, on the way in
 
 
@@ -85,6 +86,7 @@ func place() -> void:
 	_used = false
 	_hit = -1.0
 	_late = false
+	_cut = false
 	_said = false
 	_high = 0.0
 	main.world.set_round(now)
@@ -120,7 +122,7 @@ func _road() -> void:
 		_plan = GuidePlan.new()
 	_plan.line = main.world.route_line
 	show.begin(_plan)
-	show.reach(FAR)
+	show.reach(FAR, 2.0)
 	_cue = ""
 
 
@@ -143,6 +145,7 @@ func _physics_process(dt: float) -> void:
 	if tr.s < 0.0: return
 	var d: float = float(e.sLine) - tr.s - RouteTrack.NOSE
 	if d > 0.0 and d < HOLD and now.sure and absf(tr.lat) > RingRounds.WIDE * 0.5 and car.speed > 1.0: _late = true
+	if d < -10.0 and tr.s + RouteTrack.NOSE < float(e.sExit) - 6.0 and now.sure and tr.lat < -RingRounds.WIDE * 0.5 and tr.also.is_empty(): _cut = true
 	if d < 20.0 and tr.s < float(e.sExit) and car.gearbox and car.gearbox.clutch < 0.3 and car.speed > 1.5 and car.gearbox.gear > car.gearbox.drive.sensible(car.speed).y + 1: _high += dt
 	_guide(e, tr.s + RouteTrack.NOSE, tr.lat, dt)
 
@@ -225,6 +228,7 @@ func ended(r: Dictionary) -> void:
 		title = "Another exit"
 		tone = CardPanel.INK
 		lines = ["That is not a fault on a test.", "Count the exits as you pass them."]
+	elif _cut: lines = ["Stay in your lane until your exit."]
 	elif _late: lines = ["Get into your lane a little sooner."]
 	elif _high > 1.5: lines = ["Try one gear lower on the way in."]
 	# With nobody at the wheel it waits.
