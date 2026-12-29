@@ -34,6 +34,7 @@ func _run(s: DriveScenery) -> void:
 		for t in place.patches: _patch(_to(t.at), float(t.rx), float(t.ry), LOOK[t.look])
 		for t in place.trees: _tree(t.kind, _to(t.at), float(t.size), 1.5, true)
 		for l in place.lines: _line(l.kind, l.points.map(_to), float(l.size))
+		for f in place.get("beds", []): _bed(PackedVector2Array(f.points.map(_to)), float(f.size))
 		for f in place.woods: _wood(PackedVector2Array(f.points.map(_to)), float(f.gap))
 	for kind in _green:
 		_w.scatter(Art.tree(kind), _green[kind], 420.0)
@@ -121,6 +122,22 @@ func _line(kind: String, P: Array, size: float) -> void:
 			var p := a.lerp(b, (k + 0.5) / n)
 			var r := DriveScenery._r(p.x, p.y, 2.0)
 			_bush(kind, p, (b - a).normalized().rotated((r - 0.5) * (0.3 if kind != "shrub" else 3.0)), size * (0.85 + 0.4 * r), true)
+
+
+## A bed or a strip filled with low shrubs, up to its edge.
+func _bed(P: PackedVector2Array, size: float) -> void:
+	var box := Rect2(P[0], Vector2.ZERO)
+	for q in P: box = box.expand(q)
+	var gap := size * 0.85
+	for i in ceili(box.size.x / gap):
+		for j in ceili(box.size.y / gap):
+			var at := box.position + Vector2(i + 0.5 * (j % 2), j) * gap
+			var r := DriveScenery._r(at.x, at.y, 7.0)
+			var p := at + (Vector2(r, DriveScenery._r(at.y, at.x, 8.0)) - Vector2(0.5, 0.5)) * gap * 0.5
+			if not Geometry2D.is_point_in_polygon(p, P): continue
+			if not _free(p, size * 0.45): _bad("tarmac"); continue
+			if _blocks(p, true): _bad("sign or house"); continue
+			_s._place("shrub", _s._at(p, Vector2.from_angle(r * TAU), DriveScenery.LAND - 0.05 + _mound(p), Vector3(size, size * (0.75 + 0.3 * r), size)))
 
 
 ## Winter woodland: mostly bare trees, some evergreens, scrub along the edge.

@@ -1,5 +1,7 @@
 {
  "about": "Corrections to the map, used by every route. Points are lat,lon traced from the aerial photo with photo.mjs and trace_photo.py, good to about 1 m. certain: seen = clear in the photo, guess = partly hidden or inferred.",
+ "buildings": {"387057015": {"building": "row", "name": "Vine Island, east side, north row", "certain": "seen", "source": "Aerial pictures supplied by the learner", "note": "A row of two-storey fronts with windows, white, pale and blue, under flat pale roofs. Which front has which colour is a guess."},
+  "387057095": {"building": "row", "name": "Vine Island, east side, south row", "certain": "seen", "source": "Aerial pictures supplied by the learner", "note": "A row of two-storey fronts with windows, white, pale and blue, under flat pale roofs. Which front has which colour is a guess."}},
  "ways": {
   "36948034": { "street": "yes", "name": "Sandy Lane, Bushbury", "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26", "certain": "seen", "note": "Houses, drives and footways, no hedge along the field. Its speed limit is not in the map, so none is set." },
   "7982216": {
