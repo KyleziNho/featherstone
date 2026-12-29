@@ -2,7 +2,7 @@ extends SceneTree
 ## One name for one thing: no script that the player sees or hears uses a word that is gone (ui/names.gd GONE), and no line
 ## on a card says the title again.
 ## godot --headless --xr-mode off --path game -s res://player/test/names.gd
-const WHOLE := ["Once more", "Try again"]        ## fine inside a spoken sentence, not as a card
+const WHOLE := ["Once more", "Again"]        ## fine inside a spoken sentence, not as a card
 const WHERE := ["res://player", "res://ui", "res://setup", "res://gearbox", "res://coach"]
 
 

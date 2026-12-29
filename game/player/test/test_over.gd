@@ -89,7 +89,7 @@ func endings() -> void:
 		car.speed = 13.0
 		mark(q[0], q[1], q[2]); mark("speed", rules.speed.kinds.keys()[0], "serious"); await settle()
 		ok("%s: Test over" % q[2], main.state == 3 and main.panel.visible and words().contains("Test over"), words())
-		ok("  Try that bit, Again, Menu, and Carry on anyway", ids() == ["bit", "retry", "menu", "anyway"] and main.panel.index == 0, ids())
+		ok("  Practise that bit, Try again, Mock tests, and Finish the drive", ids() == ["bit", "retry", "menu", "anyway"] and main.panel.index == 0, ids())
 		var had: int = main.report.faults.size()
 		var where: Vector3 = car.global_position
 		var near: Array = main.world.traffic.cars.map(func(c): return Vector2(c.x, c.y))
@@ -100,11 +100,11 @@ func endings() -> void:
 		mark("lights", "red", "serious"); await wait(4.0)
 		ok("  no second ending", main.state == 3 and ids() == ["bit", "retry", "menu", "anyway"] and fired[0] == 0 and main.report.faults.size() == had)
 		await snap("over-" + q[2])
-	ok("it says the real test usually carries on", words().count("As in a real test") == 1, words())
+	ok("it says the real test usually carries on", words().count("as in a real test") == 1, words())
 	var stood: Vector3 = car.global_position
 	var were: Dictionary = main.coach.ledger.counters().duplicate()
 	main._chosen("anyway"); await wait(0.5)
-	ok("Carry on anyway: from the same spot, standing, the faults still there", main.state == 1 and main.coach.running and car.global_position.distance_to(stood) < 0.05 and main.coach.ledger.counters().serious + main.coach.ledger._wait.size() >= were.serious and main.coach.ledger.counters().dangerous == were.dangerous and not main.panel.visible, [were, main.coach.ledger.counters()])
+	ok("Finish the drive: from the same spot, standing, the faults still there", main.state == 1 and main.coach.running and car.global_position.distance_to(stood) < 0.05 and main.coach.ledger.counters().serious + main.coach.ledger._wait.size() >= were.serious and main.coach.ledger.counters().dangerous == were.dangerous and not main.panel.visible, [were, main.coach.ledger.counters()])
 	car.speed = 8.0; mark("lights", "red", "serious"); await settle()
 	main.coach.ledger.finish()              # what is still going on counts too
 	ok("  the next one is written down and does not stop it again", main.state == 1 and main.coach.running and main.coach.ledger.count("serious") > int(were.serious), main.coach.ledger.counters())
@@ -113,7 +113,7 @@ func endings() -> void:
 	main._chosen("bit")
 	while main._starting or main.state != 1: await process_frame
 	await wait(0.4)
-	ok("Try that bit again: from 200 m before, moving again", main.level.has("from_s") and absf(float(main.level.from_s) - 1300.0) < 1.0 and main.coach.running and main.world.is_physics_processing() and not main.panel.visible, main.level.get("from_s"))
+	ok("Practise that bit: from 200 m before, moving again", main.level.has("from_s") and absf(float(main.level.from_s) - 1300.0) < 1.0 and main.coach.running and main.world.is_physics_processing() and not main.panel.visible, main.level.get("from_s"))
 	mark("signs", "stop", "serious"); await settle()
 	ok("  a bit tried again is practice: a fail does not end it", main.state == 1 and main.coach.running)
 	main._report_open(); ok("the result opens", main.panel.visible and "page:0" in ids(), ids())

@@ -61,7 +61,8 @@ static func at(eye: Vector3, car: String, rim: Array, wide: float, tall: float) 
 	if eye.z - float(f.top[1]) < 0.03: high = deg_to_rad(16.0)        # sitting right under it
 	if high < low + deg_to_rad(20.0): low = maxf(high - deg_to_rad(20.0), minf(low, _up(rim, eye) + deg_to_rad(0.8)))      # looking down from high up
 	high = clampf(high, low + deg_to_rad(18.0), low + deg_to_rad(31.0))
-	var left := maxf(atan2(f.mirror[0] - eye.x, maxf(eye.z - f.mirror[1], 0.1)), deg_to_rad(-25.0))
+	var left := maxf(atan2(f.mirror[0] - eye.x, maxf(eye.z - f.mirror[1], 0.1)) + deg_to_rad(0.6), deg_to_rad(-25.0))
+	if _up(f.top, eye) < deg_to_rad(5.2): left += deg_to_rad(3.0)      # from high up the roof and the mirror close the top left corner
 	var right := minf(atan2(PILLAR[0] - eye.x, maxf(eye.z - PILLAR[1], 0.1)), deg_to_rad(24.0))
 	var k := minf(MOST, minf(2.0 * FAR * tan((high - low) * 0.5) / tall, 2.0 * FAR * tan((right - left) * 0.5) / wide))
 	var up := low + atan(tall * k * 0.5 / FAR)

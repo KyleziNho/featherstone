@@ -1,6 +1,6 @@
 class_name Guide
 extends Node
-## Guided drive: a practice route with everything a good drive needs shown at the moment it is needed, and stars
+## Coached drive: a practice route with everything a good drive needs shown at the moment it is needed, and stars
 ## for what was really done. guide_plan.gd says what and where, guide_show.gd draws, this decides and counts.
 ##
 ##   What counts as done comes from the examiner's own record (coach.detectors.seen, .act, last_frame), never a second test.
@@ -826,7 +826,7 @@ func page() -> void:
 	var go := {}
 	if not w.is_empty():
 		lines.append(advice(w.id))
-		go = {"id": "guide_again", "sub": w.name, "icon": "again"}
+		go = {"id": "guide_again", "title": Names.TRY_BIT, "sub": w.name, "icon": "fix"}
 	main.menus.end("%d of %d stars" % [total, stars.size() * 3], lines, go, [], Rewards.GREEN, "Lanes and speeds here are not checked")
 
 

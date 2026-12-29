@@ -110,7 +110,34 @@ const GREY := Color(0.62, 0.69, 0.76)
 const GO := Color(1.0, 0.83, 0.0)
 
 
+static var _routes: Dictionary = {}
+
+
+## The shape of a test route from above, north up: tools/route_cards.py makes them from the routes the game drives.
+static func routes() -> Dictionary:
+	if _routes.is_empty():
+		var j: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/route-cards.json"))
+		if j is Dictionary: _routes = j
+	return _routes
+
+
+static func _route(id: String, b: Pen) -> void:
+	var pts: Array = routes().get(id, {}).get("pts", []).map(func(q): return Vector2(q[0], q[1]) * 0.94)
+	if pts.is_empty():
+		_draw("road", b)
+		return
+	b.c = Color(0.42, 0.72, 1.0)
+	b.path(pts, 0.042)
+	b.c = Color.WHITE
+	b.disc(pts[0], 0.065)            # the test centre
+	b.c = Color(0.10, 0.42, 0.78)
+	b.disc(pts[0], 0.034)
+
+
 static func _draw(id: String, b: Pen) -> void:
+	if id.begins_with("route:"):
+		_route(id.trim_prefix("route:"), b)
+		return
 	match id:
 		"tick": b.path([Vector2(-0.34, 0.0), Vector2(-0.10, -0.26), Vector2(0.36, 0.28)], 0.17)
 		"go": b.poly([Vector2(-0.28, 0.40), Vector2(0.42, 0.0), Vector2(-0.28, -0.40)])
@@ -124,6 +151,9 @@ static func _draw(id: String, b: Pen) -> void:
 			for y in [0.12, -0.18]:
 				b.path([Vector2(-0.21, y), Vector2(-0.15, y - 0.07), Vector2(-0.05, y + 0.07)], 0.05)
 				b.line(Vector2(0.05, y), Vector2(0.21, y), 0.05)
+		"dice":
+			b.path([Vector2(-0.34, 0.34), Vector2(0.34, 0.34), Vector2(0.34, -0.34), Vector2(-0.34, -0.34), Vector2(-0.34, 0.34)], 0.08)
+			for q in [Vector2(-0.16, 0.16), Vector2(0.16, 0.16), Vector2.ZERO, Vector2(-0.16, -0.16), Vector2(0.16, -0.16)]: b.disc(q, 0.06)
 		"more": for x in [-0.32, 0.0, 0.32]: b.disc(Vector2(x, 0), 0.105)
 		"menu": for y in [0.24, 0.0, -0.24]: b.line(Vector2(-0.32, y), Vector2(0.32, y), 0.10)
 		"back":

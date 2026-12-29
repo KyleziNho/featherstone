@@ -1,7 +1,7 @@
 class_name TestOver
 extends Node
 ## A serious or dangerous fault, or a 16th driving fault, ends a whole mock test there and then: a full stop, one
-## screen, one thing to do next time. "Carry on anyway" goes on from there to the end, as a real examiner normally does;
+## screen, one thing to do next time. "Finish the drive" goes on from there to the end, as a real examiner normally does;
 ## the result stays a fail.
 ## Never from a fault marked "estimate" or not "sure" (see coach/INPUTS.md), one that came while a controller was lost, or during the gear controls check.
 
@@ -104,8 +104,8 @@ func show_page() -> void:
 	main.picked = f
 	var many: bool = over.severity == "driving"
 	var show := str(f.get("show", f.get("name", ""))).get_slice(". ", 0)
-	main.menus.end("Test over", ["%d driving faults, 15 is the limit" % int(main.report.driving), "Most often: " + show.left(1).to_lower() + show.substr(1)] if many else [show, advice(f)], {"id": "bit", "title": Names.TRY_BIT, "sub": "", "icon": "again"},
-		[{"id": "anyway", "title": "Carry on anyway", "sub": "As in a real test", "icon": "go"}], main.menus.TONE.driving if many else main.menus.TONE.serious, Menus.FOOT)
+	main.menus.end("Test over", ["%d driving faults, 15 is the limit" % int(main.report.driving), "Most often: " + show.left(1).to_lower() + show.substr(1)] if many else [show, advice(f)], {"id": "bit", "title": Names.TRY_BIT, "icon": "fix"},
+		[{"id": "anyway", "title": "Finish the drive, as in a real test", "icon": "go"}], main.menus.TONE.driving if many else main.menus.TONE.serious, Menus.FOOT)
 
 
 ## From the very spot, standing still. What was marked stays marked.

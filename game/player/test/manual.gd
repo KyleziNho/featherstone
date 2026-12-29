@@ -346,10 +346,10 @@ func lesson() -> void:
 
 func first_time() -> void:
 	var was: Vector3 = gb._stick.position; gb.settings.place = [0.02, 0.03, 0.01]; gb.apply(); await wait(0.1); ok("the stick stays where it is built, whatever was saved", gb._stick.position == was and not gb.options().any(func(o): return o.id == "place"))
-	FirstMinute.remember()                 # else Carry on offers the tutorial first
+	FirstMinute.remember()                 # else the menu offers the tutorial first
 	main._menu(); main.settings.told = []; gb.settings.erase("clean")
 	var ids := func() -> Array: return main.panel.cards.map(func(c): return c.id)
-	main._menu(); ok("the drill first, lit, and moves are saved on this PC only", ids.call()[0] == "go:gears-drill" and main.panel.index == 0 and "record" in main.settings.told and main.panel.find_children("*", "Label3D", true, false).any(func(l): return "this PC only" in l.text))
+	main._chosen("tab:gears"); main.settings.told = []; main.menus.home(); ok("the drill first, lit, and moves are saved on this PC only", main.panel.cards[main.panel.index].id == "go:gears-drill" and "record" in main.settings.told and main.panel.find_children("*", "Label3D", true, false).any(func(l): return "this PC only" in l.text))
 	main.level = {"id": "gears-drill"}; main._finished({"lesson": "drill", "good": "x", "fix": "y"}); await wait(3.0)
 	ok("then Moving off, and once where reverse may be", ids.call() == ["go:gears-move", "retry", "menu"] and "reverse" in main.settings.told, ids.call())
 	main._menu()

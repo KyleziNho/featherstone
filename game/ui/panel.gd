@@ -3,15 +3,16 @@ extends Node3D
 ## A board of big cards floating past the dash. Chosen by pointing a controller, by keyboard or
 ## pad, or by mouse. Everything is real geometry in the world, so it is sharp in a headset.
 
-signal chosen(id: String)          ## after the card has been seen to go in, turn green and get its tick
+signal chosen(id: String)          ## after the card has been seen to go in
 signal picked(id: String)          ## at once, for the sound and the buzz
 
 const LAYER := (1 << 19)
 const INK := Color(0.96, 0.97, 0.98)
 const DIM := Color(0.66, 0.73, 0.79)
-const BASE := Color(0.075, 0.105, 0.14, 0.97)
-const CARD := Color(0.13, 0.185, 0.24)
-const LIVE := Color(0.13, 0.46, 0.72)
+const BASE := Color(0.075, 0.098, 0.135, 0.995)
+const RAIL := Color(0.045, 0.060, 0.085)
+const CARD := Color(0.165, 0.215, 0.285)
+const LIVE := Color(0.07, 0.36, 0.70)
 const BOTTOM := 0.235
 const LINE := 0.044                ## the letters of a line on an ending, and the least they may shrink to
 const LINE_MIN := 0.034
@@ -23,11 +24,12 @@ uniform float radius;
 void fragment() {
 	vec2 p = abs((UV - 0.5) * size) - size * 0.5 + radius;
 	float d = length(max(p, 0.0)) - radius;
-	ALBEDO = col.rgb;
+	ALBEDO = col.rgb * (1.07 - 0.14 * UV.y);
 	ALPHA = col.a * (1.0 - smoothstep(-fwidth(d), fwidth(d), d));
 }"
 
 static var _shader: Shader
+static var _bold: FontVariation
 var cards: Array = []            ## {id, rect, back, off}
 var index := 0
 var cols := 1
@@ -35,8 +37,9 @@ var top := 0.0                    ## how high this page goes, above the panel's 
 var wide := 0.0
 var extra := 0.0                  ## room kept free above the page, for a picture that stands on it
 var fit := Callable()             ## puts the page where it can be seen: panel_place.gd
-const PICK_TIME := 0.5            ## how long the chosen look shows before it acts
-const QUICK_TIME := 0.14          ## the same for a setting, which changes in front of you
+const PICK_TIME := 0.24           ## how long the chosen look shows before it acts
+const QUICK_TIME := 0.10          ## the same for a setting or a tab, which changes in front of you
+const LIFT := 0.022               ## how far the card under the hand stands out
 const FRESH := 0.15               ## a new page takes no press for this long, so one press never counts twice
 var _fire := 0.0
 var _pick := -1                   ## the chosen card, while the others are faded
@@ -66,6 +69,14 @@ static func plate(size: Vector2, c: Color, radius := 0.02, order := 0) -> MeshIn
 	i.layers = LAYER
 	i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return i
+
+
+static func bold() -> Font:
+	if _bold == null:
+		_bold = FontVariation.new()
+		_bold.base_font = ThemeDB.fallback_font
+		_bold.variation_embolden = 0.7
+	return _bold
 
 
 static func text(s: String, h: float, c := INK, width := 0.0, left := false) -> Label3D:
@@ -180,13 +191,51 @@ func open(title: String, sub: String, list: Array, p_cols: int, start := 0, rows
 			CardFace.fill(p, c, one, DIM if off else c.get("tone", INK))
 			cards[i] = {"id": c.id, "rect": Rect2(pos - one * 0.5, one), "back": p, "off": off, "base": base, "big": not c.get("small", false), "quick": c.get("quick", false)}
 		y -= r[1] + gap
-	# Boards grow upwards from a fixed bottom edge, so the dash never covers the last row.
+	_stand(w, h, start)
+
+
+## The same, but every piece says where it goes. ui/board.gd makes these pages. Places count from the top left corner.
+##   plates: [[Rect2, colour, radius]]
+##   words:  [{text, h, at, and maybe tone, bold, align, width (it shrinks to fit), wrap}]   at = the left (or middle, or right) end, halfway up
+##   list:   cards as for open(), each with a rect and a look: "tab", "tile", "main", "button", "row". See card_face.gd
+func lay(size: Vector2, plates: Array, words: Array, list: Array, start := 0) -> void:
+	clear()
+	var corner := Vector2(-size.x * 0.5, size.y * 0.5)
+	add_child(plate(size, BASE, 0.035, 0))
+	for q in plates:
+		var b := plate(q[0].size, q[1], q[2], 1)
+		var o: Vector2 = q[0].get_center()
+		b.position = Vector3(corner.x + o.x, corner.y - o.y, 0.002)
+		add_child(b)
+	for q in words:
+		var l := text(q.text, q.h, q.get("tone", INK), q.width if q.get("wrap", false) else 0.0)
+		if q.get("bold", false): l.font = bold()
+		l.horizontal_alignment = {"left": HORIZONTAL_ALIGNMENT_LEFT, "right": HORIZONTAL_ALIGNMENT_RIGHT}.get(q.get("align", "left"), HORIZONTAL_ALIGNMENT_CENTER)
+		l.position = Vector3(corner.x + q.at.x, corner.y - q.at.y, 0.004)
+		add_child(l)
+		if q.has("width"): CardFace.stand(l, q.width)
+	top = size.y * 0.5
+	for c in list:
+		var r: Rect2 = c.rect
+		var o := Vector2(corner.x + r.get_center().x, corner.y - r.get_center().y)
+		var base: Color = CardFace.ground(c)
+		var p := plate(r.size, base, 0.018, 2)
+		p.position = Vector3(o.x, o.y, 0.006)
+		add_child(p)
+		p.add_child(CardFace.edge(r.size))
+		CardFace.face(p, c, r.size)
+		cards.append({"id": c.id, "rect": Rect2(o - r.size * 0.5, r.size), "back": p, "off": c.get("off", false), "base": base, "big": c.look in ["tile", "main", "button"], "quick": c.get("quick", false), "look": c.look})
+	_stand(size.x, size.y, start)
+
+
+## Boards grow upwards from a fixed bottom edge, so the dash never covers the last row.
+func _stand(w: float, h: float, start: int) -> void:
 	var lift := h * 0.5 - BOTTOM
 	for c in get_children(): c.position.y += lift
 	top += lift
 	for c in cards: c.rect.position.y += lift
 	index = clampi(start, 0, maxi(cards.size() - 1, 0))
-	_paint()
+	_paint(true)
 	wide = w
 	extra = 0.0
 	visible = true
@@ -232,14 +281,23 @@ func clear() -> void:
 	_age = 0.0
 
 
-func _paint() -> void:
+## The card under the hand comes forward and gets lighter, with a thin light edge. It glides there; at_once: a new page.
+func _paint(at_once := false) -> void:
 	if _pick >= 0: return
 	for i in cards.size():
-		var on: bool = i == index
-		var m: ShaderMaterial = cards[i].back.material_override
-		m.set_shader_parameter("col", LIVE if on and not cards[i].off else Color(0.18, 0.24, 0.30) if on else cards[i].base)
-		cards[i].back.position.z = (0.022 if on else 0.006) - (_push if on else 0.0)
-		CardFace.edge_as(cards[i].back.get_node("Edge"), cards[i].rect.size, "" if not on or cards[i].off else "push" if _push > 0.004 else "on")
+		var on: bool = i == index and not cards[i].off
+		cards[i].col = CardFace.lit(cards[i].base) if on else cards[i].base
+		cards[i].z = 0.006 + (LIFT - 0.006 - _push if on else 0.0)
+		CardFace.edge_as(cards[i].back.get_node("Edge"), cards[i].rect.size, on)
+	if at_once: _glide(1.0)
+
+
+func _glide(k: float) -> void:
+	for c in cards:
+		var m: ShaderMaterial = c.back.material_override
+		var now: Color = m.get_shader_parameter("col")
+		if not now.is_equal_approx(c.col): m.set_shader_parameter("col", c.col if k >= 1.0 else now.lerp(c.col, k))
+		c.back.position.z = lerpf(c.back.position.z, c.z, k)
 
 
 func move(d: Vector2i) -> bool:
@@ -252,7 +310,9 @@ func move(d: Vector2i) -> bool:
 		var to: Vector2 = cards[i].rect.get_center() - from
 		var along := to.x * d.x - to.y * d.y
 		var side := absf(to.y if d.x != 0 else to.x)
-		if along < 0.03 or (d.x != 0 and side > 0.03): continue
+		if along < 0.03: continue
+		if d.x != 0 and side > (cards[index].rect.size.y + cards[i].rect.size.y) * 0.5 - 0.005: continue      # not beside it
+		if d.y != 0 and (cards[i].get("look", "") == "tab") != (cards[index].get("look", "") == "tab"): continue      # up and down stay in the tabs, or in the page
 		var far := along + side * 0.4
 		if far < near - 0.001:
 			near = far
@@ -263,17 +323,18 @@ func move(d: Vector2i) -> bool:
 	return true
 
 
-## However it is pressed, the card goes in, turns green and gets a tick, and the others fade. Then it acts, once.
+## However it is pressed, the card goes in and turns bright, and the others step back. Then it acts, once.
 func press() -> bool:
 	if not visible or index >= cards.size() or cards[index].off or pressing() or _age < FRESH: return false
 	_pick = index
 	_push = 0.0
 	_fire = QUICK_TIME if cards[index].quick else PICK_TIME
 	for i in cards.size():
-		CardFace.edge_as(cards[i].back.get_node("Edge"), cards[i].rect.size, "")
-		if i == index: CardFace.choose(cards[i].back, cards[i].rect.size)
+		CardFace.edge_as(cards[i].back.get_node("Edge"), cards[i].rect.size, false)
+		cards[i].z = 0.002 if i == index else 0.006
+		if i == index: cards[i].col = CardFace.CHOSEN
 		elif not cards[index].quick: CardFace.fade(cards[i].back)
-		cards[i].back.position.z = 0.003 if i == index else 0.006
+		if i != index and not cards[index].quick: cards[i].col = Color(cards[i].base, cards[i].base.a * CardFace.FADE)
 	picked.emit(cards[index].id)
 	return true
 
@@ -283,6 +344,7 @@ func pressing() -> bool: return _fire > 0.0
 
 func _process(dt: float) -> void:
 	_age += dt
+	if visible: _glide(1.0 - exp(-dt * 28.0))
 	if _fire <= 0.0: return
 	_fire -= dt
 	if _fire <= 0.0: chosen.emit(cards[_pick].id)
@@ -294,7 +356,7 @@ func under(tip: Vector3) -> Vector2:
 	var p := global_transform.affine_inverse() * tip
 	for i in cards.size():
 		if not cards[i].off and cards[i].rect.grow(0.008).has_point(Vector2(p.x, p.y)):
-			return Vector2(i, (p.z - 0.022) * global_basis.z.length())
+			return Vector2(i, (p.z - LIFT) * global_basis.z.length())
 	return Vector2(-1, 1)
 
 

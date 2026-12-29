@@ -1,7 +1,7 @@
 extends SceneTree
 ## The driving display and every other card and label: none cuts into the car, the hands or another card, in both
 ## cars, with the seat all the way each way and the longest words. And what the display shows when.
-##   -s res://player/test/hud.gd -- --simvr --mute --nosave [--only=shows|automatic|celica|steps|route] [--pics=<folder>]
+##   -s res://player/test/hud.gd -- --simvr --mute --nosave [--only=shows|automatic|celica|steps|route] [--seats=1,3 2,3 3,3: a third each] [--pics=<folder>]
 var main
 var hud: Hud
 var bad := 0
@@ -250,6 +250,12 @@ func words_said() -> Array:
 const LONG_WORDS := ["Well-timed blind spot check", "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW", "Roundabout: 3rd exit"]
 
 
+## --seats=1,2: every second seat, starting with the first. So that the slow part can run side by side.
+func mine(n: int) -> bool:
+	for a in OS.get_cmdline_user_args(): if a.begins_with("--seats="): return n % int(a.get_slice(",", 1)) == int(a.trim_prefix("--seats=").get_slice(",", 0)) - 1
+	return true
+
+
 func where_it_is(car: String) -> void:
 	main.manual.set_on(car == "celica")
 	await wait(0.3)
@@ -259,6 +265,7 @@ func where_it_is(car: String) -> void:
 	hud.auto = false
 	hud.told({"at": 0.4, "band": [0.3, 0.7], "marks": [["show", 0.0, "done"], ["end", 1.0, "todo"]], "words": ""})
 	for s in SEATS:
+		if not mine(SEATS.keys().find(s)): continue
 		main.rig.seat = Vector3.ZERO
 		main.rig.move_seat(SEATS[s])
 		var eye: Vector3 = main.rig.eye()
@@ -299,7 +306,9 @@ func where_it_is(car: String) -> void:
 
 ## The menu pages and the labels at the hands.
 func other_cards(car: String) -> void:
-	var pages := {"home": func(): main._menu(), "practise": func(): main.menus.practise(), "parking": func(): main.menus.parking(), "settings": func(): main.menus.options(), "pause": func(): main.menus.pause(true), "from above": func(): replay_page()}
+	var full := {"route": "rio-10", "verdict": "fail", "passed": false, "driving": 5, "serious": 1, "faults": range(6).map(func(i): return {"id": "f%d" % i, "severity": "driving", "show": "No mirror check", "why": "x", "t": 5.0, "retry_s": 1.0}), "worst_first": range(6).map(func(i): return "f%d" % i)}
+	var pages := {"home": func(): main.menus.tab = "tests"; main._menu(), "parking": func(): main._chosen("tab:park"), "gears": func(): main._chosen("tab:gears"), "road": func(): main._chosen("tab:road"), "settings": func(): main.menus.options(),
+		"result": func(): main.level = {"id": "rio-10"}; main.report = full; main.menus.report(), "faults": func(): main.menus.faults(); main.level = {}; main.report = {}, "pause": func(): main.menus.pause(true), "from above": func(): replay_page()}
 	var home: Vector3 = main.cockpit.pivot.position
 	var rim: Node3D = main.cockpit.art.model.get_node("SteeringWheel")
 	var rim_home := rim.position
@@ -307,6 +316,7 @@ func other_cards(car: String) -> void:
 	wheel_seats["usual, wheel 3 cm up"] = Vector3.ZERO            # "Get comfortable" may move it
 	wheel_seats["usual, wheel 5 cm nearer, 3 down"] = Vector3.ZERO
 	for s in wheel_seats:
+		if not mine(wheel_seats.keys().find(s)): continue
 		var off: Vector3 = Vector3(0, 0.03, 0) if s.ends_with("up") else Vector3(0, -0.03, 0.05) if s.ends_with("down") else Vector3.ZERO
 		main.cockpit.pivot.position = home + off
 		rim.position = rim_home + off

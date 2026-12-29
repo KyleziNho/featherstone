@@ -1,6 +1,7 @@
 class_name NextStep
 extends RefCounted
-## What has been done, and so what "Carry on" does. The one place that decides it, for the first page and every ending.
+## What has been done, and so what comes next. The one place that decides it, for the menu and every ending.
+## What follows a lesson is always the next one of its own kind: never something else by surprise.
 ## settings.did = {"gears": {lesson: times}, "park": {...}, "cars": {...}}. The one done least comes next, in this order.
 
 const GROUPS := ["gears", "park", "cars"]
@@ -51,30 +52,37 @@ func here() -> Array:
 	return ["", ""]
 
 
-## The card for one lesson. ending: it follows the one just done, so parked cars go on without loading the road again.
-func card(group: String, id: String) -> Dictionary:
-	if group == "gears": return {"id": "go:gears-" + id, "sub": ManualCar.Lessons.TITLES[id], "icon": "lever"}
-	if group == "park": return {"id": "go:park-" + id, "sub": ParkingCoach.TITLES[id], "icon": id}
-	return {"id": "cars", "sub": Names.CARS, "icon": "meet"}
+## The button for what comes after the one just done. It says what it is.
+func after() -> Dictionary:
+	var now := here()
+	match now[0]:
+		"gears", "park":
+			var id := lesson(now[0], now[1])
+			if now[0] == "gears": return {"id": "go:gears-" + id, "title": Names.NEXT + ManualCar.Lessons.TITLES[id], "icon": "lever"}
+			return {"id": "go:park-" + id, "title": Names.NEXT + ParkingCoach.TITLES[id], "icon": id}
+		"cars": return {"id": "cars", "title": "Next situation", "icon": "meet"}
+	if str(main.level.get("id", "")) == "learn":            # the tutorial leads to the first lesson
+		var first := lesson("gears") if main.manual.on() else lesson("park")
+		return {"id": "go:gears-" + first, "title": Names.NEXT + ManualCar.Lessons.TITLES[first], "icon": "lever"} if main.manual.on() else {"id": "go:park-" + first, "title": Names.NEXT + ParkingCoach.TITLES[first], "icon": first}
+	var other := route(str(main.level.get("id", "")))
+	return {"id": "go:" + other, "title": Names.ANOTHER, "sub": main.menus.route_name(other), "icon": "route:" + other}
 
 
-## The one thing to do next: an unfinished test, the tutorial, the worst fault to try again, a lesson not done yet, a mock test.
-## after: something has just ended, so it is not the same again, and a lesson is followed by its own kind first.
-func next(after := false) -> Dictionary:
+## What goes before everything else on this tab: the tutorial for somebody new, a test left half way, a fault to practise. {} = nothing.
+func first_thing(tab: String) -> Dictionary:
+	if not tutorial_done() and settled() == 0 and main.saved_test().is_empty() and main.report.is_empty(): return {"id": "first", "title": "Start here: tutorial", "sub": "Learn the controls", "icon": "hand"}
+	if tab != "tests": return {}
 	var saved: Dictionary = main.saved_test()
-	if not saved.is_empty(): return {"id": "resume_test", "sub": "Your test, %d min in" % int(saved.get("minutes", 0)), "icon": "road"}
-	# Not for somebody who has driven a test or done lessons: they know the car.
-	if not tutorial_done() and not (after and main.is_test()) and settled() == 0: return {"id": "first", "sub": Names.TUTORIAL, "icon": "hand"}
+	if not saved.is_empty(): return {"id": "resume_test", "title": Names.FINISH, "sub": "%s, %d min in" % [main.menus.route_name(str(saved.get("route", ""))), int(saved.get("minutes", 0))], "icon": "go"}
 	var f := to_fix()
-	if not f.is_empty():
-		var words := Hud.brief_fault(str(f.get("show", f.get("name", "One bit again"))))
-		return {"id": "fix", "sub": ("Fix: " + words) if words.split(" ").size() < 5 else words, "icon": "again"}
-	var now := here() if after else ["", ""]
-	for g in ([now[0]] if now[0] != "" else []) + GROUPS:
-		if g == "gears" and not main.manual.on(): continue
-		var but: String = now[1] if g == now[0] else ""
-		if left(g, but): return card(g, lesson(g, but))
-	return {"id": "mock", "sub": Names.MOCK, "icon": "test"}
+	if f.is_empty(): return {}
+	return {"id": "fix", "title": "Practise a fault", "sub": Hud.brief_fault(str(f.get("show", f.get("name", "")))) + ", from your last test", "icon": "fix"}
+
+
+## A whole mock test is over: how it went is shown on its card.
+func drove(r: Dictionary) -> void:
+	main.settings.results[str(r.route)] = Rewards.verdict(r)
+	main._save()
 
 
 ## Lessons finished so far.
@@ -110,16 +118,16 @@ func finished(r: Dictionary) -> void:
 				main._save()
 
 
-## The route driven least lately. Those never driven come first, in the profile's order.
-func route() -> String:
+## The route driven least lately, and not `but`. Those never driven come first, in the profile's order.
+func route(but := "") -> String:
 	var best := ""
-	for r in main.routes: if best == "" or float(main.settings.routes.get(r.id, 0.0)) < float(main.settings.routes.get(best, 0.0)): best = r.id
+	for r in main.routes: if r.id != but or main.routes.size() == 1: if best == "" or float(main.settings.routes.get(r.id, 0.0)) < float(main.settings.routes.get(best, 0.0)): best = r.id
 	return best
 
 
 # --- Settings from before ----------------------------------------------------------------------
 
-const KEEP := ["voice", "vignette", "traffic", "guidance", "manual", "told", "seat", "did", "fixed", "routes", "guide", "parking"]
+const KEEP := ["voice", "vignette", "traffic", "guidance", "manual", "told", "seat", "did", "fixed", "routes", "guide", "parking", "results", "tab"]
 
 
 ## Takes what is still used from a saved file of any age, each part only if it is of the right kind. Three ways to do a

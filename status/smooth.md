@@ -3,15 +3,21 @@ Asked for by the learner, 26 December: few options, one way to do each thing, a 
 
 `smooth` = pc-next afcff54 + main. All work on game/player and game/ui happens here until it is merged. Commit small, push often: `tools/share-smooth.sh "WHO: what" path...`
 
-## Menu: everything is in exactly one place
-- **Home:** Carry on (big, the next useful thing), Practise, Mock test, Settings. Nothing else.
-- **Practise:** Parking, Gears, Parked cars, Guided drive.
-  - Parking: Reverse into a bay, Parallel park, Drive into a bay, Pull up on the right. One press starts it.
-  - Gears, Parked cars: one press starts the next lesson not yet done. No list.
-- **Mock test:** one press starts. The game picks the route least driven lately. Its name shows in the starting line.
-- **Settings, one page:** Guidance (on/off), Voice (on/off), Traffic (light/normal/busy), Clutch (works itself/easy/real), Get comfortable, Tutorial. Small strip: Car, Comfort shade.
-- Gone: Show me/Test me/On my own, Other ways, More, More settings, How it works, Exam mode, Arrows, Sharpness, Steering style, Stop at a fail, What counts, Headset check as a card of its own. Pick the best default for each and keep it. A test left half way, the last report and a bit to try again are offered by Carry on, or on the page where they belong.
-- After anything: one big next step, Again, Menu. While paused: Carry on, Start again, Settings, Menu, and "End the test" in a test.
+## Menu: one board, nothing nested
+Asked for by the learner, 29 December: the old menu was "very clunky": "Carry on" after parking led to a mock test, too many things inside other things.
+- **One board.** Tabs down the left, what is in the open tab on the right. One press on a tab, one press to drive. Nothing is deeper.
+  - **Mock tests:** the five routes, each with its own map, and Surprise me. A tick or a cross says how it went last.
+  - **Parking:** the four manoeuvres. **Gears:** the drills. The next one not done yet says "Next".
+  - **Roundabouts:** shown as "Soon" until it is ready. To open it: take "rings" out of `Menus.SOON`, give it tiles in `home()` and a line in `LINES`.
+  - **On the road:** Parked cars, Coached drive.
+  - **Settings:** Guidance, Voice, Traffic, Clutch, Parking help, Shade, Car, Get comfortable, Tutorial.
+- One wide blue card may stand above the tiles, only for: the tutorial for somebody new, a test left half way, a fault from the last test.
+- **Every drive is directed**, as with an examiner in the car. There is no free driving.
+- **A button says what it does.** Never "Carry on". After a lesson: "Next: Parallel park", Try again, and the name of the tab it came from. What is next is always of the same kind. If it did not go well, Try again is the big one.
+- After a test: Practise that bit (or Another route, by name), Try again, Mock tests, All faults.
+- Paused: Keep going, Start again, Settings, Leave, and End test in a test. Leaving leads back to the tab it was started from.
+- Under the hand a card comes forward and gets lighter. Pressed, it goes in and turns blue. Nothing is ever drawn over it.
+- No letters under Board.SMALL. If it does not fit, use fewer words.
 
 ## Guidance: one switch for the whole game
 On by default, everywhere except in a mock test, where it is always off. Off = the same lesson with no route, arrows or tips. Nothing else changes help. Marks are never different because of it.

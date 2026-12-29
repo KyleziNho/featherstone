@@ -166,7 +166,7 @@ func go() -> void:
 	await snap("restart")
 	main._chosen("resume")
 	await wait(0.2)
-	ok("Carry on keeps the test", main.state == 1 and main.coach == was)
+	ok("Keep going keeps the test", main.state == 1 and main.coach == was)
 	main._act("retry"); await wait(0.2)
 	var clock: float = main.coach.adapter._t
 	main._chosen("retry"); await wait(0.1)

@@ -210,7 +210,7 @@ static func verdict(r: Dictionary) -> String:
 static func lines(r: Dictionary, worst: Dictionary) -> Array:
 	if r.get("verdict", "") == "unfinished":
 		var far: Array = r.get("km", [])
-		return (["%.1f of %.1f km" % far] if far.size() == 2 else []) + [_so_far(r)]
+		return (["%.1f of %.1f miles" % [far[0] * 0.6214, far[1] * 0.6214]] if far.size() == 2 else []) + [_so_far(r)]
 	var out := [_count(r) if verdict(r) != "Not sure" else "One fault we are not sure of"]
 	var but := changes(r)
 	if but != "": out[0] += ". " + but

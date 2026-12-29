@@ -5,9 +5,10 @@ extends SceneTree
 var main: Node
 var bad := 0
 var extra := []                  ## cards nobody asked for
-const PAGES := [["practise", "Practise"], ["park", "Parking"], ["practise", "Practise"], ["menu", "Featherstone Drive"], ["options", "Settings"], ["guidance", "Settings"], ["guidance", "Settings"], ["voice", "Settings"], ["voice", "Settings"], ["traffic", "Settings"],
-	["clutch", "Settings"], ["clutch", "Settings"], ["clutch", "Settings"], ["car", "Settings"], ["car", "Settings"], ["shade", "Settings"], ["menu", "Featherstone Drive"]]
-const STARTS := ["first", "go:park-reverse-bay", "go:park-parallel", "go:park-forward-bay", "go:park-pull-up-right", "go:gears-move", "go:gears-hill", "cars", "guide", "mock"]
+const PAGES := [["tab:park", "Parking"], ["tab:gears", "Gears"], ["tab:road", "On the road"], ["tab:rings", "On the road"], ["tab:tests", "Mock tests"], ["options", "Settings"], ["guidance", "Settings"], ["guidance", "Settings"], ["voice", "Settings"], ["voice", "Settings"], ["traffic", "Settings"],
+	["clutch", "Settings"], ["clutch", "Settings"], ["clutch", "Settings"], ["car", "Settings"], ["car", "Settings"], ["shade", "Settings"], ["tab:tests", "Mock tests"]]
+const STARTS := ["first", "go:park-reverse-bay", "go:park-parallel", "go:park-forward-bay", "go:park-pull-up-right", "go:gears-move", "go:gears-hill", "cars", "guide", "mock", "go:rio-5"]
+const TAB := {"go:park-reverse-bay": "park", "go:park-parallel": "park", "go:park-forward-bay": "park", "go:park-pull-up-right": "park", "go:gears-move": "gears", "go:gears-hill": "gears", "cars": "road", "guide": "road", "mock": "tests", "go:rio-5": "tests"}
 
 func ok(n: String, c: bool, x = "") -> void:
 	print(("ok   " if c else "FAIL ") + n + "  " + str(x))
@@ -38,7 +39,7 @@ func go() -> void:
 		main = load("res://main.tscn").instantiate(); root.add_child(main)
 		while main.world == null or not main.panel.visible: await process_frame
 		await wait(0.5)
-		expect("Featherstone Drive", "the start")
+		expect("Mock tests", "the start")
 		for q in PAGES: main._chosen(q[0]); await wait(0.05); expect(q[1], q[0])
 		for id in STARTS:
 			main._chosen(id)
@@ -48,7 +49,7 @@ func go() -> void:
 			main._act("menu"); await process_frame; expect("Paused", id + ", Options")
 			main._chosen("options"); expect("Settings", "pause, settings"); main._chosen("back"); expect("Paused", "back")
 			main._act("menu"); await wait(0.5); expect("", id + ", carry on")
-			main._act("menu"); main._chosen("menu"); await wait(0.1); expect("Featherstone Drive", id + ", menu")
+			main._act("menu"); main._chosen("menu"); await wait(0.1); expect(Menus.name_of(TAB.get(id, main.menus.tab)), id + ", leave")
 		print("time %d, not asked for: %s" % [turn + 1, extra])
 		ok("time %d: nothing at all" % (turn + 1), extra.is_empty())
 		root.remove_child(main); main.free(); await process_frame

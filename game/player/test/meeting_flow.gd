@@ -64,7 +64,7 @@ func one(who: String, tag: String) -> Dictionary:
 func go() -> void:
 	await wait(0.6)
 	var ids: Array = main.panel.cards.map(func(c): return c.id)
-	main._chosen("practise"); ids = main.panel.cards.map(func(c): return c.id)
+	main._chosen("tab:road"); ids = main.panel.cards.map(func(c): return c.id)
 	ok("menu card is there", "cars" in ids, ids)
 	await snap("menu")
 	main._chosen("cars")

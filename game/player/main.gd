@@ -26,7 +26,7 @@ var mirrors: Mirrors
 var audio: CarAudio
 var voice: Voice
 var rewards := Rewards.new()
-var guide := Guide.new()          ## Guided drive: what to do and when, shown on the road and in the car
+var guide := Guide.new()          ## Coached drive: what to do and when, shown on the road and in the car
 var manual := ManualCar.new(self)      ## the car with a gear lever: manual_car.gd
 var look := Look.new()
 var setup: Node                   ## mirrors, wheel and seat, set by the learner: game/setup
@@ -44,7 +44,7 @@ var report := {}
 var picked := {}                  ## the fault being looked at
 var page := 0
 var settings := {"version": 2, "guidance": true, "parking": 0, "voice": true, "traffic": "normal", "vignette": 1, "manual": true, "told": [], "seat": [0.0, 0.0, 0.0],
-	"did": {}, "fixed": "", "routes": {}, "guide": {"at": 0.0, "places": {}, "streak": 0}}      ## next_step.gd from_file() reads old ones
+	"did": {}, "fixed": "", "routes": {}, "results": {}, "tab": "tests", "guide": {"at": 0.0, "places": {}, "streak": 0}}      ## next_step.gd from_file() reads old ones
 signal help_changed(on: bool)     ## Settings > Guidance: ask help_on()
 var step := {}                    ## what the lesson wants now: {icon, main, next}. The small screen and the windscreen both show this
 var menus: Menus
@@ -718,7 +718,7 @@ func _finished(r: Dictionary, at_once := false) -> void:
 		_hide_caption()
 		rig.menu_open = true
 		if is_gears(): manual.lesson_done(r)
-		else: menus.end(str(r.get("good", "Done")), str(r.get("fix", "")))
+		else: menus.end(str(r.get("good", "Done")), str(r.get("fix", "")), {}, [], CardPanel.INK, "", not r.get("ok", true) or r.get("verdict") == "error")
 		if is_meeting(): coach.above(panel)
 		return
 	var whole := not level.has("from_s")
@@ -736,6 +736,7 @@ func _finished(r: Dictionary, at_once := false) -> void:
 		if not _testing():
 			_write(REPORT_FILE, r)
 			DirAccess.remove_absolute(RESUME_FILE)
+		menus.step.drove(r)
 	if not at_once: await get_tree().create_timer(2.5).timeout
 	if state != State.RESULT or panel.visible: return      # Menu brought it up sooner
 	_hide_caption()
@@ -794,7 +795,7 @@ func _fault_card(id: String) -> void:
 func _bit_done(r: Dictionary) -> void:
 	rig.menu_open = true
 	var n := int(r.get("driving", 0)) + int(r.get("serious", 0)) + int(r.get("dangerous", 0))
-	menus.end("No faults this time" if n == 0 else "1 fault" if n == 1 else "%d faults" % n, [], {}, [Menus.small("page:0", Names.FAULTS, "report")])
+	menus.end("No faults this time" if n == 0 else "1 fault" if n == 1 else "%d faults" % n, [], {}, [Menus.faults_button()], CardPanel.INK, "", n > 0)
 
 
 # --- Cards ----------------------------------------------------------------
@@ -803,6 +804,8 @@ func _menu() -> void:
 	if _starting: return              # a page never opens over something that is starting
 	_stop_waiting()
 	_autosave()
+	if state != State.MENU: menus.open_tab(menus.tab_of_drive())      # back where they started from
+	if coach is MeetingCoach and coach.replay: coach.replay.stop()      # its film belongs to the page that is left
 	state = State.MENU
 	car.enabled = false
 	_dark = false
@@ -813,7 +816,7 @@ func _menu() -> void:
 	hud.clear()
 	_step({})
 	var headset: bool = rig.active or args.has("simvr")
-	menus.home(("No controllers. Press PS on both, or use arrows and Enter. C recentres" if rig.no_controllers() else _how("Touch a card, or point and pull")) if headset else _how("Arrows and Enter, or the mouse"))
+	menus.home(("No controllers: press PS on both, or use the keys" if rig.no_controllers() else _how("Touch a card, or point and pull")) if headset else _how("Arrows and Enter, or the mouse"))
 
 
 ## How to choose, until the first choice has been made.
@@ -994,6 +997,9 @@ func _ask_restart() -> void:
 func _back() -> void:
 	if state == State.PAUSE: _pause()
 	elif state == State.RESULT and not report.is_empty() and is_mock(): _report_open()
+	elif state == State.MENU and menus.is_home():      # nothing is behind the menu but its first tab
+		menus.open_tab("tests")
+		_menu()
 	else: _menu()
 
 
@@ -1340,7 +1346,7 @@ func _check_controllers() -> void:
 	var none := rig != null and rig.no_controllers()
 	if none == _had_none: return
 	_had_none = none
-	if state == State.MENU and panel.visible and panel.cards.size() > 1 and panel.cards[1].id == "practise":
+	if state == State.MENU and menus.is_home():
 		var at := panel.index
 		_menu()
 		panel.index = at

@@ -87,5 +87,5 @@ func off_and_on(id: String, moving: bool) -> void:
 	await wait(6.0); ok("%s: lying still somewhere else does not start it" % id, main.state == main.State.PAUSE and watch.off)
 	on_head(); await wait(1.5); ok("%s: back" % id, main.state == main.State.DRIVE and main._count > 0.0)
 	take_off(); await wait(0.6); ok("%s: off again during the count: paused again" % id, main.state == main.State.PAUSE); on_head(); await wait(0.3)
-	main._chosen("resume"); await wait(0.3); ok("%s: Carry on by hand works too" % id, main.state == main.State.DRIVE and not watch.off)
+	main._chosen("resume"); await wait(0.3); ok("%s: Keep going by hand works too" % id, main.state == main.State.DRIVE and not watch.off)
 	main._pause(); take_off(); await wait(2.0); on_head(); await wait(3.0); ok("%s: their own pause stays a pause" % id, main.state == main.State.PAUSE); main._resume(); await wait(3.5)

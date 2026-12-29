@@ -106,11 +106,12 @@ func _go() -> void:
 		main.start_level(route, {"from_s": float(a.from), "seed": int(a.get("seedcars", 3))})
 	else:
 		ok("menu is open", main.panel.visible and main.state == 0, main.panel.cards.map(func(c): return c.id))
-		if a.has("simvr"): main._chosen("mock")  # in a headset the menu starts on Headset check
-		else:                                      # Mock test is straight below Carry on
+		if a.has("simvr"): main._chosen("mock")
+		else:                                      # the first tab, then the first route, with the keys
 			await wait(0.3)
-			await press(KEY_DOWN)
-			ok("down from Carry on is Mock test", main.panel.cards[main.panel.index].id == "mock")
+			main._chosen("tab:tests"); await wait(0.3)
+			main.panel.index = main.panel.cards.find_custom(func(c): return c.id == "mock")
+			ok("Surprise me is on the first page", main.panel.index > 0)
 			main.settings.routes = {}
 			for q in main.routes: if q.id != route: main.settings.routes[q.id] = 1.0      # the one driven least lately
 			await press(KEY_ENTER)
@@ -163,7 +164,7 @@ func _pause_and_resume() -> void:
 	var kept := {"resume": coach.save_state(), "pose": car.global_transform, "seed": main.level.seed}
 	main._chosen("menu")
 	await process_frame
-	if saves: ok("menu offers Resume", main.panel.cards[0].id == "resume_test" and not main.panel.cards[0].get("off", false))
+	if saves: ok("menu offers Resume", main.panel.cards.any(func(c): return c.id == "resume_test" and not c.get("off", false)))
 	if saves: main._chosen("resume_test")
 	else: main.start_level(route, kept)
 	await process_frame

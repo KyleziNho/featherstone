@@ -304,7 +304,7 @@ func _loose_slows(events: Array) -> void:
 
 ## The whole plan as text: at the speed the route itself calls sensible, where each step would open and close.
 func text(route: String) -> String:
-	var t := "Guided drive of %s. Made by player/guide_plan.gd from the route data and the marking rules: do not edit.\n" % route
+	var t := "Coached drive of %s. Made by player/guide_plan.gd from the route data and the marking rules: do not edit.\n" % route
 	t += "Speeds and gears are about right, not rules. Lanes are the general rule unless marked as seen. Unofficial route.\n"
 	t += "Metres along the route: opens > due, at the usual speed.\n"
 	for p in places:

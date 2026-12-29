@@ -6,8 +6,8 @@
 - Mock test: sat nav on the small screen, pause, resume after quitting, report, one thing to practise with a button.
 - Show-me controls: horn, wash_front, wash_rear, lights, demist_front, demist_rear, window. Touch the centre screen, or keys H and 4 to 9. They light a button and make a sound only.
 
-## Guided drive (26 December, robot and flat screen only, not yet in the headset)
-- Practise > Guided drive: rio-10 with every step shown when it is due, stars for what was really done. Starts at once; carries on where they left off.
+## Coached drive (26 December, robot and flat screen only, not yet in the headset)
+- On the road > Coached drive: rio-10 with every step shown when it is due, stars for what was really done. Starts at once; carries on where they left off.
 - guide_plan.gd makes the plan from the route events, the route's own speeds and the marking numbers. To read it: guide_plan_rio-10.txt, written by `test/guide.gd -- --plan`. Write it again after every map export; `--rules` fails if it is out of date. Then run test/make_stop_places.gd.
 - guide.gd decides and counts, from the examiner's own record only (detectors.seen, .act, last_frame). guide_show.gd draws. Words go through `_say` to ui/hud.gd.
 - It never says go. A lane is named only where its arrows were seen in the photo; elsewhere "Follow the signs" and a dashed ribbon.
@@ -51,7 +51,7 @@
 - **Not like a real car:** a real wheel needs about 500 degrees to full lock, so a tight left takes roughly 270 degrees there against about 115 here, with pull-push. The last moment of a gentle stop eases off by itself; in a real car the foot must do that. No force in the wheel.
 
 ## First minute (26 December, tested with made-up hands only, not yet in the headset)
-- first_minute.gd, in order: left hand on the wheel, right hand, brake + D, go, brake, stalk left and right, Square, Cross, brake + R, then looks: middle mirror, left, right, left shoulder, right shoulder. Level "learn", mode "first". Settings > Tutorial, and Carry on offers it until it is done (user://first-minute.done).
+- first_minute.gd, in order: left hand on the wheel, right hand, brake + D, go, brake, stalk left and right, Square, Cross, brake + R, then looks: middle mirror, left, right, left shoulder, right shoulder. Level "learn", mode "first". Settings > Tutorial, and the menu offers it until it is done (user://first-minute.done).
 - It judges what the car does, not which button did it. So no grip button, thumbstick, keys and pad all work. Words change with what is in use. Glove labels say LEFT or RIGHT.
 - Held still in P except for go and brake; at most 12 mph, and it stops before the first bend. The lever goes back to P if moved without the brake. Only this lesson does that: elsewhere the lever still moves without it.
 - Stuck 8 s: an arrow. 16 s: another way (Square, Cross, Circle, thumbstick).
@@ -60,22 +60,23 @@
 
 ## Menus, flow and the small screen (27 December, not yet in the headset)
 - status/smooth.md is the plan and decides. test/clear_menus.gd is the plan as a test: run it twice, with --flat and with --simvr, always with --manual.
-- menus.gd holds every page. Home: Carry on, Practise, Mock test, Settings. Practise: Parking (four lessons), Gears, Parked cars, Guided drive. Settings is one page. Each activity starts from one place only (Carry on aside).
-- next_step.gd: what Carry on offers (unfinished test, tutorial, worst fault, next lesson, mock test) and reading settings saved by older versions. profile.gd + data/profile.json: test centre, routes, car, gear pattern. Read those there, never write a car or centre name in code.
+- menus.gd says what is on every page, ui/board.gd where it stands, ui/card_face.gd how a card looks. The menu is one board with tabs (`Menus.TABS`); `menus.tab` is the open one, kept in settings.tab. To look at every page at once: test/menu_pics.gd.
+- next_step.gd: `after()` is what follows a lesson or a test, always of the same kind; `first_thing()` is the one card above the tiles. Also reads settings saved by older versions. profile.gd + data/profile.json: test centre, routes, car, gear pattern. Read those there, never write a car or centre name in code.
+- The maps and miles on the test cards: data/route-cards.json, made by tools/route_cards.py. **Run it after a route is exported again** (`--check` only compares).
 - ui/names.gd: one name for each thing. test/names.gd fails on a name that is gone.
 - **Menu always works**: every way in ends in `main._press_menu()`, in every state. Each start has a number (`_start_no`): code that waits during a start checks it after every wait and stops when it is no longer its own. A half built town is kept in `_half`. test/always_menu.gd presses it everywhere, test/gone_names.gd finds uses of main.x that is gone.
 - **Tips**: tips.gd has one for each heading/kind in coach/marking.json. Never taken from another fault or from the place. A new kind of fault needs a line there and one in test/tips.gd, which fails without.
 - **Endings are short**: `menus.end()` draws one big heading and at most two lines (`Rewards.lines()` after a test), in letters no smaller than on the other pages. What was not judged is said there only when it changes the result ("Clutch not marked" beside a pass). "Not every fault is checked" and the rest is under All faults, which is always there (`Rewards.left_out()`).
-- A test ended early is "Not finished", and Again is its suggested card. `main.saved_test()` is the only way to a test that was left: one that has failed is never given back.
-- Every end page and the pause page come from `menus.end()` / `menus.pause()`: Carry on, Again, Menu.
+- A test ended early is "Not finished", and Try again is its big button. `main.saved_test()` is the only way to a test that was left: one that has failed is never given back.
+- Every end page and the pause page come from `menus.end()` / `menus.pause()`: what is next by its name, Try again, back to its tab.
 - **Guidance**: `main.help_on()` is the one place to ask, `help_changed` the signal, `set_guidance()` to change it, `settings.guidance` keeps it. Always off in a mock test.
 - **Small screen** (ui/dash_screen.gd): a coach emits `lesson({icon, main, next})`, 4 words each at most, nothing else; {} brings the clock back. The windscreen shows the same words. test/small_screen.gd fails on long, repeated or cut off words. In a mock test only the sat nav or the clock.
 - Changing place: main.gd goes dark, builds, signs up the starting line, opens. A town is built on a thread (`_load_world`), then put in the scene a few ms per frame (`_add_slowly`). So nothing called from DriveWorld.setup may use get_tree(), global_* or the player. test/start_times.gd measures it.
-- A pick (CardPanel.press): card sinks, turns green, gets a tick, others fade, 0.5 s, then `chosen` once.
+- A pick (CardPanel.press): card goes in and turns blue, others fade, 0.24 s (0.1 s for a tab or a setting), then `chosen` once.
 - park_marks.gd is PARKING's. stop_marks.gd, routes: arrow at a red light or a zebra with someone at it, hollow triangle at a give way or roundabout, box for "Pull up on the left". From the examiner's own events. Only with Guidance.
 - stop_places.json: the places where the painted line agrees with the examiner's line; anywhere else gets no marker. **After the Mac changes a route or its paint, run** test/make_stop_places.gd (`-- --check` only compares).
 - screen_tap.gd: a tap on the dash screen itself = the pause page. An open hand, straight at it, and back or resting. Pointing only standing still, within 32 cm, away from the lever.
-- test_over.gd: a sure serious or dangerous fault, or the 16th driving fault, ends a whole mock test. "Carry on anyway" goes on from the same spot; the result stays a fail. Not for doubtful faults, a lost controller, the gear controls check, a bit tried again or lessons.
+- test_over.gd: a sure serious or dangerous fault, or the 16th driving fault, ends a whole mock test. "Finish the drive" goes on from the same spot; the result stays a fail. Not for doubtful faults, a lost controller, the gear controls check, a bit tried again or lessons.
 - Door mirrors: the glass no longer turns inside its housing for parking. Only the reflection tilts.
 - A test ends by itself: test/test_end.gd stops it after an error in the test or after --limit=<minutes> (20). Never wait for frame_post_draw when headless: it does not come.
 

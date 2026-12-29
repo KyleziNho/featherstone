@@ -60,7 +60,7 @@ func drive_again() -> bool:
 	for i in 4:
 		var ids: Array = main.panel.cards.map(func(c): return c.id)
 		if "resume" in ids: main._chosen("resume"); break
-		if "practise" in ids: main._chosen("go:gears-move"); break
+		if "tab:gears" in ids: main._chosen("go:gears-move"); break
 		main._act("back" if not "menu" in ids else "menu")
 		if not "menu" in ids: await process_frame
 	var t := 0.0
@@ -170,6 +170,7 @@ func saved_tests() -> void:
 		d.merge(cases[c][1])
 		main._write(main.RESUME_FILE, {"route": "rio-10", "seed": 1, "minutes": 4.0, "manual": true, "coach": d})
 		main._menu()
+		main._chosen("tab:tests")
 		var offered: bool = main.panel.cards.any(func(k): return k.id == "resume_test")
 		ok("left with %s: %s" % [c, "carry on" if cases[c][2] else "not offered again"], offered == cases[c][2], main.panel.cards.map(func(k): return k.id))
 		ok("  a new test is there", main.panel.cards.any(func(k): return k.id == "mock"))
