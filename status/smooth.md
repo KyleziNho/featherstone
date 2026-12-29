@@ -8,7 +8,7 @@ Asked for by the learner, 29 December: the old menu was "very clunky": "Carry on
 - **One board.** Tabs down the left, what is in the open tab on the right. One press on a tab, one press to drive. Nothing is deeper.
   - **Mock tests:** the five routes, each with its own map, and Surprise me. A tick or a cross says how it went last.
   - **Parking:** the four manoeuvres. **Gears:** the drills. The next one not done yet says "Next".
-  - **Roundabouts:** shown as "Soon" until it is ready. To open it: take "rings" out of `Menus.SOON`, give it tiles in `home()` and a line in `LINES`.
+  - **Roundabouts:** open. Which lane? (about a minute, no driving), Early lane (the way in), then each roundabout as a whole drive. Only Vine Island so far.
   - **On the road:** Parked cars, Coached drive.
   - **Settings:** Guidance, Voice, Traffic, Clutch, Parking help, Shade, Car, Get comfortable, Tutorial.
 - One wide blue card may stand above the tiles, only for: the tutorial for somebody new, a test left half way, a fault from the last test.
