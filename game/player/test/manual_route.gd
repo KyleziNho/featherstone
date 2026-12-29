@@ -59,7 +59,7 @@ func _pedals(r: Dictionary, dt: float) -> void:
 	var easy: bool = gb.settings.help == "gears"
 	waited = waited + dt if v < 0.05 and not need_go else 0.0
 	step_t += dt
-	if v < 0.3 and step in ["go", "change"] and not need_go: _to("stand")
+	if v < 0.3 and step in ["go", "change", "pull", "bite"] and not need_go: _to("stand")
 	match step:
 		"stand":
 			clutch = 0.0 if easy or gb.gear == 0 else 1.0
@@ -81,7 +81,7 @@ func _pedals(r: Dictionary, dt: float) -> void:
 				_to("pull")
 		"pull":
 			gas = 0.40 if not easy else maxf(gas, 0.25)
-			clutch = move_toward(clutch, 0.0, dt / 1.8)
+			clutch = move_toward(clutch, 0.0, dt / 1.8) if need_go or easy else 1.0      # changed our mind: clutch down again
 			if clutch <= 0.0 and v > 1.0: _to("go")
 			if not need_go and v > 1.0: _to("go")
 		"go":

@@ -5,9 +5,9 @@ extends Node3D
 ## Everything is made once at the start of a drive. While driving, only a few shader numbers and positions change.
 
 const WIDE := 1.25               ## ribbon, metres: well inside the lane, so the painted lines stay in sight
+const OFF := 0.07                ## the frame stands this much nearer than the glass, clear of the mirror's own shell
 const PIECE := 100               ## metres of ribbon in one mesh
-const BLUE := Color(0.45, 0.83, 1.0)
-const YELLOW := Color(1.0, 0.83, 0.0)
+const AMBER := Color(1.0, 0.76, 0.25)      ## do this now. Cyan is for things to touch, green for done: status/smooth.md
 
 const RIBBON := "shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled, depth_draw_never;
@@ -16,10 +16,10 @@ void fragment() {
 	float s = UV.y; float d = s - nose; float u = abs(UV.x);
 	float a = smoothstep(1.0, 7.0, d) * (1.0 - smoothstep(42.0, 68.0, d)) * show;
 	float soft = 1.0 - smoothstep(0.55, 1.0, u);
-	vec3 c = vec3(0.30, 0.72, 0.95); float k = 0.30 * soft;
+	vec3 c = vec3(0.78, 0.80, 1.0); float k = 0.30 * soft;
 	if (COLOR.r > 0.5) k *= 0.6 * step(fract(s / 3.0), 0.35);
 	else if (s > line) k *= 0.85 * step(fract(s / 2.4 + u * 0.35), 0.5);
-	if (s > slow_a && s < slow_b) { c = vec3(1.0, 0.62, 0.05); k = mix(0.16, 0.55, step(fract(s / 3.0), 0.30)) * soft; }
+	if (s > slow_a && s < slow_b) { c = vec3(1.0, 0.62, 0.10); k = mix(0.16, 0.55, step(fract(s / 3.0), 0.30)) * soft; }
 	ALBEDO = c; ALPHA = a * k;
 }"
 const RING := "shader_type spatial;
@@ -30,7 +30,7 @@ void fragment() {
 	float d = length(max(p, 0.0)) + min(max(p.x, p.y), 0.0) - 0.022;
 	float e = fwidth(d);
 	float in_ = smoothstep(-wide - e, -wide, d) * (1.0 - smoothstep(-e, 0.0, d));
-	ALBEDO = vec3(1.0, 0.83, 0.0); ALPHA = in_ * (0.72 + 0.28 * sin(TIME * 4.0));
+	ALBEDO = vec3(1.0, 0.76, 0.25); ALPHA = in_ * (0.72 + 0.28 * sin(TIME * 4.0));
 }"
 
 var main: Node
@@ -44,6 +44,7 @@ var _ribbon: ShaderMaterial
 var _pip_mph := -1.0
 var _placed := ""              ## what was lit when the frames were last put on the real mirrors
 var _place_t := 0.0
+var _here := -1                  ## the piece of ribbon the car is on
 var _gate_g := 0
 var _tick: MeshInstance3D
 var _tick_t := 0.0
@@ -70,15 +71,16 @@ func setup(game: Node) -> void:
 	for side in [-1, 1]:
 		var n := Node3D.new()
 		for k in 3:
-			var c := CardIcon.make("go", 0.06, YELLOW, 8)
+			var c := CardIcon.make("go", 0.06, AMBER, 8)
 			c.position.x = k * 0.05 * side
 			if side < 0: c.rotation.z = PI
 			n.add_child(c)
 		n.visible = false
 		main.car.body.add_child(n)
 		looks[side] = n
-		var a := CardIcon.make("arrow", 0.045, YELLOW, 8)
+		var a := CardIcon.make("arrow", 0.045, AMBER, 8)
 		if side > 0: a.rotation.z = PI          # up is right, down is left
+		(a.material_override as StandardMaterial3D).no_depth_test = true      # the rim of the wheel is in front of it
 		var holder := Node3D.new()
 		holder.add_child(a)
 		holder.visible = false
@@ -87,7 +89,7 @@ func setup(game: Node) -> void:
 	_tick = CardIcon.make("tick", 1.0, Rewards.GREEN, 9)
 	_tick.visible = false
 	main.car.body.add_child(_tick)
-	pip = _tri(YELLOW)
+	pip = _tri(AMBER)
 	hush()
 
 
@@ -159,7 +161,7 @@ func begin(plan: GuidePlan) -> void:
 		at += PIECE
 	place()
 	# The speedometer turns its needle about this point.
-	if not is_instance_valid(pip): pip = _tri(YELLOW)          # it went with the other car's dials
+	if not is_instance_valid(pip): pip = _tri(AMBER)          # it went with the other car's dials
 	elif pip.get_parent(): pip.get_parent().remove_child(pip)
 	var art: Node3D = main.cockpit.art
 	if art and art.get("_base") is Dictionary and art._base.has(&"SpeedNeedle"):
@@ -199,13 +201,13 @@ func place() -> void:
 			lo = lo.min(Vector2(p.x, p.y))
 			hi = hi.max(Vector2(p.x, p.y))
 		var q: MeshInstance3D = rings[side]
-		var near := 1.0 - 0.045 / (eye - mid).length()        # it stands nearer than the glass, so it is made smaller
+		var near := 1.0 - OFF / (eye - mid).length()        # it stands nearer than the glass, so it is made smaller
 		lo *= near
 		hi *= near
 		var size := hi - lo + Vector2(0.026, 0.026)
 		if (q.mesh as QuadMesh).size.distance_to(size) > 0.001: (q.mesh as QuadMesh).size = size
 		(q.material_override as ShaderMaterial).set_shader_parameter("size", size)
-		q.transform = Transform3D(look, mid + look * Vector3((lo.x + hi.x) * 0.5, (lo.y + hi.y) * 0.5, 0.0) + (eye - mid).normalized() * 0.045)
+		q.transform = Transform3D(look, mid + look * Vector3((lo.x + hi.x) * 0.5, (lo.y + hi.y) * 0.5, 0.0) + (eye - mid).normalized() * OFF)
 	for side in looks:
 		var yaw := deg_to_rad(33.0 if side > 0 else -30.0)
 		var at := eye + Vector3(sin(yaw), -0.135, -cos(yaw)) * 0.8
@@ -219,13 +221,16 @@ func hush() -> void:
 	for k in looks: looks[k].visible = false
 	for k in stalk: stalk[k].visible = false
 	for p in pieces: p.visible = false
+	_here = -1
 	if is_instance_valid(gate): gate.visible = false
 
 
 ## Every frame while help is on. line = the line to wait at if need be, slow = [from, to] or 0, 0.
 func road(nose: float, line: float, slow_a: float, slow_b: float, k: float) -> void:
 	var here := int(nose) / PIECE
-	for i in range(maxi(here - 2, 0), mini(here + 4, pieces.size())): pieces[i].visible = i >= here and i <= here + 1
+	if here != _here:
+		_here = here
+		for i in pieces.size(): pieces[i].visible = i >= here and i <= here + 1
 	_ribbon.set_shader_parameter("nose", nose)
 	_ribbon.set_shader_parameter("line", line)
 	_ribbon.set_shader_parameter("slow_a", slow_a)
@@ -260,11 +265,11 @@ func stalk_to(side: int) -> void:
 			var eye: Vector3 = main.rig.eye()
 			# From the real stalk, wherever the wheel and the seat have been put.
 			var t: Transform3D = main.car.body.global_transform.affine_inverse() * (main.cockpit.stalk as Node3D).global_transform.orthonormalized()
-			var at: Vector3 = t * Vector3(-0.137, 0.0235 + 0.032 * k, 0.020)
+			var at: Vector3 = t * Vector3(-0.137, 0.0235 + 0.052 * k, 0.020)
 			stalk[k].transform = Transform3D(Basis.looking_at(at - eye, Vector3.UP), at)
 
 
-## The yellow mark on the speedometer: about the speed to be at.
+## The amber mark on the speedometer: about the speed to be at.
 func speed_mark(mph: float) -> void:
 	if not is_instance_valid(pip) or not pip.is_inside_tree(): return
 	pip.visible = mph > 0.0
@@ -281,7 +286,7 @@ func gate_ring(g: int) -> void:
 	if not is_instance_valid(gate):
 		if g == 0: return
 		var b := CardIcon.Pen.new()
-		b.c = YELLOW
+		b.c = AMBER
 		b.ring(Vector2.ZERO, 0.5, 0.11)
 		gate = _pen_mesh(b, 9)
 		gate.scale = Vector3.ONE * 0.036
