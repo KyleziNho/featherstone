@@ -73,6 +73,18 @@ func _init() -> void:
 
 
 ## Lanes at a roundabout, where they were read. lat: metres to the right of the middle of the right lane.
+## The ticks for a results page: wrong = the ones with a fault, gone = the ones that must not be there at all.
+func ticks(name: String, e: Dictionary, m: Dictionary, extra: Dictionary, wrong: Array, gone := []) -> void:
+	if only != "" and not name.contains(only): return
+	var a = Sim.new([e])
+	a.x.merge(extra, true)
+	a.junction(e, m)
+	a.done()
+	var got: Array = a.led.checks("j")
+	check(name, got.filter(func(q): return not q.ok).map(func(q): return q.id), wrong)
+	check(name + ", what is in it", ["mirrors", "signals", "look", "lane"].filter(func(k): return got.any(func(q): return q.id == k)), ["mirrors", "signals", "look", "lane"].filter(func(k): return k not in gone))
+
+
 func rings() -> void:
 	var R := with(RB, {"sPrev": 350.0, "sExit": 372.0, "ring": {"sure": true, "width": 3.66, "lane": 2, "n": 3, "allow": [false, true, true], "exit_two": true}})
 	var one_out: Dictionary = R.duplicate(true)
@@ -98,6 +110,9 @@ func rings() -> void:
 	j("ring: a lane that does not go there", R, {}, ["position_lane/choice/driving"], {"lane": "left", "lane_no": 1, "lanes": 3, "lat": -3.66})
 	j("ring: another lane that goes there too", R, {}, [], {"lane": "right", "lane_no": 3, "lanes": 3, "lat": 3.66})
 	j("ring: lanes only a guess", guess, off.call(8.0, 60.0, 3.5), [], {"lane_no": 2, "lanes": 3})
+	ticks("ring ticks: a good go", R, {}, x, [])
+	ticks("ring ticks: changes lane", R, off.call(8.0, 60.0, 3.5), x, ["lane"])
+	ticks("ring ticks: a guessed lane is not in the list", guess, off.call(8.0, 60.0, 3.5), {"lane_no": 2, "lanes": 3}, [], ["lane"])
 	# Signal, look, clear: moving over is allowed. On the ring the left signal is the one for leaving and does not say so.
 	j("ring: to the left lane after the exit, with a look and a signal", R, {"each": func(a, d, k):
 		if d < -73.0:

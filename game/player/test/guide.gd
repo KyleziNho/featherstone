@@ -144,7 +144,7 @@ func _tick() -> void:
 			var from: float = g.since[c.i] if c.has("i") else c.get("t", 0.0)
 			if g._saw(z, from): continue
 			look = {"R": "", "L": ""}.get(z, z)
-			yaw = {"rear": -20.0, "right": 45.0, "left": -45.0, "shoulder_r": 85.0, "R": 50.0, "L": -50.0}[z]
+			yaw = {"rear": -20.0, "right": 45.0, "left": -45.0, "shoulder_r": 85.0, "shoulder_l": -85.0, "R": 50.0, "L": -50.0}[z]
 			break
 	car.look_target = look
 	car.head_yaw = yaw

@@ -69,7 +69,7 @@ static func _round(data: Dictionary, p: Dictionary, arm: Dictionary, rb: String)
 	var stops := _lights(data, line)
 	var route := {"id": rb, "name": PLACES.get(rb, rb), "L": line.L, "v": v, "limits": p.limits.map(func(q): return [at.call(q[0]), q[1]]), "events": [e],
 		"gives": [{"s": e.sLine, "kind": "ring", "node": e.sLine}], "stops": stops}
-	return {"id": "%s>%s" % [p.from, p.to], "road": _short(p.toName), "moves_out": sure and _moves_out(data, line, e), "from": p.from, "to": p.to, "lane": lane, "sure": sure, "painted": mine.get("painted", []), "early": _early(arm, p.to, mine.get("painted", [])), "path": P, "line": line, "also": also, "route": route}
+	return {"id": "%s>%s" % [p.from, p.to], "road": _short(p.toName), "moves_out": sure and _moves_out(data, line, e), "from": p.from, "to": p.to, "lane": lane, "sure": sure, "painted": mine.get("painted", []), "sign": LaneSign.make(arm, p.to, lane) if sure else {}, "early": _early(arm, p.to, mine.get("painted", [])), "path": P, "line": line, "also": also, "route": route}
 
 
 ## The first words on this road, long before the lanes for the roundabout begin: {at: metres before the line, word}. {} = none known.

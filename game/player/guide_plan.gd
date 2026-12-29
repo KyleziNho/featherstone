@@ -35,7 +35,7 @@ const SOURCES := {
 	"look": "Highway Code 170, 172, 185",
 	"moveoff": "Highway Code 159: all mirrors, blind spot, signal if necessary",
 	"rider": "Highway Code 163: at least 1.5 m from a cyclist up to 30 mph, or wait behind (said while driving, not in this list)",
-	"lane": "Lane arrow read in the aerial photo (game/coach/arrows.json)",
+	"lane": "Lane arrow read in the aerial photo (game/data/lanes.json, game/coach/arrows.json)",
 	"stop": "Highway Code 239, 243",
 	"parked": "Highway Code 163: give way to oncoming before passing something parked on your side",
 	"zigzag": "Highway Code 191: do not overtake the vehicle nearest a crossing",
@@ -45,6 +45,7 @@ const SOURCES := {
 var places: Array = []            ## [{id, name, from, to, line}] in order: each gets up to 3 stars
 var steps: Array = []             ## in order of where they are due
 var slows: Array = []             ## [{s, v, why, place}] where to be down to a speed
+var signs: Array = []             ## [{place, at, from, sign}] where the painted lane is known: player/lane_sign.gd
 var unsure: Array = []            ## [[from, to]] stretches where the lane is only the general rule
 var limits: Array = []
 var ask := {}                    ## place id -> what to check with the instructor, said once after it
@@ -221,15 +222,15 @@ func _junction(world: Node, e: Dictionary, id: String, at: float, end: float, ro
 	if round and on != "left" and str(e.get("signalOff", "left")) == "left":
 		var prev := float(e.get("sPrev", at))
 		var mini: bool = e.get("mini", false)
-		_step(id, "mirror", "mirror_out", prev, end - 6.0, {"zones": ["left"], "lead": 0.0, "lo": 13.0, "floor": at + 0.5, "words": "Left mirror", "src": "round", "scored": not mini})
+		_step(id, "mirror", "mirror_out", prev, end - 6.0, {"zones": ["left"], "lead": 0.0, "lo": 13.0, "floor": at + 0.5, "words": "Left mirror, then signal left", "src": "round", "scored": not mini})
 		_step(id, "signal", "signal_out", prev, end - 3.5, {"side": -1, "lead": 0.0, "lo": 1.0, "floor": at + 1.0, "after": "mirror_out", "words": "Signal left", "src": "round", "scored": not mini})
 	if side != 0 or round: _step(id, "off", "off", end + 12.0, end + 70.0, {"lead": 0.0, "words": "Signal off", "src": "signal", "scored": false})
-	_lane(e, id, at, end)
+	_lane(world, e, id, at, end)
 
 
 ## A lane is only called right where its own arrow was read (coach/arrows.json). Else the general rule, said as "Usually",
 ## or "Follow the signs" where nobody can tell. The choice of lane never counts for stars.
-func _lane(e: Dictionary, id: String, at: float, end: float) -> void:
+func _lane(world: Node, e: Dictionary, id: String, at: float, end: float) -> void:
 	if str(e.get("stop_id", "")).contains(GUESSED_LINE): ask[id] = ASK_LINE
 	var a: Dictionary = e.get("approach", {})
 	var many: bool = int(e.get("lanes", a.get("n", 1))) > 1
@@ -239,8 +240,16 @@ func _lane(e: Dictionary, id: String, at: float, end: float) -> void:
 	var mine := int(a.get("mine", -1))
 	var way: String = {"left": "left", "right": "right"}.get(str(e.get("signalOn", "none")), "ahead")
 	var seen: bool = lane != "" and mine >= 0 and mine < arrows.size() and arrows.size() == int(a.get("n", 0)) and arrows[mine] != null and way in arrows[mine]
+	var sign: Dictionary = LaneSign.for_event(world, e) if round else {}
+	if sign.is_empty() and seen and round: sign = {"icon": LaneSign.arrow({"certain": "seen", "arrow": arrows[mine]}), "main": LaneSign._main("", LaneSign.lane(mine + 1, arrows.size()))[0], "full": LaneSign._main("", LaneSign.lane(mine + 1, arrows.size()))[1], "early": {}}
+	if not sign.is_empty():
+		seen = true
+		signs.append({"place": id, "at": at, "from": at - maxf(110.0, float(sign.early.get("at", 0.0)) + RingRounds.READ), "sign": sign})
 	if not seen: unsure.append([at - 90.0, end + 5.0])
 	if not seen and lane != "" or GUESSED_LANES.has(str(e.get("rb", ""))): ask[id] = ASK_LANE
+	if not sign.is_empty():
+		_step(id, "note", "lane", at - 45.0, at - 28.0, {"lead": LANE_NOTE, "lo": maxf(40.0, at - 53.0 - float(a.get("from", at))), "words": sign.full, "icon": sign.icon, "src": "lane", "scored": false})
+		return
 	_step(id, "note", "lane", at - 45.0, at - 28.0, {"lead": LANE_NOTE, "lo": maxf(40.0, at - 53.0 - float(a.get("from", at))) if seen else 40.0, "words": {"left": "Left-hand lane", "middle": "Middle lane", "right": "Right-hand lane"}[lane] if seen else "Usually %s lane" % lane if lane in ["left", "middle", "right"] else "Follow the signs", "src": "lane" if seen else "round", "scored": false})
 
 

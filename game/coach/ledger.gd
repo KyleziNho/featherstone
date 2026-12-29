@@ -25,6 +25,7 @@ var _wait: Array = []             ## reported, not yet judged
 var _serial := 0
 var words := {}                   ## "event/root" -> what to show for that fault instead of the general words
 var dangers := 0                 ## times something dangerous was reported, written down or not
+var _hurt := {}                  ## [heading, event] -> root: every fault seen, also one written down under another heading
 var _open := {}                   ## event id -> true while it is still going on
 
 
@@ -86,6 +87,7 @@ func report(heading: String, kind: String, severity: String, event: String, root
 	assert(heads.has(heading) and heads[heading].detect != "no" and heads[heading].kinds.has(kind), "unknown fault %s/%s" % [heading, kind])
 	if severity == "dangerous": dangers += 1
 	chance(heading, event)
+	_hurt[[heading, event]] = root
 	for w in _wait:
 		if w.root == root and (w.event == event or absf(at.t - w.t) < th.merge or absf(at.t - w.last) < th.merge):
 			w.last = at.t
@@ -126,12 +128,35 @@ func forget(since: float) -> void:
 	for w in _wait.duplicate():
 		if w.t < since: continue
 		_wait.erase(w)
+		_heal(w)
 		couldnt_tell(w.heading, w.event, "Nobody was driving.")
 
 
 ## Not a fault after all, if it has not been written down yet. Something that put another car in danger stays.
 func take_back(event: String, root: String) -> void:
-	for w in _wait.duplicate(): if w.event == event and w.root == root and w.severity == "driving": _wait.erase(w)
+	for w in _wait.duplicate(): if w.event == event and w.root == root and w.severity == "driving": _wait.erase(w); _heal(w)
+
+
+func _heal(w: Dictionary) -> void:
+	for k in _hurt.keys(): if k[1] == w.event and _hurt[k] == w.root: _hurt.erase(k)
+
+
+## For a page with ticks: what was really judged at this junction or roundabout, each once, in the order as taught.
+## [{id, name, ok}]. ok = nothing wrong was seen in it. A thing that never came up, or could not be judged, is NOT in the list:
+## leave it out on the page too, never show it as a tick or as a cross. The way out ("ring:out") belongs to "ring".
+const CHECKS := {"mirrors": ["Mirrors", ["mirrors_signal", "mirrors_direction", "mirrors_speed"]], "signals": ["Signals", ["signals_necessary", "signals_correctly", "signals_timed"]],
+	"speed": ["Speed", ["junction_speed"]], "look": ["Look and gap", ["junction_obs"]], "lane": ["Lane", ["position_lane"]], "go": ["No waiting too long", ["progress_hesitation"]]}
+func checks(event: String) -> Array:
+	var out: Array = []
+	for id in CHECKS:
+		var seen := false
+		var ok := true
+		for h in CHECKS[id][1]:
+			for e in [event, event + ":out"]:
+				if chances.get(h, {}).has(e): seen = true
+				if _hurt.has([h, e]): seen = true; ok = false
+		if seen: out.append({"id": id, "name": CHECKS[id][0], "ok": ok})
+	return out
 
 
 func finish() -> void:

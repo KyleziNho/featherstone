@@ -208,6 +208,27 @@ static func _draw(id: String, b: Pen) -> void:
 			var k := -1.0 if id == "pull-left" else 1.0
 			b.c = GREY; b.line(Vector2(0.42 * k, -0.46), Vector2(0.42 * k, 0.46), 0.06)
 			b.c = GO; b.path([Vector2(-0.22 * k, -0.42), Vector2(-0.22 * k, -0.12), Vector2(0.10 * k, 0.10)], 0.14); b.head(Vector2(0.32 * k, 0.26), Vector2(k, 0.72), 0.36)
+		"lane-ahead", "lane-left", "lane-right", "lane-left-ahead", "lane-ahead-right", "lane-left-right", "lane-left-ahead-right":
+			# The arrow painted on the road, point for point as tools/build.mjs draws it (a shape 4 m long), made wider as a lane is.
+			var way := id.trim_prefix("lane-").split("-")
+			var on := "ahead" in way
+			var q := func(p: Array, z := 1.0) -> Array: return p.map(func(v): return Vector2(v[0] * z * 0.50, v[1] * 0.24))
+			var h := 0.12
+			if on: b.poly(q.call([[-h, -2], [h, -2], [h, 0.32], [-h, 0.32]])); b.poly(q.call([[-0.43, 0.27], [-h, 0.32], [h, 0.32], [0.43, 0.27], [0, 2]]))
+			else: b.poly(q.call([[-h, -2], [h, -2], [h, 0.3], [-h, 0.3]]))
+			for z in [-1.0, 1.0]:
+				if not ("left" if z < 0.0 else "right") in way: continue
+				var y := -0.95 if on else 0.1
+				b.poly(q.call([[-h, y], [h, y - 0.1], [h + 0.06, y + 0.25], [h, y + 0.72], [-h, y + 0.3]], z))
+				b.poly(q.call([[h + 0.06, y + 0.25], [0.42, y + 0.5], [0.42, y + 0.95], [h, y + 0.72]], z))
+				b.poly(q.call([[0.36, y + 0.12], [0.8, y + 0.95], [0.36, y + 1.3]] if on else [[0.34, y - 0.2], [0.85, y + 0.75], [0.34, y + 1.55]], z))
+		"mirror-m", "mirror-l", "mirror-r", "mirror-lm", "mirror-mr", "mirror-lmr":
+			# The three mirrors as they sit round the driver. The one to look at is lit.
+			var lit := id.trim_prefix("mirror-")
+			for q in [["m", Vector2(0, 0.26), Vector2(0.54, 0.22)], ["l", Vector2(-0.31, -0.20), Vector2(0.32, 0.32)], ["r", Vector2(0.31, -0.20), Vector2(0.32, 0.32)]]:
+				b.c = GO if q[0] in lit else GREY
+				b.box(q[1], q[2])
+				if not q[0] in lit: b.c = Color(0.06, 0.09, 0.13); b.box(q[1], q[2] - Vector2(0.09, 0.09))
 		"mirror":
 			b.path([Vector2(-0.40, 0.18), Vector2(0.40, 0.18), Vector2(0.34, -0.20), Vector2(-0.34, -0.20), Vector2(-0.40, 0.18)], 0.09)
 			b.line(Vector2(0, 0.20), Vector2(0, 0.42), 0.09)

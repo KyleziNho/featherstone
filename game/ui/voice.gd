@@ -22,7 +22,7 @@ var _stop := false
 var _heard := {}
 ## What was asked for and has not been heard to the end: {text, kind, t}. The first one is being spoken.
 var queue: Array = []
-var talking := func() -> bool: return _player.playing or not _rest.is_empty() or DisplayServer.tts_is_speaking()      ## tests put their own voice here
+var talking := func() -> bool: return _player != null and _player.playing or not _rest.is_empty() or DisplayServer.tts_is_speaking()      ## tests put their own voice here
 var start: Callable = _say
 var stop: Callable = _cut
 var _rest: Array = []            ## the sentences of this line still to play, when it is put together from several files
