@@ -307,7 +307,7 @@ export class RoadMap {
     return o;
   }
   // Drivable line: join the map lines, slide into the lane gradually, smooth, 1 m steps.
-  path(edges, laneFn = defaultLane, blend = null) { // blend(x, y) = half window in metres for lane changes
+  path(edges, laneFn = defaultLane, blend = null, pick = null) { // blend(x, y) = half window in metres for lane changes
     let pts = [];
     edges.forEach((e, k) => {
       const off = laneFn(e, k), r = this.ringNode.get(e.a);
@@ -323,8 +323,22 @@ export class RoadMap {
     P = resample(pts, 1); { let k = 1, base = 0; const seg = []; for (let i = 1; i < pts.length; i++) seg.push(base += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); P.forEach((p, i) => { while (k < seg.length && seg[k - 1] < i) k++; off.push(pts[Math.min(k, pts.length - 1)][3]); }); }
     P = smoothPts(P, 4); let O = off; const W = blend && P.map(p => blend(p[0], p[1])); for (let q = 0; q < 2; q++) O = O.map((v, i) => { const r = Math.min(blend ? W[i] : 9, i, O.length - 1 - i); let t = 0; for (let z = i - r; z <= i + r; z++) t += O[z]; return t / (2 * r + 1); });
     const Q = P.map((p, i) => { const a = P[Math.max(0, i - 2)], c = P[Math.min(P.length - 1, i + 2)], l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1; return [p[0] - (c[1] - a[1]) / l * O[i], p[1] + (c[0] - a[0]) / l * O[i], p[2]]; });
-    return new Path(resample(smoothPts(Q, 3), 1), edges);
+    return this.follow(new Path(resample(smoothPts(Q, 3), 1), edges), pick);
   }
+  // Where the lanes were traced (game/data/lanes.json), a car keeps to the traced line. Where two lanes are painted for
+  // the same way through it takes the first one named, or lane 'pick'.
+  follow(path, pick = null) {
+    this.traced ||= Object.entries(this.data.lanes || {}).filter(([, j]) => typeof j === 'object').flatMap(([rb, j]) => Object.entries(j).filter(([, a]) => a.paths).flatMap(([from, a]) => Object.entries(a.paths).flatMap(([to, p]) => [p, ...(p.also || [])].map(q => ({ rb, from, to, lane: q.lane, also: q !== p, P: resample(smoothLine(q.points.map(z => this.proj.to(...z)), null, null).pts, 1) }))))).filter(t => Math.hypot(...t.P[0]) < this.radius);
+    let best = null; for (const t of this.traced) { if (pick === null ? t.also : t.lane !== pick) continue; const n = t.P.length, dir = (i, j) => Math.atan2(t.P[j][0] - t.P[i][0], t.P[j][1] - t.P[i][1]), L = n - 1;
+      const starts = []; path.P.forEach((p, i) => { const d = Math.hypot(p[0] - t.P[0][0], p[1] - t.P[0][1]); if (d < 11 && Math.abs(angDiff(path.at(path.S[i]).dir, dir(0, 5))) < .6) { const z = starts.at(-1); if (z && i - z[1] < 25) { if (d < z[0]) starts.splice(-1, 1, [d, i]); } else starts.push([d, i]); } });
+      for (const [d0, i0] of starts) { let e = [1e9]; for (let i = i0 + Math.floor(L * .7); i < Math.min(path.P.length, i0 + L * 1.4 + 5); i++) { const p = path.P[i], d = Math.hypot(p[0] - t.P[n - 1][0], p[1] - t.P[n - 1][1]); if (d < e[0]) e = [d, i]; } if (e[0] > 11 || Math.abs(angDiff(path.at(path.S[e[1]]).dir, dir(n - 6, n - 1))) > .6) continue;
+        let sum = 0; for (let k = 0; k < Math.min(30, n); k++) sum += path.project(...t.P[k], path.S[i0], 60).d; let far = 0; for (let k = 0; k < n; k += 4) far = Math.max(far, path.project(...t.P[k], path.S[Math.min(e[1], i0 + k)], 40).d); if (far < 12 && (!best || sum < best.sum)) best = { t, i0, i1: e[1], sum }; } }
+    if (!best) return path; const { t, i0, i1 } = best, W = 26, at = (i, k) => { const q = t.P[k], p = path.P[i]; return [q[0] - p[0], q[1] - p[1]]; }, a = at(i0, 0), b = at(i1, t.P.length - 1), ease = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); }, out = [];
+    for (let i = 0; i < i0 - 1; i++) { const w = ease((i - i0 + W) / W), p = path.P[i]; out.push([p[0] + a[0] * w, p[1] + a[1] * w, p[2]]); } for (const q of t.P) out.push([q[0], q[1], 0]); for (let i = i1 + 2; i < path.P.length; i++) { const w = ease((i1 + W - i) / W), p = path.P[i]; out.push([p[0] + b[0] * w, p[1] + b[1] * w, p[2]]); }
+    // Only the join and the traced part are smoothed and spaced again. The rest of the route stays exactly as it was.
+    const k0 = Math.max(0, i0 - W - 4), k1 = Math.min(path.P.length, i1 + W + 4), tail = path.P.length - k1, o = new Path([...path.P.slice(0, k0), ...resample(smoothPts(out.slice(k0, out.length - tail), 2), 1), ...path.P.slice(k1)], path.edges); o.lane = t; const more = this.follow2(o, t); return more; }
+  // A route can pass the same roundabout again, or another traced one.
+  follow2(path, was) { const keep = this.traced; this.traced = keep.filter(t => t !== was && Math.hypot(t.P[0][0] - was.P[0][0], t.P[0][1] - was.P[0][1]) > 9); const o = this.traced.length ? this.follow(path) : path; this.traced = keep; (o.traced ||= []).unshift(was); return o; }
 }
 export const defaultLane = e => e.way.oneway ? 0 : e.way.lanes === 1 ? .25 : e.way.half * .5;
 
