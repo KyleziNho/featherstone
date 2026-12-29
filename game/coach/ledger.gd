@@ -129,6 +129,11 @@ func forget(since: float) -> void:
 		couldnt_tell(w.heading, w.event, "Nobody was driving.")
 
 
+## Not a fault after all, if it has not been written down yet.
+func take_back(event: String, root: String) -> void:
+	for w in _wait.duplicate(): if w.event == event and w.root == root: _wait.erase(w)
+
+
 func finish() -> void:
 	_open.clear()
 	for w in _wait.duplicate():

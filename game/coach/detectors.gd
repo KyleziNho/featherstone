@@ -76,6 +76,7 @@ var _ride := {}                   ## cyclists and motorbikes near us
 var _ride_t := -99.0              ## last time moving out for one was right
 var _ride_slow := false           ## and it was slow enough to cross a solid line for (HC rule 129)
 var _rude := {}                   ## id -> {t, v, react}: a driver breaking a rule right in front of us
+const HALF := 0.89                ## half the width of the car (player/feel.gd)
 const LANE_NOTE := "Lane not checked here: we cannot read the arrows. Ask your instructor."
 var _hit_t := -99.0
 var _sure := ""
@@ -215,6 +216,7 @@ func step(frame: Dictionary) -> void:
 		_following()
 		_passing()
 		_position()
+		_ring()
 		_hazards()
 		_law()
 	led.tick(t)
@@ -227,6 +229,9 @@ func _lost() -> void:
 		done[id] = true
 	act.clear()
 	_left_on = -1.0
+	# Leaving by another exit is a wide move too, and no fault.
+	if not _rings.is_empty(): led.take_back(_rings.id, "lane")
+	_rings = {}
 
 
 const MIRROR := {"left": "Left mirror", "rear": "Middle mirror", "right": "Right mirror"}
@@ -461,6 +466,14 @@ func _lane_choice(j: Dictionary, round: bool) -> void:
 	var lane := str(f.get("lane", ""))
 	if not round or str(e.get("lane", "")) == "single" or n < 2 or lane == "": return
 	var way := {"left": "left", "right": "right"}.get(str(e.get("signalOn", "none")), "ahead") as String
+	var allow: Array = e.get("ring", {}).get("allow", [])
+	if not allow.is_empty() and int(f.get("lane_no", 0)) > 0:      # read for each lane: which ways out it goes to
+		var can: Variant = allow[int(f.lane_no) - 1]
+		if can == null: led.couldnt_tell("position_lane", e.id, LANE_NOTE); return
+		led.chance("position_lane", e.id)
+		if not can: _mark("position_lane", "choice", "driving", e.id, "lane")
+		return
+	if e.has("ring"): led.couldnt_tell("position_lane", e.id, LANE_NOTE); return      # _ring() writes the note
 	var arrows: Array = e.get("arrows", [])
 	var k := 0 if lane == "left" else n - 1 if lane == "right" else 1 if n == 3 else -1
 	var mine := int(e.get("approach", {}).get("mine", -1))
@@ -507,7 +520,7 @@ func _through(j: Dictionary, round: bool, turn: String) -> void:
 	if round:
 		# Straight-lining. A whole lane away means another lane, which is judged separately.
 		var off := absf(float(f.get("lat", 0.0)))
-		if _held(id + "c", s < out and off > th.pos_turn and off < 2.5 and v > 2.0 and t - _ride_t > 4.0) > 1.2: _mark("position_normal", "cutting", "driving", id, "lane")
+		if _held(id + "c", not e.has("ring") and s < out and off > th.pos_turn and off < 2.5 and v > 2.0 and t - _ride_t > 4.0) > 1.2: _mark("position_normal", "cutting", "driving", id, "lane")
 		if not j.has("t_prev") and s > float(e.get("sPrev", 0.0)) - 20.0: j.t_prev = t
 	elif turn == "right" and s > out - 4.0 and s < out + 6.0 and f.has("wrong_side"):
 		led.chance("junction_cut", id)
@@ -848,6 +861,9 @@ func _conflicts() -> void:
 		var h: String = HEAD_FOR.get(m.kind, "judge_meeting")
 		var root: String = "emerge" if m.kind in ["emerge", "crossing"] else "with:" + m.kind
 		var kind := "hook" if m.kind == "hook" else "conflict"
+		if m.kind == "lane" and m.event == _rings.get("id", "") and _rings.has("first") and m.at.t < _rings.last + 3.0 and m.last > _rings.first - 3.0:
+			root = "lane"            # they had to react to the lane change: one fault, a worse one
+			kind = "ring"
 		if m.kind == "hook": root = "hook"
 		if m.kind == "cyclist":
 			root = "rider"
@@ -1169,6 +1185,62 @@ func _right_ahead() -> bool:
 ## A roundabout ahead whose arrows are not all read: the right-hand lane may be the lane for it.
 func _any_lane(e: Dictionary) -> bool:
 	return e.kind == "roundabout" and e.get("lane", "") != "single" and e.get("signalOn", "") != "left" and (e.get("arrows", []).is_empty() or null in e.arrows)
+
+
+## Keeping one lane at a roundabout whose lane lines were read: `ring` in the event, from data/lanes.json (world/ring_rounds.gd).
+## lat is measured from the line of the right lane, so 0 is the middle of it all the way through, also where it spirals outwards.
+## A driving fault, as DT1 has it. Serious only with somebody level with us in that lane, or made to react. Moving over with a
+## look and a signal, and nobody there, is allowed. Lines that are only a guess: nothing is marked, the results say so.
+var _rings := {}
+func _ring() -> void:
+	if s < 0.0 or not f.has("lat"): return
+	for e in events:
+		if e.has("ring") and not e.get("mini", false) and s > float(e.sLine) - 60.0 and s < float(e.sExit) + th.ring_after: _on_ring(e, float(e.sLine) - s, s - float(e.sExit))
+
+
+func _on_ring(e: Dictionary, d: float, gone: float) -> void:
+	var id: String = e.id
+	if _rings.get("id", "") != id: _rings = {"id": id}
+	var r := _rings
+	if d > 0.0:
+		# Standing well before the line with nothing to wait for. DT1: stopping unnecessarily at junctions.
+		if float(f.get("lead", {}).get("gap", 99.0)) < 15.0 or f.get("riders", []).any(func(q): return q.way == "same" and float(q.gap) < 15.0): r.lead = t
+		var why: bool = f.get("blocked", true) or t - float(r.get("lead", -99.0)) < 3.0 or t - maxf(maxf(_haz_t, _meet_t), _off_t) < 5.0 \
+			or f.get("signals", {}).values().any(func(q): return q != "green") or f.get("peds", {}).values().any(func(q): return q != "none") or not gears._stall.is_empty() or f.get("reverse", false) \
+			or placed and _odo < 80.0 or _off_place
+		if _held("ring_stop", v < th.stop_mph * MS and d > 12.0 and d < 40.0 and not why) > th.ring_stop: _mark("progress_hesitation", "early", "driving", id, "wait")
+	if not e.ring.sure:
+		if d <= 0.0 and not r.has("slot"):
+			r.slot = 0
+			led.note(LANE_NOTE, str(e.get("road", "")), id)
+		return
+	var wide := float(e.ring.width)
+	var lat := float(f.lat)
+	var fair: bool = not _off_place and man.is_empty() and v > 1.5 and t - maxf(_ride_t, _parked_t) > 4.0
+	var over_line: float = wide * 0.5 - HALF + th.lane_over      # this far from the middle, a wheel is that much over the line
+	if d > 0.0:
+		var aside := absf(lat / wide - roundf(lat / wide)) * wide
+		if _held("ring_between", fair and d < 12.0 and aside > over_line) > th.lane_over_s: _mark("position_lane", "straddle", "driving", id, "lane")
+		return
+	if not r.has("slot"):
+		r.slot = roundi(lat / wide)
+		led.chance("position_lane", id)
+	var off: float = lat - r.slot * wide
+	var way := 1 if off > 0.0 else -1
+	var there: bool = f.get("beside_r" if way > 0 else "beside_l", false)
+	# Signalled and looked for first: a choice, not a drift. Near our exit the left signal says "leaving", not "changing lane".
+	var for_exit: bool = way < 0 and gone < 0.0 and s > float(e.sPrev) - 12.0
+	var meant: bool = not for_exit and _ind == way and t - _ind_t > 1.0 and _any_look(t - th.mirror_before) and not there
+	var across: bool = _held("ring_over", fair and absf(off) > wide * 0.5 and not meant) > 0.3
+	var near: bool = _held("ring_near", fair and absf(off) > over_line and not meant) > th.lane_over_s
+	if absf(off) > wide * 0.5 and meant: r.slot += way; return      # moved over as one should: that is the lane now
+	if gone < 0.0:
+		if across:
+			if not r.has("first"): r.first = t
+			r.last = t
+			_mark("position_lane", "ring", "serious" if there else "driving", id, "lane")
+		elif near: _mark("position_lane", "drift", "serious" if there else "driving", id, "lane")
+	elif (across or near) and e.ring.get("exit_two", false): _mark("position_lane", "exit", "serious" if there else "driving", id, "lane")
 
 
 func _maybe_mark(kind: String, sev: String) -> void:

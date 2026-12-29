@@ -3,7 +3,7 @@ extends RefCounted
 ## What has been done, and so what "Carry on" does. The one place that decides it, for the first page and every ending.
 ## settings.did = {"gears": {lesson: times}, "park": {...}, "cars": {...}}. The one done least comes next, in this order.
 
-const GROUPS := ["gears", "park", "cars"]
+const GROUPS := ["gears", "rings", "park", "cars"]
 
 var main: Node
 
@@ -16,6 +16,7 @@ static func all(group: String, clutch := "real") -> Array:
 		"gears": return ManualCar.order().filter(func(id): return clutch != "gears" or not id in ManualCar.Lessons.NEEDS_CLUTCH)
 		"park": return ParkingGeo.IDS
 		"cars": return MeetingRoad.KINDS
+		"rings": return RingRounds.ids()
 	return []
 
 
@@ -47,6 +48,7 @@ func here() -> Array:
 	var id := str(main.level.get("id", ""))
 	if id.begins_with("gears-"): return ["gears", id.trim_prefix("gears-")]
 	if id.begins_with("park-"): return ["park", id.trim_prefix("park-")]
+	if id.begins_with("ring-"): return ["rings", id.trim_prefix("ring-")]
 	if main.coach is MeetingCoach: return ["cars", main.coach.kind]
 	return ["", ""]
 
@@ -55,6 +57,7 @@ func here() -> Array:
 func card(group: String, id: String) -> Dictionary:
 	if group == "gears": return {"id": "go:gears-" + id, "sub": ManualCar.Lessons.TITLES[id], "icon": "lever"}
 	if group == "park": return {"id": "go:park-" + id, "sub": ParkingCoach.TITLES[id], "icon": id}
+	if group == "rings": return {"id": "go:ring-" + id, "sub": RingRounds.PLACES[id], "icon": "ring"}
 	return {"id": "cars", "sub": Names.CARS, "icon": "meet"}
 
 
@@ -119,7 +122,7 @@ func route() -> String:
 
 # --- Settings from before ----------------------------------------------------------------------
 
-const KEEP := ["voice", "vignette", "traffic", "guidance", "manual", "told", "seat", "did", "fixed", "routes", "guide", "parking"]
+const KEEP := ["voice", "vignette", "traffic", "guidance", "manual", "told", "seat", "did", "fixed", "routes", "guide", "parking", "ring"]
 
 
 ## Takes what is still used from a saved file of any age, each part only if it is of the right kind. Three ways to do a

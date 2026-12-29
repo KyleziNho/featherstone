@@ -149,6 +149,30 @@
    "from": "estimate",
    "why": "stationary while clearly safe to go"
   },
+  "lane_over": {
+   "v": 0.15,
+   "unit": "m",
+   "from": "estimate",
+   "why": "a wheel this far over the lane line of a roundabout"
+  },
+  "lane_over_s": {
+   "v": 1.0,
+   "unit": "s",
+   "from": "estimate",
+   "why": "for this long"
+  },
+  "ring_after": {
+   "v": 25.0,
+   "unit": "m",
+   "from": "estimate",
+   "why": "the lane is still judged this far past the exit, where the exit has two lanes that were read"
+  },
+  "ring_stop": {
+   "v": 3.0,
+   "unit": "s",
+   "from": "estimate",
+   "why": "standing 12 to 40 m before a roundabout with nothing to wait for"
+  },
   "hesitate_serious": {
    "v": 12.0,
    "unit": "s",
@@ -1460,6 +1484,22 @@
     "conflict": {
      "say": "You moved over on someone.",
      "show": "Moved over on someone"
+    },
+    "ring": {
+     "say": "Stay in one lane all the way round.",
+     "show": "Changed lane on the roundabout"
+    },
+    "drift": {
+     "say": "Stay between the lines on the roundabout.",
+     "show": "Drifted over the lane line"
+    },
+    "straddle": {
+     "say": "Pick one lane and stay in it.",
+     "show": "Drove between two lanes"
+    },
+    "exit": {
+     "say": "Stay in your lane as you leave.",
+     "show": "Left your lane when leaving"
     }
    }
   },
@@ -1648,6 +1688,10 @@
     "green": {
      "say": "The light is green. You can go.",
      "show": "Waited at a green light"
+    },
+    "early": {
+     "say": "Do not stop before the line.",
+     "show": "Stopped before the line"
     }
    }
   },

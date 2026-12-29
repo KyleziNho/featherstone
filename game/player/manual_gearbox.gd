@@ -149,6 +149,14 @@ func put_back(g: int, brake_on: bool, back: bool) -> void:
 	rest()
 
 
+## A drive that begins on the move: in this gear, clutch up, the engine already turning at the speed for it.
+func start_in(g: int, v: float) -> void:
+	lever.reset(g)
+	_last_gear = g
+	handbrake = false
+	drive.roll_in(g, v)
+
+
 ## In exam conditions the car keeps quiet, as a real one does.
 func say(text: String) -> void:
 	if quiet and not (text.begins_with("Stalled") or text.begins_with("Stop first")): return

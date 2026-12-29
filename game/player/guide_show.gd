@@ -11,10 +11,10 @@ const AMBER := Color(1.0, 0.76, 0.25)      ## do this now. Cyan is for things to
 
 const RIBBON := "shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled, depth_draw_never;
-uniform float nose; uniform float line; uniform float slow_a; uniform float slow_b; uniform float show;
+uniform float nose; uniform float line; uniform float slow_a; uniform float slow_b; uniform float show; uniform float far = 68.0;
 void fragment() {
 	float s = UV.y; float d = s - nose; float u = abs(UV.x);
-	float a = smoothstep(1.0, 7.0, d) * (1.0 - smoothstep(42.0, 68.0, d)) * show;
+	float a = smoothstep(1.0, 7.0, d) * (1.0 - smoothstep(far * 0.62, far, d)) * show;
 	float soft = 1.0 - smoothstep(0.55, 1.0, u);
 	vec3 c = vec3(0.78, 0.80, 1.0); float k = 0.30 * soft;
 	if (COLOR.r > 0.5) k *= 0.6 * step(fract(s / 3.0), 0.35);
@@ -230,12 +230,16 @@ func road(nose: float, line: float, slow_a: float, slow_b: float, k: float) -> v
 	var here := int(nose) / PIECE
 	if here != _here:
 		_here = here
-		for i in pieces.size(): pieces[i].visible = i >= here and i <= here + 1
+		for i in pieces.size(): pieces[i].visible = i >= here and i <= here + 2
 	_ribbon.set_shader_parameter("nose", nose)
 	_ribbon.set_shader_parameter("line", line)
 	_ribbon.set_shader_parameter("slow_a", slow_a)
 	_ribbon.set_shader_parameter("slow_b", slow_b)
 	_ribbon.set_shader_parameter("show", k)
+
+
+## How far ahead the ribbon is seen.
+func reach(far: float) -> void: _ribbon.set_shader_parameter("far", far)
 
 
 ## Seen: a green tick under that mirror for a moment.

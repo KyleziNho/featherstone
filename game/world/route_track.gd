@@ -65,6 +65,8 @@ func jump(at := -1.0) -> void:
 	var t: DriveTraffic = world.traffic
 	if t and t.player:
 		var g := t.player.global_position
+		t.px = g.x; t.py = -g.z            # traffic may stand still now (a count-in) and would keep the old place
+		t.pdir = atan2(-t.player.global_basis.z.x, t.player.global_basis.z.z)
 		var p := line.project(g.x, -g.z, at, 90) if at >= 0.0 else line.project(g.x, -g.z)
 		if p.z < 8.0:
 			s = p.x; lat = p.y; last_s = s
@@ -167,6 +169,7 @@ func _guide(t: DriveTraffic, dt: float) -> void:
 func _plan() -> void:
 	way_back = null
 	turns = []
+	if not world.data.has("graph"): return      # roundabout practice: another exit ends the go
 	var t: DriveTraffic = world.traffic
 	var E: Array = world.data.graph.edges
 	var here := -1
@@ -286,6 +289,7 @@ func coach_frame(car: Node3D) -> Dictionary:
 		if r.length() < 60.0: near += 1
 		var al := r.dot(fw)
 		var la := absf(r.x * fw.y - r.y * fw.x)
+		if r.length() < 14.0 and absf(al) < Feel.HALF_LENGTH + c.hl + 2.0 and la > 0.8 and la < 5.0: f["beside_r" if r.x * fw.y - r.y * fw.x > 0.0 else "beside_l"] = true
 		var same := cos(angle_difference(c.dir, t.pdir))
 		if same > 0.6 and la < Feel.HALF_WIDTH + c.hw + 0.3:
 			var g := absf(al) - Feel.HALF_LENGTH - c.hl
@@ -478,6 +482,7 @@ func _approach_lane(f: Dictionary) -> void:
 		if f.s < float(a.from) or f.s > float(e.sLine) + 1.0: continue
 		var k := clampi(int(a.mine) + roundi(lat / float(a.width)), 0, int(a.n) - 1)
 		f.lanes = int(a.n)
+		f.lane_no = k + 1
 		f.lane = "left" if k == 0 else "right" if k == int(a.n) - 1 else "middle"
 		f.lane_sure = e.id if f.s < float(e.sLine) - 1.0 else ""
 		return

@@ -13,11 +13,12 @@ var films := 0
 ## Every page there is, card by card. A new card here is a decision, not a repair.
 const PAGES := {
 	"Featherstone Drive": ["*", "practise", "mock", "options"],
-	"Practise": ["park", "gears", "cars", "guide", "menu"],
+	"Practise": ["park", "gears", "rings", "cars", "guide", "menu"],
+	"Roundabouts": ["go:ring-vine-island", "practise"],
 	"Parking": ["go:park-reverse-bay", "go:park-parallel", "go:park-forward-bay", "go:park-pull-up-right", "practise"],
 	"Settings": ["guidance", "voice", "traffic", "clutch", "fit:start", "first", "parkhelp", "car", "shade", "back"]}
 const IN_PLACE := ["guidance", "voice", "traffic", "clutch", "parkhelp", "car", "shade"]
-const STARTS := ["first", "fit:start", "go:park-reverse-bay", "go:park-parallel", "go:park-forward-bay", "go:park-pull-up-right", "gears", "cars", "guide", "mock"]
+const STARTS := ["first", "fit:start", "go:park-reverse-bay", "go:park-parallel", "go:park-forward-bay", "go:park-pull-up-right", "gears", "go:ring-vine-island", "cars", "guide", "mock"]
 
 
 func ok(n: String, c: bool, x = "") -> void:
@@ -157,7 +158,8 @@ func suggestions() -> void:
 		s.did = {"gears": {"move": 1}}; DirAccess.remove_absolute(FirstMinute.SEEN); await home(); ok("nor for somebody who has done lessons", hero() != "first", hero()); s.did = {}; FirstMinute.remember(); await home()
 	ok("then the next lesson: gears first, the test is in a manual", hero().begins_with("go:gears-"), hero())
 	s.did = {"gears": {}}; for id in NextStep.all("gears"): s.did.gears[id] = 1
-	await home(); ok("then parking", hero() == "go:park-reverse-bay", hero())
+	await home(); ok("then a roundabout", hero() == "go:ring-vine-island", hero())
+	s.did.rings = {"vine-island": 1}; await home(); ok("then parking", hero() == "go:park-reverse-bay", hero())
 	s.did.park = {"reverse-bay": 1}; await home(); ok("the next one", hero() == "go:park-parallel", hero())
 	s.did.park = {"reverse-bay": 1, "parallel": 1, "forward-bay": 1, "pull-up-right": 1}; await home(); ok("then parked cars", hero() == "cars", hero())
 	s.did.cars = {}; for id in MeetingRoad.KINDS: s.did.cars[id] = 1
@@ -192,7 +194,7 @@ func reach() -> void:
 		var t := title()
 		if been.has(t): continue
 		been[t] = true
-		if not way.is_empty(): await page("-".join(way), 6 if t == "Settings" else 4)
+		if not way.is_empty(): await page("-".join(way), {"Settings": 6, "Practise": 5}.get(t, 4))
 		var want: Array = PAGES.get(t, []).duplicate()
 		if not want.is_empty() and want[0] == "*": want[0] = ids()[0]
 		ok("%s is as decided" % t, ids() == want, ids())
@@ -349,12 +351,12 @@ func everything() -> void:
 		main._chosen("back"); ok("  back to the pause", title() == "Paused", title())
 		main._act("menu"); await wait(0.4); ok("  carries on", main.state == main.State.DRIVE and (not pn.visible or id == "fit:start"))
 		if id == "fit:start": continue
-		main.coach.finished.emit({"good": "Parked", "fix": "Straight, and 30 cm from the kerb.", "verdict": "good"} if not test else main.coach.result())
+		main.coach.finished.emit({"good": "Parked", "fix": "Straight, and 30 cm from the kerb.", "verdict": "good"} if not test and not id.begins_with("go:ring") else main.coach.result())
 		await wait(3.0)
 		ok("  the small screen is back to the clock", main.step.is_empty() and main.cockpit.screen.now.is_empty(), main.step)
 		if not pn.visible:
 			ok("  an ending page", false, [main.state, main.coach])
 			continue
 		await ending("%s-%s" % ["result" if id in ["guide", "mock"] else "end", id], ids().slice(3))
-		ok("  what is next is not the same again", id in ["guide", "mock", "cars"] or hero() != id, hero())
+		ok("  what is next is not the same again", id in ["guide", "mock", "cars", "go:ring-vine-island"] or hero() != id, hero())
 	await home()

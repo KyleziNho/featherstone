@@ -37,6 +37,13 @@ func reset() -> void:
 	gear = 0; running = true; clutch = 0.0; _we = S.IDLE * TAU / 60.0; _go = 0.0; _since = 9.0; _crank = 0.0; force = 0.0; _crawl = 0.0; _light = 0.0; _need = 0.0
 
 
+## Already driving in this gear.
+func roll_in(g: int, v: float) -> void:
+	reset()
+	gear = g
+	_we = maxf(S.rpm_at(g, v), S.IDLE) * TAU / 60.0
+
+
 func set_gear(g: int) -> void:
 	if g != gear and g != 0: _since = 0.0
 	gear = g

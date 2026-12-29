@@ -19,6 +19,7 @@ const GROUND := ["road", "pavement", "grass", "kerb", "concrete"]
 const LIGHTS := {"red": [1, 0, 0], "redamber": [1, 1, 0], "green": [0, 0, 1], "amber": [0, 1, 0]}
 
 var data := {}
+var rounds: Array = []            ## roundabout practice only: ring_rounds.gd
 var scene := ""
 var traffic: Node3D
 var people: Node3D
@@ -41,12 +42,17 @@ static var _seen := {}            ## parsed scenes, so going back to one is quic
 
 
 func load_scene(want: String) -> void:
+	var ring := want.begins_with("ring-")      # roundabout practice: a small place with one short route after another
+	want = want.trim_prefix("ring-")
 	scene = want
 	var base := "res://data/" + want
 	if not FileAccess.file_exists(base + ".json"):
 		push_error("No exported scene called " + want)
 		return
 	data = JSON.parse_string(FileAccess.get_file_as_string(base + ".json"))
+	if ring:
+		rounds = RingRounds.build(data, want)
+		_take(rounds[0])
 	if ResourceLoader.exists("res://art/art.gd"): _art = load("res://art/art.gd")
 	_meshes(base)
 	_index_tarmac()
@@ -87,6 +93,21 @@ func load_scene(want: String) -> void:
 	built = 0.85
 	kept = {}
 	ready_to_drive.emit.call_deferred()
+
+
+## Roundabout practice: the route the learner, the examiner and the traffic go by from now on. The car is moved after this.
+func set_round(r: Dictionary) -> void:
+	_take(r)
+	route_line = r.line
+	route_line.gives = data.route.gives
+	route_line.stops = data.route.stops
+	track.line = route_line
+	traffic.know_route(route_line)
+
+
+func _take(r: Dictionary) -> void:
+	data.route = r.route
+	data.paths[0] = data.paths[0].merged({"P": r.path}, true)
 
 
 # --- Questions ------------------------------------------------------------

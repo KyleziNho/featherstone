@@ -125,7 +125,7 @@ func _process(dt: float) -> void:
 	if _due and _calm > 1.0 and _slot.keys().all(func(k): return k == "step") and main.state == main.State.DRIVE and not main._starting:
 		_due = false
 		show_cue("left", str(_left.words), "flag", 3.0)
-	var d: Dictionary = main.step if main.state == main.State.DRIVE and not main.is_test() and (main.car.enabled or main.coach is FirstMinute) and main.help_on() else {}
+	var d: Dictionary = main.step if main.state == main.State.DRIVE and (not main.is_test() or main.is_ring()) and (main.car.enabled or main.coach is FirstMinute) and main.help_on() else {}
 	if d.is_empty(): drop("step")
 	else: show_cue("step", d.main, d.get("icon", ""), 0.0)
 	for k in _slot.keys():
@@ -352,6 +352,7 @@ static func brief_fault(s: String) -> String:
 
 ## {at, words, band, marks}. {} = nothing to show.
 func told(d: Dictionary) -> void:
+	if main.is_ring(): d = {}      # 40 seconds need no bar
 	var was := progress
 	progress = float(d.get("at", -1.0)) if not d.is_empty() else -1.0
 	band = d.get("band", [])

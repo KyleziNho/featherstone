@@ -49,6 +49,7 @@ func _init() -> void:
 	for a in OS.get_cmdline_user_args(): if a.begins_with("only="): only = a.substr(5)
 	praise()
 	junctions()
+	rings()
 	lights_and_crossings()
 	others()
 	meeting()
@@ -69,6 +70,48 @@ func _init() -> void:
 	print("unused thresholds: ", led.th.keys().filter(func(k): return not src.contains("th." + k)))
 	print("%d cases, %d failed" % [total, bad])
 	quit(1 if bad or (only == "" and miss) else 0)
+
+
+## Lanes at a roundabout, where they were read. lat: metres to the right of the middle of the right lane.
+func rings() -> void:
+	var R := with(RB, {"sPrev": 350.0, "sExit": 372.0, "ring": {"sure": true, "width": 3.66, "lane": 2, "n": 3, "allow": [false, true, true], "exit_two": true}})
+	var one_out: Dictionary = R.duplicate(true)
+	one_out.ring.exit_two = false
+	var guess := with(RB, {"sPrev": 350.0, "sExit": 372.0, "ring": {"sure": false, "width": 3.66, "lane": 0, "n": 0}})
+	var x := {"lane_no": 2, "lanes": 3}
+	# Metres past the line (below 0: before it), between which the car is this far out.
+	var off := func(from: float, to: float, far: float, more := {}) -> Dictionary: return {"each": func(a, d, k):
+		a.x.lat = move_toward(a.x.lat, far if -d > from and -d < to else 0.0, 0.08)
+		if not more.is_empty() and -d > from - 8.0 and -d < to + 4.0: k.merge(more, true)}
+	j("ring: in the lane all the way", R, {}, [], x)
+	j("ring: a little off the middle", R, off.call(8.0, 60.0, 0.9), [], x)
+	j("ring: a wheel over the line, then back at once", R, off.call(10.0, 13.0, 1.3), [], x)
+	j("ring: drifts over the line", R, off.call(8.0, 45.0, 1.4), ["position_lane/drift/driving"], x)
+	j("ring: drifts, somebody on that side", R, off.call(8.0, 45.0, 1.4, {"beside_r": true}), ["position_lane/drift/serious"], x)
+	j("ring: drifts, somebody on the other side", R, off.call(8.0, 45.0, 1.4, {"beside_l": true}), ["position_lane/drift/driving"], x)
+	j("ring: changes lane", R, off.call(8.0, 60.0, 3.5), ["position_lane/ring/driving"], x)
+	j("ring: changes lane beside a car", R, off.call(8.0, 60.0, 3.5, {"beside_r": true}), ["position_lane/ring/serious"], x)
+	j("ring: changes lane and a car has to brake", R, off.call(8.0, 60.0, 3.5, {"conflicts": [{"id": 7, "kind": "lane", "decel": 4.0, "swerve": false, "hit": false, "by": "player"}]}), ["position_lane/ring/serious"], x)
+	j("ring: between two lanes at the line", R, off.call(-25.0, 0.0, 1.83), ["position_lane/straddle/driving"], x)
+	j("ring: leaves its lane on the way out", R, off.call(74.0, 110.0, 1.5), ["position_lane/exit/driving"], x)
+	j("ring: the same where one lane goes out", one_out, off.call(74.0, 110.0, 1.5), [], x)
+	j("ring: a lane that does not go there", R, {}, ["position_lane/choice/driving"], {"lane": "left", "lane_no": 1, "lanes": 3, "lat": -3.66})
+	j("ring: another lane that goes there too", R, {}, [], {"lane": "right", "lane_no": 3, "lanes": 3, "lat": 3.66})
+	j("ring: lanes only a guess", guess, off.call(8.0, 60.0, 3.5), [], {"lane_no": 2, "lanes": 3})
+	# Signal, look, clear: moving over is allowed. On the ring the left signal is the one for leaving and does not say so.
+	j("ring: to the left lane after the exit, with a look and a signal", R, {"each": func(a, d, k):
+		if d < -73.0:
+			a.x.ind = -1 if d > -92.0 else 0
+			a.x.lat = move_toward(a.x.lat, -3.5, 0.08)
+			k.look = "left"}, [], x)
+	j("ring: cuts across a lane to its exit", R, {"each": func(a, d, k): if d < -52.0: a.x.lat = move_toward(a.x.lat, -3.5, 0.08)}, ["position_lane/ring/driving"], x)
+	for q in [["", {}, ["progress_hesitation/early/driving"]], [", a car in front", {"lead": {"gap": 6.0, "v": 0.0, "id": 4}}, []], [", blocked", {"blocked": true}, []], [", red light", {"signals": {"z": "red"}}, []]]:
+		c("ring: stops 25 m before the line" + q[0], q[2], func(a):
+			a.x.merge(x, true)
+			a.to(230.0, 28.0)
+			a.to(262.0, 9.0, {"look": "rear"})
+			a.go(9.0, 0.0, q[1])
+			a.junction(R, {"slow_at": 60.0}), [R])
 
 
 func junctions() -> void:
@@ -708,7 +751,7 @@ func alone() -> void:
 			a.x.look = "rear"
 			a.to(300.0 - d, 25)
 			a.det.nobody_drove()
-			a.x.ind = -1
+			a.x.ind = -1 if d > -92.0 else 0
 			a.to(290.0, 11, {"yaw": 45.0, "look": "right"})
 			a.to(330.0, 6, {"yaw": -45.0, "look": "left"}), [with(TURN_L, {"control": "stop"})])
 

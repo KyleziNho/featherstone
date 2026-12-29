@@ -1,7 +1,7 @@
 class_name Menus
 extends RefCounted
 ## Every page of cards but Get comfortable's own. What is where is decided in status/smooth.md: each thing in one place.
-##   Home: Carry on, Practise, Mock test, Settings.   Practise: Parking, Gears, Parked cars, Guided drive.
+##   Home: Carry on, Practise, Mock test, Settings.   Practise: Parking, Gears, Roundabouts, Parked cars, Guided drive.
 ##   Settings: one page.   Every ending: Carry on, Again, Menu.   Every pause: Carry on, Start again, Settings, Menu.
 ## test/clear_menus.gd fails if a page gets more, if a thing is in two places, or if a name differs from ui/names.gd.
 
@@ -44,6 +44,7 @@ func practise() -> void:
 	var list := [
 		{"id": "park", "title": Names.PARKING, "icon": "park"},
 		{"id": "gears", "title": Names.GEARS, "icon": "lever", "off": not main.manual.on(), "sub": "" if main.manual.on() else "Manual car only"},
+		{"id": "rings", "title": Names.RINGS, "icon": "ring"},
 		{"id": "cars", "title": Names.CARS, "icon": "meet"},
 		{"id": "guide", "title": Names.GUIDED, "icon": "road"},
 		small("menu", "Back", "back")]
@@ -56,6 +57,12 @@ func parking() -> void:
 	var list := []
 	for id in ParkingGeo.IDS: list.append({"id": "go:park-" + id, "title": ParkingCoach.TITLES[id], "icon": id})
 	panel.open(Names.PARKING, "", list + [small("practise", "Back", "back")], 2, maxi(ParkingGeo.IDS.find(step.lesson("park")), 0))
+
+
+## The big ones on the test routes. Each is a set of short drives: ring_practice.gd
+func rings() -> void:
+	var list: Array = RingRounds.ids().map(func(id): return {"id": "go:ring-" + id, "title": RingRounds.PLACES[id], "icon": "ring"})
+	panel.open(Names.RINGS, "", list + [small("practise", "Back", "back")], 2)
 
 
 ## Every setting there is. A press changes it in front of you.
@@ -158,6 +165,7 @@ func starting(id: String, how: Dictionary) -> Array:
 	if id.begins_with("gears-"): return [ManualCar.Lessons.TITLES[id.trim_prefix("gears-")], "lever", ""]
 	if id == "learn": return [Names.COMFORT, "seat", ""] if how.get("mode") == "comfort" else [Names.TUTORIAL, "hand", ""]
 	if Guide.is_guide(how): return [Names.GUIDED, "road", ""]
+	if id.begins_with("ring-"): return [RingRounds.PLACES.get(id.trim_prefix("ring-"), Names.RINGS), "ring", ""]
 	if id.begins_with("meet-"): return [Names.CARS, "meet", ""]
 	if how.has("from_s"): return [Names.TRY_BIT, "again", ""]
 	return [Names.MOCK, "test", main._title(id)]
@@ -169,6 +177,8 @@ func chosen(id: String) -> bool:
 	match id:
 		"practise": practise()
 		"park": parking()
+		"rings": rings()
+		"ring-next": main.ring.next()
 		"options": options()
 		"gears": main.start_level("gears-" + step.lesson("gears"))
 		"cars":
