@@ -8,6 +8,7 @@
 
 ## Coached drive (26 December, robot and flat screen only, not yet in the headset)
 - On the road > Coached drive: rio-10 with every step shown when it is due, stars for what was really done. Starts at once; carries on where they left off.
+- Roundabouts tab > Vine Island: one way in and out after another, about 40 s each, starting on the move; a short result, then the next by itself. ring_practice.gd (order, guidance, result), world/ring_rounds.gd (the ways, from data/lanes.json only). A new place: its scene, its lanes, one line in PLACES. Test: test/ring.gd. Not tried in the headset.
 - guide_plan.gd makes the plan from the route events, the route's own speeds and the marking numbers. To read it: guide_plan_rio-10.txt, written by `test/guide.gd -- --plan`. Write it again after every map export; `--rules` fails if it is out of date. Then run test/make_stop_places.gd.
 - guide.gd decides and counts, from the examiner's own record only (detectors.seen, .act, last_frame). guide_show.gd draws. Words go through `_say` to ui/hud.gd.
 - It never says go. A lane is named only where its arrows were seen in the photo; elsewhere "Follow the signs" and a dashed ribbon.

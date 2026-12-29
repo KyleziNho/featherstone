@@ -1,0 +1,158 @@
+{
+ "about": "MADE UP for tests: these are not the real lanes and are never shown to the learner. The real ones are data/lanes.json.",
+ "vine-island": {
+  "n-a449": {
+   "lanes": [
+    {
+     "n": 1,
+     "painted": [
+      "TEST"
+     ],
+     "arrow": [
+      "ahead"
+     ],
+     "to": [
+      "s-a449"
+     ],
+     "certain": "seen"
+    },
+    {
+     "n": 2,
+     "painted": [
+      "TEST"
+     ],
+     "arrow": [
+      "ahead"
+     ],
+     "to": [
+      "s-a449"
+     ],
+     "certain": "seen"
+    },
+    {
+     "n": 3,
+     "painted": [
+      "TEST"
+     ],
+     "arrow": [
+      "right"
+     ],
+     "to": [
+      "w-wobaston"
+     ],
+     "certain": "seen"
+    }
+   ],
+   "paths": {
+    "s-a449": {
+     "lane": 1
+    },
+    "w-wobaston": {
+     "lane": 3
+    }
+   }
+  },
+  "s-a449": {
+   "lanes": [
+    {
+     "n": 1,
+     "painted": [
+      "TEST"
+     ],
+     "arrow": [
+      "left"
+     ],
+     "to": [
+      "w-wobaston"
+     ],
+     "certain": "seen"
+    },
+    {
+     "n": 2,
+     "painted": [
+      "TEST"
+     ],
+     "arrow": [
+      "ahead"
+     ],
+     "to": [
+      "n-a449"
+     ],
+     "certain": "seen"
+    },
+    {
+     "n": 3,
+     "painted": [
+      "TEST"
+     ],
+     "arrow": [
+      "right"
+     ],
+     "to": [
+      "n-a449"
+     ],
+     "certain": "seen"
+    }
+   ],
+   "paths": {
+    "w-wobaston": {
+     "lane": 1
+    },
+    "n-a449": {
+     "lane": 2
+    }
+   }
+  },
+  "w-wobaston": {
+   "lanes": [
+    {
+     "n": 1,
+     "painted": [
+      "TEST"
+     ],
+     "arrow": [
+      "left"
+     ],
+     "to": [
+      "n-a449"
+     ],
+     "certain": "seen"
+    },
+    {
+     "n": 2,
+     "painted": [
+      "TEST"
+     ],
+     "arrow": [
+      "right"
+     ],
+     "to": [
+      "s-a449"
+     ],
+     "certain": "seen"
+    },
+    {
+     "n": 3,
+     "painted": [
+      "TEST"
+     ],
+     "arrow": [
+      "right"
+     ],
+     "to": [
+      "s-a449"
+     ],
+     "certain": "seen"
+    }
+   ],
+   "paths": {
+    "n-a449": {
+     "lane": 1
+    },
+    "s-a449": {
+     "lane": 3
+    }
+   }
+  }
+ }
+}

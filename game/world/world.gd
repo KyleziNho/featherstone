@@ -10,6 +10,7 @@ const LAYER_GROUND := 1
 const LOOKS := {
 	"road": [Color(0.19, 0.195, 0.205), 0.92], "pavement": [Color(0.50, 0.49, 0.47), 0.95], "grass": [Color(0.23, 0.31, 0.14), 1.0],
 	"kerb": [Color(0.62, 0.61, 0.58), 0.9], "concrete": [Color(0.55, 0.55, 0.53), 0.9], "paint": [Color(0.90, 0.90, 0.87), 0.7],
+	"buff": [Color(0.42, 0.37, 0.33), 0.92], "red": [Color(0.32, 0.25, 0.25), 0.92], "paving_brown": [Color(0.55, 0.45, 0.41), 0.95], "soil": [Color(0.22, 0.17, 0.12), 1.0],
 	"metal": [Color.WHITE, 0.55], "hedge": [Color(0.17, 0.21, 0.10), 1.0], "wall_red": [Color(0.52, 0.27, 0.20), 0.95],
 	"wall_brown": [Color(0.45, 0.33, 0.25), 0.95], "wall_render": [Color(0.80, 0.77, 0.70), 0.95], "wall_industrial": [Color(0.60, 0.64, 0.67), 0.7],
 	"roof_grey": [Color(0.27, 0.28, 0.31), 0.9], "roof_clay": [Color(0.42, 0.25, 0.19), 0.9], "roof_industrial": [Color(0.52, 0.54, 0.56), 0.7],
@@ -19,6 +20,7 @@ const GROUND := ["road", "pavement", "grass", "kerb", "concrete"]
 const LIGHTS := {"red": [1, 0, 0], "redamber": [1, 1, 0], "green": [0, 0, 1], "amber": [0, 1, 0]}
 
 var data := {}
+var rounds: Array = []            ## roundabout practice only: ring_rounds.gd
 var scene := ""
 var traffic: Node3D
 var people: Node3D
@@ -41,12 +43,17 @@ static var _seen := {}            ## parsed scenes, so going back to one is quic
 
 
 func load_scene(want: String) -> void:
+	var ring := want.begins_with("ring-")      # roundabout practice: a small place with one short route after another
+	want = want.trim_prefix("ring-")
 	scene = want
 	var base := "res://data/" + want
 	if not FileAccess.file_exists(base + ".json"):
 		push_error("No exported scene called " + want)
 		return
 	data = JSON.parse_string(FileAccess.get_file_as_string(base + ".json"))
+	if ring:
+		rounds = RingRounds.build(data, want)
+		_take(rounds[0])
 	if ResourceLoader.exists("res://art/art.gd"): _art = load("res://art/art.gd")
 	_meshes(base)
 	_index_tarmac()
@@ -87,6 +94,22 @@ func load_scene(want: String) -> void:
 	built = 0.85
 	kept = {}
 	ready_to_drive.emit.call_deferred()
+
+
+## Roundabout practice: the route the learner, the examiner and the traffic go by from now on. The car is moved after this.
+func set_round(r: Dictionary) -> void:
+	_take(r)
+	route_line = r.line
+	route_line.gives = data.route.gives
+	route_line.stops = data.route.stops
+	track.line = route_line
+	track.also = r.also
+	traffic.know_route(route_line)
+
+
+func _take(r: Dictionary) -> void:
+	data.route = r.route
+	data.paths[0] = data.paths[0].merged({"P": r.path}, true)
 
 
 # --- Questions ------------------------------------------------------------
@@ -288,7 +311,7 @@ func _meshes(base: String) -> void:
 		var mi := MeshInstance3D.new()
 		mi.mesh = m
 		mi.name = "%s_%d_%d" % [n, p.cell[0], p.cell[1]]
-		var flat := n in ["road", "pavement", "grass", "paint", "kerb"]
+		var flat := n in ["road", "pavement", "grass", "paint", "kerb", "strip", "buff", "red", "paving_brown", "soil", "bed"]
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if flat else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		if n in ["paint", "kerb", "metal", "sign"]: mi.visibility_range_end = 380.0
 		add_child(mi)

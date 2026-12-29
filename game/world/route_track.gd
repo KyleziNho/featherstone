@@ -11,6 +11,7 @@ var line: DriveLine          ## the whole route
 var s := -1.0                ## car centre along the route, -1 when off it
 var lat := 0.0
 var last_s := 0.0
+var also := {}                ## roundabout practice: other lanes for the same exit {lane: DriveLine}
 var off_route := false
 var way_back: DriveLine
 var back_s := 0.0
@@ -65,6 +66,8 @@ func jump(at := -1.0) -> void:
 	var t: DriveTraffic = world.traffic
 	if t and t.player:
 		var g := t.player.global_position
+		t.px = g.x; t.py = -g.z            # traffic may stand still now (a count-in) and would keep the old place
+		t.pdir = atan2(-t.player.global_basis.z.x, t.player.global_basis.z.z)
 		var p := line.project(g.x, -g.z, at, 90) if at >= 0.0 else line.project(g.x, -g.z)
 		if p.z < 8.0:
 			s = p.x; lat = p.y; last_s = s
@@ -81,7 +84,9 @@ func _physics_process(dt: float) -> void:
 	if last_s == 0.0 and s < 0.0 and not off_route: jump()
 	var hint := s if s >= 0.0 else last_s
 	var p := line.project(x, y, hint, 24 if s >= 0.0 else 160)
-	var fits := p.z < 5.5 and cos(angle_difference(line.dir(p.x), t.pdir)) > (0.2 if s >= 0.0 else 0.8)
+	var off: float = p.z
+	if s >= 0.0 and off >= 5.5: for l in also.values(): off = minf(off, l.project(x, y, hint, 40).z)      # in another lane that is right too
+	var fits := off < 5.5 and cos(angle_difference(line.dir(p.x), t.pdir)) > (0.2 if s >= 0.0 else 0.8)
 	if s >= 0.0:
 		if p.z < 9.0 and (fits or absf(t.pv) < 1.0 or t.player.get("reverse") == true or p.z < 3.0):
 			s = p.x; lat = p.y; last_s = s; _lost = 0.0
@@ -167,6 +172,7 @@ func _guide(t: DriveTraffic, dt: float) -> void:
 func _plan() -> void:
 	way_back = null
 	turns = []
+	if not world.data.has("graph"): return      # roundabout practice: another exit ends the go
 	var t: DriveTraffic = world.traffic
 	var E: Array = world.data.graph.edges
 	var here := -1
@@ -279,6 +285,7 @@ func coach_frame(car: Node3D) -> Dictionary:
 	f.stopped_for = _stood and _faced
 	var fw := Vector2(sin(t.pdir), cos(t.pdir))
 	var near := 0
+	var on_ring: bool = s >= 0.0 and _next_give > 0 and line.gives[_next_give - 1].kind == "ring" and s - float(line.gives[_next_give - 1].s) < 120.0
 	var onc := 1e9
 	for c in t.cars:
 		var r := Vector2(c.x - t.px, c.y - t.py)
@@ -287,6 +294,8 @@ func coach_frame(car: Node3D) -> Dictionary:
 		var al := r.dot(fw)
 		var la := absf(r.x * fw.y - r.y * fw.x)
 		var same := cos(angle_difference(c.dir, t.pdir))
+		if same > 0.6 and absf(al) < Feel.HALF_LENGTH + c.hl and la > 0.8 and la < 5.0 and not (on_ring and c.fixed and absf(c.v) < 0.3):      # level with us, not one waiting to come in
+			f["beside_r" if r.x * fw.y - r.y * fw.x > 0.0 else "beside_l"] = true
 		if same > 0.6 and la < Feel.HALF_WIDTH + c.hw + 0.3:
 			var g := absf(al) - Feel.HALF_LENGTH - c.hl
 			if al > 0.0 and g < 80.0 and g < f.get("lead", {"gap": 1e9}).gap: f.lead = {"id": c.id, "gap": g, "v": c.v * 2.23694}
@@ -351,6 +360,9 @@ func coach_frame(car: Node3D) -> Dictionary:
 	_breach(t, f)
 	_marked_areas(t, f)
 	f.off_route = off_route
+	if s >= 0.0 and not also.is_empty():
+		f.also_lat = {}
+		for n in also: f.also_lat[n] = also[n].project(world.traffic.px, world.traffic.py, s, 40).y
 	return f
 
 
@@ -478,6 +490,7 @@ func _approach_lane(f: Dictionary) -> void:
 		if f.s < float(a.from) or f.s > float(e.sLine) + 1.0: continue
 		var k := clampi(int(a.mine) + roundi(lat / float(a.width)), 0, int(a.n) - 1)
 		f.lanes = int(a.n)
+		f.lane_no = k + 1
 		f.lane = "left" if k == 0 else "right" if k == int(a.n) - 1 else "middle"
 		f.lane_sure = e.id if f.s < float(e.sLine) - 1.0 else ""
 		return

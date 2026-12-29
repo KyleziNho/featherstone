@@ -4,7 +4,7 @@ extends RefCounted
 ## What follows a lesson is always the next one of its own kind: never something else by surprise.
 ## settings.did = {"gears": {lesson: times}, "park": {...}, "cars": {...}}. The one done least comes next, in this order.
 
-const GROUPS := ["gears", "park", "cars"]
+const GROUPS := ["gears", "rings", "park", "cars"]
 
 var main: Node
 
@@ -17,6 +17,7 @@ static func all(group: String, clutch := "real") -> Array:
 		"gears": return ManualCar.order().filter(func(id): return clutch != "gears" or not id in ManualCar.Lessons.NEEDS_CLUTCH)
 		"park": return ParkingGeo.IDS
 		"cars": return MeetingRoad.KINDS
+		"rings": return RingRounds.ids()
 	return []
 
 
@@ -48,6 +49,7 @@ func here() -> Array:
 	var id := str(main.level.get("id", ""))
 	if id.begins_with("gears-"): return ["gears", id.trim_prefix("gears-")]
 	if id.begins_with("park-"): return ["park", id.trim_prefix("park-")]
+	if id.begins_with("ring-"): return ["rings", id.trim_prefix("ring-")]
 	if main.coach is MeetingCoach: return ["cars", main.coach.kind]
 	return ["", ""]
 
@@ -127,7 +129,7 @@ func route(but := "") -> String:
 
 # --- Settings from before ----------------------------------------------------------------------
 
-const KEEP := ["voice", "vignette", "traffic", "guidance", "manual", "told", "seat", "did", "fixed", "routes", "guide", "parking", "results", "tab"]
+const KEEP := ["voice", "vignette", "traffic", "guidance", "manual", "told", "seat", "did", "fixed", "routes", "guide", "parking", "results", "tab", "ring"]
 
 
 ## Takes what is still used from a saved file of any age, each part only if it is of the right kind. Three ways to do a

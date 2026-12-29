@@ -3,7 +3,7 @@ extends SceneTree
 ## Taken from the game's own scripts and routes, so a changed line is a changed list. Lines with a distance or a speed put in
 ## while playing are not here: Voice notes them in heard.txt the first time, and they are added.
 ##   godot --headless --xr-mode off -s res://ui/voice_lines.gd
-const SPEAKERS := ["coach/script.gd", "coach/ledger.gd", "coach/coach.gd", "player/main.gd", "player/parking_coach.gd", "player/parking_geo.gd", "player/first_minute.gd", "player/touch_areas.gd", "player/guide.gd", "player/guide_plan.gd", "player/meeting_coach.gd", "player/spare_brake.gd", "player/controller_watch.gd",
+const SPEAKERS := ["coach/script.gd", "coach/ledger.gd", "coach/coach.gd", "player/main.gd", "player/parking_coach.gd", "player/parking_geo.gd", "player/first_minute.gd", "player/touch_areas.gd", "player/guide.gd", "player/guide_plan.gd", "player/ring_practice.gd", "player/meeting_coach.gd", "player/spare_brake.gd", "player/controller_watch.gd",
 	"player/manual_car.gd", "player/manual_gearbox.gd", "gearbox/gearbox.gd", "gearbox/gear_lessons.gd"]
 const OUT := "user://voice/lines.txt"
 

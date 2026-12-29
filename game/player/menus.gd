@@ -220,6 +220,7 @@ func starting(id: String, how: Dictionary) -> Array:
 	if id.begins_with("gears-"): return [ManualCar.Lessons.TITLES[id.trim_prefix("gears-")], "lever", ""]
 	if id == "learn": return [Names.COMFORT, "seat", ""] if how.get("mode") == "comfort" else [Names.TUTORIAL, "hand", ""]
 	if Guide.is_guide(how): return [Names.GUIDED, "road", ""]
+	if id.begins_with("ring-"): return [RingRounds.PLACES.get(id.trim_prefix("ring-"), Names.RINGS), "ring", ""]
 	if id.begins_with("meet-"): return [Names.CARS, "meet", ""]
 	if how.has("from_s"): return [Names.TRY_BIT, "fix", ""]
 	return [Names.MOCK, "test", main._title(id)]
@@ -235,6 +236,7 @@ func chosen(id: String) -> bool:
 		home("", id)
 		return true
 	match id:
+		"ring-next": main.ring.next()
 		"options": options()
 		"cars":
 			if main.coach is MeetingCoach and main.state == main.State.RESULT: main.go_again(main.coach.another)

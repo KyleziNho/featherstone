@@ -28,6 +28,10 @@ t('look_window',30.0,'m',E,'looks counted from this far before the line')
 t('stop_mph',0.6,'mph',E,'slower than this is stopped')
 t('stop_zone',6.0,'m',E,'stopped within this of the line counts at a stop sign')
 t('hesitate',5.0,'s',E,'stationary while clearly safe to go')
+t('lane_over',0.15,'m',E,'a wheel this far over the lane line of a roundabout')
+t('lane_over_s',1.0,'s',E,'for this long')
+t('ring_after',25.0,'m',E,'the lane is still judged this far past the exit, where the exit has two lanes that were read')
+t('ring_stop',3.0,'s',E,'standing 12 to 40 m before a roundabout with nothing to wait for')
 t('hesitate_serious',12.0,'s',E,'and with someone held up behind')
 t('pos_turn',1.2,'m',E,'wrong side of the lane before turning; map is only good to 0.5 m')
 t('wrong_side',0.6,'m',E,'body over the centre line')
@@ -174,7 +178,9 @@ h('judge_crossing','Judgement: crossing traffic','Judgement','yes','The oncoming
 h('position_normal','Positioning: normal driving','Positioning','partly','Map widths are good to about 0.5 m, so only clear errors count.','each two minutes of driving','lat, kerb_gap, wrong_side, oncoming','Too close to the kerb or the centre.','Keeps too close, putting others at risk.',AD,
  {'off':("Keep to the middle of your lane.","Out of position"),'kerb':("You are too close to the kerb.","Too close to kerb"),'wrong':("Keep to your side of the road.","Over the centre line"),'cutting':("Follow the curve of the roundabout.","Straight-lined the roundabout")})
 h('position_lane','Positioning: lane discipline','Positioning','partly','A lane is marked wrong only where its own arrow was read and does not allow the way you go. Anywhere else it is not judged.','each marked roundabout or two-lane road','lane, laneSource, lanes, conflicts','Straddles lanes or stays in the wrong one.','Changes lane into someone.',hit,
- {'choice':("You were in the wrong lane.","Wrong lane"),'right':("Move back to the left lane.","Stayed in right lane"),'conflict':("You moved over on someone.","Moved over on someone")})
+ {'choice':("You were in the wrong lane.","Wrong lane"),'right':("Move back to the left lane.","Stayed in right lane"),'conflict':("You moved over on someone.","Moved over on someone"),
+  'ring':("Stay in one lane all the way round.","Changed lane on the roundabout"),'drift':("Stay between the lines on the roundabout.","Drifted over the lane line"),
+  'straddle':("Pick one lane and stay in it.","Drove between two lanes"),'exit':("Stay in your lane as you leave.","Left your lane when leaving")})
 h('pedestrian_crossings','Pedestrian crossings','Pedestrian crossings','yes','The game knows who is waiting, who is crossing, and when you passed.','each crossing with someone on or waiting','peds, signals, s, speed','Late to react to someone at a crossing.','Does not give way to someone who has started to cross.',"Someone is hit or has to jump clear.",
  {'crossing':("Someone was on the crossing.","Did not stop for pedestrian"),'waiting':("Someone was waiting to cross.","Passed a waiting pedestrian"),'stopped_on':("Do not stop on a crossing.","Stopped on the crossing")})
 h('normal_stop','Position: normal stops','Position/normal stops','yes','The game knows where you stopped and what is there.','each time you are asked to pull up','kerb_gap, stop_bad','Part-blocks a driveway, or is far from the kerb.','Blocks someone, or stops somewhere illegal.',AD,
@@ -190,7 +196,7 @@ h('speed','Use of speed','Use of speed','yes','Speed is exact. Not marked where 
 h('progress_speed','Progress: appropriate speed','Progress','yes','Compared with a sensible speed for that road. Not marked near junctions, bends or traffic.','each two minutes of clear road','speed, sensible, lead, event','Too slow for a clear road.','Holds others up for a long time.',AD,
  {'slow':("The road is clear. Build up speed.","Too slow for the road")})
 h('progress_hesitation','Progress: undue hesitation','Progress','yes','Uses the same clear-gap test as the traffic.','each time you wait at a line','gap, blocked, signals, speed, behind','Does not go when it is safe.','Stops and waits when it is safe to go.',"Unlikely, unless others take risks to get past.",
- {'wait':("It was clear. You could go.","Waited when it was clear"),'green':("The light is green. You can go.","Waited at a green light")})
+ {'wait':("It was clear. You could go.","Waited when it was clear"),'green':("The light is green. You can go.","Waited at a green light"),'early':("Do not stop before the line.","Stopped before the line")})
 h('signs','Response: traffic signs','Response to signs and signals','partly','Stop, no entry and keep left are seen. Speed signs count under speed.','each stop sign or banned way','breach, speed, sLine','Late response with no effect.','Does not obey: a breach of the law.',AD,
  {'stop':("Stop fully at a stop sign.","Did not stop at sign"),'breach':("You passed a sign that says no.","Ignored a road sign")})
 h('markings','Response: road markings','Response to signs and signals','partly','Box junctions and solid lines are seen where they are mapped.','each box junction or solid line','box, breach','Stops briefly in a box junction.','Breaks a marking that is law, and it matters.',AD,

@@ -3,6 +3,7 @@ extends "res://tests/full_mock.gd"
 ## It takes over the pedals and the lever; steering, looks, signals and giving way are unchanged.
 ##   godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/manual_route.gd -- --manual --mute --nosave --flat --from=700 --to=1900 [--help_level=gears|helped|real]
 var gas_i := 0.0; var waited := 0.0; var clutch := 0.0; var want_gear := 1; var step := "stand"; var step_t := 0.0; var changes := 0; var stalls := 0; var linked = null; var was_gear := 0
+var off_in := 1                  ## the gear it moves off in. 3 is a mistake on purpose
 
 
 func _tick() -> void:
@@ -58,17 +59,17 @@ func _pedals(r: Dictionary, dt: float) -> void:
 	var easy: bool = gb.settings.help == "gears"
 	waited = waited + dt if v < 0.05 and not need_go else 0.0
 	step_t += dt
-	if v < 0.3 and step in ["go", "change"] and not need_go: _to("stand")
+	if v < 0.3 and step in ["go", "change", "pull", "bite"] and not need_go: _to("stand")
 	match step:
 		"stand":
 			clutch = 0.0 if easy or gb.gear == 0 else 1.0
 			gas = 0.0
-			want_gear = -1 if back else 1
+			want_gear = -1 if back else off_in
 			if waited > 3.0: r.handbrake = true
 			if waited > 3.5 and not easy: want_gear = 0
 			if need_go: _to("ready")
 		"ready":                       # clutch down, 1st, then up to the bite with the handbrake still on
-			want_gear = -1 if back else 1
+			want_gear = -1 if back else off_in
 			gas = 0.0
 			if not easy: clutch = 1.0
 			if gb.gear == want_gear and step_t > 0.4: _to("bite")
@@ -80,7 +81,7 @@ func _pedals(r: Dictionary, dt: float) -> void:
 				_to("pull")
 		"pull":
 			gas = 0.40 if not easy else maxf(gas, 0.25)
-			clutch = move_toward(clutch, 0.0, dt / 1.8)
+			clutch = move_toward(clutch, 0.0, dt / 1.8) if need_go or easy else 1.0      # changed our mind: clutch down again
 			if clutch <= 0.0 and v > 1.0: _to("go")
 			if not need_go and v > 1.0: _to("go")
 		"go":
@@ -89,11 +90,18 @@ func _pedals(r: Dictionary, dt: float) -> void:
 			if back: want_gear = -1
 			elif step_t > 1.2 and _gear(v * 2.237, gb.gear) != gb.gear and v > 1.5: _to("change"); want_gear = _gear(v * 2.237, gb.gear)
 			if not easy and (brake > 0.0 and v < 2.6 or v < (1.2 if gb.gear == 1 else 2.0)): clutch = 1.0
+			if not easy and need_go and v < 0.3 and step_t > 1.0: _to("ready")      # nearly stopped, then clear again: find the bite again
 		"change":
 			gas = 0.0
 			if not easy: clutch = move_toward(clutch, 1.0 if gb.gear != want_gear else 0.0, dt / (0.12 if gb.gear != want_gear else 0.7))
 			if gb.gear == want_gear and clutch <= 0.0 and step_t > 0.4: _to("go")
 			elif step_t > 3.0: _to("go")
+	if not gb.running:                 # stalled: handbrake, clutch right down, start it, then move off again
+		r.handbrake = true
+		gas = 0.0
+		clutch = 1.0
+		if gb.settings.help == "real" and gb.clutch > 0.9 and step_t > 0.0: gb.start()
+		_to("ready")
 	r.gear = want_gear if easy or clutch > 0.9 or step == "stand" else gb.gear
 	r.clutch = clutch
 	r.throttle = gas

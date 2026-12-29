@@ -67,7 +67,7 @@ static func fill(p: MeshInstance3D, c: Dictionary, size: Vector2, ink: Color) ->
 		_value(p, c, mid, words, -size.y * 0.17)
 		return
 	var lift := size.y * (0.17 if c.get("hero", false) else 0.16)
-	_put(p, CardPanel.text(title, maxf(_fit(title, big, words), 0.0255) if c.has("icon") else big, ink, words), Vector3(mid, lift if sub != "" else 0.0, 0.004))
+	_put(p, CardPanel.text(title, _letters(title, big, words) if c.has("icon") else big, ink, words), Vector3(mid, lift if sub != "" else 0.0, 0.004))
 	if sub != "": _put(p, CardPanel.text(sub, _fit(sub, 0.032, words) if c.has("icon") else 0.027, CardPanel.INK if c.get("hero", false) else CardPanel.DIM, words), Vector3(mid, -lift * 1.25, 0.004))
 
 
@@ -91,6 +91,13 @@ static func _value(p: MeshInstance3D, c: Dictionary, mid: float, words: float, y
 static func _put(p: Node3D, n: Node3D, at: Vector3) -> void:
 	n.position = at
 	p.add_child(n)
+
+
+## Two words may take two lines, one word must fit as it is: it was cut in "Roundabouts".
+static func _letters(s: String, big: float, wide: float) -> float:
+	var h := maxf(_fit(s, big, wide), 0.0255)
+	if not " " in s: h = minf(h, h * wide * 0.97 / CardPanel.wide_of(s, h))
+	return h
 
 
 static func _fit(s: String, h: float, wide: float) -> float: return minf(h, wide / maxf(s.length() * 0.52, 1.0))

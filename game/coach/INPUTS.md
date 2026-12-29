@@ -8,6 +8,9 @@ Rule: leave a key OUT if you do not know it. Missing = "couldn't tell", never a 
 | lat | car centre minus lane path, + = right |
 | limit, sensible | mph. limit 0 = unknown. sensible = route.v here |
 | lane, lanes | "left"/"middle"/"right" actually occupied, and count |
+| lane_no | the lane from the left, 1 = left, while the lanes on the approach are known |
+| beside_l, beside_r | true: somebody level with us and going our way in the next lane (not one waiting to come in) |
+| also_lat | {lane: metres right of that lane's own line}, for other lanes that are painted for our exit |
 | wrong_side | metres the car body is over the centre line of a two-way road (0 if none) |
 | kerb_gap | metres from nearside tyres to kerb. On the right-hand kerb use kerb_gap_r |
 | wheels_up | how many wheels are on the pavement |
@@ -86,6 +89,7 @@ Never a fault: skipping gears, a grind by itself, pulling away in second, clutch
 
 Events in data.route.events, by s: {id, kind, s, sLine, sExit, ...}
 - turn/giveway/stop/signals: turn "left"/"right"/"ahead", control "none"/"giveway"/"stop"/"signals", emerge (bool: joining a bigger road), stop_id, name
+- roundabout with `ring` {sure, width, lane, n, allow: per lane true/false/null (not read), exit_two}: lane faults on the ring (detectors.gd, _ring). From data/lanes.json through world/ring_rounds.gd. sure false = nothing is marked, only a note.
 - roundabout: + approach.arrows (one entry per lane, left to right: ["left","ahead","right"] as read, null = cannot be read; without it coach/arrows.json is used), exitNo, turn, lane, laneSource (advice only, never makes a fault), signalOn, signalOff, sPrev, mini, lanes
 - crossing: type "zebra"/"signal"
 - normal_stop: s = start of a safe stretch, sEnd

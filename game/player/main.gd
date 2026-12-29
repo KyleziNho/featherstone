@@ -27,6 +27,7 @@ var audio: CarAudio
 var voice: Voice
 var rewards := Rewards.new()
 var guide := Guide.new()          ## Coached drive: what to do and when, shown on the road and in the car
+var ring := RingPractice.new()    ## the Roundabouts tab
 var manual := ManualCar.new(self)      ## the car with a gear lever: manual_car.gd
 var look := Look.new()
 var setup: Node                   ## mirrors, wheel and seat, set by the learner: game/setup
@@ -44,7 +45,7 @@ var report := {}
 var picked := {}                  ## the fault being looked at
 var page := 0
 var settings := {"version": 2, "guidance": true, "parking": 0, "voice": true, "traffic": "normal", "vignette": 1, "manual": true, "told": [], "seat": [0.0, 0.0, 0.0],
-	"did": {}, "fixed": "", "routes": {}, "results": {}, "tab": "tests", "guide": {"at": 0.0, "places": {}, "streak": 0}}      ## next_step.gd from_file() reads old ones
+	"did": {}, "fixed": "", "routes": {}, "results": {}, "tab": "tests", "ring": {}, "guide": {"at": 0.0, "places": {}, "streak": 0}}      ## next_step.gd from_file() reads old ones
 signal help_changed(on: bool)     ## Settings > Guidance: ask help_on()
 var step := {}                    ## what the lesson wants now: {icon, main, next}. The small screen and the windscreen both show this
 var menus: Menus
@@ -124,6 +125,8 @@ func _ready() -> void:
 	rewards.setup(self)
 	add_child(guide)
 	guide.setup(self)
+	add_child(ring)
+	ring.setup(self)
 	add_child(ControllerWatch.new(self))
 	add_child(LostController.new(self))
 	add_child(HeadsetOff.new(self))
@@ -274,6 +277,7 @@ func start_level(id: String, extra := {}) -> void:
 	level = {"id": id, "seed": Time.get_ticks_usec() % 100000, "controls": []}      # no controls: the examiner asks for none on the way
 	level.merge(extra, true)
 	if id.begins_with("gears-"): manual.set_on(true)
+	ring.forget()
 	var began := clock
 	if not await _load_world(id, no): return
 	_hide_caption()
@@ -389,7 +393,11 @@ func is_test() -> bool:
 
 
 ## A marked test: a whole one, not a bit of it tried again and not the guided drive. Nobody helps here.
-func is_mock() -> bool: return not level.is_empty() and is_test() and not level.has("from_s") and not Guide.is_guide(level)
+func is_mock() -> bool: return not level.is_empty() and is_test() and not is_ring() and not level.has("from_s") and not Guide.is_guide(level)
+
+
+## One roundabout, one way after another: ring_practice.gd
+func is_ring() -> bool: return str(level.get("id")).begins_with("ring-")
 
 
 func is_gears() -> bool:
@@ -428,6 +436,7 @@ func retry() -> void:
 	_last_event = -1
 	for k in ["safety", "turn", "say", "serious", "fault", "guide", "praise"]: hud.drop(k)
 	test_over.begin()
+	if is_ring(): ring.place()
 	car.reset_to(_start_pose())
 	if world.has_method("car_moved"):      # tells the route tracker where the car went
 		var at := float(level.get("from_s", 0.0))
@@ -455,6 +464,7 @@ func retry() -> void:
 		for h in coach.hotspots.spots: coach.hotspots._said[h.id] = true
 	rewards.begin(coach, level.get("resume", {}).get("rewards", {}))
 	guide.begin(coach)
+	if is_ring(): ring.go()
 	if level.has("resume"):
 		level.erase("resume")       # "Start again" after a resume is a fresh test
 		level.erase("pose")
@@ -653,7 +663,7 @@ func _make_coach() -> void:
 			if coach == null and ResourceLoader.exists(path):
 				var r: Resource = load(path)
 				coach = r.instantiate() if r is PackedScene else r.new()
-				if coach and is_test(): coach.add_child(StopMarks.new(self))
+				if coach and is_test() and not is_ring(): coach.add_child(StopMarks.new(self))
 	if coach == null: return
 	coach.name = "Coach"
 	add_child(coach)
@@ -710,6 +720,12 @@ func _finished(r: Dictionary, at_once := false) -> void:
 	_step({})
 	audio.play("good")
 	if guide.finish(): return
+	if is_ring():
+		_note("RESULT " + JSON.stringify(r.get("faults", []).map(func(f): return "%s/%s %s" % [f.heading, f.kind, f.severity])))
+		_hide_caption()
+		rig.menu_open = true
+		ring.ended(r)
+		return
 	menus.step.finished(r)
 	_note("RESULT " + JSON.stringify(r.duplicate()).left(1500))
 	if not is_test():
@@ -837,6 +853,13 @@ func _pause(why := "") -> void:
 	hud.clear()
 	menus.pause(kept, why)
 
+
+
+## A drive that begins on the move: time to take the wheel first.
+func count_in() -> void:
+	car.enabled = false
+	_freeze(true)
+	_count = COUNT
 
 
 ## After a pause on the move. Everything stays still, steering as it was, until this has run out.
@@ -1101,7 +1124,7 @@ func _navigate() -> void:
 	if absf(share - cockpit.screen.share) > 0.005:
 		cockpit.screen.share = share
 		cockpit.redraw()
-	if not is_test() or state != State.DRIVE: return
+	if not is_test() or is_ring() or state != State.DRIVE: return
 	var ex: Object = coach.examiner if is_instance_valid(coach) and "examiner" in coach else null
 	var asked: bool = ex != null and ex._show_state == "asked" and ex.phase == "drive"
 	if cockpit.screen.strip != asked:
