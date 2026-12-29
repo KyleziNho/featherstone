@@ -1,7 +1,7 @@
 extends "res://player/test/manual_route.gd"
 ## Roundabout practice in the real game: the careful driver takes every way in and out and gets no faults; the same driver
 ## with one mistake gets that fault and no other. Lanes from test/ring_lanes.json, which are made up; --part=real takes the real ones.
-##   godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/ring.gd -- --manual --mute --nosave --flat [--part=good|bad|guess|real] [--way=n-a449>s-a449] [--only=drift] [--trace]
+##   godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/ring.gd -- --manual --mute --nosave --flat [--part=good|bad|guess|real|flow] [--way=n-a449>s-a449] [--only=drift] [--trace]
 const PLACE := "vine-island"
 ## mistake -> [way, what must be marked]
 const BAD := {
@@ -19,6 +19,7 @@ var bad := 0
 var mistake := ""
 var e := {}
 var hold_t := 0.0
+var other_lane := false
 var words_seen := {}
 
 
@@ -33,7 +34,8 @@ func _go() -> void:
 	if part != "real": RingRounds.file = "res://player/test/ring_lanes.json" if part != "guess" else "res://none.json"
 	var cars: Variant = main.settings.traffic
 	var ways := ["n-a449>w-wobaston", "s-a449>n-a449", "n-a449>s-a449", "s-a449>w-wobaston", "w-wobaston>n-a449", "w-wobaston>s-a449"]
-	if part == "bad":
+	if part == "flow": await _flow()
+	elif part == "bad":
 		for m in BAD:
 			if a.has("only") and a.only != m: continue
 			mistake = m
@@ -49,6 +51,12 @@ func _go() -> void:
 			var got: Array = await _drive(w_)
 			check("%s: no faults" % w_, got.is_empty() and _page()[0] == "No faults" and not main.world.track.off_route, got.map(func(f): return "%s/%s %s" % [f.heading, f.kind, f.why]))
 			print("PAGE ", _page(), "  took %.0f s" % t)
+			# Where another lane is painted for the same exit, that one is right too.
+			if main.world.track.also.is_empty(): continue
+			other_lane = true
+			got = await _drive(w_)
+			other_lane = false
+			check("%s in the other lane for it: no faults" % w_, got.is_empty() and _page()[0] == "No faults", got.map(func(f): return "%s/%s %s" % [f.heading, f.kind, f.why]))
 		if part == "guess": check("a guess: never told a lane", not words_seen.has("Read the arrows") and words_seen.has("Follow the arrows"), words_seen.keys())
 		elif part == "good" and not a.has("way"): check("told: read, pick, stay, centre lane, signal", ["Read the arrows", "Pick your lane", "Stay in your lane", "Centre lane", "Signal left"].all(func(q): return words_seen.has(q)), words_seen.keys())
 	check("the learner's own traffic setting is as it was", main.settings.traffic == cars)
@@ -56,7 +64,83 @@ func _go() -> void:
 	quit(1 if bad else 0)
 
 
-func _page() -> Array: return main.panel.get_children().filter(func(x): return x is Label3D).map(func(x): return x.text)
+## Which one comes next, that it comes by itself or with one press, and what Guidance off leaves out.
+func _flow() -> void:
+	var R: GDScript = RingPractice
+	var ids := ["n-a449>w-wobaston", "s-a449>n-a449", "a", "b", "c", "d"]
+	var kept := {"count": 0, "ways": {}}
+	var order := []
+	var last := ""
+	for i in 40:
+		last = R.pick(ids, kept, last)
+		order.append(ids.find(last))
+		R.remember(kept, last, not (i == 0))      # only the very first goes wrong
+	check("the two from the last lesson first, in order", order[0] == 0 and order[1] == 1, order)
+	check("the one that went wrong is back after two others", order[3] == 0, order)
+	check("never the same twice running", range(1, 40).all(func(i): return order[i] != order[i - 1]))
+	check("all six come round in the first ten", range(6).all(func(k): return k in order.slice(0, 10)))
+	main.settings.ring = {}
+	main.start_level("ring-" + PLACE)
+	await _rolling()
+	check("Vine Island begins with north to Wobaston Road", main.ring.now.id == ids[0], main.ring.now.id)
+	check("on the move, in a gear for it, handbrake off", car.speed_mph > 20.0 and (car.gearbox == null or car.gearbox.gear >= 3 and not car.gearbox.handbrake and car.gearbox.running), car.speed_mph)
+	check("the voice gives the direction as on the test", lines_said.any(func(x): return x == "At the roundabout, turn right, 2nd exit."), lines_said)
+	check("the lane is shown on the road", main.ring.show.visible and main.step.get("main", "") != "", main.step)
+	# Nobody drives: it goes on, ends, and waits.
+	main._finished(main.coach.end_now())
+	await wait(9.0)
+	check("nobody drove: no next one by itself", main.state == 3 and main.panel.visible, main.state)
+	check("one press is once more", main.panel.cards[1].id == "retry" and main.panel.cards[0].id == "ring-next", main.panel.cards.map(func(c): return c.id))
+	main._chosen("retry"); await _rolling()
+	check("Again is the same one", main.ring.now.id == ids[0], main.ring.now.id)
+	main.ring._used = true
+	main._finished(main.coach.end_now())
+	var t0 := 0.0
+	while main.state == 3 and not main._starting and t0 < 20.0: await process_frame; t0 += 1.0 / 90.0
+	check("the next one starts by itself after the few words", t0 > 3.0 and t0 < 9.0, t0)
+	await _rolling()
+	check("and it is another way", main.ring.now.id == ids[1], main.ring.now.id)
+	main.ring._used = true
+	main._finished(main.coach.end_now())
+	await wait(1.0); main._chosen("menu"); await wait(12.0)
+	check("Menu stops it", main.state == 0 and not main._starting, main.state)
+	main.settings.guidance = false
+	lines_said.clear()
+	main.start_level("ring-" + PLACE); await _rolling()
+	await wait(3.0)
+	check("Guidance off: nothing on the road, nothing on the small screen, only the direction", not main.ring.show.visible and main.step.is_empty() and lines_said.size() == 1 and lines_said[0].begins_with("At the roundabout"), [main.step, lines_said])
+	main.settings.guidance = true
+	RingRounds.file = "res://data/lanes.json"
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/vine-island.json"))
+	var real := RingRounds.build(data, PLACE)
+	var by := {}
+	for r in real: by[r.id] = r
+	check("real lanes: north to Wobaston Road is the right-hand C'SALL lane, and it moves out", by[ids[0]].lane == 3 and by[ids[0]].painted == ["C'SALL"] and by[ids[0]].moves_out and by[ids[0]].sure)
+	check("real lanes: south to north is the centre lane", R.centre(by[ids[1]]) and by[ids[1]].painted[0] == "A449(N)", by[ids[1]].painted)
+	var wrong := []
+	for r in real:
+		for d in range(200, -80, -5):
+			for ind in [0, -1]:
+				var q: String = DashScreen.wrong(R.words(d, d < -30, ind, r, r.route.events[0].signalOn))
+				if q != "" and not q in wrong: wrong.append(q)
+	check("the small screen's words are allowed and fit", wrong.is_empty(), wrong)
+	check("words nobody could read are not made up", R.words(180.0, false, 0, by["w-wobaston>s-a449"], "right").main == "Follow the arrows")
+
+
+func _rolling() -> void:
+	while main._starting or main.state != 1: await process_frame
+	if not main.coach.say.is_connected(_heard): main.coach.say.connect(_heard)
+	car = main.car
+	var t0 := 0.0
+	while not main.car.enabled and t0 < 8.0: await process_frame; t0 += 1.0 / 90.0
+	await wait(0.3)
+
+
+var lines_said := []
+func _heard(x: String) -> void: lines_said.append(x)
+
+
+func _page() -> Array: return ["nothing"] if not main.panel.visible else main.panel.get_children().filter(func(x): return x is Label3D).map(func(x): return x.text)
 
 
 func _drive(way: String) -> Array:
@@ -67,6 +151,10 @@ func _drive(way: String) -> Array:
 	while not main.car.enabled and t0 < 6.0: await process_frame; t0 += 1.0 / 90.0
 	t = 0.0; s = float(main.level.from_s); give = 0; still = 0.0; worst_still = 0.0; off_t = 0.0; hold_t = 0.0; wait_t = 0.0; a.lift = 0.0; step = "go"; gas_i = 0.3; clutch = 0.0
 	e = main.ring.now.route.events[0]
+	if other_lane:
+		var l: DriveLine = w.track.also.values()[0]
+		for k in ["gives", "stops"]: l.set(k, line.get(k))
+		line = l
 	print("START %s mph %.1f gear %d lat %.1f moves_out %s" % [way, car.speed_mph, car.gearbox.gear if car.gearbox else 0, w.track.lat, main.ring.now.moves_out])
 	going = true
 	while main.state == 1 and t < 150.0: await process_frame
@@ -92,7 +180,7 @@ func _tick() -> void:
 	if a.has("trace") and int(t * 90.0) % 45 == 0: print("T %.1f d %.1f v %.1f lat %.2f ind %d gear %d gap %s" % [t, d, car.speed, w.track.lat, car.indicator, car.gearbox.gear if car.gearbox else 0, w.track._gap])
 	match mistake:
 		"early stop":
-			if d < 38.0 and hold_t < 6.0: r.brake = 0.5; r.throttle = 0.0; hold_t += dt if car.speed < 0.2 else 0.0
+			if d < 38.0 and hold_t < 12.0: r.brake = 0.5; r.throttle = 0.0; hold_t += dt if car.speed < 0.2 else 0.0
 		"waits":
 			if d < 2.5 + car.speed * car.speed / 6.0 and hold_t < 7.0 and d > 0.0:
 				r.brake = 0.5; r.throttle = 0.0

@@ -11,6 +11,7 @@ var line: DriveLine          ## the whole route
 var s := -1.0                ## car centre along the route, -1 when off it
 var lat := 0.0
 var last_s := 0.0
+var also := {}                ## roundabout practice: other lanes for the same exit {lane: DriveLine}
 var off_route := false
 var way_back: DriveLine
 var back_s := 0.0
@@ -355,6 +356,9 @@ func coach_frame(car: Node3D) -> Dictionary:
 	_breach(t, f)
 	_marked_areas(t, f)
 	f.off_route = off_route
+	if s >= 0.0 and not also.is_empty():
+		f.also_lat = {}
+		for n in also: f.also_lat[n] = also[n].project(world.traffic.px, world.traffic.py, s, 40).y
 	return f
 
 

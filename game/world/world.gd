@@ -102,6 +102,7 @@ func set_round(r: Dictionary) -> void:
 	route_line.gives = data.route.gives
 	route_line.stops = data.route.stops
 	track.line = route_line
+	track.also = r.also
 	traffic.know_route(route_line)
 
 

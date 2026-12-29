@@ -2,6 +2,7 @@ class_name RingPractice
 extends Node
 ## Practise > Roundabouts: one way in and one way out of a real roundabout, about 40 seconds, then the next by itself.
 ## The place and its ways: world/ring_rounds.gd. The examiner is the one of the mock test and marks by the same rules.
+## Words that nobody could read on the road are not made up: there it says to follow the arrows.
 ## Here is only which one comes next, how it starts and ends, and what is shown with Guidance on.
 
 const AFTER := 33.0              ## metres past the exit where a go ends: the lane still counts to 25
@@ -105,7 +106,7 @@ func go() -> void:
 	ex.out.clear()
 	ex._said[e.id] = 2
 	ex.line(ex.words(e))
-	if main.help_on(): ex.line("Read the arrows and words on the road." if now.sure else "Follow the signs and arrows.")
+	if main.help_on(): ex.line("Read the arrows and words on the road." if now.sure and not now.painted.is_empty() else "Follow the signs and arrows.")
 	_road()
 	main.count_in()
 
@@ -156,9 +157,9 @@ func _guide(e: Dictionary, nose: float, lat: float, dt: float) -> void:
 	var leaving: bool = nose > float(e.sPrev) - 5.0 and d < 0.0
 	var w := words(d, leaving and nose < float(e.sExit), ind, now, str(e.signalOn))
 	main._step(w)
-	if now.sure and not _said and (now.moves_out and d < 0.0 or centre(now) and d < 90.0):
+	if now.sure and not _said and (d < 90.0 if centre(now) else now.moves_out and d < 0.0):
 		_said = true
-		main.coach.examiner.line("Follow your lane as it moves out." if now.moves_out else "Stay in the centre lane.")
+		main.coach.examiner.line("Stay in the centre lane." if centre(now) else "Follow your lane as it moves out.")
 	if now.sure: show.road(nose, float(e.sLine), 0.0, 0.0, 1.0)
 	# One thing at a time: the mirror, then the signal.
 	var want := 0
@@ -182,8 +183,8 @@ func _guide(e: Dictionary, nose: float, lat: float, dt: float) -> void:
 static func words(d: float, leaving: bool, ind: int, way: Dictionary, sig: String) -> Dictionary:
 	var sure: bool = way.sure
 	var painted := str(way.painted[0]) if not way.painted.is_empty() else ""
-	if not sure and d > HOLD: return {"icon": "ring", "main": "Follow the arrows", "next": "pick your lane"}
-	if d > PICK: return {"icon": "ring", "main": "Read the arrows", "next": "find " + painted if painted != "" and not painted.contains(" ") else "pick your lane"}
+	if d > (PICK if sure else HOLD) and painted == "": return {"icon": "ring", "main": "Follow the arrows", "next": "pick your lane"}
+	if d > PICK: return {"icon": "ring", "main": "Read the arrows", "next": "find " + painted}
 	if d > HOLD: return {"icon": "ring", "main": "Pick your lane", "next": "stay in it"}
 	if leaving and ind != -1 and sig != "left": return {"icon": "turn-left", "main": "Signal left", "next": "stay in lane"}
 	if way.moves_out and d < 0.0: return {"icon": "ring", "main": "Follow your lane", "next": "it moves out"}

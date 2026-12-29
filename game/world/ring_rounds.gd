@@ -42,8 +42,9 @@ static func _round(data: Dictionary, p: Dictionary, arm: Dictionary, rb: String)
 	var sure: bool = mine.get("certain", "") == "seen" and p.to in mine.get("to", [])
 	var old := DriveLine.from_points(p.P, p.v)
 	var P: Array = _along(old, way.get("points", []), data.center)
-	var line := DriveLine.from_points(P, [])
-	var v: Array = P.map(func(q): return old.speed(old.project(q[0], q[1]).x))
+	var speeds := func(pts: Array) -> Array: return pts.map(func(q): return old.speed(old.project(q[0], q[1]).x))
+	var v: Array = speeds.call(P)
+	var line := DriveLine.from_points(P, v)
 	var at := func(s: float) -> float:
 		var q := old.at(s)
 		return snappedf(line.project(q.x, q.y).x, 0.01)
@@ -58,10 +59,16 @@ static func _round(data: Dictionary, p: Dictionary, arm: Dictionary, rb: String)
 		e.ring.allow = range(1, lanes.size() + 1).map(func(n): return (p.to in _lane(lanes, n).get("to", [])) if _lane(lanes, n).get("certain", "") == "seen" else null)
 		e.ring.exit_two = e.ring.allow.count(true) >= 2      # two lanes that were read go out there side by side
 		e.approach = {"from": e.sLine - 12.0, "n": lanes.size(), "width": WIDE, "mine": lane - 1, "source": "lanes.json"}
+	# Another lane for the same exit is right too, and it is judged by its own line: the two are not side by side all the way.
+	var also := {}
+	for q in way.get("also", []):
+		if sure and _lane(lanes, int(q.lane)).get("certain", "") == "seen":
+			var pts := _along(old, q.points, data.center)
+			also[int(q.lane)] = DriveLine.from_points(pts, speeds.call(pts))
 	var stops := _lights(data, line)
 	var route := {"id": rb, "name": PLACES.get(rb, rb), "L": line.L, "v": v, "limits": p.limits.map(func(q): return [at.call(q[0]), q[1]]), "events": [e],
 		"gives": [{"s": e.sLine, "kind": "ring", "node": e.sLine}], "stops": stops}
-	return {"id": "%s>%s" % [p.from, p.to], "road": _short(p.toName), "moves_out": sure and _moves_out(data, line, e), "from": p.from, "to": p.to, "lane": lane, "sure": sure, "painted": mine.get("painted", []), "path": P, "line": line, "route": route}
+	return {"id": "%s>%s" % [p.from, p.to], "road": _short(p.toName), "moves_out": sure and _moves_out(data, line, e), "from": p.from, "to": p.to, "lane": lane, "sure": sure, "painted": mine.get("painted", []), "path": P, "line": line, "also": also, "route": route}
 
 
 ## "A449 Stafford Road north" -> "A449 north"

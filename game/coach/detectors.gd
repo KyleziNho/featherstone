@@ -1224,7 +1224,9 @@ func _on_ring(e: Dictionary, d: float, gone: float) -> void:
 		return
 	if not r.has("slot"):
 		r.slot = roundi(lat / wide)
+		for n in f.get("also_lat", {}): if r.slot != 0 and absf(f.also_lat[n]) < wide * 0.5: r.own = n; r.slot = 0      # the other lane for this exit
 		led.chance("position_lane", id)
+	if r.has("own"): lat = float(f.get("also_lat", {}).get(r.own, lat))
 	var off: float = lat - r.slot * wide
 	var way := 1 if off > 0.0 else -1
 	var there: bool = f.get("beside_r" if way > 0 else "beside_l", false)
@@ -1234,12 +1236,17 @@ func _on_ring(e: Dictionary, d: float, gone: float) -> void:
 	var across: bool = _held("ring_over", fair and absf(off) > wide * 0.5 and not meant) > 0.3
 	var near: bool = _held("ring_near", fair and absf(off) > over_line and not meant) > th.lane_over_s
 	if absf(off) > wide * 0.5 and meant: r.slot += way; return      # moved over as one should: that is the lane now
+	# A drift is written down when it is over: until then it may be the start of a lane change.
+	if near and gone < 0.0 and not across: r.drift = r.get("drift", false) or there
+	if r.has("drift") and (absf(off) < over_line or gone >= 0.0):
+		_mark("position_lane", "drift", "serious" if r.drift else "driving", id, "lane")
+		r.erase("drift")
 	if gone < 0.0:
 		if across:
+			r.erase("drift")
 			if not r.has("first"): r.first = t
 			r.last = t
 			_mark("position_lane", "ring", "serious" if there else "driving", id, "lane")
-		elif near: _mark("position_lane", "drift", "serious" if there else "driving", id, "lane")
 	elif (across or near) and e.ring.get("exit_two", false): _mark("position_lane", "exit", "serious" if there else "driving", id, "lane")
 
 
