@@ -288,7 +288,7 @@ func _meshes(base: String) -> void:
 		var mi := MeshInstance3D.new()
 		mi.mesh = m
 		mi.name = "%s_%d_%d" % [n, p.cell[0], p.cell[1]]
-		var flat := n in ["road", "pavement", "grass", "paint", "kerb"]
+		var flat := n in ["road", "pavement", "grass", "paint", "kerb", "strip"]
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if flat else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		if n in ["paint", "kerb", "metal", "sign"]: mi.visibility_range_end = 380.0
 		add_child(mi)

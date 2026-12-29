@@ -52,8 +52,10 @@ func build(world: DriveWorld) -> void:
 	_hedges(); clock.call("hedges")
 	_street(); clock.call("street")
 	_fields(); clock.call("fields")
+	DriveStreets.build(self); clock.call("streets")
 	_bridges()
 	for e in (_w.get_node("TestCentre").extras if _w.has_node("TestCentre") else []): _place(e[0], e[1], e[2])
+	DrivePlaces.dress(self); clock.call("places")
 	_flush(); clock.call("flush")
 
 
@@ -549,13 +551,14 @@ func _house(i: int) -> void:
 	var mm := (A + B) * 0.5
 	# How far the garden runs before the pavement.
 	var g := 0.0
-	var spare: float = rd[0] - FOOTWAY - 0.25                   # no nearer to a road than this for now
+	var foot: float = FOOTWAY + float(DriveStreets.front(_w.data.roads[road].name).get("verge", 0.0))
+	var spare: float = rd[0] - foot - 0.25                   # no nearer to a road than this for now
 	while g < 26.0:
 		var q := mm + n * (g + 0.5)
 		if spare < 0.5:
 			var r := _road(q)
-			if r.is_empty() or r[0] < FOOTWAY + 0.25: break
-			spare = r[0] - FOOTWAY - 0.25
+			if r.is_empty() or r[0] < foot + 0.25: break
+			spare = r[0] - foot - 0.25
 		if _tarmac(q.x, q.y) or _built(q, i): break
 		g += 0.5
 		spare -= 0.5
@@ -616,7 +619,13 @@ func _plot(a: Vector2, u: Vector2, n: Vector2, w: float, g: float, door: float, 
 			for x in [drive.x + 0.2, drive.y - 0.2]:
 				if not _clear(at.call(x, z), 0.15) or _built(at.call(x, z), me): drive = Vector2.ZERO; break
 	var stone: Color = [Color(0.46, 0.33, 0.27), Color(0.40, 0.40, 0.40), Color(0.27, 0.27, 0.28), Color(0.62, 0.55, 0.44)][int(_r(s, 12) * 4)]
-	var all := drive != Vector2.ZERO and _r(s, 13) < 0.38 and g < 9.0
+	var front := DriveStreets.front(_w.data.roads[road].name)
+	var all := drive != Vector2.ZERO and _r(s, 13) < float(front.get("paved", 0.38)) and g < (15.0 if front.has("paved") else 9.0)
+	if drive != Vector2.ZERO and front.has("verge"):           # the drive carries on over the footway and the verge to the kerb
+		var most := FOOTWAY + float(front.verge) + 1.5
+		var d0 := DriveStreets.to_tarmac(self, at.call(drive.x, end), n, most)
+		var d1 := DriveStreets.to_tarmac(self, at.call(drive.y, end), n, most)
+		if maxf(d0, d1) < most: _patch("drive", [at.call(drive.x, end), at.call(drive.y, end), at.call(drive.y, end + d1 - 0.13), at.call(drive.x, end + d0 - 0.13)], LAND + 0.016, stone)
 	if all: _patch("drive", [at.call(x0 + 0.1, 0.0), at.call(x1 - 0.1, 0.0), at.call(x1 - 0.1, end), at.call(x0 + 0.1, end)], LAND + 0.016, stone)
 	elif drive != Vector2.ZERO:
 		_patch("drive", [at.call(drive.x, deep), at.call(drive.y, deep), at.call(drive.y, end), at.call(drive.x, end)], LAND + 0.016, stone)

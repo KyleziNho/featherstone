@@ -1,12 +1,7 @@
 {
  "about": "Corrections to the map, used by every route. Points are lat,lon traced from the aerial photo with photo.mjs and trace_photo.py, good to about 1 m. certain: seen = clear in the photo, guess = partly hidden or inferred.",
  "ways": {
-  "38791213": {
-   "width": 10,
-   "name": "Cannock/Essington, south approach",
-   "source": "Esri World Imagery zoom 19, traced 2026-12-26",
-   "certain": "seen"
-  },
+  "36948034": { "street": "yes", "name": "Sandy Lane, Bushbury", "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26", "certain": "seen", "note": "Houses, drives and footways, no hedge along the field. Its speed limit is not in the map, so none is set." },
   "7982216": {
    "width": 6.2,
    "name": "Cannock/Essington, south approach",
@@ -18,6 +13,40 @@
    "name": "Cannock/Essington, south approach",
    "source": "Esri World Imagery zoom 19, traced 2026-12-26",
    "certain": "seen"
+  },
+  "38791213": {
+   "width": 10,
+   "name": "Cannock/Essington, south approach",
+   "source": "Esri World Imagery zoom 19, traced 2026-12-26",
+   "certain": "seen"
+  },
+  "151026001": {
+   "width": 5.9,
+   "name": "Wood Lane at Bee Lane, east half",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "certain": "seen",
+   "note": "Measured along the zebra stripes."
+  },
+  "645715047": {
+   "width": 10,
+   "name": "New Road at the A460",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "certain": "likely",
+   "note": "Two lanes with a hatched middle. Much wider than mapped; the exact kerbs are partly hidden."
+  },
+  "645715061": {
+   "width": 6.4,
+   "name": "Wood Lane at Bee Lane, west half",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "certain": "seen",
+   "note": "Measured along the zebra stripes."
+  },
+  "1058861522": {
+   "width": 11,
+   "name": "Cannock Road at New Road",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "certain": "likely",
+   "note": "Two lanes with a hatched middle. Much wider than mapped; the exact kerbs are partly hidden."
   }
  },
  "through": [
@@ -55,6 +84,63 @@
     [
      52.621406,
      -2.1291715
+    ]
+   ]
+  },
+  {
+   "name": "A449 north from Three Tuns",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "note": "The two lanes run up to 3 m west of the mapped line, measured on the lane line.",
+   "way": 23050940,
+   "points": [
+    [
+     52.6221474,
+     -2.1290386
+    ],
+    [
+     52.6220953,
+     -2.1290583
+    ],
+    [
+     52.6220432,
+     -2.1290797
+    ],
+    [
+     52.6219391,
+     -2.129124
+    ],
+    [
+     52.6218339,
+     -2.12916
+    ],
+    [
+     52.6217828,
+     -2.1291831
+    ],
+    [
+     52.6217307,
+     -2.1292046
+    ],
+    [
+     52.621675,
+     -2.1292251
+    ],
+    [
+     52.6216217,
+     -2.1292446
+    ],
+    [
+     52.6215701,
+     -2.1292643
+    ],
+    [
+     52.6215175,
+     -2.129284
+    ],
+    [
+     52.6214644,
+     -2.1293054
     ]
    ]
   }
@@ -159,34 +245,6 @@
    ]
   },
   {
-   "name": "Vine Island, Fordhouse Road island",
-   "certain": "seen",
-   "note": "Paved and lined in the photo.",
-   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
-   "points": [
-    [
-     52.6276691,
-     -2.1267624
-    ],
-    [
-     52.6276198,
-     -2.1267725
-    ],
-    [
-     52.6275659,
-     -2.1267801
-    ],
-    [
-     52.6275459,
-     -2.1266915
-    ],
-    [
-     52.6275967,
-     -2.1267066
-    ]
-   ]
-  },
-  {
    "name": "Cannock/Essington, south approach triangle",
    "certain": "seen",
    "source": "Esri World Imagery zoom 19, traced 2026-12-26",
@@ -235,6 +293,110 @@
     [
      52.6192947,
      -2.1237007
+    ]
+   ]
+  },
+  {
+   "name": "Three Tuns, A449 centre strip",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "note": "A strip about 1.6 m wide, partly bare soil, keeps the two halves apart down to the splitter.",
+   "points": [
+    [
+     52.6221724,
+     -2.1289627
+    ],
+    [
+     52.6221047,
+     -2.1289876
+    ],
+    [
+     52.6220525,
+     -2.1290073
+    ],
+    [
+     52.621967,
+     -2.1290371
+    ],
+    [
+     52.6219114,
+     -2.1290703
+    ],
+    [
+     52.6218536,
+     -2.1290919
+    ],
+    [
+     52.6217912,
+     -2.1291116
+    ],
+    [
+     52.6217182,
+     -2.1291415
+    ],
+    [
+     52.6216662,
+     -2.1291586
+    ],
+    [
+     52.6216119,
+     -2.1291824
+    ],
+    [
+     52.6215753,
+     -2.1291945
+    ],
+    [
+     52.6215311,
+     -2.1292115
+    ],
+    [
+     52.6215279,
+     -2.1291885
+    ],
+    [
+     52.6215723,
+     -2.1291713
+    ],
+    [
+     52.6216085,
+     -2.1291594
+    ],
+    [
+     52.621663,
+     -2.1291356
+    ],
+    [
+     52.621715,
+     -2.1291185
+    ],
+    [
+     52.621788,
+     -2.1290884
+    ],
+    [
+     52.6218506,
+     -2.1290687
+    ],
+    [
+     52.6219074,
+     -2.1290475
+    ],
+    [
+     52.6219632,
+     -2.1290143
+    ],
+    [
+     52.6220495,
+     -2.1289841
+    ],
+    [
+     52.6221015,
+     -2.1289644
+    ],
+    [
+     52.6221692,
+     -2.1289395
     ]
    ]
   }
@@ -734,6 +896,146 @@
      -2.1140651
     ]
    ]
+  },
+  {
+   "name": "Elston Hall loop, west hatching",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "note": "Painted hatching on the road, not a kerbed island.",
+   "points": [
+    [
+     52.6184338,
+     -2.1195649
+    ],
+    [
+     52.6183912,
+     -2.1190585
+    ],
+    [
+     52.6183258,
+     -2.1190779
+    ],
+    [
+     52.6182936,
+     -2.1191286
+    ],
+    [
+     52.6183448,
+     -2.119339
+    ],
+    [
+     52.6184087,
+     -2.1195649
+    ]
+   ]
+  },
+  {
+   "name": "Bee Lane / Primrose Avenue, west kerb",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "note": "The kerb runs smoothly; there was a square step here.",
+   "points": [
+    [
+     52.6247542,
+     -2.12069
+    ],
+    [
+     52.6246952,
+     -2.120683
+    ],
+    [
+     52.6246952,
+     -2.1207566
+    ]
+   ]
+  },
+  {
+   "name": "School Lane / Wood Lane, painted tip",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "note": "The grass starts behind the painted triangle.",
+   "points": [
+    [
+     52.624406,
+     -2.1206003
+    ],
+    [
+     52.6243137,
+     -2.1206971
+    ],
+    [
+     52.6243179,
+     -2.1206029
+    ],
+    [
+     52.6243085,
+     -2.1205129
+    ]
+   ]
+  },
+  {
+   "name": "Vine Island, south exit, second gap",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "note": "The lane line of the two exit lanes runs through here. An island traced here before was wrong and has been taken out.",
+   "points": [
+    [
+     52.6276704,
+     -2.1267886
+    ],
+    [
+     52.627658,
+     -2.1267218
+    ],
+    [
+     52.6275544,
+     -2.1267177
+    ],
+    [
+     52.6275528,
+     -2.1267914
+    ]
+   ]
+  },
+  {
+   "name": "Brewood Road, pub side mouth",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "note": "The mouth is wide, up to the curved wall.",
+   "points": [
+    [
+     52.6516376,
+     -2.1266419
+    ],
+    [
+     52.6516566,
+     -2.126589
+    ],
+    [
+     52.6516708,
+     -2.126511
+    ],
+    [
+     52.6516637,
+     -2.1264565
+    ],
+    [
+     52.6516637,
+     -2.1264098
+    ],
+    [
+     52.6517063,
+     -2.1264721
+    ],
+    [
+     52.6517087,
+     -2.1265033
+    ],
+    [
+     52.651685,
+     -2.12655
+    ]
+   ]
   }
  ],
  "paint": [
@@ -1084,6 +1386,179 @@
     52.6370642,
     -2.0900647
    ]
+  },
+  {
+   "name": "Elston Hall loop, west hatching",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "note": "Slanted bars are clear. No solid edge line can be made out, so none is painted.",
+   "kind": "hatch",
+   "bars": 49,
+   "gap": 1.7,
+   "bar": 0.17,
+   "edge": false,
+   "points": [
+    [
+     52.6184243,
+     -2.1195844
+    ],
+    [
+     52.6184054,
+     -2.1193312
+    ],
+    [
+     52.6183779,
+     -2.1191286
+    ],
+    [
+     52.6183211,
+     -2.1191598
+    ],
+    [
+     52.6183448,
+     -2.1192533
+    ],
+    [
+     52.6183779,
+     -2.1194091
+    ],
+    [
+     52.6183968,
+     -2.1195182
+    ]
+   ]
+  },
+  {
+   "name": "School Lane / Wood Lane, painted tip",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "note": "White outline and bars in front of the grass; bar spacing is a guess.",
+   "kind": "hatch",
+   "bars": 145,
+   "points": [
+    [
+     52.624406,
+     -2.1206003
+    ],
+    [
+     52.6243434,
+     -2.1205429
+    ],
+    [
+     52.6243096,
+     -2.1205129
+    ],
+    [
+     52.6243174,
+     -2.1206886
+    ]
+   ]
+  },
+  {
+   "name": "Cannock Road north of New Road, hatching",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "note": "Bars are clear; no solid edge line can be made out.",
+   "kind": "hatch",
+   "bars": 160,
+   "edge": false,
+   "points": [
+    [
+     52.6471693,
+     -2.0837529
+    ],
+    [
+     52.6471381,
+     -2.0837186
+    ],
+    [
+     52.647099,
+     -2.0837829
+    ],
+    [
+     52.6470547,
+     -2.08383
+    ],
+    [
+     52.6470052,
+     -2.0838771
+    ],
+    [
+     52.6469609,
+     -2.0839157
+    ],
+    [
+     52.6469088,
+     -2.0839629
+    ],
+    [
+     52.6468646,
+     -2.0840057
+    ],
+    [
+     52.6468854,
+     -2.0840229
+    ],
+    [
+     52.6469375,
+     -2.08398
+    ],
+    [
+     52.6469896,
+     -2.0839329
+    ],
+    [
+     52.6470495,
+     -2.0838729
+    ],
+    [
+     52.647112,
+     -2.0838257
+    ]
+   ]
+  },
+  {
+   "name": "New Road at the A460, hatching",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "note": "Bars are clear; no solid edge line can be made out.",
+   "kind": "hatch",
+   "bars": 52,
+   "edge": false,
+   "points": [
+    [
+     52.6468321,
+     -2.0849543
+    ],
+    [
+     52.6468123,
+     -2.0847914
+    ],
+    [
+     52.646793,
+     -2.0846972
+    ],
+    [
+     52.6467748,
+     -2.08459
+    ],
+    [
+     52.6467477,
+     -2.0846114
+    ],
+    [
+     52.6467602,
+     -2.0846714
+    ],
+    [
+     52.6467758,
+     -2.0847486
+    ],
+    [
+     52.646793,
+     -2.0848429
+    ]
+   ]
   }
  ],
  "boxes": [],
@@ -1143,17 +1618,21 @@
    "source": "Esri World Imagery zoom 19, traced 2026-12-26",
    "note": "The road is about 10 m wide and its middle is 1.7 m further west than mapped. Entry and exit pass either side of a paved triangle.",
    "nodes": {
-    "1643592577": [
-     52.6127711,
-     -2.0993763
+    "438723": [
+     52.612915,
+     -2.0993208
     ],
     "428489509": [
      52.6128463,
      -2.0993062
     ],
-    "438723": [
-     52.612915,
-     -2.0993208
+    "428489543": [
+     52.6129647,
+     -2.0990812
+    ],
+    "1643592577": [
+     52.6127711,
+     -2.0993763
     ],
     "6019963139": [
      52.6129908,
@@ -1166,10 +1645,6 @@
     "6019963148": [
      52.6129339,
      -2.0991211
-    ],
-    "428489543": [
-     52.6129647,
-     -2.0990812
     ]
    }
   },
@@ -1191,77 +1666,77 @@
    "source": "Esri World Imagery zoom 19, traced 2026-12-26",
    "note": "The circle is about 2 m further east than mapped, measured on the round patch in the middle.",
    "nodes": {
-    "1469634179": [
-     52.6287418,
-     -2.1090491
-    ],
-    "1469634182": [
-     52.6287633,
-     -2.1090713
-    ],
-    "3777172735": [
-     52.6287883,
-     -2.1090783
-    ],
-    "1469634186": [
-     52.628813,
-     -2.1090692
-    ],
-    "1637850545": [
-     52.6288338,
-     -2.1090452
-    ],
-    "3777172737": [
-     52.628845,
-     -2.1090189
-    ],
-    "1469634194": [
-     52.6288511,
-     -2.1089882
-    ],
-    "3777172736": [
-     52.62885,
-     -2.1089442
-    ],
-    "1469634193": [
-     52.6288383,
-     -2.1089047
-    ],
-    "1469634188": [
-     52.6288179,
-     -2.1088761
-    ],
-    "1472121983": [
-     52.6287924,
-     -2.1088634
-    ],
-    "1469634184": [
-     52.6287758,
-     -2.1088644
-    ],
-    "1469634181": [
-     52.6287555,
-     -2.1088759
-    ],
-    "3777172732": [
-     52.6287385,
-     -2.1088977
-    ],
     "1469634173": [
      52.6287267,
      -2.1089273
-    ],
-    "3777172733": [
-     52.6287214,
-     -2.1089617
     ],
     "1469634174": [
      52.6287232,
      -2.108997
     ],
+    "1469634179": [
+     52.6287418,
+     -2.1090491
+    ],
+    "1469634181": [
+     52.6287555,
+     -2.1088759
+    ],
+    "1469634182": [
+     52.6287633,
+     -2.1090713
+    ],
+    "1469634184": [
+     52.6287758,
+     -2.1088644
+    ],
+    "1469634186": [
+     52.628813,
+     -2.1090692
+    ],
+    "1469634188": [
+     52.6288179,
+     -2.1088761
+    ],
+    "1469634193": [
+     52.6288383,
+     -2.1089047
+    ],
+    "1469634194": [
+     52.6288511,
+     -2.1089882
+    ],
+    "1472121983": [
+     52.6287924,
+     -2.1088634
+    ],
+    "1637850545": [
+     52.6288338,
+     -2.1090452
+    ],
+    "3777172732": [
+     52.6287385,
+     -2.1088977
+    ],
+    "3777172733": [
+     52.6287214,
+     -2.1089617
+    ],
     "3777172734": [
      52.6287318,
      -2.1090294
+    ],
+    "3777172735": [
+     52.6287883,
+     -2.1090783
+    ],
+    "3777172736": [
+     52.62885,
+     -2.1089442
+    ],
+    "3777172737": [
+     52.628845,
+     -2.1090189
     ]
    }
   },
@@ -1291,6 +1766,10 @@
      52.6370651,
      -2.0900706
     ],
+    "696853819": [
+     52.6372035,
+     -2.090155
+    ],
     "696853821": [
      52.6374237,
      -2.0899137
@@ -1306,10 +1785,6 @@
     "696853830": [
      52.6383639,
      -2.0888569
-    ],
-    "696853819": [
-     52.6372035,
-     -2.090155
     ]
    }
   },
@@ -1319,13 +1794,21 @@
    "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
    "note": "Middle of the four lanes, measured between the road edges. The other half is 1.6 m further east at one point.",
    "nodes": {
-    "170852081": [
-     52.6366291,
-     -2.125412
+    "364792": [
+     52.6366187,
+     -2.125225
+    ],
+    "170852073": [
+     52.6371189,
+     -2.125594
     ],
     "170852077": [
      52.6368361,
      -2.1254596
+    ],
+    "170852081": [
+     52.6366291,
+     -2.125412
     ],
     "9126824917": [
      52.6369916,
@@ -1335,17 +1818,9 @@
      52.6370574,
      -2.125533
     ],
-    "170852073": [
-     52.6371189,
-     -2.125594
-    ],
     "8772676835": [
      52.6371777,
      -2.125659
-    ],
-    "364792": [
-     52.6366187,
-     -2.125225
     ]
    }
   }
@@ -1457,6 +1932,31 @@
    "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
    "certain": "seen",
    "note": "About 9 m wide here, with a narrow divider beside it."
+  },
+  {
+   "name": "Cannock Road north of New Road",
+   "certain": "likely",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "note": "Two lanes with a hatched middle. The road may be wider still.",
+   "way": 123612783,
+   "at": 1292078711,
+   "first": {
+    "width": 11
+   }
+  },
+  {
+   "name": "Cannock Road south of New Road",
+   "certain": "likely",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "note": "Wider than mapped; the exact kerbs are partly hidden.",
+   "way": 645715035,
+   "between": [
+    16705544,
+    3103284017
+   ],
+   "tags": {
+    "width": 10
+   }
   }
  ],
  "stops": [
@@ -1489,6 +1989,21 @@
     -2.1257226
    ],
    "width": 13.2
+  },
+  {
+   "name": "Cannock Road from the north, at New Road",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "note": "The painted line.",
+   "at": [
+    52.6468033,
+    -2.0840114
+   ],
+   "toward": [
+    52.6466848,
+    -2.0841273
+   ],
+   "width": 5
   }
  ],
  "pockets": [
@@ -1530,5 +2045,35 @@
    29578011,
    429615097
   ]
- }
+ },
+ "newCrossings": [
+  {
+   "name": "Wood Lane at Bee Lane, west half",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "note": "Zebra stripes clear in the photo. Not in OpenStreetMap.",
+   "id": -9501,
+   "crossing": "zebra",
+   "way": 645715061,
+   "after": 1928716851,
+   "at": [
+    52.6245987,
+    -2.1206812
+   ]
+  },
+  {
+   "name": "Wood Lane at Bee Lane, east half",
+   "certain": "seen",
+   "source": "Esri World Imagery zoom 19, photo dated 2025-05-13, traced 2026-12-26",
+   "note": "Zebra stripes clear in the photo. Not in OpenStreetMap.",
+   "id": -9502,
+   "crossing": "zebra",
+   "way": 151026001,
+   "after": 540371566,
+   "at": [
+    52.6245872,
+    -2.1205134
+   ]
+  }
+ ]
 }
