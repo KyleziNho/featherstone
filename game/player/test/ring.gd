@@ -1,7 +1,7 @@
 extends "res://player/test/manual_route.gd"
 ## Roundabout practice in the real game: the careful driver takes every way in and out and gets no faults; the same driver
 ## with one mistake gets that fault and no other. Lanes from test/ring_lanes.json, which are made up; --part=real takes the real ones.
-##   godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/ring.gd -- --manual --mute --nosave --flat [--part=good|bad|guess|real|flow] [--way=n-a449>s-a449] [--only=drift] [--trace]
+##   godot --headless --xr-mode off --fixed-fps 90 -s res://player/test/ring.gd -- --manual --mute --nosave --flat [--part=good|bad|guess|real|flow|waiting] [--way=n-a449>s-a449] [--only=drift] [--trace]
 const PLACE := "vine-island"
 ## mistake -> [way, what must be marked]
 const BAD := {
@@ -31,10 +31,21 @@ func check(what: String, c: bool, x: Variant = "") -> void:
 func _go() -> void:
 	await wait(1.5)
 	var part: String = a.get("part", "good")
-	if part != "real": RingRounds.file = "res://player/test/ring_lanes.json" if part != "guess" else "res://none.json"
+	if part not in ["real", "waiting"]: RingRounds.file = "res://player/test/ring_lanes.json" if part != "guess" else "res://none.json"
 	var cars: Variant = main.settings.traffic
 	var ways := ["n-a449>w-wobaston", "s-a449>n-a449", "n-a449>s-a449", "s-a449>w-wobaston", "w-wobaston>n-a449", "w-wobaston>s-a449"]
 	if part == "flow": await _flow()
+	elif part == "waiting":            # over a lane to the left, past the cars waiting at the Wobaston Road entry, in the real traffic
+		mistake = "past waiting"
+		for i in int(a.get("times", 4)):
+			a.seedcars = str(int(a.get("first", 1)) + i)
+			var got: Array = await _drive("s-a449>n-a449")
+			var lane := got.filter(func(f): return f.heading == "position_lane")
+			print("WAITING seed %s: level %d, driving beside %d, marked %s" % [a.seedcars, waited_level.size(), beside_ids.size(), got.map(func(f): return "%s/%s %s" % [f.heading, f.kind, f.severity])])
+			if beside_ids.is_empty(): check("nobody driving beside us: the lane change is a driving fault only", lane.size() == 1 and lane[0].severity == "driving", waited_level.size())
+			waited_total += waited_level.size()
+			waited_level.clear(); beside_ids.clear()
+		check("cars waiting at an entry did come level", waited_total > 0, waited_total)
 	elif part == "bad":
 		for m in BAD:
 			if a.has("only") and a.only != m: continue
@@ -59,6 +70,7 @@ func _go() -> void:
 			check("%s in the other lane for it: no faults" % w_, got.is_empty() and _page()[0] == "No faults", got.map(func(f): return "%s/%s %s" % [f.heading, f.kind, f.why]))
 		if part == "guess": check("a guess: never told a lane", not words_seen.has("Read the arrows") and words_seen.has("Follow the arrows"), words_seen.keys())
 		elif part == "good" and not a.has("way"): check("told: read, pick, stay, centre lane, signal", ["Read the arrows", "Pick your lane", "Stay in your lane", "Centre lane", "Signal left"].all(func(q): return words_seen.has(q)), words_seen.keys())
+	check("a car waiting at an entry never counted as beside us", counted_wrong.is_empty(), "%d waiting cars came level, %d driving ones" % [waited_level.size(), beside_ids.size()])
 	check("the learner's own traffic setting is as it was", main.settings.traffic == cars)
 	print("BAD ", bad)
 	quit(1 if bad else 0)
@@ -166,6 +178,9 @@ func _drive(way: String) -> Array:
 	while not main.car.enabled and t0 < 6.0: await process_frame; t0 += 1.0 / 90.0
 	t = 0.0; s = float(main.level.from_s); give = 0; still = 0.0; worst_still = 0.0; off_t = 0.0; hold_t = 0.0; wait_t = 0.0; a.lift = 0.0; step = "go"; gas_i = 0.3; clutch = 0.0
 	e = main.ring.now.route.events[0]
+	if mistake not in ["", "past waiting"]:            # an empty road: the mistake alone, and no crash because of it
+		w.traffic.want = 0; w.traffic.bikes = 0; w.traffic.islands = []
+		w.traffic.clear_all()
 	if other_lane:
 		var l: DriveLine = w.track.also.values()[0]
 		for k in ["gives", "stops"]: l.set(k, line.get(k))
@@ -193,6 +208,7 @@ func _tick() -> void:
 	var d := float(e.sLine) - nose
 	var dt := 1.0 / 90.0
 	if a.has("trace") and int(t * 90.0) % 45 == 0: print("T %.1f d %.1f v %.1f lat %.2f ind %d gear %d gap %s" % [t, d, car.speed, w.track.lat, car.indicator, car.gearbox.gear if car.gearbox else 0, w.track._gap])
+	_level(d)
 	match mistake:
 		"early stop":
 			if d < 38.0 and hold_t < 12.0: r.brake = 0.5; r.throttle = 0.0; hold_t += dt if car.speed < 0.2 else 0.0
@@ -207,6 +223,30 @@ func _tick() -> void:
 	car.set_robot(r)
 
 
+## Cars level with us once we are on the roundabout: the ones that wait at an entry must not count as beside us.
+var waited_level := {}
+var waited_total := 0
+var beside_ids := {}
+var counted_wrong := []
+func _level(d: float) -> void:
+	if d > 0.0 or w.track.s < 0.0: return
+	var tf: DriveTraffic = w.traffic
+	var fr: Dictionary = coach.last_frame
+	var fw := Vector2(sin(tf.pdir), cos(tf.pdir))
+	var moving := {"beside_l": false, "beside_r": false}
+	for c in tf.cars:
+		var r := Vector2(c.x - tf.px, c.y - tf.py)
+		var right := r.x * fw.y - r.y * fw.x
+		if absf(r.dot(fw)) > Feel.HALF_LENGTH + c.hl or absf(right) > 7.5: continue
+		var side := "beside_r" if right > 0.0 else "beside_l"
+		if c.fixed and absf(c.v) < 0.3:
+			if not waited_level.has(c.id): waited_level[c.id] = true; print("LEVEL waiting car %d %.1f m %s, turned %d, %.0f past the line" % [c.id, absf(right), side, rad_to_deg(angle_difference(c.dir, tf.pdir)), -d])
+		else:
+			moving[side] = true
+			if fr.has(side) and not beside_ids.has(c.id): beside_ids[c.id] = true; print("BESIDE car %d %s v %.1f, %.0f past the line" % [c.id, side, c.v, -d])
+	for k in moving: if fr.has(k) and not moving[k] and not counted_wrong.has(k): counted_wrong.append(k); print("WRONG ", k)
+
+
 ## Metres to the right of the right line.
 func _mistake() -> void:
 	var d := float(e.sLine) - nose
@@ -214,6 +254,7 @@ func _mistake() -> void:
 	var to := 0.0
 	match mistake:
 		"change": if d < -14.0 and gone < -6.0: to = 3.0
+		"past waiting": if d < -6.0 and gone < -6.0: to = -3.5
 		"drift": if d < -20.0 and d > -42.0: to = -1.45
 		"straddle": if d < 16.0 and d > 1.0: to = 1.83
 		"wrong lane": if d < 45.0 and gone < 0.0: to = 3.66

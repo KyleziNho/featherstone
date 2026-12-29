@@ -125,12 +125,13 @@ static func _along(old: DriveLine, points: Array, center: Array) -> Array:
 	return out
 
 
-## Lights at a crossing on this road. The export leaves them out of these short lines.
+## Lights at a crossing on this road. The export leaves them out of these short lines. The stop line is a little before the post,
+## as far as on the big maps (traffic.gd, _lights_on).
 static func _lights(data: Dictionary, line: DriveLine) -> Array:
 	var out: Array = []
 	for q in data.get("signals", []):
 		var z := line.project(q.x, q.y)
-		if z.z < 3.8 and cos(angle_difference(line.dir(z.x), float(q.dir))) > 0.7: out.append({"id": q.id, "s": snappedf(z.x, 0.01), "cross": q.get("cross", false)})
+		if z.z < 3.8 and cos(angle_difference(line.dir(z.x), float(q.dir))) > 0.7: out.append({"id": q.id, "s": snappedf(z.x - (3.2 if q.get("cross", false) else 2.6), 0.01), "cross": q.get("cross", false)})
 	out.sort_custom(func(a, b): return a.s < b.s)
 	return out
 
