@@ -195,7 +195,10 @@ func _drive(way: String) -> Array:
 		w.traffic.clear_all()
 	if other_lane:
 		var l: DriveLine = w.track.also.values()[0]
-		for k in ["gives", "stops"]: l.set(k, line.get(k))
+		for k in ["gives", "stops"]:      # the same lines, in metres along this lane
+			l.set(k, line.get(k).map(func(q):
+				var at: Vector3 = line.at(float(q.s))
+				return q.merged({"s": l.project(at.x, at.y).x}, true)))
 		line = l
 	print("START %s mph %.1f gear %d lat %.1f moves_out %s" % [way, car.speed_mph, car.gearbox.gear if car.gearbox else 0, w.track.lat, main.ring.now.moves_out])
 	going = true
