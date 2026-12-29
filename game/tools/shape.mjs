@@ -17,10 +17,13 @@ function solve(n, near, lambda) {
   for (const ax of [0, 1]) { for (let i = 0; i < n; i++) { let s = B[i][ax]; for (let k = 1; k <= 3 && k <= i; k++) s -= A[i][k] * B[i - k][ax]; B[i][ax] = s / A[i][0]; } for (let i = n - 1; i >= 0; i--) { let s = B[i][ax]; for (let k = 1; k <= 3 && i + k < n; k++) s -= A[i + k][k] * B[i + k][ax]; B[i][ax] = s / A[i][0]; } }
   return B;
 }
+// Guides far apart get weaker ones in between, along a spline that does not overshoot, so a tight nose cannot make the straight next to it bulge.
+function between(G) { const o = []; for (let i = 0; i < G.length - 1; i++) { const p1 = G[i], p2 = G[i + 1], L = dist(p1, p2), n = Math.ceil(L / 1.2), r = (a, b) => a.map((v, k) => 2 * v - b[k]), p0 = G[i - 1] || r(p1, p2), p3 = G[i + 2] || r(p2, p1), t1 = Math.sqrt(dist(p0, p1)), t2 = t1 + Math.sqrt(L), t3 = t2 + Math.sqrt(dist(p2, p3)); o.push([p1[0], p1[1], 1]);
+  for (let k = 1; k < n; k++) { const t = t1 + (t2 - t1) * k / n, m = (a, b, u, v) => [0, 1].map(j => (a[j] * (v - t) + b[j] * (t - u)) / (v - u)), a1 = m(p0, p1, 0, t1), a2 = m(p1, p2, t1, t2), a3 = m(p2, p3, t2, t3), b1 = m(a1, a2, 0, t2), b2 = m(a2, a3, t1, t3); o.push([...m(b1, b2, t1, t2), 0]); } } o.push([G.at(-1)[0], G.at(-1)[1], 1]); return o; }
 function piece(G, tol, step) {
-  G = G.filter((p, i) => !i || dist(p, G[i - 1]) > .02); if (G.length < 3) return even(G, step);
+  G = G.filter((p, i) => !i || dist(p, G[i - 1]) > .02); if (G.length < 3) return even(G, step); G = between(G);
   const S = [0]; for (let i = 1; i < G.length; i++) S.push(S[i - 1] + dist(G[i - 1], G[i])); const n = Math.max(12, Math.round(S.at(-1) / step)) + 1, at = S.map(s => Math.round(s / S.at(-1) * (n - 1)));
-  const run = l => { const X = solve(n, G.map((p, i) => [at[i], i && i < G.length - 1 ? 1 : 1e3, p]), l); let e = 0; G.forEach((p, i) => { let d = 9; for (let k = Math.max(1, at[i] - 6); k <= Math.min(n - 1, at[i] + 6); k++) { const a = X[k - 1], b = X[k], L = dist(a, b) ** 2 || 1e-9, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / L)); d = Math.min(d, Math.hypot(p[0] - a[0] - t * (b[0] - a[0]), p[1] - a[1] - t * (b[1] - a[1]))); } e = Math.max(e, d); }); return [X, e]; };
+  const run = l => { const X = solve(n, G.map((p, i) => [at[i], i && i < G.length - 1 ? p[2] ? 1 : .2 : 1e3, p]), l); let e = 0; G.forEach((p, i) => { let d = 9; for (let k = Math.max(1, at[i] - 6); k <= Math.min(n - 1, at[i] + 6); k++) { const a = X[k - 1], b = X[k], L = dist(a, b) ** 2 || 1e-9, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / L)); d = Math.min(d, Math.hypot(p[0] - a[0] - t * (b[0] - a[0]), p[1] - a[1] - t * (b[1] - a[1]))); } e = Math.max(e, p[2] ? d : d * .5); }); return [X, e]; };
   let lo = -3, hi = 8, best = run(10 ** lo)[0]; for (let k = 0; k < 16; k++) { const m = (lo + hi) / 2, [X, e] = run(10 ** m); if (e <= tol) { lo = m; best = X; } else hi = m; } return best;
 }
 // Round one corner between two finished pieces.
