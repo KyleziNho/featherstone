@@ -99,8 +99,7 @@ func signs() -> void:
 	ok("Early lane is on", main.ring is RingEarly and main.ring.on() and not main.ring_drive.on())
 	await snap("rings-early")
 	main._finished(main.coach.end_now()); await snap("rings-early-end")
-	ok("its end: mirrors, signal, lane, speed, look", RingTicks.ALL.all(func(t): return t[0] in texts()), texts())
-	ok("  what was not judged has no tick", main.ring.ticks().all(func(t): return t[1] != true), main.ring.ticks())
+	ok("its end: only what was judged has a tick or a cross", RingTicks.row(main.ring.judged()) == [["Lane", false]] and "Lane" in texts() and not "Look" in texts(), [main.ring.judged(), texts()])
 	main._chosen("menu"); await wait(1.0)
 	main._chosen("go:ring-vine-island")
 	while main._starting or not main.car.enabled: await process_frame

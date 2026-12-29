@@ -3,7 +3,7 @@ extends RingPractice
 ## Roundabouts > Early lane: only the way in, about 20 seconds. Read the road, mirrors, signal, into the lane in good time,
 ## and it ends just over the line. The score is how many metres before the line you were in the right lane, and stayed.
 ## The road, the examiner and the order of the goes are those of RingPractice. The first time each way is shown with the lane
-## on the road; after a clean go only the mirrors are, because finding the lane is the game.
+## on the road; after a clean go nothing is: finding it is the game.
 
 const GOOD := 60.0               ## metres before the line: early. Ours, no source: about 4 seconds at 30 mph
 const TOP := 120.0               ## earlier than this is no better: nobody has to swerve over at once
@@ -55,22 +55,22 @@ func _guide(e: Dictionary, nose: float, lat: float, dt: float) -> void:
 		super(e, nose, lat, dt)
 		return
 	show.hush()
+	_unask()
 	main._step({"icon": "ring", "main": "Read the arrows", "next": "pick your lane"} if float(e.sLine) - nose > MIN else {"icon": "ring", "main": "Stay in your lane", "next": "look right"})
 
 
-func ticks() -> Array:
-	var out := RingTicks.of(main.coach.ledger)
-	if now.sure and out[2][1] != false: out[2][1] = since >= MIN
-	for q in out: if q[0] == "Signal" and q[1] != false: q[1] = RingTicks.signal_in(main.coach.detectors, now.route.events[0])
-	return out
+func judged() -> Dictionary:
+	var got := RingTicks.judged(main.coach.ledger)
+	if now.sure and got.get("lane") != false: got.lane = since >= MIN
+	if got.get("signals") != false: got.signals = RingTicks.signal_in(main.coach.detectors, now.route.events[0])
+	return got
 
 
 func ended(r: Dictionary) -> void:
 	var by := {}
 	for f in r.get("faults", []): if not f.get("estimate", false): by[f.id] = f
 	var list: Array = r.get("worst_first", []).filter(func(i): return by.has(i)).map(func(i): return by[i])
-	var row := ticks()
-	var signalled: Variant = row[1][1]
+	var signalled: Variant = judged().get("signals")
 	var early: bool = not now.sure or since >= MIN
 	var clean: bool = list.is_empty() and early and signalled != false and not main.world.track.off_route
 	remember(_kept(), now.id, clean)

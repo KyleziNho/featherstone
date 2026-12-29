@@ -161,7 +161,7 @@ func end(words: String, lines: Variant = [], go := {}, more: Array = [], tone :=
 	var same := {"id": "retry", "title": Names.AGAIN, "icon": "again"}
 	if not go.has("title"): go = go.merged({"title": str(go.get("sub", "")), "sub": ""}, true)
 	if again: go = go.merged({"sub": ""}, true)          # as a small button: its name only
-	var ticks: Array = [] if not main.is_ring() or main.coach == null else main.ring.ticks() if main.ring is RingEarly else RingTicks.of(main.coach.ledger)
+	var ticks: Array = [] if not main.is_ring() or main.coach == null else RingTicks.row(main.ring.judged() if main.ring is RingEarly else RingTicks.judged(main.coach.ledger))
 	Board.sheet(panel, words, tone, short(lines), same if again else go, [go if again else same, _way_back()], more, [], foot, "", ticks)
 
 

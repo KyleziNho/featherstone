@@ -13,7 +13,8 @@ func _go() -> void:
 		if a.has("only") and a.only != (q[0] if q[0] != "" else "good"): continue
 		mistake = q[0]
 		await _early(q[1])
-		var row: Array = main.ring.ticks()
+		var got: Dictionary = main.ring.judged()
+		var row: Array = ["mirrors", "signals", "lane", "speed", "look"].map(func(k): return [k, got.get(k)])
 		var said: String = _page()[0]
 		print("PAGE ", _page(), "  since %.0f m  %s  took %.0f s" % [main.ring.since, row, t])
 		check("%s, %s: the title" % [q[1], q[0] if q[0] != "" else "good"], said.ends_with(q[3]) if q[3] == "m early" else said.begins_with(q[3]), said)

@@ -1,23 +1,23 @@
 class_name RingTicks
 extends RefCounted
 ## Mirrors, signal, lane, speed, look: how each went, in the order it is taught. Read from the examiner's own sheet and
-## nothing else, so a tick and a mark can never say different things. What could not be judged gets no tick and no cross.
+## nothing else, so a tick and a mark can never say different things. What could not be judged is left out.
 
-const ALL := [["Mirrors", ["mirrors_signal", "mirrors_direction", "mirrors_speed"]], ["Signal", ["signals_necessary", "signals_correctly", "signals_timed"]],
-	["Lane", ["position_lane"]], ["Speed", ["junction_speed"]], ["Look", ["junction_obs"]]]
-
-
-## [[name, true, false or null], ...]
-static func of(ledger: RefCounted, id := "ring") -> Array:
-	return ALL.map(func(q): return [q[0], _one(ledger, q[1], id)])
+const ORDER := [["mirrors", "Mirrors"], ["signals", "Signal"], ["lane", "Lane"], ["speed", "Speed"], ["look", "Look"], ["go", "Go"]]
+const MIRRORS := ["mirrors_signal", "mirrors_direction", "mirrors_speed"]
 
 
-static func _one(ledger: RefCounted, heads: Array, id: String) -> Variant:
-	# Only what belongs to the roundabout, and the changes of lane before it: not how the lane was kept on the road there.
-	var some := func(d: Dictionary) -> bool: return heads.any(func(h): return d.get(h, {}).keys().any(func(k): return str(k).trim_suffix(":out") == id or str(k).begins_with("lane:")))
-	if some.call(ledger.misses): return false
-	if some.call(ledger.unsure) or not some.call(ledger.chances): return null
-	return true
+## {name: true or false}. What did not come up is not in it.
+static func judged(ledger: RefCounted, id := "ring") -> Dictionary:
+	var got := {}
+	for c in ledger.checks(id): got[c.id] = c.ok
+	# The changes of lane on the way there are marked under names of their own. Their mirrors belong here too.
+	for h in MIRRORS: if ledger.misses.get(h, {}).keys().any(func(k): return str(k).begins_with("lane:")): got.mirrors = false
+	return got
+
+
+## [[name, true or false], ...] as taught, for the page.
+static func row(got: Dictionary) -> Array: return ORDER.filter(func(q): return got.get(q[0]) != null).map(func(q): return [q[1], got[q[0]]])
 
 
 ## The signal on the way in, when a go ends at the line: the examiner only marks it at the exit. His own notes, his own limits.

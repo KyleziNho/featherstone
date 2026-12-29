@@ -155,7 +155,6 @@ static func _draw(id: String, b: Pen) -> void:
 			for y in [0.12, -0.18]:
 				b.path([Vector2(-0.21, y), Vector2(-0.15, y - 0.07), Vector2(-0.05, y + 0.07)], 0.05)
 				b.line(Vector2(0.05, y), Vector2(0.21, y), 0.05)
-		"dash": b.line(Vector2(-0.28, 0), Vector2(0.28, 0), 0.13)
 		"lanes":                      # over into the next lane, long before the line
 			var ink: Color = b.c
 			b.c = Color(GREY, ink.a)
