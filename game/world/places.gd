@@ -26,7 +26,7 @@ func _run(s: DriveScenery) -> void:
 		for o in _w.data.islands:
 			var P := PackedVector2Array()
 			for q in o: P.append(Vector2(q[0], q[1]))
-			if Geometry2D.is_point_in_polygon(c, P): _mounds.append([c, P, clampf(float(r.R) * 0.055, 0.35, 1.3)])
+			if Geometry2D.is_point_in_polygon(c, P): _mounds.append([c, P, 0.02 if r.get("flat", false) else clampf(float(r.R) * 0.055, 0.35, 1.3)])
 	for t in _w.data.trees: _stood.append(Vector2(t.x, t.y))
 	for place in JSON.parse_string(FileAccess.get_file_as_string(FILE)).places:
 		var mid := _to(place.at)

@@ -10,6 +10,7 @@ const LAYER_GROUND := 1
 const LOOKS := {
 	"road": [Color(0.19, 0.195, 0.205), 0.92], "pavement": [Color(0.50, 0.49, 0.47), 0.95], "grass": [Color(0.23, 0.31, 0.14), 1.0],
 	"kerb": [Color(0.62, 0.61, 0.58), 0.9], "concrete": [Color(0.55, 0.55, 0.53), 0.9], "paint": [Color(0.90, 0.90, 0.87), 0.7],
+	"buff": [Color(0.42, 0.37, 0.33), 0.92], "red": [Color(0.32, 0.25, 0.25), 0.92], "paving_brown": [Color(0.55, 0.45, 0.41), 0.95], "soil": [Color(0.22, 0.17, 0.12), 1.0],
 	"metal": [Color.WHITE, 0.55], "hedge": [Color(0.17, 0.21, 0.10), 1.0], "wall_red": [Color(0.52, 0.27, 0.20), 0.95],
 	"wall_brown": [Color(0.45, 0.33, 0.25), 0.95], "wall_render": [Color(0.80, 0.77, 0.70), 0.95], "wall_industrial": [Color(0.60, 0.64, 0.67), 0.7],
 	"roof_grey": [Color(0.27, 0.28, 0.31), 0.9], "roof_clay": [Color(0.42, 0.25, 0.19), 0.9], "roof_industrial": [Color(0.52, 0.54, 0.56), 0.7],
@@ -288,7 +289,7 @@ func _meshes(base: String) -> void:
 		var mi := MeshInstance3D.new()
 		mi.mesh = m
 		mi.name = "%s_%d_%d" % [n, p.cell[0], p.cell[1]]
-		var flat := n in ["road", "pavement", "grass", "paint", "kerb", "strip"]
+		var flat := n in ["road", "pavement", "grass", "paint", "kerb", "strip", "buff", "red", "paving_brown", "soil"]
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if flat else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		if n in ["paint", "kerb", "metal", "sign"]: mi.visibility_range_end = 380.0
 		add_child(mi)
