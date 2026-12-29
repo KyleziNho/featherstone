@@ -128,6 +128,26 @@ func rings() -> void:
 		while a.s < 298.0:
 			a.x.lat = move_toward(a.x.lat, 0.0, 0.04)
 			a.one(10.0, {"look": "right", "yaw": 45.0} if a.s > 292.0 else {}), [R])
+	c("ring: on the line all the way in, the signal on, a little to and fro", ["position_lane/straddle/driving"], func(a):
+		a.x.merge(x, true)
+		a.x.sensible = 12.0
+		a.x.look = "right"; a.x.yaw = 45.0; a.x.ind = 1
+		a.to(280.0, 10.0)
+		while a.s < 299.5:
+			a.x.lat = 1.83 + 0.02 * sin(a.t * 12.0)
+			a.one(8.0)
+		a.x.ind = 0
+		a.x.lat = 0.0
+		a.x.look = "left"; a.x.yaw = -45.0
+		while a.s < 372.0:
+			if a.s > 350.0: a.x.ind = -1
+			a.one(12.0)
+		a.x.ind = 0, [R])
+	j("ring: moves over properly, then stays on the line", R, {"roll": 9.0, "each": func(a, d, k):
+		if d < -4.0 and d > -24.0:
+			a.x.ind = 1
+			k.look = "right"
+		if d < -10.0: a.x.lat = move_toward(a.x.lat, 2.0, 0.08)}, ["position_lane/drift/driving"], x)
 	c("ring: asked to pull up, stands 25 m before the line", [], func(a):
 		a.x.merge(x, true)
 		a.to(230.0, 28.0)

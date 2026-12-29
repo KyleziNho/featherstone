@@ -1223,10 +1223,12 @@ func _on_ring(e: Dictionary, d: float, gone: float) -> void:
 	var over_line: float = wide * 0.5 - HALF + th.lane_over      # this far from the middle, a wheel is that much over the line
 	if d > 0.0:
 		var aside := absf(lat / wide - roundf(lat / wide)) * wide
-		var moving := signf(lat - float(r.get("was", lat)))
-		if moving != 0.0: r.way = int(moving)
-		r.was = lat
-		if _held("ring_between", fair and d < 12.0 and aside > over_line and not _meant(e, int(r.get("way", 0)))) > th.lane_over_s: _mark("position_lane", "straddle", "driving", id, "lane")
+		# Moving over counts only if the car really went that way: half a metre in the last second.
+		if not r.has("path"): r.path = []
+		r.path.append([t, lat])
+		while r.path[0][0] < t - 1.0: r.path.pop_front()
+		var went: float = lat - r.path[0][1]
+		if _held("ring_between", fair and d < 12.0 and aside > over_line and not _meant(e, int(signf(went)) if absf(went) >= 0.5 else 0)) > th.lane_over_s: _mark("position_lane", "straddle", "driving", id, "lane")
 		return
 	if not r.has("slot"):
 		r.slot = roundi(lat / wide)
@@ -1244,7 +1246,7 @@ func _on_ring(e: Dictionary, d: float, gone: float) -> void:
 	if absf(off) > wide * 0.5 and meant:      # moved over as one should: that is the lane now
 		_new_lane(way)
 		return
-	if absf(off) < over_line: r.erase("settling")
+	if absf(off) < over_line or t - float(r.get("settling", t)) > 4.0: r.erase("settling")
 	var across: bool = _held("ring_over", fair and absf(off) > wide * 0.5) > 0.3
 	var near: bool = _held("ring_near", fair and absf(off) > over_line and not meant and not r.has("settling")) > th.lane_over_s
 	# A drift is written down when it is over: until then it may be the start of a lane change.
@@ -1265,7 +1267,7 @@ func _on_ring(e: Dictionary, d: float, gone: float) -> void:
 ## In the next lane now: from here on that one is judged.
 func _new_lane(way: int) -> void:
 	_rings.slot += way
-	_rings.settling = true
+	_rings.settling = t
 	_rings.erase("drift")
 	for k in ["ring_over", "ring_near"]: hold.erase(k)
 

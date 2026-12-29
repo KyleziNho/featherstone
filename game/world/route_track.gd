@@ -283,6 +283,7 @@ func coach_frame(car: Node3D) -> Dictionary:
 	f.stopped_for = _stood and _faced
 	var fw := Vector2(sin(t.pdir), cos(t.pdir))
 	var near := 0
+	var on_ring: bool = s >= 0.0 and _next_give > 0 and line.gives[_next_give - 1].kind == "ring" and s - float(line.gives[_next_give - 1].s) < 120.0
 	var onc := 1e9
 	for c in t.cars:
 		var r := Vector2(c.x - t.px, c.y - t.py)
@@ -291,7 +292,8 @@ func coach_frame(car: Node3D) -> Dictionary:
 		var al := r.dot(fw)
 		var la := absf(r.x * fw.y - r.y * fw.x)
 		var same := cos(angle_difference(c.dir, t.pdir))
-		if same > 0.6 and absf(al) < Feel.HALF_LENGTH + c.hl and la > 0.8 and la < 5.0: f["beside_r" if r.x * fw.y - r.y * fw.x > 0.0 else "beside_l"] = true      # level with us, not one waiting to come in
+		if same > 0.6 and absf(al) < Feel.HALF_LENGTH + c.hl and la > 0.8 and la < 5.0 and not (on_ring and c.fixed and absf(c.v) < 0.3):      # level with us, not one waiting to come in
+			f["beside_r" if r.x * fw.y - r.y * fw.x > 0.0 else "beside_l"] = true
 		if same > 0.6 and la < Feel.HALF_WIDTH + c.hw + 0.3:
 			var g := absf(al) - Feel.HALF_LENGTH - c.hl
 			if al > 0.0 and g < 80.0 and g < f.get("lead", {"gap": 1e9}).gap: f.lead = {"id": c.id, "gap": g, "v": c.v * 2.23694}

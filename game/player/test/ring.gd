@@ -86,6 +86,20 @@ func _flow() -> void:
 	check("on the move, in a gear for it, handbrake off", car.speed_mph > 20.0 and (car.gearbox == null or car.gearbox.gear >= 3 and not car.gearbox.handbrake and car.gearbox.running), car.speed_mph)
 	check("the voice gives the direction as on the test", lines_said.any(func(x): return x == "At the roundabout, turn right, 2nd exit."), lines_said)
 	check("the lane is shown on the road", main.ring.show.pieces.any(func(p): return p.visible) and main.step.get("main", "") != "", main.step)
+	# Who counts as beside us: somebody level with us and going our way, not one waiting at an entry.
+	var tf: DriveTraffic = main.world.traffic
+	while tf.cars.is_empty(): await process_frame
+	var c = tf.cars[0]
+	var was := [c.x, c.y, c.h, c.dir]
+	var beside := func(turn: float, ahead: float) -> bool:
+		c.dir = tf.pdir + turn
+		c.h = main.car.global_position.y
+		c.x = tf.px + cos(tf.pdir) * 3.2 + sin(tf.pdir) * ahead
+		c.y = tf.py - sin(tf.pdir) * 3.2 + cos(tf.pdir) * ahead
+		return main.world.track.coach_frame(main.car).has("beside_r")
+	check("a car level with us in the next lane is beside us", beside.call(0.0, 0.5))
+	check("one waiting to come in is not, nor one behind", not beside.call(PI * 0.5, 0.5) and not beside.call(-PI * 0.5, 0.5) and not beside.call(0.0, -9.0))
+	c.x = was[0]; c.y = was[1]; c.h = was[2]; c.dir = was[3]
 	# Nobody drives: it goes on, ends, and waits.
 	main._finished(main.coach.end_now())
 	var used := [main.ring._used, main.ring._left]
