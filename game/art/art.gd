@@ -107,7 +107,7 @@ const LOOK := {   # texture, normal, repeats per unit, tint, saturation, bump, r
 	"wall_red": ["wall_red", "", 1.0, Color(0.9, 0.9, 0.9), 0.85, 0.0, 0.95, 0.12, 1.0], "wall_brown": ["wall_brown", "", 1.0, Color(0.95, 0.95, 0.95), 0.9, 0.0, 0.95, 0.12, 1.0], "wall_render": ["wall_render", "", 1.0, Color(1.0, 0.98, 0.93), 0.9, 0.0, 0.95, 0.10, 1.0],
 	"drive": ["concrete", "concrete_n", 0.5, Color(1.75, 1.75, 1.75), 0.4, 0.8, 0.95, 0.5, 0.0], "roof_grey": ["roof_grey", "roof_grey_n", 0.45, Color(0.8, 0.8, 0.82), 0.8, 1.0, 0.85, 0.25, 0.0], "roof_clay": ["roof_clay", "roof_clay_n", 0.45, Color(0.8, 0.8, 0.8), 0.8, 1.0, 0.9, 0.25, 0.0]}
 ## Coloured road and paving surfaces: the road texture with a tint.
-const SURFACE := {"strip": Color(1.30, 0.98, 0.74), "buff": Color(1.62, 1.42, 1.27), "red": Color(1.30, 1.13, 1.10), "paving_brown": Color(1.95, 1.58, 1.42), "soil": Color(0.86, 0.69, 0.50)}
+const SURFACE := {"strip": Color(1.30, 0.98, 0.74), "buff": Color(1.52, 1.40, 1.32), "red": Color(1.30, 1.13, 1.10), "paving_brown": Color(1.95, 1.58, 1.42), "soil": Color(0.86, 0.69, 0.50), "bed": Color(0.40, 0.46, 0.27)}
 static func material(n: String) -> Material:
 	if _mats.has(n): return _mats[n]
 	var m: Material; var sh := res("shaders/surface.gdshader") as Shader
