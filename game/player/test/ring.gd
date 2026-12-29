@@ -67,7 +67,7 @@ func _go() -> void:
 			other_lane = true
 			got = await _drive(w_)
 			other_lane = false
-			check("%s in the other lane for it: no faults" % w_, got.is_empty() and _page()[0] == "No faults", got.map(func(f): return "%s/%s %s" % [f.heading, f.kind, f.why]))
+			check("%s in the other lane for it: no faults" % w_, got.is_empty() and _page()[0] == "No faults", [_page()[0], w.track.last_s, got.map(func(f): return "%s/%s %s" % [f.heading, f.kind, f.why])])
 		if part == "guess": check("a guess: never told a lane", not words_seen.has("Read the arrows") and words_seen.has("Follow the arrows"), words_seen.keys())
 		elif part == "good" and not a.has("way"): check("told: read, pick, stay, centre lane, signal", ["Read the arrows", "Pick your lane", "Stay in your lane", "Centre lane", "Signal left"].all(func(q): return words_seen.has(q)), words_seen.keys())
 	check("a car waiting at an entry never counted as beside us", counted_wrong.is_empty(), "%d waiting cars came level, %d driving ones" % [waited_level.size(), beside_ids.size()])
@@ -207,7 +207,9 @@ func _drive(way: String) -> Array:
 
 
 func _stuck(why: String) -> void:
-	print("STUCK ", why)
+	print("STUCK s=%.1f of line %.1f, exit %.1f: %s" % [s, e.sLine, e.sExit, why])
+	boxed = -99.0
+	_box()
 	t = 999.0
 
 

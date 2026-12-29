@@ -84,7 +84,9 @@ func _physics_process(dt: float) -> void:
 	if last_s == 0.0 and s < 0.0 and not off_route: jump()
 	var hint := s if s >= 0.0 else last_s
 	var p := line.project(x, y, hint, 24 if s >= 0.0 else 160)
-	var fits := p.z < 5.5 and cos(angle_difference(line.dir(p.x), t.pdir)) > (0.2 if s >= 0.0 else 0.8)
+	var off: float = p.z
+	if s >= 0.0 and off >= 5.5: for l in also.values(): off = minf(off, l.project(x, y, hint, 40).z)      # in another lane that is right too
+	var fits := off < 5.5 and cos(angle_difference(line.dir(p.x), t.pdir)) > (0.2 if s >= 0.0 else 0.8)
 	if s >= 0.0:
 		if p.z < 9.0 and (fits or absf(t.pv) < 1.0 or t.player.get("reverse") == true or p.z < 3.0):
 			s = p.x; lat = p.y; last_s = s; _lost = 0.0
